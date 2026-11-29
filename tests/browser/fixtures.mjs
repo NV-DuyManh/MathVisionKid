@@ -129,22 +129,32 @@ export const test = base.extend({
         };
         if (path === '/student/profile/password') return body.currentPassword === 'incorrect-password'
           ? json({ error: { code: 'PASSWORD_CURRENT_INVALID' } }, 400) : establish('STUDENT');
+        const ownerProfile = () => {
+          const current = state.studentProfile;
+          if (typeof current.useDefaultAvatar !== 'boolean') return current;
+          return { ...current, avatarPhoto: current.useDefaultAvatar ? null : current.avatarPhoto,
+            hasSavedAvatarPhoto: Boolean(current.avatarPhoto) };
+        };
         if (path === '/student/profile/photo' && method === 'PUT') {
           const bytes = request.postDataBuffer();
           const start = bytes.indexOf('\r\n\r\n') + 4, end = bytes.lastIndexOf('\r\n--');
           state.studentProfile.leaderboardPhotoVisible = false;
           state.studentProfile.privacyRevision = randomUUID();
           state.studentProfile.avatarPhoto = `data:image/png;base64,${bytes.subarray(start, end).toString('base64')}`;
+          if (typeof state.studentProfile.useDefaultAvatar === 'boolean') state.studentProfile.useDefaultAvatar = false;
         }
         if (path === '/student/profile' && method === 'PUT') {
-          const { privacyRevision, removePhoto, ...changes } = body;
+          const { privacyRevision, removePhoto, useDefaultAvatar, ...changes } = body;
           const current = state.studentProfile;
+          const avatarSourceChanged = useDefaultAvatar != null && useDefaultAvatar !== Boolean(current.useDefaultAvatar);
           const visible = changes.leaderboardVisible ?? current.leaderboardVisible;
           const expands = (visible && !current.leaderboardVisible)
             || (changes.leaderboardNameHidden === false && current.leaderboardNameHidden)
             || (changes.leaderboardPhotoVisible === true && (!current.leaderboardPhotoVisible || !visible || removePhoto));
           const conflict = () => json({ error: { code: 'PROFILE_PRIVACY_CONFLICT' } }, 409);
           if (privacyRevision != null && privacyRevision !== current.privacyRevision) return conflict();
+          if (useDefaultAvatar != null && !privacyRevision) return conflict();
+          if (avatarSourceChanged && (removePhoto || (useDefaultAvatar === false && !current.avatarPhoto))) return conflict();
           if (expands && !privacyRevision) {
             const leaving = changes.leaderboardVisible === false && current.leaderboardVisible;
             const hidingName = changes.leaderboardNameHidden === true && !current.leaderboardNameHidden;
@@ -155,23 +165,25 @@ export const test = base.extend({
             if (removePhoto) current.avatarPhoto = null;
             if (leaving || hidingPhoto || removePhoto) current.leaderboardPhotoVisible = false;
             current.privacyRevision = randomUUID();
-            return json(current);
+            return json(ownerProfile());
           }
-          if (changes.leaderboardPhotoVisible === true && (!visible || removePhoto || !current.avatarPhoto)) {
+          if (changes.leaderboardPhotoVisible === true && (!visible || removePhoto || !current.avatarPhoto
+            || avatarSourceChanged || (useDefaultAvatar ?? current.useDefaultAvatar))) {
             return conflict();
           }
           const privacyChanged = ['displayName', 'leaderboardVisible', 'leaderboardNameHidden', 'leaderboardPhotoVisible']
             .some(field => changes[field] !== undefined && changes[field] !== current[field]);
           Object.assign(current, changes);
+          if (useDefaultAvatar != null) current.useDefaultAvatar = useDefaultAvatar;
           if (removePhoto) current.avatarPhoto = null;
-          if (removePhoto || !visible) current.leaderboardPhotoVisible = false;
-          if (privacyChanged || removePhoto) current.privacyRevision = randomUUID();
+          if (removePhoto || avatarSourceChanged || !visible) current.leaderboardPhotoVisible = false;
+          if (privacyChanged || removePhoto || avatarSourceChanged) current.privacyRevision = randomUUID();
         }
         if (state.legacyStudentProfile) {
-          const { privacyRevision: _legacy, ...profile } = state.studentProfile;
+          const { privacyRevision: _legacy, ...profile } = ownerProfile();
           return json(profile);
         }
-        return json(state.studentProfile);
+        return json(ownerProfile());
       }
       if (state.realStudent && path === '/student/leaderboard') return json({ entries: [], ownPosition: null, gradeLevel: url.searchParams.get('allGrades') === 'true' ? null : state.studentProfile?.gradeLevel ?? 5 });
       if (state.realStudent && path === '/student/quizzes/pending-count') return json({ pendingCount: 0, totalStars: 0 });

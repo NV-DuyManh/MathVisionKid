@@ -94,6 +94,42 @@ it('uses the same account to recover an upload response with an invalid revision
   expect(apiClient.get).toHaveBeenCalledWith('/student/profile', { signal, _identity: 'picker-session', headers: { 'X-MathVision-Client': 'student-rank-v2' } });
 });
 
+it('verifies the selected avatar against the same-session profile after a stale response', async () => {
+  const next = { ...profile, avatar: 'rabbit' };
+  const signal = new AbortController().signal;
+  jest.mocked(apiClient.put).mockResolvedValue({ data: profile });
+  jest.mocked(apiClient.get).mockResolvedValue({ data: next });
+  await expect(profileApi.update({ avatar: 'rabbit' }, signal)).resolves.toEqual(next);
+  expect(apiClient.get).toHaveBeenCalledWith('/student/profile', { signal, _identity: 'profile-owner-session', headers: { 'X-MathVision-Client': 'student-rank-v2' } });
+  jest.mocked(apiClient.get).mockResolvedValue({ data: profile });
+  await expect(profileApi.update({ avatar: 'rabbit' }, signal)).rejects.toMatchObject({ code: 'PROFILE_AVATAR_UNCONFIRMED' });
+});
+
+it('confirms switching to a default avatar only after the old photo is hidden and consent is revoked', async () => {
+  const next = {
+    ...profile, avatar: 'owl', avatarPhoto: null, useDefaultAvatar: true, hasSavedAvatarPhoto: true,
+    privacyRevision: '550e8400-e29b-41d4-a716-446655440001',
+  };
+  const edit = { avatar: 'owl', useDefaultAvatar: true, privacyRevision: profile.privacyRevision };
+  const signal = new AbortController().signal;
+  jest.mocked(apiClient.put).mockResolvedValue({ data: { ...next, privacyRevision: profile.privacyRevision } });
+  jest.mocked(apiClient.get).mockResolvedValue({ data: next });
+  await expect(profileApi.update(edit, signal)).resolves.toEqual(next);
+  expect(apiClient.get).toHaveBeenCalledTimes(1);
+  jest.mocked(apiClient.get).mockResolvedValue({ data: { ...next, useDefaultAvatar: false, avatarPhoto: 'https://lh3.googleusercontent.com/a/photo' } });
+  await expect(profileApi.update(edit, signal)).rejects.toMatchObject({ code: 'PROFILE_AVATAR_UNCONFIRMED' });
+});
+
+it('rejects an upload backed only by the previous avatar revision', async () => {
+  const original = { ...profile, avatarPhoto: 'data:image/png;base64,test' };
+  const signal = new AbortController().signal;
+  jest.mocked(apiClient.put).mockResolvedValue({ data: original });
+  jest.mocked(apiClient.get).mockResolvedValue({ data: original });
+  await expect(profileApi.uploadPhoto('file:///avatar.png', signal, 'picker-session', original))
+    .rejects.toThrow('Chưa xác nhận được ảnh đã cập nhật.');
+  expect(apiClient.get).toHaveBeenCalledTimes(1);
+});
+
 it('confirms persisted false when an older update response omits the field', async () => {
   const { leaderboardNameHidden: _hidden, ...legacy } = profile;
   jest.mocked(apiClient.put).mockResolvedValue({ data: legacy });

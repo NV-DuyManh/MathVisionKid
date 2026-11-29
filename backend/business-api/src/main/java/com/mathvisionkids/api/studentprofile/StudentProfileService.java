@@ -24,11 +24,13 @@ import static com.mathvisionkids.api.studentprofile.ProfileDtos.*;
 
 @Service
 public class StudentProfileService {
-    static final Set<String> AVATARS = Set.of("star", "planet", "leaf", "rocket", "moon", "sun");
+    private static final List<String> INITIAL_AVATARS =
+            List.of("star", "planet", "leaf", "rocket", "moon", "sun", "robot", "owl", "cat", "rabbit");
+    static final Set<String> AVATARS = Set.copyOf(INITIAL_AVATARS);
     private static final int STAR_HISTORY_PAGE_SIZE = 10;
-    private static final List<String> INITIAL_AVATARS = List.of("star", "planet", "leaf", "rocket", "moon", "sun");
     private record Preferences(String avatar, String alias, boolean visible, boolean reachedChallenger,
-                               boolean nameHidden, String googleAvatarUrl, boolean photoVisible, UUID privacyRevision) {}
+                               boolean nameHidden, String googleAvatarUrl, boolean photoVisible, UUID privacyRevision,
+                               boolean useDefaultAvatar) {}
     private record Day(LocalDate date, long lessons, long quizzes, long games, long stars) {
         long total() { return lessons + quizzes + games; }
     }
@@ -47,15 +49,28 @@ public class StudentProfileService {
 
     Student student(String principal) {
         return students.findByEmail(principal)
-                .filter(s -> Boolean.TRUE.equals(s.getActive()) && "STUDENT".equals(s.getRole()))
-                .orElseThrow(() -> new ApiException("STUDENT_REQUIRED", "Em hãy đăng nhập tài khoản học sinh.", HttpStatus.FORBIDDEN));
+                .filter(StudentProfileService::isActiveStudent)
+                .orElseThrow(StudentProfileService::studentRequired);
+    }
+
+    private static boolean isActiveStudent(Student student) {
+        return Boolean.TRUE.equals(student.getActive()) && "STUDENT".equals(student.getRole());
+    }
+
+    private static ApiException studentRequired() {
+        return new ApiException("STUDENT_REQUIRED", "Em hãy đăng nhập tài khoản học sinh.", HttpStatus.FORBIDDEN);
+    }
+
+    void lockActiveStudentForProfileWrite(Student student) {
+        em.refresh(student, LockModeType.PESSIMISTIC_WRITE);
+        if (!isActiveStudent(student)) throw studentRequired();
+        rewards.lock();
     }
 
     @Transactional
     public Profile get(String principal) {
         Student student = student(principal);
-        em.refresh(student, LockModeType.PESSIMISTIC_WRITE);
-        rewards.lock();
+        lockActiveStudentForProfileWrite(student);
         ensurePreferences(student.getId());
         return profile(student);
     }
@@ -64,11 +79,11 @@ public class StudentProfileService {
     public Profile update(String principal, Edit edit) {
         Student student = student(principal);
         UUID id = student.getId();
-        em.refresh(student, LockModeType.PESSIMISTIC_WRITE);
-        rewards.lock();
+        lockActiveStudentForProfileWrite(student);
         ensurePreferences(id);
         var current = preferences(id);
         if (edit.privacyRevision() == null) {
+            if (edit.useDefaultAvatar() != null) throw privacyConflict();
             edit = legacyPrivacyEdit(edit, current);
         } else if (!edit.privacyRevision().equals(current.privacyRevision())) {
             throw privacyConflict();
@@ -82,11 +97,16 @@ public class StudentProfileService {
         boolean nameHidden = edit.leaderboardNameHidden() == null ? current.nameHidden() : edit.leaderboardNameHidden();
         boolean removePhoto = Boolean.TRUE.equals(edit.removePhoto());
         boolean sharePhoto = Boolean.TRUE.equals(edit.leaderboardPhotoVisible());
-        boolean photoVisible = leaderboardVisible && !removePhoto && (edit.leaderboardPhotoVisible() == null
-                ? current.photoVisible() : edit.leaderboardPhotoVisible());
+        boolean useDefaultAvatar = edit.useDefaultAvatar() == null ? current.useDefaultAvatar() : edit.useDefaultAvatar();
+        boolean changesAvatarSource = useDefaultAvatar != current.useDefaultAvatar();
+        if (changesAvatarSource && (removePhoto || sharePhoto || (!useDefaultAvatar && !hasSavedAvatarPhoto(id, current)))) {
+            throw privacyConflict();
+        }
+        boolean photoVisible = leaderboardVisible && !removePhoto && !useDefaultAvatar && !changesAvatarSource
+                && (edit.leaderboardPhotoVisible() == null ? current.photoVisible() : edit.leaderboardPhotoVisible());
         boolean changesName = name != null && !name.equals(student.getDisplayName());
         boolean changesPrivacy = changesName || leaderboardVisible != current.visible() || nameHidden != current.nameHidden()
-                || photoVisible != current.photoVisible() || removePhoto;
+                || photoVisible != current.photoVisible() || removePhoto || changesAvatarSource;
         if (sharePhoto && !photoVisible) throw privacyConflict();
         if (Boolean.TRUE.equals(edit.leaderboardVisible()) && student.getEmail().toLowerCase(Locale.ROOT).endsWith("@mathvision.local"))
             throw invalid("Tài khoản này không tham gia bảng xếp hạng.");
@@ -101,8 +121,10 @@ public class StudentProfileService {
         }
         db.update("""
                 UPDATE student_profile_preferences SET avatar = COALESCE(?, avatar), leaderboard_visible = ?,
-                    leaderboard_name_hidden = ?, privacy_revision = ? WHERE student_id = ?
-                """, edit.avatar(), leaderboardVisible, nameHidden,
+                    leaderboard_name_hidden = ?, use_default_avatar = ?,
+                    leaderboard_avatar = CASE WHEN ? THEN NULL ELSE COALESCE(?, leaderboard_avatar) END,
+                    privacy_revision = ? WHERE student_id = ?
+                """, edit.avatar(), leaderboardVisible, nameHidden, useDefaultAvatar, !photoVisible, newSharedPhoto,
                 changesPrivacy ? UUID.randomUUID() : current.privacyRevision(), id);
         rewards.rememberChallengers();
         if (removePhoto) {
@@ -111,11 +133,6 @@ public class StudentProfileService {
                     UPDATE student_profile_preferences SET google_avatar_url = NULL, google_avatar_enabled = FALSE
                     WHERE student_id = ?
                     """, id);
-        }
-        if (!photoVisible) {
-            setLeaderboardAvatar(id, null);
-        } else if (newSharedPhoto != null) {
-            setLeaderboardAvatar(id, newSharedPhoto);
         }
         return profile(student);
     }
@@ -151,22 +168,25 @@ public class StudentProfileService {
         em.refresh(student, LockModeType.PESSIMISTIC_WRITE);
         if (name.equals(student.getDisplayName())) return;
 
+        rewards.lock();
         student.setDisplayName(name);
         db.update("UPDATE student_profile_preferences SET privacy_revision = ? WHERE student_id = ?",
                 UUID.randomUUID(), student.getId());
     }
 
-    void revokePhotoAfterReplacement(UUID id) {
+    void selectUploadedPhoto(UUID id) {
         ensurePreferences(id);
-        db.update("UPDATE student_profile_preferences SET leaderboard_avatar = NULL, privacy_revision = ? WHERE student_id = ?",
-                UUID.randomUUID(), id);
+        db.update("""
+                UPDATE student_profile_preferences SET use_default_avatar = FALSE, leaderboard_avatar = NULL,
+                    privacy_revision = ? WHERE student_id = ?
+                """, UUID.randomUUID(), id);
     }
 
-    void setLeaderboardAvatar(UUID id, String photo) {
-        db.update("""
-                UPDATE student_profile_preferences SET leaderboard_avatar = ?
-                WHERE student_id = ? AND leaderboard_avatar IS DISTINCT FROM ?
-                """, photo, id, photo);
+    private boolean hasSavedAvatarPhoto(UUID id, Preferences prefs) {
+        return isGoogleAvatarUrl(prefs.googleAvatarUrl())
+                || Boolean.TRUE.equals(db.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM student_profile_photos WHERE student_id = ?)
+                    """, Boolean.class, id));
     }
 
     private String leaderboardAvatar(UUID id, String googlePhoto) {
@@ -220,10 +240,12 @@ public class StudentProfileService {
         if (!isGoogleAvatarUrl(pictureClaim)) return;
         String url = (String) pictureClaim;
         lockStudent(id);
+        rewards.lock();
         ensurePreferences(id);
         db.update("""
                 UPDATE student_profile_preferences SET google_avatar_url = ?, leaderboard_avatar = NULL, privacy_revision = ?
-                WHERE student_id = ? AND google_avatar_enabled AND google_avatar_url IS DISTINCT FROM ?
+                WHERE student_id = ? AND google_avatar_enabled AND NOT use_default_avatar
+                    AND google_avatar_url IS DISTINCT FROM ?
                     AND NOT EXISTS (SELECT 1 FROM student_profile_photos WHERE student_id = ?)
                 """, url, UUID.randomUUID(), id, url, id);
     }
@@ -293,10 +315,10 @@ public class StudentProfileService {
     private Preferences preferences(UUID id) {
         return db.query("""
                 SELECT avatar, public_alias, leaderboard_visible, reached_challenger, leaderboard_name_hidden, google_avatar_url,
-                       leaderboard_visible AND leaderboard_avatar IS NOT NULL, privacy_revision
+                       leaderboard_visible AND leaderboard_avatar IS NOT NULL, privacy_revision, use_default_avatar
                 FROM student_profile_preferences WHERE student_id = ?
                 """, (r, n) -> new Preferences(r.getString(1), r.getString(2), r.getBoolean(3), r.getBoolean(4),
-                r.getBoolean(5), r.getString(6), r.getBoolean(7), r.getObject(8, UUID.class)), id)
+                r.getBoolean(5), r.getString(6), r.getBoolean(7), r.getObject(8, UUID.class), r.getBoolean(9)), id)
                 .stream().findFirst().orElseThrow();
     }
 
@@ -322,7 +344,7 @@ public class StudentProfileService {
                 """, (r, n) -> new Activity(r.getString(1), r.getTimestamp(2).toInstant(), r.getInt(3)), id, size, offset);
     }
 
-    private Profile profile(Student student) {
+    Profile profile(Student student) {
         UUID id = student.getId();
         var prefs = preferences(id);
         var classes = db.query("""
@@ -336,13 +358,15 @@ public class StudentProfileService {
         Long globalPosition = position(id, StudentRewards.GLOBAL_RANKING);
         Long position = student.getGradeLevel() == null ? null : position(id, gradeRanking(), student.getGradeLevel());
         var rank = StudentRank.at(stars, globalPosition);
-        String photo = db.query("SELECT image_bytes FROM student_profile_photos WHERE student_id = ?",
+        String photo = prefs.useDefaultAvatar() ? null : db.query("SELECT image_bytes FROM student_profile_photos WHERE student_id = ?",
                 (r, n) -> jpegDataUrl(r.getBytes(1)), id)
                 .stream().findFirst().orElse(prefs.googleAvatarUrl());
+        boolean hasSavedPhoto = prefs.useDefaultAvatar() ? hasSavedAvatarPhoto(id, prefs) : photo != null;
         return new Profile(student.getDisplayName(), student.getGradeLevel(), student.getCreatedAt(), classes, prefs.avatar(),
                 prefs.visible(), prefs.alias(), null, stars, rank, prefs.reachedChallenger() ? "Huyền Thoại" : rank.name(),
                 position, stats, List.of(), history, photo, student.getGoogleSubject() == null && student.getFacebookSubject() == null,
-                prefs.nameHidden(), student.getGoogleSubject() != null, prefs.photoVisible(), prefs.privacyRevision());
+                prefs.nameHidden(), student.getGoogleSubject() != null, prefs.photoVisible(), prefs.privacyRevision(),
+                prefs.useDefaultAvatar(), hasSavedPhoto);
     }
 
     private Long position(UUID student, String ranking, Object... filters) {

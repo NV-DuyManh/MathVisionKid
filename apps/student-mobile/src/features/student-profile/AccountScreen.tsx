@@ -14,6 +14,8 @@ import { LessonSheet } from '../tutoring/LessonSheet';
 import { COLORS, FONTS, IS_STUDENT_WEB } from '../../constants/theme';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { StudentAvatar } from './ProfileCards';
+import { AvatarPicker } from './AvatarPicker';
+import { findDefaultAvatar, type DefaultAvatarId } from './defaultAvatars';
 import { PersonalPageHeader } from './PersonalWeb';
 import { LogoutSheet } from './LogoutSheet';
 import { useStudentProfile } from './useStudentProfile';
@@ -40,7 +42,7 @@ export function AccountScreen({ owner, openPrivacy = false, openLogout = false }
         <View style={[s.columns, wide && s.wide, desktopWeb && s.webColumns]}
           onLayout={desktopWeb ? event => setContentWidth(event.nativeEvent.layout.width) : undefined}>
           <View style={[s.editor, wide && s.editorWide]}>
-            {profile.value ? <AccountEditor profile={profile.value} onSave={profile.accept} openPrivacy={openPrivacy} />
+            {profile.value ? <AccountEditor key={owner} profile={profile.value} onSave={profile.accept} openPrivacy={openPrivacy} />
               : !profile.failed && <ActivityIndicator accessibilityLabel="Đang tải hồ sơ" />}
             {profile.failed && <RecoveryNotice dialog={!profile.value} title={profile.value ? 'Chưa cập nhật được hồ sơ' : 'Chưa tải được hồ sơ'}
               message={profile.value ? 'Em đang xem thông tin đã tải trước đó.' : 'Em kiểm tra kết nối rồi thử lại nhé.'}
@@ -64,6 +66,18 @@ const webSwitchTrack = { false: '#BCB0D0', true: STUDENT_WEB.primary };
 const DISPLAY_NAME_PATTERN = /^[\p{L}\p{M}\p{Nd}][\p{L}\p{M}\p{Nd} .’'-]*$/u;
 type PrivacyEdit = Pick<ProfileEdit, 'leaderboardVisible' | 'leaderboardNameHidden' | 'leaderboardPhotoVisible'>;
 
+function remainingReductions(changes: PrivacyEdit | undefined, next: StudentProfile): PrivacyEdit {
+  return {
+    ...(changes?.leaderboardVisible === false && next.leaderboardVisible && { leaderboardVisible: false }),
+    ...(changes?.leaderboardNameHidden === true && next.leaderboardNameHidden === false && { leaderboardNameHidden: true }),
+    ...(changes?.leaderboardPhotoVisible === false && next.leaderboardPhotoVisible && { leaderboardPhotoVisible: false }),
+  };
+}
+
+function expandsSharing(changes: PrivacyEdit | undefined) {
+  return changes?.leaderboardVisible === true || changes?.leaderboardNameHidden === false || changes?.leaderboardPhotoVisible === true;
+}
+
 function AccountEditor({ profile, onSave, openPrivacy }: {
   profile: StudentProfile; onSave: (value: StudentProfile) => void; openPrivacy: boolean;
 }) {
@@ -73,6 +87,8 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
   const [nameDraft, setNameDraft] = useState<string>();
   const [privacyDraft, setPrivacyDraft] = useState<{ revision?: string; edit: PrivacyEdit }>();
   const [needsPrivacyReload, setNeedsPrivacyReload] = useState(false);
+  const [avatarChoice, setAvatarChoice] = useState<{ id: DefaultAvatarId; revision?: string }>();
+  const [avatarError, setAvatarError] = useState('');
   const [editingName, setEditingName] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [avatarHovered, setAvatarHovered] = useState(false), [avatarFocused, setAvatarFocused] = useState(false);
@@ -89,14 +105,16 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
     });
     return () => cancelAnimationFrame(frame);
   }, [openPrivacy]);
-  // A newly loaded revision replaces the privacy snapshot the draft was based on.
-  const privacyEdit = !needsPrivacyReload && privacyDraft?.revision === profile.privacyRevision ? privacyDraft?.edit : undefined;
+  const draftIsCurrent = privacyDraft?.revision === profile.privacyRevision;
+  const privacyEdit = needsPrivacyReload ? undefined : draftIsCurrent ? privacyDraft?.edit : remainingReductions(privacyDraft?.edit, profile);
+  const outdatedConsent = !draftIsCurrent && expandsSharing(privacyDraft?.edit);
   const editPrivacy = (patch: PrivacyEdit) => {
     if (needsPrivacyReload || lock.current) return;
-    setPrivacyDraft(previous => ({
-      revision: profile.privacyRevision,
-      edit: { ...(previous?.revision === profile.privacyRevision ? previous?.edit : undefined), ...patch },
-    }));
+    const edit = { ...privacyEdit, ...patch };
+    if (edit.leaderboardVisible === profile.leaderboardVisible) delete edit.leaderboardVisible;
+    if (edit.leaderboardNameHidden === (profile.leaderboardNameHidden ?? true)) delete edit.leaderboardNameHidden;
+    if (edit.leaderboardPhotoVisible === (profile.leaderboardPhotoVisible ?? false)) delete edit.leaderboardPhotoVisible;
+    setPrivacyDraft(Object.keys(edit).length ? { revision: profile.privacyRevision, edit } : undefined);
     setNotice('');
     setError('');
   };
@@ -117,17 +135,12 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
   const dirty = nameChanged || privacyChanged;
   const invalidName = !DISPLAY_NAME_PATTERN.test(displayName) || displayName.split(/ +/, 51).length > 50;
   const keepPrivacyReductions = (next: StudentProfile) => {
-    const edit: PrivacyEdit = {};
-    if (privacyChanges.leaderboardVisible === false && next.leaderboardVisible) edit.leaderboardVisible = false;
-    if (privacyChanges.leaderboardNameHidden === true && next.leaderboardNameHidden === false) edit.leaderboardNameHidden = true;
-    if (privacyChanges.leaderboardPhotoVisible === false && next.leaderboardPhotoVisible) edit.leaderboardPhotoVisible = false;
+    const edit = remainingReductions(privacyChanges, next);
     const hasReductions = Object.keys(edit).length > 0;
     setPrivacyDraft(hasReductions ? { revision: next.privacyRevision, edit } : undefined);
-    const discardedConsent = privacyChanges.leaderboardVisible === true || privacyChanges.leaderboardNameHidden === false
-      || privacyChanges.leaderboardPhotoVisible === true;
     return [
       hasReductions && 'Lựa chọn giảm chia sẻ vẫn chờ lưu.',
-      discardedConsent && 'Em cần chọn lại nếu muốn mở thêm quyền chia sẻ.',
+      (outdatedConsent || expandsSharing(privacyChanges)) && 'Em cần chọn lại nếu muốn mở thêm quyền chia sẻ.',
     ].filter(Boolean).join(' ');
   };
   const save = async (nameOnly = false) => {
@@ -153,11 +166,13 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       if (signal.aborted) return;
       const problem = failure as { code?: string; currentProfile?: StudentProfile } | null;
       if (problem?.code === 'PROFILE_PRIVACY_CONFLICT') {
-        setPrivacyDraft(undefined);
         if (problem.currentProfile) {
+          const privacyNotice = keepPrivacyReductions(problem.currentProfile);
           onSave(problem.currentProfile);
-          setError('Quyền riêng tư hoặc ảnh đã thay đổi ở phiên khác. Em kiểm tra hồ sơ và chọn lại quyền chia sẻ nhé.');
+          setError(['Quyền riêng tư hoặc ảnh đã thay đổi ở phiên khác. Em kiểm tra hồ sơ và chọn lại quyền chia sẻ nhé.', privacyNotice].filter(Boolean).join(' '));
         } else {
+          const edit = remainingReductions(privacyChanges, profile);
+          setPrivacyDraft(Object.keys(edit).length ? { revision: profile.privacyRevision, edit } : undefined);
           setNeedsPrivacyReload(true);
           setEditingName(false);
         }
@@ -179,6 +194,8 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
     try {
       const current = await profileApi.reloadPrivacy(signal);
       if (signal.aborted) return;
+      const edit = remainingReductions(privacyDraft?.edit, current);
+      setPrivacyDraft(Object.keys(edit).length ? { revision: current.privacyRevision, edit } : undefined);
       onSave(current);
       setNeedsPrivacyReload(false);
       setNotice('Đã tải lại hồ sơ. Em có thể chọn lại quyền chia sẻ.');
@@ -206,7 +223,7 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       const image = await context.renderAsync();
       const file = await image.saveAsync({ format: SaveFormat.PNG });
       if (signal.aborted) return;
-      const next = await profileApi.uploadPhoto(file.uri, signal, await session);
+      const next = await profileApi.uploadPhoto(file.uri, signal, await session, profile);
       if (!signal.aborted) {
         const privacyNotice = keepPrivacyReductions(next);
         onSave(next);
@@ -216,6 +233,67 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       if (!signal.aborted) { setPhotoFailed(true); setError('Chưa cập nhật được ảnh. Em kiểm tra ảnh và kết nối rồi thử lại nhé.'); }
     }
     finally { lock.current = false; if (!signal.aborted) setBusy(false); }
+  };
+  const wantsDefaultSource = profile.useDefaultAvatar === false;
+  const supportsAvatarSource = profile.useDefaultAvatar !== undefined;
+  const oldApiShowsPhoto = profile.useDefaultAvatar === undefined && Boolean(profile.avatarPhoto || profile.googleLinked);
+  const canSwitchAvatarSource = canExpandSharing && !needsPrivacyReload;
+  const canSaveAvatar = Boolean(avatarChoice && !oldApiShowsPhoto && (!supportsAvatarSource || canSwitchAvatarSource)
+    && (wantsDefaultSource || avatarChoice.id !== profile.avatar));
+  const openAvatarPicker = () => {
+    if (lock.current) return;
+    setAvatarError('');
+    setAvatarChoice({ id: findDefaultAvatar(profile.avatar).id, revision: profile.privacyRevision });
+  };
+  const closeAvatarPicker = () => {
+    if (lock.current) return;
+    setAvatarChoice(undefined);
+    setAvatarError('');
+  };
+  const saveAvatar = async (reusePhoto = false) => {
+    if (lock.current || (reusePhoto ? !canSwitchAvatarSource || !profile.hasSavedAvatarPhoto : !canSaveAvatar || !avatarChoice)) return;
+    const sourceChanged = reusePhoto || wantsDefaultSource;
+    if (!reusePhoto && supportsAvatarSource && avatarChoice?.revision !== profile.privacyRevision) {
+      setAvatarChoice(current => current && { ...current, revision: profile.privacyRevision });
+      setAvatarError('Ảnh hoặc quyền riêng tư vừa thay đổi. Em kiểm tra rồi bấm Lưu avatar để xác nhận lại nhé.');
+      return;
+    }
+    const signal = lifetime.current.signal;
+    const edit: ProfileEdit = {};
+    if (!reusePhoto && avatarChoice && avatarChoice.id !== profile.avatar) edit.avatar = avatarChoice.id;
+    if (sourceChanged) edit.useDefaultAvatar = !reusePhoto;
+    // A concurrent restore must not turn a successful avatar change into a still-visible photo.
+    if (supportsAvatarSource) edit.privacyRevision = profile.privacyRevision;
+    lock.current = true;
+    setBusy(true); setError(''); setAvatarError(''); setNotice(''); setPhotoFailed(false);
+    try {
+      const next = await profileApi.update(edit, signal);
+      if (signal.aborted) return;
+      const privacyNotice = next.privacyRevision !== profile.privacyRevision ? keepPrivacyReductions(next) : '';
+      onSave(next);
+      setAvatarChoice(undefined);
+      setNotice([reusePhoto ? 'Đã dùng lại ảnh hồ sơ.' : 'Đã lưu avatar của em.', privacyNotice].filter(Boolean).join(' '));
+    } catch (failure) {
+      if (signal.aborted) return;
+      const problem = failure as { code?: string; currentProfile?: StudentProfile } | null;
+      let message = 'Chưa xác nhận được avatar. Em kiểm tra kết nối rồi thử lại nhé.';
+      if (problem?.currentProfile) {
+        const current = problem.currentProfile;
+        if (current.privacyRevision !== profile.privacyRevision) keepPrivacyReductions(current);
+        onSave(current);
+        setAvatarChoice(choice => choice && { ...choice, revision: current.privacyRevision });
+      }
+      if (problem?.code === 'PROFILE_PRIVACY_CONFLICT') {
+        message = problem.currentProfile
+          ? 'Ảnh hoặc quyền riêng tư vừa thay đổi. Em kiểm tra rồi xác nhận lại nhé.'
+          : 'Em đóng bảng chọn và tải lại hồ sơ trước khi đổi ảnh nhé.';
+        if (!problem.currentProfile) setNeedsPrivacyReload(true);
+      }
+      if (reusePhoto) setError(message); else setAvatarError(message);
+    } finally {
+      lock.current = false;
+      if (!signal.aborted) setBusy(false);
+    }
   };
   return <View testID="account-profile-editor" style={[s.card, IS_STUDENT_WEB && s.webCard]}>
     {IS_STUDENT_WEB && <Text accessibilityRole="header" aria-level={2} style={s.heading}>Thông tin học sinh</Text>}
@@ -236,6 +314,12 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
           <Ionicons name="create-outline" size={22} color={COLORS.primaryDark} accessible={false} />
         </Pressable>
       </View>
+    </View>
+    <View style={s.avatarActions}>
+      <AppButton title="Chọn avatar mặc định" variant="secondary" disabled={busy} onPress={openAvatarPicker}
+        icon={<Ionicons name="person-circle-outline" size={20} color={COLORS.primaryDark} accessible={false} aria-hidden />} />
+      {profile.useDefaultAvatar && profile.hasSavedAvatarPhoto && <AppButton title="Dùng lại ảnh hồ sơ" variant="ghost"
+        disabled={busy || !canSwitchAvatarSource} onPress={() => { void saveAvatar(true); }} />}
     </View>
     <View style={s.divider} />
     <View style={s.privacy}>
@@ -270,8 +354,17 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
         onPress: () => { void (photoFailed ? choosePhoto() : save()); }, disabled: busy }] : []} />
       : <Text nativeID="account-editor-error" accessibilityRole="alert" style={s.error}>{error}</Text>)}
     {notice !== '' && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
+    {outdatedConsent && !needsPrivacyReload && <Text accessibilityLiveRegion="polite" style={s.hint}>Quyền riêng tư vừa thay đổi. Em cần chọn lại nếu muốn mở thêm quyền chia sẻ.</Text>}
     <AppButton title="Lưu thay đổi" loading={busy} loadingTitle="Đang cập nhật…" disabled={!dirty} onPress={() => { void save(); }} />
     {!dirty && !notice && !needsPrivacyReload && <Text style={s.hint}>Thông tin của em đã được lưu.</Text>}
+    {avatarChoice && <AvatarPicker selected={avatarChoice.id} busy={busy} canSave={canSaveAvatar}
+      message={oldApiShowsPhoto || (supportsAvatarSource && !canSwitchAvatarSource)
+        ? 'Em tải lại hồ sơ trên bản ứng dụng mới để chuyển sang avatar mặc định nhé.'
+        : wantsDefaultSource && profile.avatarPhoto
+          ? 'Avatar sẽ thay ảnh đang hiển thị. Ảnh cũ vẫn được lưu riêng và sẽ ngừng chia sẻ trên bảng xếp hạng.'
+          : undefined}
+      error={avatarError} onSelect={id => { setAvatarChoice({ ...avatarChoice, id }); setAvatarError(''); }}
+      onSave={() => { void saveAvatar(); }} onClose={closeAvatarPicker} />}
     {editingName ? <LessonSheet title="Đổi tên của em" compact onClose={() => { if (!busy) { setNameDraft(undefined); setEditingName(false); setError(''); } }}>
       <TextInput accessibilityLabel="Tên hiển thị" aria-describedby={error ? 'account-name-help account-name-error' : 'account-name-help'} aria-invalid={Boolean(error) && invalidName} autoFocus autoComplete="name" style={s.input} editable={!busy}
         value={nameInput} onChangeText={next => { setNameDraft(next); setError(''); setNotice(''); }} />
@@ -361,6 +454,7 @@ const s = StyleSheet.create({
   avatarFocus: { outlineStyle: 'solid', outlineColor: COLORS.primaryDark, outlineWidth: 2, outlineOffset: 3 },
   avatarOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 54, backgroundColor: '#171044A6', alignItems: 'center', justifyContent: 'center', gap: 3 },
   avatarOverlayText: { fontFamily: FONTS.bold, fontSize: 11, color: '#FFF' }, cameraBadge: { position: 'absolute', right: 1, bottom: 1, width: 25, height: 25, borderRadius: 13, backgroundColor: COLORS.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.border },
+  avatarActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   nameRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }, nameCopy: { flex: 1, minWidth: 0 }, editName: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   name: { fontFamily: FONTS.extraBold, fontSize: 23, lineHeight: 30, color: COLORS.textPrimary }, heading: { fontFamily: FONTS.bold, fontSize: 18, color: COLORS.textPrimary, flexShrink: 1 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: 10 }, label: { fontFamily: FONTS.bold, fontSize: 14, color: COLORS.textPrimary },

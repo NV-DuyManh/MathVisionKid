@@ -1,12 +1,13 @@
 import { test, expect, login, profile, sites } from './fixtures.mjs';
 
-test('admin restores a filtered page after viewing user details and resets it when changing size', async ({ page, app }) => {
+test('admin preserves filters through navigation, page size changes and account status changes', async ({ page, app }) => {
   const searchTerm = '@pagination.example.test';
-  const users = Array.from({ length: 25 }, (_, index) => ({
+  const users = Array.from({ length: 21 }, (_, index) => ({
     ...profile('STUDENT'),
     userId: `pupil-${index + 1}`,
     displayName: `Học sinh ${index + 1}`,
     email: `pupil-${index + 1}${searchTerm}`,
+    createdAt: new Date(Date.UTC(2026, 0, 21 - index)).toISOString(),
     active: false,
   }));
   users.push(
@@ -25,7 +26,7 @@ test('admin restores a filtered page after viewing user details and resets it wh
       (!role || user.role === role) &&
       (active === null || String(user.active) === active) &&
       (!query || user.displayName.toLowerCase().includes(query) || user.email.toLowerCase().includes(query)),
-    );
+    ).sort((first, second) => second.createdAt.localeCompare(first.createdAt) || second.userId.localeCompare(first.userId));
     return json({
       content: matching.slice(pageIndex * size, (pageIndex + 1) * size),
       totalElements: matching.length,
@@ -35,6 +36,10 @@ test('admin restores a filtered page after viewing user details and resets it wh
     });
   });
   app.responses.set('GET /admin/users/pupil-21', ({ json }) => json({ ...users[20], classes: [] }));
+  app.responses.set('POST /admin/users/pupil-21/enable', ({ json }) => {
+    users[20].active = true;
+    return json({});
+  });
 
   await login(page, 'ADMIN');
   await page.goto(`${sites.admin.origin}/users`);
@@ -56,7 +61,7 @@ test('admin restores a filtered page after viewing user details and resets it wh
   const detail = page.getByRole('link', { name: 'Xem chi tiết Học sinh 21', exact: true });
   const expectSecondPage = async () => {
     await expect(detail).toBeVisible();
-    await expect(page.getByText('21–25 / 25', { exact: true })).toBeVisible();
+    await expect(page.getByText('21–21 / 21', { exact: true })).toBeVisible();
     await expect(pageSize).toHaveText('20');
     await expect(roleFilter).toHaveText('Học sinh');
     await expect(activeFilter).toHaveText('Đã bị khóa');
@@ -83,8 +88,29 @@ test('admin restores a filtered page after viewing user details and resets it wh
     request.method === 'GET' && request.path === '/admin/users',
   ).at(-1)?.query).toEqual({ role: 'STUDENT', active: 'false', query: searchTerm, page: '0', size: '50' });
   await expect(page.getByRole('link', { name: 'Xem chi tiết Học sinh 1', exact: true })).toBeVisible();
-  await expect(page.getByText('1–25 / 25', { exact: true })).toBeVisible();
+  await expect(page.getByText('1–21 / 21', { exact: true })).toBeVisible();
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
     role: 'STUDENT', active: 'false', size: '50',
   });
+
+  await page.goBack();
+  await expectSecondPage();
+  await detail.click();
+  await page.getByRole('button', { name: 'Mở tài khoản', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+  await expect(page.getByText('Đã lưu thay đổi thành công.', { exact: true })).toBeVisible();
+  const beforeReturn = app.requests.length;
+  await page.getByRole('link', { name: 'Danh sách người dùng', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Xem chi tiết Học sinh 1', exact: true })).toBeVisible();
+  await expect(page.getByText('1–20 / 20', { exact: true })).toBeVisible();
+  await expect(detail).toHaveCount(0);
+  await expect(search).toHaveValue(searchTerm);
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+    role: 'STUDENT', active: 'false', size: '20',
+  });
+  expect(app.requests.slice(beforeReturn).filter(request =>
+    request.method === 'GET' && request.path === '/admin/users',
+  ).map(request => request.query)).toEqual(['1', '0'].map(page => ({
+    role: 'STUDENT', active: 'false', query: searchTerm, page, size: '20',
+  })));
 });

@@ -136,7 +136,7 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
     {!desktopWeb && <Text style={styles.pageTitle} accessibilityRole="header">Trang chủ</Text>}
     {!desktopWeb && <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Trang cá nhân của em" onPress={accountAction} style={styles.avatar}>
-        <StudentAvatar id={profile.value?.avatar ?? 'rocket'} photo={profile.value?.avatarPhoto} size={44} />
+        {profile.value && <StudentAvatar id={profile.value.avatar} photo={profile.value.avatarPhoto} size={44} />}
       </Pressable>
       <View style={styles.headerCopy}>
         <Text style={styles.welcome}>Chào mừng trở lại,</Text>

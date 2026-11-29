@@ -10,6 +10,12 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Opt-in, real Flyway upgrade with existing data. Never touches the public app schema. */
 @EnabledIfEnvironmentVariable(named = "MATHVISION_POSTGRES_UPGRADE", matches = "true")
 class PostgresUpgradeTest {
+    private static final UUID V45_PRIVACY_REVISION = UUID.fromString("73f1b538-5208-4bb7-a227-f4e96f3c8c15");
+
+    @Test void upgradeFrom45PreservesPhotoConsentAndEnforcesTheNewSourceInvariant() throws Exception {
+        verifyUpgrade("45");
+    }
+
     @Test void upgradeFrom44KeepsExistingPhotoConsent() throws Exception {
         verifyUpgrade("44");
     }
@@ -83,8 +89,11 @@ class PostgresUpgradeTest {
                     if (Integer.parseInt(startingVersion) >= 41) {
                         sql.execute("UPDATE student_profile_preferences SET achievement_path='RANK', achievement_path_changed_at=now() WHERE student_id='"+id+"'");
                     }
-                    if ("44".equals(startingVersion)) {
+                    if (Integer.parseInt(startingVersion) >= 44) {
                         sql.execute("UPDATE student_profile_preferences SET leaderboard_avatar='https://lh3.googleusercontent.com/a/synthetic' WHERE student_id='"+id+"'");
+                    }
+                    if ("45".equals(startingVersion)) {
+                        sql.execute("UPDATE student_profile_preferences SET privacy_revision='" + V45_PRIVACY_REVISION + "' WHERE student_id='" + id + "'");
                     }
                     sql.execute("INSERT INTO student_game_runs(id,student_id,level,started_at,activity_day,seed,answered,correct,last_answer)"
                             + " VALUES ('"+game+"','"+id+"',5,now(),CURRENT_DATE,12,2,1,10)");
@@ -99,8 +108,8 @@ class PostgresUpgradeTest {
                 sql.execute("INSERT INTO student_quizzes(id,student_id,source_type,source_id,source_fingerprint,topic_code,topic_name,skill_code,grade_level,question_text,unit,answer_spec,validated_solution,status,created_at,updated_at,generation_version) VALUES ('"+quiz+"','"+id+"','LESSON','source',repeat('a',64),'ADDITION','Addition','ADD',5,'2 + 2 = ?','','4','2 + 2 = 4','READY',now(),now(),'test')");
                 var latest = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
                 var upgrade = latest.migrate();
-                assertEquals(45 - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
-                assertEquals("45", latest.info().current().getVersion().getVersion());
+                assertEquals(46 - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
+                assertEquals("46", latest.info().current().getVersion().getVersion());
                 assertTrue(latest.validateWithResult().validationSuccessful);
                 if ("42".equals(startingVersion)) {
                     try (var row = sql.executeQuery("SELECT display_name FROM users WHERE id='" + id + "'")) {
@@ -131,12 +140,14 @@ class PostgresUpgradeTest {
                 }
                 assertEquals(0, latest.migrate().migrationsExecuted);
                 if (Integer.parseInt(startingVersion) >= 32) {
-                    try (var rows = sql.executeQuery("SELECT google_avatar_url,google_avatar_enabled,leaderboard_avatar,privacy_revision FROM student_profile_preferences WHERE student_id='" + id + "'")) {
+                    try (var rows = sql.executeQuery("SELECT google_avatar_url,google_avatar_enabled,leaderboard_avatar,privacy_revision,use_default_avatar FROM student_profile_preferences WHERE student_id='" + id + "'")) {
                         assertTrue(rows.next());
                         assertNull(rows.getString(1));
                         assertTrue(rows.getBoolean(2));
-                        assertEquals("44".equals(startingVersion) ? "https://lh3.googleusercontent.com/a/synthetic" : null, rows.getString(3));
+                        assertEquals(Integer.parseInt(startingVersion) >= 44 ? "https://lh3.googleusercontent.com/a/synthetic" : null, rows.getString(3));
                         assertNotNull(rows.getObject(4, UUID.class));
+                        assertFalse(rows.getBoolean(5));
+                        if ("45".equals(startingVersion)) assertEquals(V45_PRIVACY_REVISION, rows.getObject(4, UUID.class));
                     }
                     try (var rows = sql.executeQuery("SELECT leaderboard_visible,leaderboard_name_hidden FROM student_profile_preferences WHERE student_id='"+id+"'")) {
                         assertTrue(rows.next()); assertTrue(rows.getBoolean(1)); assertTrue(rows.getBoolean(2));
@@ -161,6 +172,12 @@ class PostgresUpgradeTest {
                     sql.execute("UPDATE student_profile_preferences SET leaderboard_name_hidden=false WHERE student_id='"+id+"'");
                 }
                 sql.execute("INSERT INTO student_profile_photos(student_id,image_bytes,updated_at) VALUES ('"+id+"',decode('ffd8ffe0','hex'),now())");
+                if ("45".equals(startingVersion)) {
+                    var failure = assertThrows(java.sql.SQLException.class,
+                            () -> sql.execute("UPDATE student_profile_preferences SET use_default_avatar=true WHERE student_id='" + id + "'"));
+                    assertEquals("23514", failure.getSQLState());
+                    sql.execute("UPDATE student_profile_preferences SET use_default_avatar=true, leaderboard_avatar=NULL WHERE student_id='" + id + "'");
+                }
                 if (Integer.parseInt(startingVersion) >= 38) {
                     try (var rows = sql.executeQuery("SELECT pin_hash,daily_minutes,game_stars,game_minutes FROM student_parent_control WHERE student_id='"+id+"'")) {
                         assertTrue(rows.next()); assertEquals("synthetic-hash", rows.getString(1));
@@ -194,8 +211,10 @@ class PostgresUpgradeTest {
                     assertTrue(rows.next()); assertEquals(1, rows.getInt(1)); assertFalse(rows.next());
                 }
                 if (Integer.parseInt(startingVersion) >= 32) {
-                    try (var rows = sql.executeQuery("SELECT leaderboard_visible,leaderboard_name_hidden FROM student_profile_preferences WHERE student_id='"+id+"'")) {
+                    try (var rows = sql.executeQuery("SELECT leaderboard_visible,leaderboard_name_hidden,use_default_avatar,leaderboard_avatar FROM student_profile_preferences WHERE student_id='"+id+"'")) {
                         assertTrue(rows.next()); assertTrue(rows.getBoolean(1)); assertFalse(rows.getBoolean(2));
+                        assertEquals("45".equals(startingVersion), rows.getBoolean(3));
+                        if ("45".equals(startingVersion)) assertNull(rows.getString(4));
                     }
                     try (var rows = sql.executeQuery("SELECT SUM(stars) FROM student_verified_activities WHERE student_id='"+id+"'")) {
                         assertTrue(rows.next()); assertEquals(1, rows.getLong(1));

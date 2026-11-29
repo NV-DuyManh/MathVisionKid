@@ -156,6 +156,55 @@ class StudentProfilePostgresConcurrencyTest {
         }
     }
 
+    @Test
+    void googleCaptureWaitingForDefaultSelectionCannotRestoreThePhotoOrItsConsent() throws Exception {
+        var pupil = student("Synthetic Default Pupil");
+        var peer = student("Synthetic Default Peer");
+        String email = pupil.getEmail();
+        profiles.captureGoogleAvatar(pupil.getId(), ORIGINAL_PHOTO);
+        rewards.record(pupil.getId(), StudentRewards.Source.QUIZ, "privacy-default-race", "privacy-default-race");
+        var before = profiles.update(email, new ProfileDtos.Edit(null, null, true, null,
+                null, null, true, profiles.get(email).privacyRevision()));
+        assertTrue(before.leaderboardPhotoVisible());
+        var capturePid = new CompletableFuture<Integer>();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending = transactions.execute(selectTransaction -> {
+                db.execute("SET LOCAL lock_timeout = '20s'");
+                int selectionPid = db.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                var selected = profiles.update(email, new ProfileDtos.Edit(null, "owl", null, null,
+                        null, null, null, before.privacyRevision(), true));
+                assertNull(selected.avatarPhoto());
+                assertNotEquals(before.privacyRevision(), selected.privacyRevision());
+                var capture = executor.submit(() -> transactions.executeWithoutResult(captureTransaction -> {
+                    db.execute("SET LOCAL lock_timeout = '20s'");
+                    capturePid.complete(db.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    profiles.captureGoogleAvatar(pupil.getId(), ORIGINAL_PHOTO + "-later");
+                }));
+                int waitingPid = capturePid.orTimeout(10, TimeUnit.SECONDS).join();
+                assertNotEquals(selectionPid, waitingPid);
+                awaitStudentLock(selectionPid, waitingPid);
+                return capture;
+            });
+            pending.get(10, TimeUnit.SECONDS);
+        }
+        var current = profiles.get(email);
+        assertEquals("owl", current.avatar());
+        assertTrue(current.useDefaultAvatar());
+        assertTrue(current.hasSavedAvatarPhoto());
+        assertNull(current.avatarPhoto());
+        assertFalse(current.leaderboardPhotoVisible());
+        assertThrows(ApiException.class, () -> profiles.update(email, new ProfileDtos.Edit("Uncommitted Name", "cat",
+                null, null, null, null, true, before.privacyRevision())));
+        assertEquals(current, profiles.get(email));
+        assertEquals(ORIGINAL_PHOTO, db.queryForObject("""
+                SELECT google_avatar_url FROM student_profile_preferences WHERE student_id = ?
+                """, String.class, pupil.getId()));
+        var entry = profiles.leaderboard(peer.getEmail(), null, true).entries().stream()
+                .filter(row -> current.publicAlias().equals(row.alias())).findFirst().orElseThrow();
+        assertEquals("owl", entry.avatar());
+        assertNull(entry.avatarPhoto());
+    }
+
     private void awaitStudentLock(int holderPid, int waiterPid) {
         await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> Boolean.TRUE.equals(db.queryForObject("""
                 SELECT ? = ANY(pg_blocking_pids(?)) AND EXISTS (

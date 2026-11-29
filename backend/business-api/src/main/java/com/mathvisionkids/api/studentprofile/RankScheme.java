@@ -19,7 +19,7 @@ final class RankScheme {
                 p.leaderboardVisible(), p.publicAlias(), p.selectedTitle(), p.stars(), rank,
                 "Huyền Thoại".equals(p.highestRank()) ? "Thách Đấu" : rank.name(), p.position(), p.stats(),
                 p.titles(), p.history(), p.avatarPhoto(), p.passwordLoginAvailable(), p.leaderboardNameHidden(), p.googleLinked(),
-                p.leaderboardPhotoVisible(), p.privacyRevision());
+                p.leaderboardPhotoVisible(), p.privacyRevision(), p.useDefaultAvatar(), p.hasSavedAvatarPhoto());
     }
 
     static Leaderboard board(Leaderboard board, String client) {

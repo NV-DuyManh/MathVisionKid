@@ -1,0 +1,76 @@
+{
+  "size": 384,
+  "format": "WebP with alpha",
+  "assets": [
+    {
+      "id": "star",
+      "file": "avatar-star.webp",
+      "bytes": 53380,
+      "sha256": "29b19149428e11ba550b45990855fefa43d494b054df91e590d4acd8674734c0",
+      "sourceSha256": "b29a7d4cde83409c6492661bd0bfa619e6f4482174372dbaaee3268c023e4888"
+    },
+    {
+      "id": "planet",
+      "file": "avatar-planet.webp",
+      "bytes": 57176,
+      "sha256": "83a6426fc4c8e4cac5bda36a8507d18bec699ac2f0caede4ee992b3966aad527",
+      "sourceSha256": "dce63ba62b46940ffcf8f0b2ed2276564857dbc320c0ba5cb2215d61c6a531ad"
+    },
+    {
+      "id": "leaf",
+      "file": "avatar-leaf.webp",
+      "bytes": 59320,
+      "sha256": "003e6b2a26d2b3096d1918d76d34db7356d35496715cb07a0e7dab4b41123bac",
+      "sourceSha256": "661c3fb082e29f4a9fe7b4495a67bb38d3b11ae8a91bb696037caf79a39a2d90"
+    },
+    {
+      "id": "rocket",
+      "file": "avatar-rocket.webp",
+      "bytes": 64630,
+      "sha256": "7d23330fd9945f0783bca19d777c0cba0992a30a91a7f4e9a2ba56bd721ff6a5",
+      "sourceSha256": "35fee18c9f5cafdca3e507ab74a01a4f3795dc85aa3770bef52efec625eacec4"
+    },
+    {
+      "id": "moon",
+      "file": "avatar-moon.webp",
+      "bytes": 61124,
+      "sha256": "40b2ef477c40ba95f8bdb73b607d9aff168a483fe38399800151e036b970888d",
+      "sourceSha256": "57142464bf31fc0bc71fd7fc681635ee44c4a12cf3b569cf02a7332508b7c670"
+    },
+    {
+      "id": "sun",
+      "file": "avatar-sun.webp",
+      "bytes": 47062,
+      "sha256": "55fd534e082a6e156b3904e7117f09d49b8942b7427c1a36e25ff1c9ac80a2b5",
+      "sourceSha256": "ccd2a8f495b69b37256e3de9d7bca90bfe582e1fb7db93f1da5ffbec97ff6104"
+    },
+    {
+      "id": "robot",
+      "file": "avatar-robot.webp",
+      "bytes": 55286,
+      "sha256": "92aed6671c0f2110f2291f17dd96ebbf8d8d4a685513a45c02dcc34a451b6c7a",
+      "sourceSha256": "24462d3e145c4650d1d468fcb0609adc7d032648d9dd1db37c2fd31b72cff090"
+    },
+    {
+      "id": "owl",
+      "file": "avatar-owl.webp",
+      "bytes": 48392,
+      "sha256": "10b9c8d381113fa217d3e356ae6dde661f810eaf450cfb509c5b0f06b72d6eb0",
+      "sourceSha256": "4f5768b5ec5234230e8cba76b3f03734e0e61e61b196b2ca1c61c361540b5c4d"
+    },
+    {
+      "id": "cat",
+      "file": "avatar-cat.webp",
+      "bytes": 48830,
+      "sha256": "704cbb2158a292cf291d1f07928695442d785d5cfb6f00d0653ffcd2901ca345",
+      "sourceSha256": "ee2060788d6a5ab5a75a6b932b1f511c580c54cc9463332a96ad728428ada000"
+    },
+    {
+      "id": "rabbit",
+      "file": "avatar-rabbit.webp",
+      "bytes": 40328,
+      "sha256": "f2b8a3b649a2982bb50294405fda2dacee3555aeef14f8323cacbb0d6f44cb9e",
+      "sourceSha256": "ecd19296534eac0991d6c871fef1102e3f6687aabd8992778eafe67997e9247d"
+    }
+  ]
+}

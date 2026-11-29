@@ -13,6 +13,8 @@ export type StudentProfile = {
   classrooms: { id: string; name: string }[];
   avatar: string;
   avatarPhoto?: string | null;
+  useDefaultAvatar?: boolean;
+  hasSavedAvatarPhoto?: boolean;
   passwordLoginAvailable?: boolean;
   googleLinked?: boolean;
   leaderboardVisible: boolean;
@@ -29,7 +31,7 @@ export type StudentProfile = {
   titles: StudentTitle[];
   history: StarActivity[];
 };
-export type ProfileEdit = Partial<Pick<StudentProfile, 'displayName' | 'avatar' | 'selectedTitle' |
+export type ProfileEdit = Partial<Pick<StudentProfile, 'displayName' | 'avatar' | 'selectedTitle' | 'useDefaultAvatar' |
   'leaderboardVisible' | 'leaderboardNameHidden' | 'leaderboardPhotoVisible' | 'privacyRevision'>>
   & { removePhoto?: boolean };
 export type Leaderboard = {
@@ -60,6 +62,10 @@ function isProfile(value: unknown): value is Omit<StudentProfile, 'privacyRevisi
     && typeof value.leaderboardPhotoVisible === 'boolean' && typeof value.publicAlias === 'string'
     && (value.gradeLevel === null || isNumber(value.gradeLevel)) && isNullableString(value.joinedAt)
     && isNullableString(value.selectedTitle) && (value.avatarPhoto === undefined || isNullableString(value.avatarPhoto))
+    && (value.useDefaultAvatar === undefined
+      ? value.hasSavedAvatarPhoto === undefined
+      : typeof value.useDefaultAvatar === 'boolean' && typeof value.hasSavedAvatarPhoto === 'boolean'
+        && (!value.useDefaultAvatar || (value.avatarPhoto == null && value.leaderboardPhotoVisible === false)))
     && (value.passwordLoginAvailable === undefined || typeof value.passwordLoginAvailable === 'boolean')
     && (value.googleLinked === undefined || typeof value.googleLinked === 'boolean')
     && isNumber(value.stars) && typeof value.highestRank === 'string' && (value.position === null || isNumber(value.position))
@@ -119,22 +125,35 @@ export const profileApi = {
         code: 'PROFILE_PRIVACY_CONFLICT', currentProfile,
       });
     }
-    const matchesPrivacy = (value: StudentProfile | undefined): value is StudentProfile => value !== undefined
-      && (edit.privacyRevision === undefined || value.privacyRevision !== undefined)
+    const matchesPrivacy = (value: StudentProfile) =>
+      (edit.privacyRevision === undefined || value.privacyRevision !== undefined)
       && (edit.leaderboardVisible === undefined || value.leaderboardVisible === edit.leaderboardVisible)
       && (edit.leaderboardNameHidden === undefined || value.leaderboardNameHidden === edit.leaderboardNameHidden)
       && (edit.leaderboardPhotoVisible === undefined || value.leaderboardPhotoVisible === edit.leaderboardPhotoVisible);
+    const matchesAvatar = (value: StudentProfile) =>
+      (edit.avatar === undefined || value.avatar === edit.avatar) &&
+      (edit.avatar === undefined || edit.privacyRevision === undefined || edit.useDefaultAvatar !== undefined || value.useDefaultAvatar === true) &&
+      (!edit.removePhoto || (value.avatarPhoto == null && !value.hasSavedAvatarPhoto && !value.leaderboardPhotoVisible)) &&
+      (edit.useDefaultAvatar === undefined ||
+        (value.useDefaultAvatar === edit.useDefaultAvatar && value.privacyRevision !== undefined
+          && value.privacyRevision !== edit.privacyRevision && !value.leaderboardPhotoVisible
+          && (edit.useDefaultAvatar ? value.avatarPhoto == null : Boolean(value.avatarPhoto))));
+    const matchesName = (value: StudentProfile) => edit.displayName === undefined || value.displayName === edit.displayName;
     // Confirm the stored edit when the update response omits fields or returns an older value.
-    if (!next?.privacyRevision || !matchesPrivacy(next) || (edit.displayName !== undefined && next.displayName !== edit.displayName)) {
+    if (!next?.privacyRevision || !matchesPrivacy(next) || !matchesAvatar(next) || !matchesName(next)) {
       next = await readProfile(config);
     }
-    if (!matchesPrivacy(next)) throw Object.assign(new Error('Chưa xác nhận được quyền riêng tư đã lưu.'), { code: 'PROFILE_PRIVACY_UNCONFIRMED' });
-    if (edit.displayName !== undefined && next.displayName !== edit.displayName) {
+    if (!next || !matchesPrivacy(next)) throw Object.assign(new Error('Chưa xác nhận được quyền riêng tư đã lưu.'), { code: 'PROFILE_PRIVACY_UNCONFIRMED' });
+    if (!matchesAvatar(next)) {
+      throw Object.assign(new Error('Chưa xác nhận được avatar đã lưu.'), { code: 'PROFILE_AVATAR_UNCONFIRMED', currentProfile: next });
+    }
+    if (!matchesName(next)) {
       throw Object.assign(new Error('Chưa xác nhận được tên hiển thị đã lưu.'), { code: 'PROFILE_NAME_UNCONFIRMED' });
     }
     return next;
   },
-  async uploadPhoto(uri: string, signal: AbortSignal, expectedSession?: string | null) {
+  async uploadPhoto(uri: string, signal: AbortSignal, expectedSession?: string | null,
+    previous?: Pick<StudentProfile, 'privacyRevision' | 'avatarPhoto'>) {
     const identity = expectedSession === undefined ? await tokenStorage.getSessionId() : expectedSession;
     const form = new FormData();
     if (Platform.OS === 'web') {
@@ -144,8 +163,13 @@ export const profileApi = {
     } else form.append('file', { uri, name: 'avatar.png', type: 'image/png' } as any);
     const config = { signal, _identity: identity, transformRequest: [(value: unknown) => value], headers: { ...rankHeaders, 'Content-Type': undefined } };
     const updated = parseProfile((await apiClient.put<unknown>(root + '/profile/photo', form, config)).data);
-    const profile = updated?.privacyRevision ? updated : await readProfile({ signal, _identity: identity, headers: rankHeaders });
-    if (!profile?.avatarPhoto || profile.leaderboardPhotoVisible) throw new Error('Chưa xác nhận được ảnh đã cập nhật.');
+    const confirmsUpload = (value: StudentProfile | undefined): value is StudentProfile =>
+      Boolean(value?.avatarPhoto && /^data:image\/(?:jpeg|png);base64,/.test(value.avatarPhoto)
+        && !value.leaderboardPhotoVisible && !value.useDefaultAvatar
+        && (!previous?.privacyRevision || (value.privacyRevision && value.privacyRevision !== previous.privacyRevision)));
+    if (updated?.privacyRevision && confirmsUpload(updated)) return updated;
+    const profile = await readProfile({ signal, _identity: identity, headers: rankHeaders });
+    if (!confirmsUpload(profile) || profile.avatarPhoto === previous?.avatarPhoto) throw new Error('Chưa xác nhận được ảnh đã cập nhật.');
     return profile;
   },
   async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true) {

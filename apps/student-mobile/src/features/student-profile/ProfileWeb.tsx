@@ -29,8 +29,8 @@ export function ProfileIdentity({ owner, counts, wide, desktopWeb = false, canOp
     <LinearGradient colors={['#FCFAFF', '#EDE3FD', '#D8C7F8']} start={{ x: 0, y: .3 }} end={{ x: 1, y: .8 }}
       style={[styles.hero, wide && styles.heroWide]}>
       <View style={styles.identity}>
-        <View style={styles.avatar}>{desktopWeb && !value ? <View style={{ width: wide ? 64 : 52, height: wide ? 64 : 52 }} /> :
-          <StudentAvatar id={value?.avatar ?? 'star'} photo={value?.avatarPhoto} size={wide ? 64 : 52} />}</View>
+        <View style={styles.avatar}>{value ? <StudentAvatar id={value.avatar} photo={value.avatarPhoto} size={wide ? 64 : 52} />
+          : <View style={{ width: wide ? 64 : 52, height: wide ? 64 : 52 }} />}</View>
         <View style={styles.heroInfo}>
           <Text accessibilityRole="header" style={styles.heroName}>{value?.displayName || 'Hồ sơ học tập'}</Text>
           {value?.gradeLevel && <Text style={styles.heroSub}>Khối {value.gradeLevel}</Text>}

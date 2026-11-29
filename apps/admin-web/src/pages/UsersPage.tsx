@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -47,11 +47,11 @@ export function UsersPage() {
   const page = Number.isSafeInteger(rawPage) && rawPage >= 0 ? rawPage : 0;
   const requestedSize = Number(params.get('size'));
   const size = PAGE_SIZE_OPTIONS.includes(requestedSize) ? requestedSize : DEFAULT_PAGE_SIZE;
-  const setPage = (value: number) => setParams(prev => {
+  const setPage = useCallback((value: number, replace = false) => setParams(prev => {
     const next = new URLSearchParams(prev);
     if (value) next.set('page', String(value)); else next.delete('page');
     return next;
-  }, { state });
+  }, { replace, state }), [setParams, state]);
   const setFilter = (key: 'role' | 'active', value: string) => setParams(prev => {
     const next = new URLSearchParams(prev);
     if (value) next.set(key, value); else next.delete(key);
@@ -76,6 +76,13 @@ export function UsersPage() {
         size,
       }),
   });
+  const lastPage = users.data ? Math.max(0, users.data.totalPages - 1) : page;
+  const pageOutOfRange = page > lastPage;
+  useEffect(() => {
+    if (users.isSuccess && !users.isFetching && pageOutOfRange) {
+      setPage(lastPage, true);
+    }
+  }, [lastPage, pageOutOfRange, setPage, users.isFetching, users.isSuccess]);
 
   return (
     <Box>
@@ -116,7 +123,7 @@ export function UsersPage() {
           }}
         />
 
-        <Card aria-busy={users.isFetching}>
+        <Card aria-busy={users.isFetching || pageOutOfRange}>
           <Box
             component="form"
             className="filter-bar"
@@ -199,7 +206,7 @@ export function UsersPage() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {users.isLoading ? (
+                    {users.isLoading || pageOutOfRange ? (
                       <TableSkeleton rows={5} columns={6} />
                     ) : users.data?.content.length ? (
                       users.data.content.map((user) => (
@@ -268,9 +275,9 @@ export function UsersPage() {
                   </TableBody>
                 </Table>
               </LedgerTable>
-              <TablePagination
+              {users.data && !pageOutOfRange && <TablePagination
                 component="div"
-                count={users.data?.totalElements || 0}
+                count={users.data.totalElements}
                 page={page}
                 onPageChange={(_, p) => setPage(p)}
                 rowsPerPage={size}
@@ -284,7 +291,7 @@ export function UsersPage() {
                     return next;
                   }, { state });
                 }}
-              />
+              />}
             </>
           )}
         </Card>
