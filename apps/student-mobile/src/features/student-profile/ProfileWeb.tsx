@@ -53,7 +53,7 @@ export function ProfileIdentity({ owner, counts, wide, desktopWeb = false, canOp
       { label: 'Bài đã lưu', amount: counts?.saved, icon: 'bookmark-outline', tone: 'purple' },
       { label: 'Bài làm', amount: counts?.work, icon: 'create-outline', tone: 'blue' },
     ]} />
-    <ProfileProgress value={value} failed={failed} retry={retry} wide={wide} showEmptyChart={desktopWeb} />
+    <ProfileProgress value={value} failed={failed} retry={retry} wide={wide} showEmptyChart={desktopWeb} showLearningLinks={!IS_STUDENT_WEB} />
     {showLogout && <LogoutSheet onClose={() => setShowLogout(false)} />}
     {showParentPin && canOpenParentMode && owner && <ParentProfilePinDialog key={owner} owner={owner} onExit={() => setShowParentPin(false)} onOpen={settings => {
       storeParentModeHandoff(owner, settings);

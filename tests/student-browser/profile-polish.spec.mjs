@@ -39,6 +39,9 @@ test('empty activity keeps seven zeroes only on desktop', async ({ page, app }, 
   await expect.poll(() => app.studentProfile).toBeDefined();
   app.studentProfile.history = [];
   await page.goto(`${sites.portal.origin}/study/profile`);
+  await expect(page.getByRole('heading', { name: 'Kết quả theo hoạt động', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Tiếp tục học nhé|Bắt đầu một bài hôm nay/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Luyện Quiz', exact: true })).toHaveCount(0);
   const chart = page.getByLabel('Biểu đồ hoạt động', { exact: true });
   if (testInfo.project.name === 'desktop') {
     await expect(chart.getByLabel(/: 0 lượt nhận sao$/)).toHaveCount(7);
