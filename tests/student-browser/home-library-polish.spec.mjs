@@ -53,6 +53,33 @@ test('learning journey separates review, practice, camera and quizzes', async ({
   await expect(page.getByRole('heading', { name: 'Câu đố của em', exact: true })).toBeVisible();
 });
 
+test('compact lessons hide the scrollbar and still scroll to the last chapter', async ({ page, app }) => {
+  app.realStudent = true;
+  await page.setViewportSize({ width: 520, height: 650 });
+  await login(page, 'STUDENT');
+  await page.getByTestId('learning-journey').getByRole('button', { name: 'Luyện tập. Làm bài theo chủ đề', exact: true }).click();
+  await expect(page).toHaveURL(/\/study\/lessons/);
+
+  const title = page.getByRole('heading', { name: 'Toán lớp 5', exact: true });
+  const lastChapter = page.getByRole('button', { name: /^Chương 8:/ });
+  await expect(title).toBeVisible();
+  await expect(lastChapter).not.toBeInViewport();
+  const scrollbarWidth = await title.evaluate(element => {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (style.overflowY === 'auto' && parent.scrollHeight > parent.clientHeight) return style.scrollbarWidth;
+    }
+    return null;
+  });
+  expect(scrollbarWidth).toBe('none');
+
+  await title.hover();
+  await page.mouse.wheel(0, 1500);
+  await expect(lastChapter).toBeInViewport();
+  await lastChapter.click();
+  await expect(lastChapter).toHaveAttribute('aria-expanded', 'true');
+});
+
 test('library quick start follows the filter and disappears when no exercises match', async ({ page, app }) => {
   app.realStudent = true;
   app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'ready' }));

@@ -932,7 +932,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       contentContainerStyle={styles.desktopSourceContent} keyboardShouldPersistTaps="handled">
       {sourcePhotos}
     </ScrollView> : null}
-    {!desktop && spacious && lesson ? <ScrollView style={styles.lessonSidebar} contentContainerStyle={styles.lessonSidebarContent} showsVerticalScrollIndicator={false}>
+    {!desktop && spacious && lesson ? <ScrollView style={styles.lessonSidebar} contentContainerStyle={styles.lessonSidebarContent} showsVerticalScrollIndicator={web}>
       <Text style={styles.sidebarEyebrow}>HÀNH TRÌNH CỦA EM</Text><Text style={styles.sidebarTitle}>Hiểu từng bước</Text>
       {lesson.outline.map((title, index) => <View key={`${index}:${title}`} style={[styles.outlineRow, index === visibleStepIndex && styles.outlineCurrent]} accessible
         accessibilityLabel={`Bước ${index + 1}: ${title}. ${viewingHistory && index === visibleStepIndex ? 'Đang xem lại' : index < lesson.stepIndex ? 'Đã hoàn thành' : index === lesson.stepIndex ? 'Đang học' : 'Sắp tới'}`}>
@@ -945,7 +945,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       {!desktop && !inlineReference && problemReference ? <View style={[styles.reference, spacious && styles.referenceWide]}>{problemReference}</View> : null}
       <ScrollView ref={scroll} testID={problemColumns ? 'lesson-workspace-scroll' : 'lesson-working-area'}
         contentContainerStyle={problemColumns ? [styles.desktopLessonColumns, photoWorkspace && styles.desktopPhotoColumns] : guideContentStyle}
-        keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={problemColumns}>
+        keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={web || problemColumns}>
         {problemColumns ? <View testID="guide-source-panel" style={[styles.desktopSource, styles.desktopSourceContent]}>{problemReference}</View> : null}
         <WorkColumn {...(problemColumns ? { testID: 'lesson-working-area', style: [...guideContentStyle, styles.desktopWorkColumn] } : {})}>
         {inlineReference && problemReference}

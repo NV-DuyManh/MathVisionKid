@@ -25,7 +25,7 @@ export default function HomeScreen() {
         logFlowDomain('ACQUIRE', mode);
         router.push({ pathname: '/camera' as any, params: { mode } });
     };
-    return (<ScrollView style={[styles.container, isCompactStudentWeb(width) && styles.compactWebBackground]} onScroll={event => setHeroVisible(event.nativeEvent.contentOffset.y < 340)} scrollEventThrottle={100} contentContainerStyle={[styles.content, { flexGrow: 1, paddingTop: insets.top + 12, paddingBottom: 108 + insets.bottom }, width >= 768 && { maxWidth: width >= 1200 ? 1360 : 1040, paddingHorizontal: width >= 1200 ? 30 : 24, paddingTop: insets.top + 20, paddingBottom: 28 }, IS_STUDENT_WEB && width >= 768 && { maxWidth: '100%', paddingHorizontal: STUDENT_WEB.pageGutter }]} showsVerticalScrollIndicator={false}>
+    return (<ScrollView style={[styles.container, isCompactStudentWeb(width) && styles.compactWebBackground]} onScroll={event => setHeroVisible(event.nativeEvent.contentOffset.y < 340)} scrollEventThrottle={100} contentContainerStyle={[styles.content, { flexGrow: 1, paddingTop: insets.top + 12, paddingBottom: 108 + insets.bottom }, width >= 768 && { maxWidth: width >= 1200 ? 1360 : 1040, paddingHorizontal: width >= 1200 ? 30 : 24, paddingTop: insets.top + 20, paddingBottom: 28 }, IS_STUDENT_WEB && width >= 768 && { maxWidth: '100%', paddingHorizontal: STUDENT_WEB.pageGutter }]} showsVerticalScrollIndicator={IS_STUDENT_WEB}>
       <HomeDashboard
         userName={userName}
         heroVisible={heroVisible}
@@ -52,7 +52,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={IS_STUDENT_WEB}>
             <View style={styles.tipRow}>
               <View style={[styles.tipBullet, { backgroundColor: '#ECFDF5' }]}>
                 <Ionicons name="sunny" size={16} color="#059669"/>
@@ -111,7 +111,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
+            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={IS_STUDENT_WEB}>
             <Text style={styles.privacyModalIntro}>
               {branding.name} cam kết giữ an toàn tối đa cho học sinh:
             </Text>

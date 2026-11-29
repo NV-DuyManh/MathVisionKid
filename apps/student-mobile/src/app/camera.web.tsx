@@ -156,7 +156,7 @@ export default function WebCameraScreen() {
       ]} /> : null;
   const close = () => router.canGoBack() ? router.back() : router.replace('/(tabs)' as any);
   if (desktop && !live) return <SafeAreaView style={styles.webScreen} edges={['top', 'bottom']}>
-    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.webContent}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.webContent}>
       <View style={styles.webHeading}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Đóng máy ảnh, quay lại" onPress={close} style={styles.webBack}>
           <Ionicons name="arrow-back" size={22} color={STUDENT_WEB.primary} accessible={false} />
