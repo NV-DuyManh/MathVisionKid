@@ -5,11 +5,14 @@ These assets support the repository README and documentation. They contain real 
 | Asset | Capture / origin |
 | :--- | :--- |
 | `readme-hero.jpg` | 1600 × 860 cover rendered from `showcase.html` |
-| `screenshots/*-current.*` | November 2026 Student Web and Parent Mode screens. The student profile uses sample data. |
+| `screenshots/student-home-current.png`, `screenshots/student-home-desktop-current.jpg` | Student Web on 29 November 2026. Chromium at 390 × 900 and 1440 × 900 with a sample profile and the Câu đố and Trò chơi shortcuts. |
+| `screenshots/student-photo-current.png`, `screenshots/student-lesson-current.png` | Current crop and Math Guide screens using the owner-supplied handwritten problem from the demo gallery. The browser fixture supplies its transcription and lesson step. |
+| `screenshots/student-quiz-desktop-current.jpg`, `screenshots/student-games-desktop-current.jpg`, `screenshots/student-profile-desktop-current.jpg` | Quizzes, games and the streamlined Của em page in the same desktop browser session. |
+| Other `screenshots/*-current.*` | November 2026 Student Web and Parent Mode screens with a sample profile. |
 | `screenshots/*-web.jpg` | Student web preview at 390 × 844 on 5 October 2026 |
 | `screenshots/problem-android.png` | Original Android screenshot supplied by the project owner |
 
-See [DEMO_GUIDE.md](../DEMO_GUIDE.md#screenshot-provenance) for individual screenshot context and limitations. Empty progress is an actual initial state. The completed lesson was reached through real UI interactions with the typed sample question.
+See [DEMO_GUIDE.md](../DEMO_GUIDE.md#screenshot-provenance) for the earlier walkthrough and its screenshots. The current gallery uses browser captures from the actual application.
 
 The cover places screenshots of Student Home and a lesson in phone frames. It uses the current Portal robot and the app's Nunito fonts.
 
