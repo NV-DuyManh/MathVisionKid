@@ -483,13 +483,14 @@ def test_worker_warms_another_pupil_instead_of_waiting_for_an_existing_render(pr
     session,calls,_=prepared
     other_id='second-pupil-private-lesson-123'
     other_plan=session.plan.model_copy(deep=True)
-    other_plan.steps[0].explanation='Bài học riêng của bạn thứ hai.'
+    other_plan.steps[0].question='Hai phân số của bài thứ hai có tổng là bao nhiêu?'
     other_session=lesson.Session('pupil-b',other_plan,time.monotonic()+600,givens=session.givens)
     lesson._sessions[other_id]=other_session;lesson.present(other_id,other_session)
     media.schedule(request())
     media.schedule(media.PrepareRequest(owner=other_session.owner,sessionId=other_id,revision=0))
     first_parts=media._jobs[SESSION].scripts[0]
     other_parts=media._jobs[other_id].scripts[0]
+    assert first_parts != other_parts
     key=narration.request_key(narration.NarrationRequest(owner=session.owner,sessionId=SESSION,revision=0,paragraphs=first_parts))
     class PendingRender(Future):
         def result(self,timeout=None):

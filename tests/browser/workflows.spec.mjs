@@ -365,7 +365,8 @@ test('admin can dismiss the create-class dialog with browser Back and reopen it 
     json({ content: [], number: 0, size: 10, totalElements: 0, totalPages: 0 }));
   await login(page, 'ADMIN');
   await page.goto(`${sites.admin.origin}/classes`);
-  await page.getByRole('button', { name: 'Tạo lớp học', exact: true }).click();
+  await page.getByRole('table', { name: 'Danh sách lớp học' })
+    .getByRole('button', { name: 'Tạo lớp học', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(`${sites.admin.origin}/classes`);

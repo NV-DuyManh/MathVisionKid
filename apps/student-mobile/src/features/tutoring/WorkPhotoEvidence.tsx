@@ -113,7 +113,7 @@ function WorkPhotoSource({
         accessible accessibilityLabel="Ảnh bài em đã làm, các vùng được đánh số theo dòng bên dưới"
         onError={failImage} />
       {size ? evidence.map((item, index) => {
-        const { line, sourceText, analysis } = item;
+        const { line, analysis } = item;
         if (!validBox(line.box) || !visibleIssue(item)) return null;
         const [left, top, right, bottom] = line.box;
         const isFix = analysis.status === 'FIX';

@@ -94,6 +94,8 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
       // A peer can revoke sharing before the next visit.
       setRanking(undefined);
     };
+    // Refresh the board when the account changes how it appears in the rankings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [desktopWeb, userKey, profile.value?.leaderboardVisible, profile.value?.leaderboardNameHidden, profile.value?.publicAlias]));
   const leaders = ranking && ranking.owner === userKey
     ? ranking.data.entries.filter(entry => !entry.self || profile.value?.leaderboardVisible === true).slice(0, 3) : undefined;

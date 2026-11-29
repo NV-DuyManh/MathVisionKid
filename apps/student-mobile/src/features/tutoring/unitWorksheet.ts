@@ -1,7 +1,11 @@
 import type { NotebookQuestion } from './api/TutorService';
 
 export type WorksheetPart = { label: string; text: string };
-export type WorksheetProgress = { order: string[]; completed: string[]; active: string | null; paused: boolean };
+type RemovedPart = { label: string; index: number };
+export type WorksheetProgress = {
+  order: string[]; completed: string[]; active: string | null; paused: boolean; removed: RemovedPart[];
+};
+export type WorksheetCheckpoint = Omit<WorksheetProgress, 'removed'> & { removed?: RemovedPart[] };
 
 const letters = 'abcdefgh';
 const header = /^(?:(?:câu|bài)\s+\d+\s*[.):]?\s*)?điền số thích hợp vào chỗ (?:trống|chấm)[.:]?\s+/iu;
@@ -40,13 +44,22 @@ export function combineUnitWorksheet(questions: NotebookQuestion[]): string | nu
   return unitWorksheetParts(source).length === rows.length ? source : null;
 }
 
-export function restoreWorksheet(parts: WorksheetPart[], saved?: WorksheetProgress): WorksheetProgress {
+export function restoreWorksheet(parts: WorksheetPart[], saved?: WorksheetCheckpoint): WorksheetProgress {
   const labels = parts.map(part => part.label);
   if (!saved || !Array.isArray(saved.order) || !Array.isArray(saved.completed)
       || new Set(saved.order).size !== saved.order.length || !saved.order.every(label => labels.includes(label))
       || new Set(saved.completed).size !== saved.completed.length || !saved.completed.every(label => labels.includes(label))
       || !(saved.active === null || saved.order.includes(saved.active)) || typeof saved.paused !== 'boolean') {
-    return { order: labels, completed: [], active: null, paused: false };
+    return { order: labels, completed: [], active: null, paused: false, removed: [] };
   }
-  return saved;
+  const missing = labels.filter(label => !saved.order.includes(label));
+  const removed = saved.removed;
+  if (Array.isArray(removed) && removed.length === missing.length
+      && removed.every(item => item && missing.includes(item.label) && Number.isInteger(item.index)
+        && item.index >= 0 && item.index < labels.length)
+      && new Set(removed.map(item => item.label)).size === missing.length) {
+    return { ...saved, removed };
+  }
+  // Older drafts persisted only the visible cards. Use the source order for missing positions.
+  return { ...saved, removed: missing.reverse().map(label => ({ label, index: labels.indexOf(label) })) };
 }

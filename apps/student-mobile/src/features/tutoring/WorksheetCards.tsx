@@ -39,7 +39,8 @@ function CardLabel({ label, done }: { label: string; done: boolean }) {
 }
 
 export function WorksheetCards({ parts, progress, disabled, onChange, onChoose }: WorksheetCardsProps) {
-  const { order, completed } = progress;
+  const { order, completed, removed } = progress;
+  const latestRemoval = removed.at(-1);
   const skipped = parts.filter(part => !order.includes(part.label) && !completed.includes(part.label)).length;
   const instructions = useId();
   const list = useRef<HTMLUListElement>(null);
@@ -49,21 +50,21 @@ export function WorksheetCards({ parts, progress, disabled, onChange, onChoose }
   const drag = useRef<CardDrag>(null);
   const suppressedClick = useRef<string>(null);
   const restoredFocus = useRef<string>(null);
+  const focusUndo = useRef(false);
   const [lifted, setLifted] = useState<Pick<CardDrag, 'label' | 'box' | 'zoom'>>();
   const [target, setTarget] = useState<string>();
   const [menu, setMenu] = useState<string>();
-  const [removed, setRemoved] = useState<{ label: string; index: number }>();
   const [announcement, setAnnouncement] = useState('');
 
   useEffect(() => {
     if (restoredFocus.current) {
       focusCard(list.current, restoredFocus.current);
       restoredFocus.current = null;
+    } else if (focusUndo.current) {
+      undoButton.current?.focus({ preventScroll: true });
+      focusUndo.current = false;
     }
   }, [order]);
-  useEffect(() => {
-    if (removed) undoButton.current?.focus({ preventScroll: true });
-  }, [removed]);
 
   const targetAt = (event: React.PointerEvent<HTMLButtonElement>) => {
     const element = document.elementFromPoint(event.clientX, event.clientY);
@@ -83,10 +84,21 @@ export function WorksheetCards({ parts, progress, disabled, onChange, onChoose }
     setAnnouncement('Đã đổi chỗ ý ' + first + ' và ý ' + second + '.');
   };
   const remove = (label: string) => {
-    if (disabled) return;
-    setRemoved({ label, index: order.indexOf(label) });
-    onChange({ ...progress, order: order.filter(item => item !== label) });
+    const index = order.indexOf(label);
+    if (disabled || index < 0) return;
+    focusUndo.current = true;
+    onChange({ ...progress, order: order.filter(item => item !== label), removed: [...removed, { label, index }] });
     setAnnouncement('Đã bỏ ý ' + label + '.');
+  };
+  const undo = (all: boolean) => {
+    if (disabled || !latestRemoval) return;
+    const restored = [...order];
+    for (const { label, index } of (all ? [...removed].reverse() : [latestRemoval])) {
+      restored.splice(index, 0, label);
+    }
+    restoredFocus.current = latestRemoval.label;
+    onChange({ ...progress, order: restored, removed: all ? [] : removed.slice(0, -1) });
+    setAnnouncement(all ? 'Đã đưa tất cả các ý trở lại.' : 'Đã đưa ý ' + latestRemoval.label + ' trở lại.');
   };
 
   return <section aria-label="Các ý của bài" style={styles.section} onKeyDown={event => {
@@ -210,15 +222,11 @@ export function WorksheetCards({ parts, progress, disabled, onChange, onChoose }
       </button>
       <button type="button" style={styles.action} onClick={() => { focusCard(list.current, menu); setMenu(undefined); }}>Đóng thao tác</button>
     </div> : null}
-    {removed && !order.includes(removed.label) ? <div style={styles.caption}>
-      Đã bỏ ý {removed.label}. <button ref={undoButton} type="button" style={styles.action} disabled={disabled} onClick={() => {
-        const restored = [...order];
-        restored.splice(removed.index, 0, removed.label);
-        restoredFocus.current = removed.label;
-        onChange({ ...progress, order: restored });
-        setRemoved(undefined);
-        setAnnouncement('Đã đưa ý ' + removed.label + ' trở lại.');
-      }}>Hoàn tác</button>
+    {latestRemoval ? <div style={styles.undoActions}>
+      <span style={styles.caption}>Đã bỏ ý {latestRemoval.label}.</span>
+      <button ref={undoButton} type="button" style={styles.action} disabled={disabled} onClick={() => undo(false)}>Hoàn tác</button>
+      {removed.length > 1 ? <button type="button" style={styles.action} disabled={disabled}
+        onClick={() => undo(true)}>Hoàn tác tất cả</button> : null}
     </div> : null}
     <div aria-live="polite" style={styles.screenReader}>{announcement}</div>
   </section>;
@@ -255,6 +263,7 @@ const styles = {
     fontFamily: FONTS.extraBold, boxShadow: '0 3px 14px #39240522' },
   activeTray: { background: '#FFDAD1', borderStyle: 'solid' },
   options: { display: 'flex', flexWrap: 'wrap', gap: 6 },
+  undoActions: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   action: { border: '1px solid ' + COLORS.border, borderRadius: 7, background: COLORS.surface, color: COLORS.primaryDark,
     fontFamily: FONTS.bold, padding: '4px 8px', minHeight: 44, cursor: 'pointer' },
   screenReader: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' },

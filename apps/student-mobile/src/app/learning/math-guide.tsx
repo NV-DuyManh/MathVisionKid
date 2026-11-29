@@ -1,6 +1,6 @@
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { isCompactStudentWeb, isDesktopStudentWeb, isWideDesktopStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { ScrollViewInstance, TextInputInstance, ViewInstance } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -83,6 +83,15 @@ function startsWithFraction(step: LessonResponse['step']) {
   return step?.answerFormat === 'FRACTION' || (!!step && !step.answerFormat && (step.unit === 'phần' || /phân số|mấy phần/i.test(step.question)));
 }
 
+function LessonDockPlacement({ columns, photo = false, children }: {
+  columns: boolean; photo?: boolean; children: React.ReactNode;
+}) {
+  return columns ? <View style={[styles.desktopLessonColumns, photo && styles.desktopPhotoColumns]}>
+    <View style={styles.desktopSource} />
+    <View style={styles.flex}>{children}</View>
+  </View> : children;
+}
+
 function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
@@ -107,16 +116,23 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
     setIndex(next);
   };
   const returnToLesson = () => router.replace({ pathname: '/(tabs)/lessons', params: { lesson: example.lessonId } });
-  const reference = <LessonProblem problem={example.problem} sidePanel={desktop} />;
+  const dockId = useId();
+  const inlineReference = Platform.OS === 'web' && !isCompactStudentWeb(width) && !desktop;
+  const reference = <LessonProblem problem={example.problem} sidePanel={desktop} dockId={dockId} />;
+  const contentStyle = [styles.content, styles.webContent, spacious && styles.contentWide, desktop && styles.desktopContent];
+  const WorkColumn = desktop ? View : React.Fragment;
   return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.header, spacious && styles.headerWide]}>
       <AppHeader title={example.level === 'easy' ? 'Ví dụ dễ' : 'Ví dụ nâng cao'} showBack backFallback="/(tabs)/lessons" />
     </View>
     <View style={[styles.learningBody, spacious && styles.learningBodyWide]}>
-      {desktop && <ScrollView testID="guide-source-panel" style={styles.desktopSource} contentContainerStyle={styles.desktopSourceContent}>{reference}</ScrollView>}
       <View style={styles.flex}>
-        {!desktop && <View style={styles.reference}>{reference}</View>}
-        <ScrollView ref={scroll} testID="lesson-working-area" contentContainerStyle={[styles.content, styles.webContent, spacious && styles.contentWide, desktop && styles.desktopContent]}>
+        {!desktop && !inlineReference && <View style={styles.reference}>{reference}</View>}
+        <ScrollView ref={scroll} testID={desktop ? 'lesson-workspace-scroll' : 'lesson-working-area'}
+          contentContainerStyle={desktop ? styles.desktopLessonColumns : contentStyle}>
+          {desktop && <View testID="guide-source-panel" style={[styles.desktopSource, styles.desktopSourceContent]}>{reference}</View>}
+          <WorkColumn {...(desktop ? { testID: 'lesson-working-area', style: [...contentStyle, styles.desktopWorkColumn] } : {})}>
+          {inlineReference && reference}
           <View style={styles.progressRow}>
             <View style={styles.rail} accessibilityRole="progressbar" accessibilityLabel="Tiến trình ví dụ"
               accessibilityValue={{ min: 0, max: example.steps.length, now: index + (correct ? 1 : 0) }}>
@@ -150,8 +166,10 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
               <AppButton title="Về bài học" onPress={returnToLesson} />
             </>}
           </View>
+          </WorkColumn>
         </ScrollView>
-        <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools">
+        <LessonDockPlacement columns={desktop}>
+        <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools" nativeID={dockId}>
           <View style={styles.tools}>
             {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'help-circle-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const)
               .map(([value, icon, label]) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={label}
@@ -161,6 +179,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
               </Pressable>)}
           </View>
         </View>
+        </LessonDockPlacement>
       </View>
     </View>
     {tool && <LessonSheet compact title={{ audio: 'Nghe giảng', ask: 'Gợi ý cách làm', menu: 'Em cần gì thêm?' }[tool]} onClose={() => setTool(undefined)}>
@@ -237,6 +256,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   checkpoint: MathGuideCheckpoint | null; checkpointScope: string | null; checkpointRoute: string;
 }) {
   const router = useRouter();
+  const dockId = useId();
   const { width, height, fontScale } = useWindowDimensions();
   const spacious = width >= 1100 && fontScale <= 1.3;
   const desktop = spacious && isWideDesktopStudentWeb(width);
@@ -273,6 +293,15 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   useQuizPreparation(quizPreparationKey, problem, !worksheet && problemConfirmed && !needsSourceClarification);
   const [workConfirmed, setWorkConfirmed] = useState(checkpoint?.workConfirmed ?? (context?.workConfirmed === true));
   const [lesson, setLesson] = useState<LessonResponse | null>(null);
+  const acceptLesson = (result: LessonResponse) => {
+    setLesson(result);
+    if (!worksheet || result.status !== 'COMPLETE') return;
+    setWorksheetDraft(current => {
+      const progress = current?.problem === problem ? current.progress : null;
+      if (!progress?.active || progress.completed.includes(progress.active)) return current;
+      return { problem, progress: { ...progress, completed: [...progress.completed, progress.active] } };
+    });
+  };
   const [summaryStage, setSummaryStage] = useState<'summary' | 'solving' | undefined>();
   const [preparationPaused, setPreparationPaused] = useState(false);
   const [preparationCountdown, setPreparationCountdown] = useState<{ lesson: LessonResponse | null; remaining: number }>({ lesson: null, remaining: 0 });
@@ -353,7 +382,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           setHintPage(Math.min(checkpoint.hintPage, Math.max(0, (result.revealedHints?.length ?? 1) - 1)));
           setAnswerEdited(checkpoint.answerEdited);
         }
-        setLesson(result);
+        acceptLesson(result);
         setSummaryStage(result.revision === saved.revision ? saved.summaryStage
           : result.understandingSteps === 3 && result.stepIndex === 3 ? 'summary' : undefined);
         setFractionInput(asFraction);
@@ -394,13 +423,6 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   },[owner]);
   const lessonSessionId = lesson?.sessionId;
   const lessonStepIndex = lesson?.stepIndex;
-  const lessonComplete = lesson?.status === 'COMPLETE';
-  useLayoutEffect(() => {
-    const activePart = worksheet?.active;
-    if (lessonComplete && activePart && worksheet && !worksheet.completed.includes(activePart)) {
-      setWorksheetDraft({ problem, progress: { ...worksheet, completed: [...worksheet.completed, activePart] } });
-    }
-  }, [lessonComplete, problem, worksheet]);
   useLayoutEffect(() => {
     answerModeDrafts.current = restoredAnswerModeDrafts.current ?? { number: '', fraction: '', showingFallback: false };
     restoredAnswerModeDrafts.current = undefined;
@@ -633,7 +655,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const retryPreparation = () => {
     if (!lesson || preparationRetrySeconds > 0) return;
     void run('answer', signal => TutorService.lessonPreparation(lesson, true, signal), result => {
-      setLesson(result); setPreparationPaused(false);
+      acceptLesson(result); setPreparationPaused(false);
       setPreparationPoll(value => value + 1);
       setFractionInput(startsWithFraction(result.step));
     });
@@ -711,7 +733,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       { problemConfirmed, workConfirmed: !!confirmedWork, guidedUnderstanding: true, startWithReading: true,
         ...(selected ? { worksheetPart: selected.label } : {}) }, signal), result => {
       setProgressNotice('');
-      setLesson(result); setSummaryStage(undefined); setReviewedStep(null); setHistoryIndex(null); setSubmittedAnswers([]); setAttempt(''); setAnswerEdited(false); setAnswerModeNotice(''); setSaved(false);
+      acceptLesson(result); setSummaryStage(undefined); setReviewedStep(null); setHistoryIndex(null); setSubmittedAnswers([]); setAttempt(''); setAnswerEdited(false); setAnswerModeNotice(''); setSaved(false);
       setFractionInput(startsWithFraction(result.step));
       setHintPage(0); setHintOpen(false); setFocusedChoice(null);
     });
@@ -758,7 +780,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         const previous = index === lesson.stepIndex ? lesson.step : lesson.completed[index];
         return !item.question && previous?.question ? { ...item, question: previous.question, choices: previous.choices || [] } : item;
       });
-      setLesson({ ...result, completed });
+      acceptLesson({ ...result, completed });
       setAnswerEdited(false);
       if (hint && result.status === 'HINT' && result.revealedHints?.length) {
         setHintPage(result.revealedHints.length - 1);
@@ -809,7 +831,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     if (lesson?.revealedHints != null) { answer('', true); return; }
     if (!lesson) return;
     void run('hint', signal => TutorService.resumeLesson(lesson.sessionId, problem, signal), result => {
-      setLesson(result);
+      acceptLesson(result);
       setFractionInput(startsWithFraction(result.step));
       if (result.revealedHints == null || !result.hintCount) {
         setFailedTask('hint');
@@ -872,7 +894,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           {workImage && workImage !== problemImage ? <View style={[styles.photoCard, desktop && styles.desktopPhotoCard]}><Image source={{ uri: workImage }} style={[styles.photo, desktopSourcePhoto]} resizeMode="contain" accessibilityLabel={workImageCurrent ? 'Ảnh bài em đã làm' : 'Ảnh bài làm trước khi sửa bằng chữ'} /><Text style={styles.caption}>{workImageCurrent ? 'Bài em làm' : 'Ảnh trước khi sửa'}</Text></View> : null}
         </View>;
   const problemReference = lesson && !editing && problem ? <LessonProblem key={lesson.sessionId} problem={problem} imageUri={problemImage}
-    sidePanel={desktop} onEdit={() => { setTool(null); edit('problem'); }} /> : null;
+    sidePanel={desktop} dockId={!keyboardVisible ? dockId : undefined} onEdit={() => { setTool(null); edit('problem'); }} /> : null;
+  const problemColumns = desktop && !!problemReference;
+  const inlineReference = web && !isCompactStudentWeb(width) && !desktop;
+  const guideContentStyle = [styles.content, web && styles.webContent, spacious && styles.contentWide,
+    desktop && styles.desktopContent, photoWorkspace && styles.workspaceContent];
+  const WorkColumn = problemColumns ? View : React.Fragment;
+  const revealAnswerInput = problemColumns ? undefined : () => scroll.current?.scrollToEnd({ animated: true });
   const raisedReading = desktop && photoWorkspace && preparing === 'read';
   if (preparing) return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.preparing, photoWorkspace && styles.workspaceInsets, raisedReading && styles.desktopReading]}
@@ -900,9 +928,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       rightAccessibilityLabel="Mở máy tính bỏ túi" onRightPress={() => setCalculatorOpen(true)} /></View>
     {!useTopbarCalculator && <PocketCalculator visible={calculatorOpen} onClose={() => setCalculatorOpen(false)} />}
     <View style={[styles.learningBody, spacious && styles.learningBodyWide, photoWorkspace && styles.workspaceBody]}>
-    {desktop && (problemReference || sourcePhotos) ? <ScrollView testID="guide-source-panel" style={styles.desktopSource}
+    {desktop && !problemColumns && sourcePhotos ? <ScrollView testID="guide-source-panel" style={styles.desktopSource}
       contentContainerStyle={styles.desktopSourceContent} keyboardShouldPersistTaps="handled">
-      {problemReference || sourcePhotos}
+      {sourcePhotos}
     </ScrollView> : null}
     {!desktop && spacious && lesson ? <ScrollView style={styles.lessonSidebar} contentContainerStyle={styles.lessonSidebarContent} showsVerticalScrollIndicator={false}>
       <Text style={styles.sidebarEyebrow}>HÀNH TRÌNH CỦA EM</Text><Text style={styles.sidebarTitle}>Hiểu từng bước</Text>
@@ -914,8 +942,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       <AppIllustration source={MASCOT} style={styles.sidebarMascot} accessible={false} /><Text style={styles.sidebarCaption}>Cứ thử từng ý nhỏ. Robot luôn ở đây cùng em.</Text>
     </ScrollView> : null}
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      {!desktop && problemReference ? <View style={[styles.reference, spacious && styles.referenceWide]}>{problemReference}</View> : null}
-      <ScrollView ref={scroll} testID="lesson-working-area" contentContainerStyle={[styles.content, Platform.OS === 'web' && styles.webContent, spacious && styles.contentWide, desktop && styles.desktopContent, photoWorkspace && styles.workspaceContent]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      {!desktop && !inlineReference && problemReference ? <View style={[styles.reference, spacious && styles.referenceWide]}>{problemReference}</View> : null}
+      <ScrollView ref={scroll} testID={problemColumns ? 'lesson-workspace-scroll' : 'lesson-working-area'}
+        contentContainerStyle={problemColumns ? [styles.desktopLessonColumns, photoWorkspace && styles.desktopPhotoColumns] : guideContentStyle}
+        keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={problemColumns}>
+        {problemColumns ? <View testID="guide-source-panel" style={[styles.desktopSource, styles.desktopSourceContent]}>{problemReference}</View> : null}
+        <WorkColumn {...(problemColumns ? { testID: 'lesson-working-area', style: [...guideContentStyle, styles.desktopWorkColumn] } : {})}>
+        {inlineReference && problemReference}
         {restoring?<Text accessibilityLiveRegion="polite" style={styles.caption}>Đang kiểm tra bài đang học…</Text>:progressNotice?<Text accessibilityLiveRegion="polite" style={styles.caption}>{progressNotice}</Text>:null}
         {reviewFocused && !lesson ? <Pressable accessibilityRole="button" accessibilityLabel="Xem lại đề và bài làm" style={styles.reviewBack} onPress={() => setReviewFocused(false)}>
           <Ionicons name="chevron-back" size={18} color={COLORS.primaryDark} /><Text style={styles.link}>Xem lại đề và bài làm</Text></Pressable> : null}
@@ -1210,13 +1243,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <View style={styles.answerRow}>
               {fractionInput ? <View style={styles.fractionAnswer}>
                 <TextInput ref={answerInput} style={styles.fractionNumber} accessibilityLabel="Tử số câu trả lời" value={attempt.split('/')[0]} keyboardType="numeric" maxLength={13}
-                  placeholder="Tử số" editable={!busy && !expired} onFocus={() => scroll.current?.scrollToEnd({ animated: true })} onChangeText={value => changeAttempt(`${value}/${attempt.split('/')[1] || ''}`)} />
+                  placeholder="Tử số" editable={!busy && !expired} onFocus={revealAnswerInput} onChangeText={value => changeAttempt(`${value}/${attempt.split('/')[1] || ''}`)} />
                 <View style={styles.fractionBar} />
                 <TextInput style={styles.fractionNumber} accessibilityLabel="Mẫu số câu trả lời" value={attempt.split('/')[1] || ''} keyboardType="number-pad" maxLength={12}
-                  placeholder="Mẫu số" editable={!busy && !expired} aria-invalid={fractionDenominator === '0'} onFocus={() => scroll.current?.scrollToEnd({ animated: true })}
+                  placeholder="Mẫu số" editable={!busy && !expired} aria-invalid={fractionDenominator === '0'} onFocus={revealAnswerInput}
                   onChangeText={value => changeAttempt(`${attempt.split('/')[0]}/${value}`)} onSubmitEditing={() => answer(attempt)} />
               </View> : <TextInput ref={answerInput} style={styles.numberInput} accessibilityLabel="Câu trả lời của em" value={attempt} onChangeText={changeAttempt} keyboardType={step.answerFormat === 'INTEGER' ? 'numeric' : 'decimal-pad'}
-                maxLength={30} placeholder="Em tính được…" placeholderTextColor={COLORS.textMuted} editable={!busy && !expired} onFocus={() => scroll.current?.scrollToEnd({ animated: true })} onSubmitEditing={() => answer(attempt)} />
+                maxLength={30} placeholder="Em tính được…" placeholderTextColor={COLORS.textMuted} editable={!busy && !expired} onFocus={revealAnswerInput} onSubmitEditing={() => answer(attempt)} />
               }
               {step.unit && !(fractionInput && step.unit === 'phần') ? <Text style={styles.unit}>{step.unit}</Text> : null}
               </View>
@@ -1257,15 +1290,18 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           {!worksheet && lesson ? <QuizAfterLearningButton sourceType="LESSON" sourceId={lesson.sessionId} /> : null}
           <AppButton title="Về trang chủ" variant="outlined" onPress={() => router.replace('/(tabs)')} />
         </> : null}
+        </WorkColumn>
       </ScrollView>
-      {lesson && !editing && !keyboardVisible ? <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools">
+      {lesson && !editing && !keyboardVisible ? <LessonDockPlacement columns={problemColumns} photo={photoWorkspace}>
+      <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools" nativeID={dockId}>
         <View style={styles.tools}>
           {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'mic-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const).map(([value, icon, label]) => <Pressable
             key={value} accessibilityRole="button" accessibilityLabel={label} disabled={expired} accessibilityState={{ disabled: expired }} style={({ pressed }) => [styles.tool, pressed && { backgroundColor: '#F0E8FF' }, expired && { opacity: .5 }]} onPress={() => setTool(value)}>
             <Ionicons name={icon} size={22} color={COLORS.primaryDark} accessible={false} /><Text style={styles.toolLabel}>{label}</Text>
           </Pressable>)}
         </View>
-      </View> : null}
+      </View>
+      </LessonDockPlacement> : null}
     </KeyboardAvoidingView></View>
     {workOptionsOpen ? <LessonSheet title="Thêm bài em đã làm" compact onClose={() => setWorkOptionsOpen(false)}>
       <Text style={styles.body}>Mình chưa có phần bài làm của em. Em chụp thêm hoặc nhập những bước đã viết nhé.</Text>
@@ -1325,6 +1361,9 @@ const styles = StyleSheet.create({
   workspaceContent: { maxWidth: '100%', paddingHorizontal: 0 },
   desktopSource: { flexBasis: '39%', flexGrow: 0, flexShrink: 0, minWidth: 0 },
   desktopSourceContent: { paddingTop: 16, paddingBottom: 20 },
+  desktopLessonColumns: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  desktopPhotoColumns: { gap: 18 },
+  desktopWorkColumn: { flex: 1, width: 'auto', alignSelf: 'flex-start', minWidth: 0 },
   desktopContent: { maxWidth: 940, paddingHorizontal: 12, paddingBottom: 24 },
   desktopHero: { minHeight: 0, padding: 16 }, desktopMascot: { width: 62, height: 70 },
   desktopPhotos: { flexDirection: 'column' }, desktopPhotoCard: { flex: undefined },
