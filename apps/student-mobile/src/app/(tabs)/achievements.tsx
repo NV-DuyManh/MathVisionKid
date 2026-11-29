@@ -14,7 +14,7 @@ import { useStudentProfile } from '../../features/student-profile/useStudentProf
 import { RankEmblem } from '../../features/student-profile/RankEmblem';
 import { StarHistory } from '../../features/student-profile/StarHistory';
 import { RankGuide } from '../../features/student-profile/RankGuide';
-import { COLORS, FONTS } from '../../constants/theme';
+import { COLORS, FONTS, MATHVISION_COLORS } from '../../constants/theme';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { PersonalMetrics, PersonalPageHeader } from '../../features/student-profile/PersonalWeb';
 import { WEEKLY_ACTIVITY_GOAL } from '../../features/home/learningActivity';
@@ -36,13 +36,13 @@ function Achievements({ owner }: { owner?: string }) {
   const wide = desktopWeb && width >= 720;
   const profile = useStudentProfile(owner);
   const [retry, setRetry] = useState(0);
-  const [visibleEntries, setVisibleEntries] = useState(LEADERBOARD_PAGE_SIZE);
+  const [boardPage, setBoardPage] = useState(1);
   const [guideOpen, setGuideOpen] = useState(false);
   const [board, setBoard] = useState<{ data?: Leaderboard; error?: boolean }>();
   useFocusEffect(useCallback(() => {
     if (!owner) return;
     const call = new AbortController();
-    if (web) setVisibleEntries(LEADERBOARD_PAGE_SIZE);
+    if (web) setBoardPage(1);
     setBoard(undefined);
     const loadBoard = web ? profileApi.leaderboard(undefined, call.signal, true) : profileApi.leaderboard(undefined, call.signal);
     void loadBoard.then(data => {
@@ -61,6 +61,10 @@ function Achievements({ owner }: { owner?: string }) {
   const listedEntries = current?.data?.entries.filter(item => !rankingPrivate || !item.self) ?? [];
   const avatarSize = web && compactWeb ? 34 : 40;
   const ownEntryIndex = listedEntries.findIndex(item => item.self);
+  const totalPages = Math.max(1, Math.ceil(listedEntries.length / LEADERBOARD_PAGE_SIZE));
+  const page = Math.min(boardPage, totalPages);
+  const ownPage = Math.floor(ownEntryIndex / LEADERBOARD_PAGE_SIZE) + 1;
+  const visibleEntries = listedEntries.slice(web ? (page - 1) * LEADERBOARD_PAGE_SIZE : 0, page * LEADERBOARD_PAGE_SIZE);
   const leaderboard = <View style={[s.card, web && styles.webPanel]}>
         <View style={styles.boardHeader}>
           {web && <View style={styles.boardIcon}><Ionicons name="trophy-outline" size={23} color="#895500" accessible={false} /></View>}
@@ -77,9 +81,16 @@ function Achievements({ owner }: { owner?: string }) {
                 ? `Vị trí của em · #${current.data.ownPosition}` : rankingPrivate
                   ? 'Em chưa tham gia bảng xếp hạng' : 'Hoàn thành hoạt động để nhận sao nhé'}</Text></View>
             {listedEntries.length === 0 && <Text style={s.body}>{web ? 'Chưa có bạn nào được xếp hạng.' : grade ? 'Chưa có bạn nào được xếp hạng trong khối này.' : 'Em cập nhật khối lớp trong hồ sơ để mở bảng xếp hạng nhé.'}</Text>}
-            {web && ownEntryIndex >= visibleEntries && <AppButton title="Xem vị trí của em" variant="secondary"
-              onPress={() => setVisibleEntries(Math.ceil((ownEntryIndex + 1) / LEADERBOARD_PAGE_SIZE) * LEADERBOARD_PAGE_SIZE)} />}
-            {listedEntries.slice(0, visibleEntries).map(item => <View key={item.position} testID="leaderboard-entry" style={[styles.boardRow, web && styles.webBoardRow, item.self && styles.selfRow]}>
+            {web && ownPage > 0 && ownPage !== page && <AppButton title="Xem vị trí của em" variant="secondary"
+              onPress={() => setBoardPage(ownPage)} />}
+            {web && totalPages > 1 && <View style={styles.boardPagination} testID="leaderboard-pagination">
+              <AppButton title="Trước" accessibilityLabel="Trang xếp hạng trước" variant="secondary" style={styles.pageButton}
+                disabled={page <= 1} onPress={() => setBoardPage(page - 1)} />
+              <Text accessibilityLiveRegion="polite" style={styles.pageNumber}>Trang {page}/{totalPages}</Text>
+              <AppButton title="Sau" accessibilityLabel="Trang xếp hạng sau" variant="secondary" style={styles.pageButton}
+                disabled={page >= totalPages} onPress={() => setBoardPage(page + 1)} />
+            </View>}
+            {visibleEntries.map(item => <View key={item.position} testID="leaderboard-entry" style={[styles.boardRow, web && styles.webBoardRow, item.self && styles.selfRow]}>
               <View accessible={web} accessibilityLabel={`Vị trí ${item.position}`} style={[styles.positionBadge, web && styles.webPosition, web && placeStyles[item.position - 1]]}>
                 <Text style={[styles.position, web && styles.webPositionText, web && { color: placeColors[item.position - 1] ?? COLORS.primaryDark }]}>{`#${item.position}`}</Text>
               </View>
@@ -95,10 +106,10 @@ function Achievements({ owner }: { owner?: string }) {
               </View>
               <View accessible={web} accessibilityLabel={`${item.stars} sao`} style={[styles.stars, web && styles.webStars]}><Ionicons name="star" size={14} color="#A56200" accessible={false} /><Text style={styles.starCount}>{web ? item.stars.toLocaleString('vi-VN') : item.stars}</Text></View>
             </View>)}
-            {listedEntries.length > visibleEntries && <AppButton title="Xem thêm xếp hạng" variant="secondary"
-              onPress={() => setVisibleEntries(count => count + LEADERBOARD_PAGE_SIZE)} />}
-            {visibleEntries > LEADERBOARD_PAGE_SIZE && <AppButton title="Thu gọn bảng xếp hạng" variant="ghost"
-              onPress={() => setVisibleEntries(LEADERBOARD_PAGE_SIZE)} />}
+            {!web && page < totalPages && <AppButton title="Xem thêm xếp hạng" variant="secondary"
+              onPress={() => setBoardPage(page + 1)} />}
+            {!web && page > 1 && <AppButton title="Thu gọn bảng xếp hạng" variant="ghost"
+              onPress={() => setBoardPage(1)} />}
           </> : <ActivityIndicator accessibilityLabel="Đang tải bảng xếp hạng" />}
       </View>;
   const tasks = value && <View style={[s.card, desktopWeb && styles.webPanel]}>
@@ -127,12 +138,12 @@ function Achievements({ owner }: { owner?: string }) {
     { label: 'Quiz giải đúng', amount: value.stats.quizzes, icon: 'checkmark-circle-outline', tone: 'green' },
     { label: 'Lượt chơi đạt yêu cầu', amount: value.stats.games, icon: 'game-controller-outline', tone: 'yellow' },
   ]} />;
-  return <SafeAreaView style={[s.screen, desktopWeb && styles.webScreen]} edges={['top']} onLayout={web ? event => setWidth(event.nativeEvent.layout.width) : undefined}>
+  return <SafeAreaView style={[s.screen, desktopWeb && styles.webScreen, compactWeb && styles.compactWebScreen]} edges={['top']} onLayout={web ? event => setWidth(event.nativeEvent.layout.width) : undefined}>
     <ScrollView showsVerticalScrollIndicator={desktopWeb}
       contentContainerStyle={[s.content, desktopWeb ? styles.webContent : styles.compactContent, wide && styles.wideContent]}>
       {desktopWeb ? <PersonalPageHeader title="Thành tích của em" backLabel="Về trang chủ" onBack={() => router.replace('/(tabs)')} />
         : <StudentPageHeader compact title="Thành tích" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}
-      <AppButton title="Lộ trình rank" variant="secondary" onPress={() => setGuideOpen(true)} />
+      {!web && <AppButton title="Lộ trình rank" variant="secondary" onPress={() => setGuideOpen(true)} />}
       {wide ? <View style={[styles.mainColumns, styles.wideColumns]}>
         <View style={[styles.mainColumn, styles.rankColumn]}>
           {rank}
@@ -176,6 +187,7 @@ const styles = StyleSheet.create({
   identityTitle: { flex: 1, fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primaryDark },
   webScreen: { backgroundColor: STUDENT_WEB.background },
   compactContent: { paddingTop: 12 },
+  compactWebScreen: { backgroundColor: MATHVISION_COLORS.background },
   webContent: { maxWidth: '100%', paddingTop: 18, paddingHorizontal: 22, gap: 12 },
   webPanel: { borderColor: STUDENT_WEB.border, borderRadius: STUDENT_WEB.radius, padding: 16, gap: 10 },
   wideContent: { paddingBottom: 38 },
@@ -188,6 +200,9 @@ const styles = StyleSheet.create({
   ownPosition: { minHeight: 48, borderRadius: 14, padding: 12, backgroundColor: COLORS.primaryLight, flexDirection: 'row', alignItems: 'center', gap: 8 },
   webOwnPosition: { backgroundColor: '#F1EAFF', borderColor: '#E5D9FC', borderWidth: 1, minHeight: 42, padding: 9 },
   positionText: { flex: 1, fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primaryDark },
+  boardPagination: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  pageButton: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 6 },
+  pageNumber: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primaryDark },
   boardRow: { minHeight: 84, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: COLORS.background, borderWidth: 1, borderColor: 'transparent' },
   webBoardRow: { minHeight: 60, paddingVertical: 6, paddingHorizontal: 7, gap: 7, backgroundColor: '#FBF9FF', borderColor: '#ECE4F8' },
   positionBadge: { minWidth: 28, alignItems: 'center' },

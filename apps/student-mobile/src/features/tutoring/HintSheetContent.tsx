@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MathText } from '../../components/domain/MathText';
 import { COLORS, FONTS, SIZES } from '../../constants/theme';
@@ -17,10 +17,10 @@ export function HintSheetContent({ hint, visual, children }: { hint: string; vis
     ? isFraction ? 'Thu gọn hình phân số' : 'Thu gọn hình minh họa'
     : isFraction ? 'Nhìn phân số trong đề' : 'Xem hình minh họa';
   return <>
-    <View style={[styles.intro, compactIntro && styles.compactIntro]}>
+    {Platform.OS === 'web' ? <MathText style={styles.body}>{hint}</MathText> : <View style={[styles.intro, compactIntro && styles.compactIntro]}>
       <View style={styles.introCopy}><MathText style={styles.body}>{hint}</MathText></View>
       <Image source={robot} resizeMode="contain" style={[styles.mascot, compactIntro && styles.compactMascot]} accessible={false} aria-hidden />
-    </View>
+    </View>}
     {visual ? <>
       <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel} accessibilityState={{ expanded: open }} aria-expanded={open}
         aria-controls="hint-visual-panel" onPress={() => setOpen(value => !value)}
