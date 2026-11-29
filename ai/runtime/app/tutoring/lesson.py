@@ -999,6 +999,9 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
         intro = step.intro
     if step is final_choice and choice_index is not None:
         intro = 'Đối chiếu cách làm với các phương án trong đề.'
+    elif step and step.expression and initial_teaching:
+        method = '\n\n'.join(initial_teaching[:2])
+        intro = method if len(method) <= 500 else initial_teaching[0]
     public = None if step is None else PublicStep(kind=step.kind, title=unsolved_label(step, step.title, 'Tìm giá trị cần biết'),
         explanation=step.explanation if step.kind == 'UNDERSTAND' else teaching.get('intro', intro),
         question=unsolved_label(step, step.question, 'Em tìm được kết quả bao nhiêu?'), choices=step.choices,

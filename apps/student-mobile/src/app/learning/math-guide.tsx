@@ -1119,7 +1119,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
                 ? () => hintPage < hintPages.length - 1 ? setHintPage(value => value + 1) : answer('', true) : undefined}
               onClose={() => setHintOpen(false)}
               onExplain={step.kind === 'UNDERSTAND' || showCalculation ? () => setTool('hint') : undefined} /> : null}
-            {!visibleHint && step.kind !== 'UNDERSTAND' && (step.guidance?.length
+            {!visibleHint && step.kind !== 'UNDERSTAND' && (step.choices.length && step.guidance?.length
               ? step.guidance.map((part, index) => <MathText key={index} style={styles.stepNoteText}>{part}</MathText>)
               : step.explanation ? <MathText style={styles.stepNoteText}>{step.explanation}</MathText> : null)}
             {teachBeforeChoices ? <AppButton title="Đối chiếu với các phương án" style={styles.stepButton}
