@@ -28,6 +28,10 @@ const ART = {
   mascot: IS_STUDENT_WEB ? require('../../../assets/illustrations/web/robot-mascot.webp') : require('../../../assets/illustrations/robot-mascot.png'),
   saved: require('../../../assets/illustrations/approved/saved.webp'), practice: require('../../../assets/illustrations/approved/practice.webp'),
   progress: require('../../../assets/illustrations/approved/progress.webp'), calculator: require('../../../assets/illustrations/approved/calculator.webp'),
+  webSaved: require('../../../assets/illustrations/approved/quick-saved.webp'),
+  webQuiz: require('../../../assets/illustrations/approved/quick-quiz.webp'),
+  webGames: require('../../../assets/illustrations/approved/quick-games.webp'),
+  webCalculator: require('../../../assets/illustrations/approved/quick-calculator.webp'),
   crown: require('../../../assets/illustrations/encouragement-crown.png'), flame: require('../../../assets/illustrations/streak-flame.png'),
   rewardStar: require('../../../assets/illustrations/reward-star.png'),
 };
@@ -100,21 +104,19 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
   const leaders = ranking && ranking.owner === userKey
     ? ranking.data.entries.filter(entry => !entry.self || profile.value?.leaderboardVisible === true).slice(0, 3) : undefined;
   const quickActions = [
-    { title: 'Bài đã lưu', label: 'Bài đã lưu. Xem lại bài làm của em', image: ART.saved, color: '#FDE7F2', action: () => {
+    { title: 'Bài đã lưu', label: 'Bài đã lưu. Xem lại bài làm của em', image: IS_STUDENT_WEB ? ART.webSaved : ART.saved, color: '#FDE7F2', action: () => {
       if (desktopWeb) router.push('/saved' as never);
       else if (IS_STUDENT_WEB) router.push({ pathname: '/(tabs)/profile', params: { section: 'saved' } });
       else router.push('/(tabs)/profile');
     } },
-    ...(IS_STUDENT_WEB ? ([
-      { title: 'Câu đố', label: 'Câu đố', icon: 'clipboard-outline', color: '#E2F3FF', ink: '#2351A0', action: () => router.push('/quiz') },
-      { title: 'Trò chơi', label: 'Trò chơi', icon: 'game-controller-outline', color: '#DEF6EE', ink: '#146448', action: () => router.push('/games') },
-    ] as const) : [
+    ...(IS_STUDENT_WEB ? [
+      { title: 'Câu đố', label: 'Câu đố', image: ART.webQuiz, color: '#E2F3FF', action: () => router.push('/quiz') },
+      { title: 'Trò chơi', label: 'Trò chơi', image: ART.webGames, color: '#DEF6EE', action: () => router.push('/games') },
+    ] : [
       { title: 'Luyện tập', label: 'Luyện tập. Làm bài theo chủ đề', image: ART.practice, color: '#E2F3FF', action: () => router.push('/(tabs)/lessons') },
       { title: 'Tiến bộ', label: 'Tiến bộ. Xem hành trình học tập', image: ART.progress, color: '#DEF6EE', action: () => router.push('/(tabs)/achievements') },
     ]),
-    desktopWeb
-      ? { title: 'Thành tích', label: 'Thành tích. Xem xếp hạng của em', image: ART.crown, color: '#FFF2CC', action: () => router.push('/(tabs)/achievements') }
-      : { title: 'Máy tính', label: 'Mở máy tính bỏ túi', image: ART.calculator, color: '#EFE6FC', action: () => setCalculatorOpen(true) },
+    { title: 'Máy tính', label: 'Mở máy tính bỏ túi', image: IS_STUDENT_WEB ? ART.webCalculator : ART.calculator, color: '#EFE6FC', action: () => setCalculatorOpen(true) },
   ];
   const accountAction = () => router.push('/account');
   const reopenIntroduction = () => {
@@ -167,17 +169,11 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
       </View>}
       {fontScale <= 1.3 ? <HomeMascot visible={heroVisible} style={[styles.mascot, wide && styles.mascotWide]} /> : null}
     </LinearGradient>
-    <View style={styles.headingRow}><Ionicons name="bulb-outline" size={24} color={COLORS.primaryDark} accessible={false} /><Text accessibilityRole="header" style={styles.heading}>Tiện ích nhanh</Text>
-      {desktopWeb && <Pressable accessibilityRole="button" accessibilityLabel="Mở máy tính bỏ túi" onPress={() => setCalculatorOpen(true)} style={styles.utility}>
-        <Ionicons name="calculator-outline" size={19} color={COLORS.primaryDark} accessible={false} /><Text style={styles.link}>Máy tính</Text>
-      </Pressable>}
-    </View>
+    <View style={styles.headingRow}><Ionicons name="bulb-outline" size={24} color={COLORS.primaryDark} accessible={false} /><Text accessibilityRole="header" style={styles.heading}>Tiện ích nhanh</Text></View>
     <View style={[styles.quickGrid, desktop && styles.desktopQuickGrid]} testID="quick-actions-grid">
       {quickActions.map(item => <Pressable key={item.title} accessibilityRole="button" accessibilityLabel={item.label} onPress={item.action}
         style={({ pressed }) => [styles.quickCard, { backgroundColor: item.color }, wide && styles.quickCardWide, desktop && styles.desktopQuickCard, pressed && styles.pressed]}>
-        {'icon' in item && item.icon ? <View style={[styles.quickArt, wide && styles.quickArtWide, desktop && styles.desktopQuickArt, styles.quickGlyph]} aria-hidden>
-          <Ionicons name={item.icon} size={desktop ? 28 : wide ? 42 : 32} color={item.ink} accessible={false} />
-        </View> : <Image source={item.image} style={[styles.quickArt, wide && styles.quickArtWide, desktop && styles.desktopQuickArt]} accessible={false} />}
+        <Image source={item.image} style={[styles.quickArt, wide && styles.quickArtWide, desktop && styles.desktopQuickArt]} accessible={false} />
         <Text style={[styles.quickTitle, wide && styles.quickTitleWide, desktop && styles.desktopQuickTitle]}>{item.title}</Text>
       </Pressable>)}
     </View>
@@ -261,7 +257,6 @@ const styles = StyleSheet.create({
   desktopQuickGrid: { marginBottom: 15, gap: 8 },
   desktopQuickCard: { minHeight: 59, flexDirection: 'row', gap: 6, paddingHorizontal: 6, borderRadius: 14 },
   desktopQuickArt: { width: 34, height: 34, marginBottom: 0 },
-  quickGlyph: { alignItems: 'center', justifyContent: 'center' },
   desktopQuickTitle: { fontSize: 13, lineHeight: 17, flexShrink: 1 },
   progressMetrics: { flexDirection: 'row', gap: 8, marginTop: 12 },
   progressLabel: { color: STUDENT_WEB.muted, fontFamily: FONTS.semiBold, fontSize: 12 },

@@ -68,6 +68,14 @@ for (const width of widths) {
     await expect(quickCards).toHaveCount(4);
     await expect(quickCards.nth(1)).toHaveAccessibleName('Câu đố');
     await expect(quickCards.nth(2)).toHaveAccessibleName('Trò chơi');
+    await expect(quickCards.nth(3)).toHaveAccessibleName('Mở máy tính bỏ túi');
+    if (width === 390 || width === 1440) {
+      const artwork = page.getByTestId('quick-actions-grid').locator('img');
+      await expect(artwork).toHaveCount(4);
+      await expect.poll(() => artwork.evaluateAll(images => images.map(image =>
+        image.complete && image.naturalWidth > 0 ? image.src.match(/quick-(saved|quiz|games|calculator)/)?.[1] : null
+      ))).toEqual(['saved', 'quiz', 'games', 'calculator']);
+    }
     const bounds = await quickCards.evaluateAll(cards => cards.map(card => {
       const rect = card.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width };
     }));

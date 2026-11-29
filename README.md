@@ -25,7 +25,7 @@ A Vietnamese math learning app for grades 1–5. Students can photograph a probl
 
 Students can start with a photographed question, review their own handwritten solution, or choose a topic from the practice library. The same website provides the sign-in page and opens the Student workspace after sign-in. Teacher and administrator accounts have separate workspaces.
 
-On Student Web, **Tiện ích nhanh** opens **Bài đã lưu** (saved work), **Câu đố** (quizzes), and **Trò chơi** (math games). The last card opens **Máy tính** on smaller screens or **Thành tích** on desktop, where the calculator is beside the section heading.
+On Student Web, **Tiện ích nhanh** has four illustrated shortcuts for **Bài đã lưu** (saved work), **Câu đố** (quizzes), **Trò chơi** (math games), and **Máy tính** (calculator). In **Của em**, students can view their profile, seven-day activity and learning progress.
 
 | Capture with care | Understand the work | Learn by doing |
 | :--- | :--- | :--- |
@@ -51,6 +51,9 @@ On Student Web, **Tiện ích nhanh** opens **Bài đã lưu** (saved work), **C
   <tr>
     <td align="center" width="50%"><a href="docs/media/screenshots/student-quiz-desktop-current.jpg"><img src="docs/media/screenshots/student-quiz-desktop-current.jpg" width="440" alt="Student quiz library with quiz filters and practice guidance" /></a><br /><strong>Câu đố</strong></td>
     <td align="center" width="50%"><a href="docs/media/screenshots/student-games-desktop-current.jpg"><img src="docs/media/screenshots/student-games-desktop-current.jpg" width="440" alt="Math games catalog with Star Race and grade-based games" /></a><br /><strong>Trò chơi</strong></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><a href="docs/media/screenshots/student-profile-desktop-current.jpg"><img src="docs/media/screenshots/student-profile-desktop-current.jpg" width="920" alt="Của em showing the student profile, seven-day activity and learning metrics" /></a><br /><strong>Của em</strong></td>
   </tr>
 </table>
 
