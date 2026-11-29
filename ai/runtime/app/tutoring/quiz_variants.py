@@ -36,6 +36,8 @@ def exact_plan(text):
 
 def proof(plan):
     answers, units, operations, rows = [], [], [], []
+    if plan.finalAnswerStep is None and len(plan.steps) > 1 and not plan.steps[-1].choices:
+        raise ValueError('A single requested result is required to generate a quiz')
     final = plan.finalAnswerStep if plan.finalAnswerStep is not None else len(plan.steps) - 1
     for index, step in enumerate(plan.steps):
         if step.kind != 'MATH':

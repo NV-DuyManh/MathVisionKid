@@ -122,7 +122,12 @@ public final class MathTutorDtos {
     public record LessonRequest(@NotBlank @Size(min = 3, max = 4000) String problemText,
                                 @NotNull @Size(max = 6000) String workText,
                                 @NotNull @AssertTrue Boolean problemConfirmed,
-                                @NotNull Boolean workConfirmed, Boolean guidedUnderstanding, Boolean startWithReading) {
+                                @NotNull Boolean workConfirmed, Boolean guidedUnderstanding, Boolean startWithReading,
+                                @Pattern(regexp = "[a-h]") String worksheetPart) {
+        public LessonRequest(String problemText, String workText, Boolean problemConfirmed, Boolean workConfirmed,
+                             Boolean guidedUnderstanding, Boolean startWithReading) {
+            this(problemText, workText, problemConfirmed, workConfirmed, guidedUnderstanding, startWithReading, null);
+        }
         public LessonRequest(String problemText, String workText, Boolean problemConfirmed, Boolean workConfirmed, Boolean guidedUnderstanding) {
             this(problemText, workText, problemConfirmed, workConfirmed, guidedUnderstanding, false);
         }
@@ -132,6 +137,7 @@ public final class MathTutorDtos {
         @AssertTrue public boolean isSourceConfirmed() {
             return Boolean.TRUE.equals(problemConfirmed)
                     && (!Boolean.TRUE.equals(startWithReading) || Boolean.TRUE.equals(guidedUnderstanding))
+                    && (worksheetPart == null || workText == null || workText.isBlank())
                     && (workText == null || workText.isBlank() || Boolean.TRUE.equals(workConfirmed))
                     && problemText != null && !problemText.contains("[?]")
                     && (workText == null || !workText.contains("[?]"));

@@ -34,6 +34,7 @@ class LessonRequest(TutorModel):
     workConfirmed: StrictBool = False
     guidedUnderstanding: StrictBool = False
     startWithReading: StrictBool = False
+    worksheetPart: str | None = Field(default=None, pattern=r'^[a-h]$')
 
     @model_validator(mode="after")
     def confirmed_source(self):
@@ -43,6 +44,8 @@ class LessonRequest(TutorModel):
             raise ValueError("Clarify unread source symbols before starting a lesson")
         if self.startWithReading and not self.guidedUnderstanding:
             raise ValueError("Reading-first preparation requires comprehension")
+        if self.worksheetPart and self.workText.strip():
+            raise ValueError("Worksheet part selection requires the problem only")
         return self
 
 
@@ -247,6 +250,7 @@ class Session:
     givens: frozenset[str] = frozenset()
     summary: LessonSummary | None = None
     problem_text: str = ''
+    worksheet_part: bool = False
     conversation: list[dict] = field(default_factory=list)
     narration_texts: list[str] = field(default_factory=list)
     preparation_request: LessonRequest | None = field(default=None, repr=False)
@@ -907,7 +911,9 @@ def remember_narration(session: Session, paragraphs: list[str]):
 def completed_step(step: Step, session: Session, answer: str) -> CompletedStep:
     expression = expression_at(step, session.answers)
     shown = answer
-    if step.expression and not step.fractionNotation and ('.' in expression or (len(session.plan.steps) == 1 and step.unit)):
+    if step.expression and not step.fractionNotation and (
+            '.' in expression or (len(session.plan.steps) == 1 and step.unit)
+            or 'dang so thap phan' in _fold(step.question)):
         # Keep exact Fractions internally for dependencies/checking. A terminating
         # decimal exercise should still LOOK like a decimal, never a rounded float.
         value = Fraction(answer)
@@ -983,8 +989,11 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
     hints = (teaching.get('hints') or progressive_hints(step, session.answers)) if step else []
     revealed = hints[:session.hint_count]
     answer_kind = answer_format(step, session.answers) if step else None
-    multiple = split_choices(session.problem_text, allow_statement=True)
+    # A worksheet with independent results can also have labels a) through d).
     final_choice = session.plan.steps[-1]
+    multiple = (split_choices(session.problem_text, allow_statement=True)
+                if not session.worksheet_part and
+                (session.plan.finalAnswerStep is not None or final_choice.choices or len(session.plan.steps) == 1) else None)
     choice_index = (printed_choice_index(multiple[1], final_choice.choices, final_choice.correctChoice)
                     if multiple and final_choice.kind == 'MATH' and final_choice.choices else None)
     initial_teaching = (guidance_at(step, session.answers, session.givens, reveal_work=False)
@@ -1611,7 +1620,7 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
     from app.tutoring.source_clarification import require_clear_source
     require_clear_source(request.problemText)
     comprehension = []
-    if request.guidedUnderstanding:
+    if request.guidedUnderstanding and request.worksheetPart is None:
         from app.tutoring.short_math import verified_plan as short_plan
         exact = short_plan(request.problemText)
         # A verified word problem can still teach reading before calculation.
@@ -1624,7 +1633,16 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
     early=request.startWithReading and bool(comprehension)
     logger.info('Lesson preparation mode=%s requested_reading=%s source_chars=%d',
                 'reading-first' if early else 'reviewed-plan', request.startWithReading, len(request.problemText))
-    plan=ReadingPlan(steps=comprehension) if early else await reviewed_plan(request,comprehension)
+    if request.worksheetPart:
+        from app.tutoring.short_math import unit_worksheet
+        worksheet = unit_worksheet(request.problemText)
+        index = ord(request.worksheetPart) - ord('a')
+        if worksheet is None or index >= len(worksheet['steps']):
+            raise ValueError("Choose an independent, verified worksheet part")
+        plan = Plan.model_validate({**worksheet, 'steps': [worksheet['steps'][index]], 'finalAnswerStep': 0})
+        validate_plan(plan, request, formula_constants(request.problemText))
+    else:
+        plan = ReadingPlan(steps=comprehension) if early else await reviewed_plan(request, comprehension)
     now = time.monotonic()
     for key in list(_sessions):
         if _sessions[key].expires < now:
@@ -1640,7 +1658,7 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
         except UnderstandingUnsupported:pass  # Never call a partial question a complete summary.
     session = Session(request.owner, plan, now + TTL,
         givens=frozenset(numeric_values(request.problemText)) | formula_constants(request.problemText),
-        summary=summary, problem_text=request.problemText)
+        summary=summary, problem_text=request.problemText, worksheet_part=request.worksheetPart is not None)
     _sessions[key] = session
     if early:
         session.preparation_request=request
