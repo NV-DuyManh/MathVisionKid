@@ -139,7 +139,7 @@ function Achievements({ owner }: { owner?: string }) {
     { label: 'Lượt chơi đạt yêu cầu', amount: value.stats.games, icon: 'game-controller-outline', tone: 'yellow' },
   ]} />;
   return <SafeAreaView style={[s.screen, desktopWeb && styles.webScreen, compactWeb && styles.compactWebScreen]} edges={['top']} onLayout={web ? event => setWidth(event.nativeEvent.layout.width) : undefined}>
-    <ScrollView showsVerticalScrollIndicator={desktopWeb}
+    <ScrollView showsVerticalScrollIndicator={web}
       contentContainerStyle={[s.content, desktopWeb ? styles.webContent : styles.compactContent, wide && styles.wideContent]}>
       {desktopWeb ? <PersonalPageHeader title="Thành tích của em" backLabel="Về trang chủ" onBack={() => router.replace('/(tabs)')} />
         : <StudentPageHeader compact title="Thành tích" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}

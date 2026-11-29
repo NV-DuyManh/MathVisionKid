@@ -125,7 +125,7 @@ export function ProfileContent({ owner, savedOnly = false, initialTab = 'saved',
         </View>}
   </>;
   return <SafeAreaView style={[styles.screen, desktopWeb && styles.webScreen, compactWeb && styles.compactScreen]} onLayout={event => setPageWidth(event.nativeEvent.layout.width)} edges={['top']}>
-    <ScrollView contentContainerStyle={[styles.content, pageWidth >= 768 && styles.contentWide, desktopWeb && styles.webContent]} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={[styles.content, pageWidth >= 768 && styles.contentWide, desktopWeb && styles.webContent]} showsVerticalScrollIndicator={IS_STUDENT_WEB}>
       {(desktopWeb || savedOnly) ? <PersonalPageHeader title={savedOnly ? 'Bài đã lưu' : 'Của em'}
         onBack={() => savedOnly ? router.replace('/(tabs)/profile') : router.replace('/(tabs)')}
         backLabel={savedOnly ? 'Về trang của em' : 'Về trang chủ'} onAccount={() => router.push('/account')} />
