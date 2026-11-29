@@ -1081,32 +1081,37 @@ test('unit worksheet cards swap, skip, resume, and teach the selected part', asy
 
   const reference = page.getByTestId('lesson-problem-reference');
   const content = reference.getByTestId('lesson-problem-content');
-  const handle = reference.getByRole('button', { name: 'Đổi chiều cao khung đề' });
+  const handle = reference.getByRole('separator', { name: 'Đổi chiều cao khung đề' });
   const bodyHeight = () => content.evaluate(element => element.clientHeight);
   const adjust = async distance => {
     const from = await center(handle);
     await drag(from, { ...from, y: from.y + distance });
   };
   await expect(content).toContainText('7 m');
-  await expect(handle).toBeVisible();
-  const initial = await bodyHeight();
-  await adjust(-54);
-  await expect.poll(bodyHeight).toBeLessThan(initial);
-  const smaller = await bodyHeight();
-  await adjust(58);
-  await expect.poll(bodyHeight).toBeGreaterThan(smaller);
-  await handle.press('Home');
-  await expect.poll(bodyHeight).toBeLessThanOrEqual(64);
-  await expect.poll(() => content.evaluate(element => {
-    element.scrollTop = element.scrollHeight;
-    return element.scrollTop;
-  })).toBeGreaterThan(0);
-  await reference.getByRole('button', { name: 'Đọc toàn bộ đề bài' }).click();
-  await expect(page.getByRole('heading', { name: 'Toàn bộ đề bài' })).toBeVisible();
-  await page.getByRole('button', { name: 'Đóng Toàn bộ đề bài' }).click();
-  if (isMobile) await handle.tap();
-  else await handle.press('End');
-  await expect.poll(bodyHeight).toBeGreaterThan(smaller);
+  if (isMobile) {
+    await expect(handle).toBeVisible();
+    const initial = await bodyHeight();
+    await adjust(-54);
+    await expect.poll(bodyHeight).toBeLessThan(initial);
+    const smaller = await bodyHeight();
+    await adjust(58);
+    await expect.poll(bodyHeight).toBeGreaterThan(smaller);
+    await handle.press('Home');
+    await expect.poll(bodyHeight).toBeLessThanOrEqual(64);
+    await expect.poll(() => content.evaluate(element => {
+      element.scrollTop = element.scrollHeight;
+      return element.scrollTop;
+    })).toBeGreaterThan(0);
+    await reference.getByRole('button', { name: 'Đọc toàn bộ đề bài' }).click();
+    await expect(page.getByRole('heading', { name: 'Toàn bộ đề bài' })).toBeVisible();
+    await page.getByRole('button', { name: 'Đóng Toàn bộ đề bài' }).click();
+    if (isMobile) await handle.tap();
+    else await handle.press('End');
+    await expect.poll(bodyHeight).toBeGreaterThan(smaller);
+  } else {
+    await expect(handle).toHaveCount(0);
+    await expect(content).toHaveCSS('overflow-y', 'visible');
+  }
 
   const response = page.getByRole('textbox', { name: 'Câu trả lời của em' });
   const check = page.getByRole('button', { name: 'Kiểm tra bước này' });
@@ -1133,4 +1138,63 @@ test('unit worksheet cards swap, skip, resume, and teach the selected part', asy
   await page.getByRole('button', { name: 'Học tiếp', exact: true }).click();
   await expect(tile('c')).toHaveAccessibleName('Làm ý c · Đã xong');
   await expect(tile('b')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Hoàn tác', exact: true }).click();
+  await expect.poll(order).toEqual(['c', 'd', 'a', 'b']);
+  await expect(tile('c')).toHaveAccessibleName('Làm ý c · Đã xong');
+  await expect(tile('b')).toBeFocused();
+});
+
+test('skipped worksheet cards can all be restored individually or together after resuming', async ({ page, app }) => {
+  app.realStudent = true;
+  const source = [
+    'Câu 1. Điền số thích hợp vào chỗ trống:',
+    'a) 18 m 36 cm = ... m',
+    'b) 7 m² 4 dm² = ... m²',
+    'c) 6 tấn 58 kg = ... tấn',
+  ].join('\n');
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText: source }));
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  const tile = label => page.getByRole('button', { name: 'Làm ý ' + label, exact: true });
+  const order = () => page.locator('[data-worksheet-part]').evaluateAll(nodes => nodes.map(node => node.dataset.worksheetPart));
+  const undo = page.getByRole('button', { name: 'Hoàn tác', exact: true });
+  const undoAll = page.getByRole('button', { name: 'Hoàn tác tất cả', exact: true });
+  const remove = async label => {
+    await tile(label).press('Shift+F10');
+    await page.getByRole('button', { name: 'Bỏ ý này', exact: true }).press('Enter');
+    await expect(tile(label)).toHaveCount(0);
+    await expect(undo).toBeFocused();
+  };
+  const pause = page.getByRole('button', { name: 'Dừng tại đây', exact: true });
+  const resume = page.getByRole('button', { name: 'Học tiếp', exact: true });
+
+  await tile('a').press('Shift+F10');
+  await page.getByRole('button', { name: 'Đổi với ý c', exact: true }).press('Enter');
+  await expect.poll(order).toEqual(['c', 'b', 'a']);
+  for (const label of ['c', 'a', 'b']) await remove(label);
+
+  await pause.click();
+  await resume.click();
+  await expect(undoAll).toBeVisible();
+  await pause.click();
+  await page.reload();
+  await resume.click();
+  await expect.poll(order).toEqual([]);
+
+  for (const [label, restoredOrder] of [['b', ['b']], ['a', ['b', 'a']], ['c', ['c', 'b', 'a']]]) {
+    await undo.press('Enter');
+    await expect.poll(order).toEqual(restoredOrder);
+    await expect(tile(label)).toBeFocused();
+  }
+  await expect(undo).toHaveCount(0);
+
+  for (const label of ['c', 'a', 'b']) await remove(label);
+  await pause.click();
+  await page.reload();
+  await resume.click();
+  await undoAll.click();
+  await expect.poll(order).toEqual(['c', 'b', 'a']);
+  await expect(tile('b')).toBeFocused();
+  await expect(undoAll).toHaveCount(0);
 });

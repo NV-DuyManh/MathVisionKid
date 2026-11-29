@@ -121,7 +121,7 @@ test('the actual exported Student router renders home, lessons and Quiz under /s
     await page.getByRole('tab', { name: 'Bài học', exact: true })
       .or(page.getByRole('link', { name: 'Bài học', exact: true })).first().click();
     await expect(page).toHaveURL(new URL('/study/lessons', origin).href);
-    await expect(page.getByText('Chương trình học của em', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Toán lớp 1', exact: true })).toBeVisible();
 
     await page.goto(new URL('/study/quiz', origin).href);
     await expect(page.getByRole('heading', { name: 'Câu đố của em', exact: true })).toBeVisible();

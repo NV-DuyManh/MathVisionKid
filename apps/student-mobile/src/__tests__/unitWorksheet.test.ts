@@ -21,7 +21,15 @@ test('keeps dependent, incomplete and unrecognized instructions out of the cards
 
 test('restores a valid order and completion but rejects a checkpoint with missing active card', () => {
   const parts = unitWorksheetParts(question);
-  const saved = { order: ['c', 'a', 'd'], completed: ['c'], active: 'd', paused: false };
+  const saved = { order: ['c', 'a', 'd'], completed: ['c'], active: 'd', paused: false, removed: [{ label: 'b', index: 2 }] };
   expect(restoreWorksheet(parts, saved)).toEqual(saved);
   expect(restoreWorksheet(parts, { ...saved, active: 'b' }).order).toEqual(['a', 'b', 'c', 'd']);
+});
+
+test('recovers skipped cards from older drafts without discarding progress', () => {
+  const parts = unitWorksheetParts(question);
+  const saved = { order: ['d', 'a'], completed: ['d', 'b'], active: null, paused: true };
+  const restored = { ...saved, removed: [{ label: 'c', index: 2 }, { label: 'b', index: 1 }] };
+  expect(restoreWorksheet(parts, saved)).toEqual(restored);
+  expect(restoreWorksheet(parts, { ...saved, removed: [{ label: 'd', index: -1 }] })).toEqual(restored);
 });
