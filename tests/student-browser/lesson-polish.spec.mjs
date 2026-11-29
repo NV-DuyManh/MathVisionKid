@@ -867,3 +867,42 @@ test('grade library explains unavailable saved-work storage', async ({ page, app
   await expect(page.getByRole('heading', { name: 'Toán lớp 5', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Mở bài: / })).toHaveCount(0);
 });
+
+test('printed choices open after teaching and keep the explanation in the solution', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  const source = 'Chữ số 7 trong số thập phân 46,071 có giá trị là: A. 7/10 B. 7 C. 7/100 D. 7/1000';
+  const choices = ['7/10', '7', '7/100', '7/1000'];
+  const guidance = ['Xác định vị trí chữ số 7 ở bên phải dấu phẩy.',
+    'Hàng đầu tiên là phần mười, hàng kế tiếp là phần trăm. Ghép chữ số với giá trị của hàng đó.'];
+  const step = { ...firstStep, title: 'Đọc giá trị theo hàng', question: 'Chữ số 7 có giá trị bao nhiêu?',
+    explanation: 'Đối chiếu với từng phương án.', choices, expression: '', unit: '', solutionSentence: '', guidance };
+  const ready = { sessionId: 'printed-choice-lesson-0001', revision: 0, topic: 'Giá trị theo hàng',
+    goal: 'Đọc giá trị của chữ số trong số thập phân.', outline: [step.title], stepIndex: 0, completed: [],
+    step, status: 'READY', feedback: '', revealedHints: [], hintLevel: 0, hintCount: 2 };
+  app.responses.set('POST /student/tutor/lesson', ({ json }) => json(ready));
+  app.responses.set('POST /student/tutor/lesson/answer', ({ body, json }) => {
+    if (body.answer !== '7/100') return json({ ...ready, status: 'TRY_AGAIN', feedback: 'Em kiểm tra lại vị trí của chữ số.' });
+    return json({ ...ready, revision: 1, stepIndex: 1, step: null, status: 'COMPLETE', hintCount: 0,
+      feedback: 'Em đã xác định đúng hàng.',
+      completed: [{ ...step, answer: '7/100' }], conclusion: 'Đáp số: 7/100. Chọn C.' });
+  });
+
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: source })}`);
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect(page.getByText(/Hàng đầu tiên là phần mười/)).toBeVisible();
+  const choiceButton = (name) => page.getByRole('button', { name, exact: true });
+  for (const choice of choices) await expect(choiceButton(choice)).toHaveCount(0);
+  expect(app.requests.filter(request => request.path === '/student/tutor/lesson/answer')).toHaveLength(0);
+  await choiceButton('Đối chiếu với các phương án').click();
+  await choiceButton('7/10').click();
+  await expect(page.getByTestId('incorrect-answer-feedback')).toBeVisible();
+  await choiceButton('7/100').click();
+  await choiceButton('Xem bài giải').click();
+  await expect(page.getByRole('heading', { name: 'Bài giải' })).toBeVisible();
+  await expect(page.getByText(/Hàng đầu tiên là phần mười/)).toBeVisible();
+  await expect(page.getByText('Chọn C.', { exact: false })).toBeVisible();
+});
