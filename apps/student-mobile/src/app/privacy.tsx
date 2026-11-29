@@ -800,6 +800,9 @@ function PrivacyEditor({ activeUri, draft, retrySubmissionId }: { activeUri: str
             variant="primary"
           />
           <View style={{ height: SIZES.small }} />
+          {Platform.OS === 'web' && imageLoaded && !imageLoadError
+            ? <DraftImagePicker title="Chọn ảnh khác" disabled={saving} />
+            : null}
           <AppButton
             title="Chụp lại ảnh khác"
             variant="secondary"
