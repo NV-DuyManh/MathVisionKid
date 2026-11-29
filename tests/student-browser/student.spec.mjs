@@ -369,7 +369,11 @@ test('Student navigation reuses the verified profile and aligns the main tabs', 
   await expect(lesson).toBeVisible();
   const lessonHeader = page.getByRole('heading', { name: 'Bài học', exact: true });
   const lessonHeaderBox = isMobile ? await lessonHeader.boundingBox() : null;
-  await open('Thành tích', page.getByRole('heading', { name: 'Bảng xếp hạng', exact: true }));
+  await open('Thành tích', page.getByRole('button', { name: 'Xem các bậc xếp hạng', exact: true }));
+  await expect(page).toHaveURL(/\/study\/achievements\/?$/);
+  const leaderboardHeading = page.getByRole('heading', { name: 'Bảng xếp hạng', exact: true });
+  await expect(leaderboardHeading).toHaveCount(1);
+  await expect(leaderboardHeading).toBeVisible();
   if (lessonHeaderBox) {
     const box = await page.getByRole('heading', { name: 'Thành tích', exact: true }).boundingBox();
     expect(Math.abs(box.y + box.height / 2 - lessonHeaderBox.y - lessonHeaderBox.height / 2)).toBeLessThan(2);
