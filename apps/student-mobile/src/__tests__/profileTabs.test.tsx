@@ -6,7 +6,11 @@ import { AuthContext } from '../context/AuthContext';
 import { openParentMode } from '../features/student-profile/parentControlApi';
 import { loadLessons } from '../features/tutoring/learningHistory';
 
-jest.mock('expo-router', () => ({ useRouter: jest.fn(), useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]) }));
+jest.mock('expo-router', () => ({
+  useRouter: jest.fn(),
+  useLocalSearchParams: () => ({}),
+  useFocusEffect: (fn: () => void) => require('react').useEffect(fn, [fn]),
+}));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: require('react-native').View }));
 jest.mock('../context/AuthContext', () => ({ AuthContext: require('react').createContext(undefined) }));
 jest.mock('../features/student-profile/profileApi', () => ({ profileApi: { get: jest.fn().mockRejectedValue(new Error('offline')) } }));

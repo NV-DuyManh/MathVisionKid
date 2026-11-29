@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Link, usePathname } from 'expo-router';
+import { Link, usePathname, useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useWindowDimensions } from 'react-native';
@@ -9,10 +9,7 @@ import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { loadLessons } from '../../features/tutoring/learningHistory';
 import type { SavedLesson } from '../../features/tutoring/learningHistory';
 import { StudentAvatar } from '../../features/student-profile/ProfileCards';
-import { onStudentProfileSaved } from '../../features/student-profile/useStudentProfile';
-import { profileApi } from '../../features/student-profile/profileApi';
-import { onQuizChanged } from '../../features/quiz/quizApi';
-import type { StudentProfile } from '../../features/student-profile/profileApi';
+import { StudentWebProfileProvider, useStudentProfile } from '../../features/student-profile/useStudentProfile';
 import { studentWorkspaceStyles } from './studentWorkspaceStyles.web';
 import { isDesktopStudentWeb } from './useIsCompactStudentWeb';
 import { PocketCalculator } from '../../features/calculator/PocketCalculator';
@@ -26,6 +23,7 @@ const destinations = [
   { path: '/saved', href: '/saved', title: 'Bài đã lưu', icon: 'bookmark-outline' },
   { path: '/profile', href: '/(tabs)/profile', title: 'Của em', icon: 'person-outline' },
 ] as const;
+const primaryTabs = new Set(['/', '/lessons', '/achievements', '/profile']);
 const workspace = /^\/(?:$|(?:lessons|achievements|profile|account|progress|saved|camera|privacy|crop|preview|processing|learning|recognition|results|quiz)(?:\/|$)|games\/?$)/;
 
 export function StudentWebWorkspace({ children }: React.PropsWithChildren) {
@@ -36,22 +34,24 @@ export function StudentWebWorkspace({ children }: React.PropsWithChildren) {
     ? String(auth.user.id || auth.user.userId || '') : '';
   const gameRoute = /^\/games\/[^/]+\/?$/.test(pathname);
   const enabled = Boolean(owner) && (workspace.test(pathname) || (gameRoute && isDesktopStudentWeb(width)));
-  return <div className="student-workspace">
+  return <StudentWebProfileProvider owner={owner}><div className="student-workspace">
     <style>{studentWorkspaceStyles}</style>
     {enabled && <a className="student-workspace-skip" href="#student-workspace-content">Đến nội dung chính</a>}
     {enabled && <WorkspaceSidebar pathname={pathname} />}
     <div className="student-workspace-main">
-      {enabled && !gameRoute && <WorkspaceHeader key={owner} owner={owner} pathname={pathname} grade={Number(auth?.user.gradeLevel)} />}
+      {enabled && !gameRoute && <WorkspaceHeader owner={owner} pathname={pathname} />}
       <div className="student-workspace-page" id={enabled ? 'student-workspace-content' : undefined}
         role={enabled ? 'main' : undefined} tabIndex={enabled ? -1 : undefined}>{children}</div>
     </div>
-  </div>;
+  </div></StudentWebProfileProvider>;
 }
 
 function WorkspaceSidebar({ pathname }: { pathname: string }) {
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const links = useRef<HTMLAnchorElement[]>([]);
   const section = '/' + pathname.split('/')[1];
+  const inPrimaryTabs = primaryTabs.has(section);
   const activeTab = section === '/progress' || section === '/account' ? '/profile'
     : section === '/learning' ? '/lessons'
       : ['/camera', '/privacy', '/crop', '/preview', '/processing', '/recognition', '/results'].includes(section) ? '/' : section;
@@ -74,9 +74,12 @@ function WorkspaceSidebar({ pathname }: { pathname: string }) {
       </button>
     </div>
     <nav id="student-workspace-nav" aria-label="Điều hướng học sinh">
-        {destinations.map((item, index) => <Link key={item.path} href={item.href as Href} asChild>
+        {destinations.map((item, index) => <Link key={item.path} href={item.href as Href} asChild
+          dismissTo={!inPrimaryTabs && primaryTabs.has(item.path)}>
           <a ref={element => { if (element) links.current[index] = element; }}
             aria-label={item.title} aria-current={activeTab === item.path ? 'page' : undefined}
+            onFocus={() => { if (inPrimaryTabs && activeTab !== item.path) router.prefetch(item.href); }}
+            onMouseEnter={() => { if (inPrimaryTabs && activeTab !== item.path) router.prefetch(item.href); }}
             title={collapsed ? item.title : undefined} onKeyDown={event => moveFocus(event, index)}>
             <Ionicons name={item.icon} size={22} color="#FFFFFF" aria-hidden /><span>{item.title}</span>
           </a>
@@ -92,11 +95,10 @@ function WorkspaceSidebar({ pathname }: { pathname: string }) {
 }
 
 type Panel = 'search' | 'notifications';
-function WorkspaceHeader({ owner, pathname, grade }: { owner: string; pathname: string; grade: number }) {
+function WorkspaceHeader({ owner, pathname }: { owner: string; pathname: string }) {
   const { width } = useWindowDimensions();
   const showCalculator = /^\/learning\/math-guide\/?$/.test(pathname) && isDesktopStudentWeb(width);
-  const [profile, setProfile] = useState<StudentProfile>();
-  const [profileRevision, setProfileRevision] = useState(0);
+  const { value: profile } = useStudentProfile(owner);
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<Panel | null>(null);
   const [saved, setSaved] = useState<SavedLesson[]>([]);
@@ -118,21 +120,6 @@ function WorkspaceHeader({ owner, pathname, grade }: { owner: string; pathname: 
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, []);
-  useEffect(() => onQuizChanged(completed => {
-    if (completed) setProfileRevision(revision => revision + 1);
-  }), []);
-  useEffect(() => {
-    const request = new AbortController();
-    void profileApi.get(request.signal).then(result => {
-      if (!request.signal.aborted) setProfile(result);
-    }).catch(() => { if (!request.signal.aborted) setProfile(undefined); });
-    const unsubscribe = onStudentProfileSaved((savedOwner, result) => {
-      if (savedOwner !== owner) return;
-      request.abort();
-      setProfile(result);
-    });
-    return () => { request.abort(); unsubscribe(); };
-  }, [owner, pathname, grade, profileRevision]);
   useEffect(() => {
     if (!panel) return;
     const outside = (event: PointerEvent) => {

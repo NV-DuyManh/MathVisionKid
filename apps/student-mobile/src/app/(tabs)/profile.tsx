@@ -1,7 +1,8 @@
-import React, { useCallback, useContext, useState } from 'react';
+import React, { useCallback, useContext, useRef, useState } from 'react';
 import { isWideDesktopStudentWeb, useIsCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import type { ViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthContext } from '../../context/AuthContext';
@@ -31,6 +32,7 @@ export function ProfileContent({ owner, savedOnly = false, initialTab = 'saved',
   owner?: string; savedOnly?: boolean; initialTab?: NotebookTab; canOpenParentMode?: boolean;
 }) {
   const router = useRouter();
+  const { section } = useLocalSearchParams<{ section?: string }>();
   const compactWeb = useIsCompactStudentWeb();
   const desktopWeb = IS_STUDENT_WEB && !compactWeb;
   const [pageWidth, setPageWidth] = useState(0), [tab, setTab] = useState<NotebookTab>(initialTab);
@@ -38,9 +40,22 @@ export function ProfileContent({ owner, savedOnly = false, initialTab = 'saved',
   const [attempt, setAttempt] = useState(0), [loading, setLoading] = useState(true);
   const [menu, setMenu] = useState<SavedLesson | null>(null);
   const [oldestFirst, setOldestFirst] = useState(false);
+  const notebookTabs = useRef<ViewInstance>(null);
+  useFocusEffect(useCallback(() => {
+    if (!compactWeb || savedOnly || section !== 'saved') return;
+    setTab('saved');
+    const frame = requestAnimationFrame(() => {
+      if (notebookTabs.current instanceof HTMLElement) {
+        notebookTabs.current.scrollIntoView({ block: 'start', behavior: 'instant' });
+        router.setParams({ section: undefined });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [compactWeb, router, savedOnly, section]));
   useFocusEffect(useCallback(() => {
     let active = true;
-    setLessons([]); setError(false); setLoading(true); setMenu(null);
+    if (!IS_STUDENT_WEB) { setLessons([]); setLoading(true); }
+    setError(false); setMenu(null);
     loadLessons(owner).then(items => { if (active) setLessons(items); }).catch(() => { if (active) setError(true); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -64,7 +79,7 @@ export function ProfileContent({ owner, savedOnly = false, initialTab = 'saved',
     <Ionicons name="chevron-forward" size={22} color={COLORS.primaryDark} accessible={false} />
   </Pressable>;
   const notebook = <>
-      <View style={[styles.tabs, (desktopWeb || savedOnly) && styles.webTabs, compactWeb && !savedOnly && styles.compactTabs]}>{([['saved', 'Bài đã lưu'], ['work', 'Bài làm'], ['notes', 'Ghi chú']] as const).map(([value, label]) => <Pressable
+      <View ref={notebookTabs} style={[styles.tabs, (desktopWeb || savedOnly) && styles.webTabs, compactWeb && !savedOnly && styles.compactTabs]}>{([['saved', 'Bài đã lưu'], ['work', 'Bài làm'], ['notes', 'Ghi chú']] as const).map(([value, label]) => <Pressable
         key={value} accessibilityRole={IS_STUDENT_WEB ? 'button' : 'tab'} accessibilityLabel={label}
         accessibilityState={IS_STUDENT_WEB ? undefined : { selected: tab === value }} aria-pressed={IS_STUDENT_WEB ? tab === value : undefined}
         onPress={() => setTab(value)} style={[styles.tab, tab === value && (desktopWeb || savedOnly ? styles.webSelected : compactWeb ? styles.compactSelected : styles.tabSelected)]}>
