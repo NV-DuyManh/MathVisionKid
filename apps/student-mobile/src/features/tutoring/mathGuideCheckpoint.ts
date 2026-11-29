@@ -2,7 +2,7 @@ import { tokenStorage } from '../../services/auth/tokenStorage';
 import type { WorkReviewCheckpoint } from './StudentWorkReview';
 import type { NotebookLine, NotebookRead } from './api/TutorService';
 import { validLearningProgress, type LearningProgress } from './learningProgress';
-import type { WorksheetProgress } from './unitWorksheet';
+import type { WorksheetCheckpoint } from './unitWorksheet';
 
 const STORAGE_KEY = 'mathvision.math-guide.active.v1';
 const MAX_AGE = 7 * 86400000;
@@ -35,7 +35,7 @@ export type MathGuideCheckpoint = {
   answerModeDrafts?: { number: string; fraction: string; showingFallback: boolean };
   savedToHistory: boolean;
   workReview: WorkReviewCheckpoint | null;
-  worksheet?: WorksheetProgress;
+  worksheet?: WorksheetCheckpoint;
 };
 
 type StoredCheckpoint = {
