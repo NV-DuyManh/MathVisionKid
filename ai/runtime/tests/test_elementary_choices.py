@@ -103,3 +103,42 @@ async def test_explicit_diagram_transcript_uses_all_counts_and_units(source, exp
 ])
 def test_incomplete_or_inconsistent_diagram_transcripts_still_need_review(source):
     assert verified_plan(source) is None
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('options', 'letter'), [
+    ('A. 6 số B. 4 số C. 9 số D. 3 số', 'A'),
+    ('A. 9 số B. 4 số C. 6 số D. 3 số', 'C'),
+])
+async def test_decimal_cards_teach_and_check_before_the_original_choices(options, letter, monkeypatch):
+    source = ('Câu 7. Từ bốn tấm thẻ ghi các chữ số 0; 4; 6; 9 và một tấm thẻ dấu phẩy, '
+              'có thể lập được tất cả bao nhiêu số thập phân có ba chữ số ở phần thập phân và bé hơn 1? ' + options)
+    monkeypatch.setattr(lesson, 'generate_plan', AsyncMock(side_effect=AssertionError('Exact card proof expected')))
+    result = await lesson.start_lesson(lesson.LessonRequest(owner='cards', problemText=source, problemConfirmed=True))
+
+    def submit(answer):
+        return lesson.answer_lesson(lesson.TurnRequest(
+            owner='cards', sessionId=result.sessionId, revision=result.revision, answer=answer))
+
+    assert result.step.choices == [] and result.step.guidance
+    assert not result.conclusion and not result.step.expression
+    wrong = submit('4')
+    assert wrong.status == 'TRY_AGAIN' and wrong.stepIndex == 0
+    result = submit('0')
+    assert result.step.choices == [] and any('hàng phần mười' in part for part in result.step.guidance)
+    assert not result.conclusion
+    result = submit('6')
+    assert len(result.step.choices) == 4 and '6 số' in result.step.choices
+    assert 'correctChoice' not in result.model_dump_json() and not result.conclusion
+    result = submit('6 số')
+    assert result.status == 'COMPLETE'
+    assert result.conclusion == f'Đáp số: 6 số. Chọn {letter}.'
+    assert [step.answer for step in result.completed] == ['0', '6', '6 số']
+
+
+@pytest.mark.asyncio
+async def test_concept_choice_publishes_method_before_final_selection():
+    source, expected = CASES[12]
+    result = await lesson.start_lesson(lesson.LessonRequest(owner='place-value', problemText=source, problemConfirmed=True))
+    assert result.step.guidance and not result.conclusion
+    assert expected in result.step.choices and not result.step.choiceChecks
+    assert 'correctChoice' not in result.model_dump_json()

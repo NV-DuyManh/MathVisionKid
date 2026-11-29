@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StrictBool, ValidationError, field_validator, model_validator
 
 from app.tutoring.service import TutorModel, TutorUnavailable, _fold, _generate, _NUMBER_VALUES
-from app.tutoring.choice_source import split_choices
+from app.tutoring.choice_source import numeric_notation, split_choices
 from app.tutoring import math_knowledge, validation_audit
 from app.tutoring.math_knowledge import unit_conversions, formula_constants
 
@@ -407,8 +407,11 @@ Bước tính: choices=[], correctChoice="", expression là công thức số RI
 question hỏi đại lượng BẰNG BAO NHIÊU. solutionSentence gọi tên đại lượng và
 kết thúc đúng 'là:', không chứa phép tính/đáp án. Bước chọn: expression="",
 solutionSentence="", 2-4 choices bằng chữ; correctChoice khớp một lựa chọn.
-Bài trắc nghiệm có sẵn: giữ nguyên các lựa chọn của đề, kể cả lựa chọn số.
-Một bước chọn đúng đáp án có thể là toàn bộ bài; finalAnswerStep trỏ đến bước đó.
+Bài trắc nghiệm có sẵn: trước tiên giảng dựa trên lời đề và các dữ kiện.
+Nếu cần tính, cho em tự tính qua các bước không có lựa chọn của đề. Chỉ để
+bốn phương án gốc ở bước cuối, theo đúng thứ tự, và trỏ finalAnswerStep về đó.
+Nếu chỉ cần nhận biết hoặc so sánh, phần giảng ban đầu phải chỉ rõ quy tắc
+và cách áp dụng vào dữ kiện trước khi em đối chiếu các lựa chọn.
 Bài có nhiều phép tính thì bắt đầu bằng bước tính, không thêm bước chọn phương
 pháp thừa. Với bước chọn, chỉ giải thích ý nghĩa lựa chọn, không tính thử kết quả
 của bước sau. Các lựa chọn không chứa số mới tự tính.
@@ -964,6 +967,15 @@ def source_teaching(step: Step, session: Session) -> dict:
     return {}
 
 
+def printed_choice_index(options: list[str], choices: list[str], answer: str) -> int | None:
+    def comparable(choice: str) -> str:
+        return _fold(numeric_notation(re.sub(r'^\s*[A-D][.)]\s*', '', choice, flags=re.I))).strip()
+    original = list(map(comparable, options))
+    current = list(map(comparable, choices))
+    if len(original) != 4 or len(set(original)) != 4 or sorted(original) != sorted(current):
+        return None
+    return original.index(comparable(answer))
+
 def present(key: str, session: Session, status="READY", feedback="") -> LessonResponse:
     index = len(session.answers)
     step = session.plan.steps[index] if index < len(session.plan.steps) else None
@@ -971,23 +983,35 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
     hints = (teaching.get('hints') or progressive_hints(step, session.answers)) if step else []
     revealed = hints[:session.hint_count]
     answer_kind = answer_format(step, session.answers) if step else None
+    multiple = split_choices(session.problem_text, allow_statement=True)
+    final_choice = session.plan.steps[-1]
+    choice_index = (printed_choice_index(multiple[1], final_choice.choices, final_choice.correctChoice)
+                    if multiple and final_choice.kind == 'MATH' and final_choice.choices else None)
+    initial_teaching = (guidance_at(step, session.answers, session.givens, reveal_work=False)
+                        if step and step.kind == 'MATH' and multiple and step.initialGuidance else [])
+    if step is final_choice and choice_index is not None and not initial_teaching:
+        initial_teaching = [step.explanation]
     intro = {'FRACTION': 'Em nhập phân số biểu thị phần cần tìm.',
              'DECIMAL': 'Em viết giá trị cần tìm bằng số thập phân.'}.get(answer_kind, 'Em xác định đại lượng cần tìm rồi nhập kết quả của bước này.')
     if step and step.intro and safe_teaching_prose(step.intro) and not re.search(
         r'\b(cong|tru|nhan|chia|quy dong|dao nguoc|phep tinh)\b', _fold(step.intro)
     ):
         intro = step.intro
+    if step is final_choice and choice_index is not None:
+        intro = 'Đối chiếu cách làm với các phương án trong đề.'
     public = None if step is None else PublicStep(kind=step.kind, title=unsolved_label(step, step.title, 'Tìm giá trị cần biết'),
         explanation=step.explanation if step.kind == 'UNDERSTAND' else teaching.get('intro', intro),
         question=unsolved_label(step, step.question, 'Em tìm được kết quả bao nhiêu?'), choices=step.choices,
         expression=expression_at(step, session.answers, for_display=True) if len(revealed) >= 2 else '',
-        unit=step.unit, workExcerpt='', answerFormat=answer_kind)
+        unit=step.unit, workExcerpt='', answerFormat=answer_kind, guidance=initial_teaching)
     conclusion = ""
     waiting = isinstance(session.plan, ReadingPlan) and step is None
     if waiting:
         status = ('UNAVAILABLE' if session.preparation_attempts >= 3 else 'RETRYABLE') if session.preparation_failure else 'PREPARING'
         feedback = preparation_feedback(session)
-    if step is None and session.plan.finalAnswerStep is not None:
+    if step is None and not waiting and choice_index is not None:
+        conclusion = f"Đáp số: {multiple[1][choice_index].rstrip('.')}. Chọn {'ABCD'[choice_index]}."
+    elif step is None and session.plan.finalAnswerStep is not None:
         final = session.completed[session.plan.finalAnswerStep]
         conclusion = f"Đáp số: {final.answer}" + (f" {final.unit}" if final.unit else "") + "."
     response = LessonResponse(sessionId=key, revision=session.revision, topic=session.plan.topic,
@@ -1336,6 +1360,16 @@ async def generate_plan(request: LessonRequest) -> Plan:
                 plan.finalAnswerStep -= 1
                 logger.info('Tutor lesson normalized final step index count=%d', len(plan.steps))
             separate_worked_teaching(plan, request, constants)
+            printed = split_choices(request.problemText, allow_statement=True)
+            if printed:
+                final = plan.steps[-1]
+                index = printed_choice_index(printed[1], final.choices, final.correctChoice)
+                if (plan.finalAnswerStep != len(plan.steps) - 1 or index is None
+                        or any(printed_choice_index(printed[1], step.choices, step.correctChoice) is not None
+                               for step in plan.steps[:-1] if step.choices)):
+                    raise ValueError("Use the original printed choices only in the final step")
+                final.choices = printed[1]
+                final.correctChoice = final.choices[index]
             validate_plan(plan, request, constants)
             for index, step in enumerate(plan.steps):
                 vague = {'tim phan con lai', 'tim so luong toan bo', 'tim dai luong can tim',
