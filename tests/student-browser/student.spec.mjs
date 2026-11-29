@@ -341,6 +341,91 @@ test('Portal login enters the real Student bundle, navigates and survives a deep
   expect(app.requests.some(request => request.path === '/student/quizzes')).toBe(true);
 });
 
+test('Student navigation reuses the verified profile and aligns the main tabs', async ({ page, app, isMobile }, testInfo) => {
+  app.realStudent = true;
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await expect.poll(() => app.studentProfile?.gradeLevel).toBe(5);
+  await expect(page.getByText(/^Lớp 5 · /).first()).toBeVisible();
+  const initialReads = () => app.requests.filter(({ method, path }) => method === 'GET' && path === '/student/profile').length;
+  expect(initialReads()).toBe(1);
+
+  await page.evaluate(() => { window.studentNavigationProbe = true; });
+  const nav = name => isMobile ? page.getByRole('tab', { name, exact: true })
+    : page.getByRole('navigation', { name: 'Điều hướng học sinh' }).getByRole('link', { name, exact: true });
+  const timings = [];
+  const open = async (name, content) => {
+    const start = await page.evaluate(() => performance.now());
+    await nav(name).click();
+    await expect(content).toBeVisible();
+    timings.push({ name, milliseconds: Math.round(await page.evaluate(() => performance.now()) - start) });
+  };
+  const lessons = page.getByRole('heading', { name: 'Toán lớp 5', exact: true });
+  await open('Bài học', lessons);
+  await expect(page.getByText('Đang mở chương trình học của em…')).toBeHidden();
+  const chapter = page.getByRole('button', { name: 'Chương 2: Số thập phân', exact: true });
+  await chapter.click();
+  const lesson = page.getByRole('button', { name: 'Mở bài: Cộng số thập phân', exact: true });
+  await expect(lesson).toBeVisible();
+  const lessonHeader = page.getByRole('heading', { name: 'Bài học', exact: true });
+  const lessonHeaderBox = isMobile ? await lessonHeader.boundingBox() : null;
+  await open('Thành tích', page.getByRole('heading', { name: 'Bảng xếp hạng', exact: true }));
+  if (lessonHeaderBox) {
+    const box = await page.getByRole('heading', { name: 'Thành tích', exact: true }).boundingBox();
+    expect(Math.abs(box.y + box.height / 2 - lessonHeaderBox.y - lessonHeaderBox.height / 2)).toBeLessThan(2);
+  }
+  await open('Của em', page.getByRole('heading', { name: 'Kiểm thử STUDENT', exact: true }));
+  if (lessonHeaderBox) {
+    const box = await page.getByRole('heading', { name: 'Của em', exact: true }).boundingBox();
+    expect(Math.abs(box.y + box.height / 2 - lessonHeaderBox.y - lessonHeaderBox.height / 2)).toBeLessThan(2);
+  }
+  if (!isMobile) {
+    await open('Câu đố', page.getByRole('heading', { name: 'Câu đố của em', exact: true }));
+    await open('Trò chơi', page.getByRole('heading', { name: 'Khu trò chơi toán học', exact: true }));
+    await open('Bài đã lưu', page.getByRole('heading', { name: 'Sổ học tập', exact: true }));
+  }
+  await open('Trang chủ', page.getByRole('heading', { name: 'Tiện ích nhanh', exact: true }));
+  await open('Bài học', lessons);
+  await expect(lesson).toBeVisible();
+  expect(await page.evaluate(() => window.studentNavigationProbe)).toBe(true);
+  expect(initialReads()).toBe(1);
+  await testInfo.attach('tab-navigation-timings', { body: JSON.stringify(timings), contentType: 'application/json' });
+});
+
+test('Home saved-work shortcut opens the correct notebook on desktop and scrolls to it on mobile', async ({ page, app, isMobile }) => {
+  app.realStudent = true;
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  const shortcut = page.getByRole('button', { name: 'Bài đã lưu. Xem lại bài làm của em', exact: true });
+  if (!isMobile) {
+    await shortcut.click();
+    await expect(page).toHaveURL(`${sites.portal.origin}/study/saved`);
+    await expect(page.getByRole('heading', { name: 'Sổ học tập', exact: true })).toBeVisible();
+    return;
+  }
+  const saved = page.getByRole('button', { name: 'Bài đã lưu', exact: true });
+  const heading = page.getByRole('heading', { name: 'Những bài học của em', exact: true });
+  const profile = page.getByRole('tab', { name: 'Của em', exact: true });
+  const home = page.getByRole('tab', { name: 'Trang chủ', exact: true });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await profile.tap();
+    await page.getByRole('button', { name: 'Ghi chú', exact: true }).tap();
+    await home.tap();
+    await shortcut.tap();
+    await expect(page).toHaveURL(`${sites.portal.origin}/study/profile`);
+    await expect(saved).toHaveAttribute('aria-pressed', 'true');
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => saved.evaluate(element => {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (parent.scrollTop > 0) return parent.scrollTop;
+      }
+      return 0;
+    })).toBeGreaterThan(0);
+    await home.tap();
+  }
+});
+
 test('Của em keeps saved work and offers logout without opening account settings', async ({ page, app }) => {
   app.realStudent = true;
   await login(page, 'STUDENT');
@@ -632,7 +717,13 @@ test('learning journey and private achievements show avatar and paginate the com
     await page.goto(base + 'achievements');
   }
   const localPhoto = '[src^="data:image/png;base64,"]';
-  await expect(page.getByTestId('achievement-rank-student').locator(localPhoto)).toBeVisible();
+  const rankCard = page.getByTestId('achievement-rank-card');
+  const headerAvatar = isMobile
+    ? page.getByRole('button', { name: 'Trang cá nhân của em', exact: true })
+    : page.getByRole('link', { name: 'Mở trang Của em', exact: true });
+  await expect(rankCard).not.toContainText(profile.displayName);
+  await expect(rankCard.locator(localPhoto)).toHaveCount(0);
+  await expect(headerAvatar.locator(localPhoto)).toBeVisible();
   const rows = page.getByTestId('leaderboard-entry');
   await expect(rows.first().locator(localPhoto)).toBeVisible();
   await expect(rows.last().locator(localPhoto)).toHaveCount(0);
@@ -643,6 +734,7 @@ test('learning journey and private achievements show avatar and paginate the com
   const card = page.getByTestId('achievement-star-history');
   const awards = card.getByTestId('star-history-entry');
   await expect(awards).toHaveCount(3);
+  await expect(awards.first()).toContainText('12:00 · 24/11/2026');
   await card.screenshot({ path: testInfo.outputPath(`history-preview-${suffix}.png`) });
   await card.getByRole('button', { name: 'Xem thêm lịch sử nhận sao' }).click();
   await expect(awards).toHaveCount(10);
@@ -654,7 +746,7 @@ test('learning journey and private achievements show avatar and paginate the com
   await next.click();
   await expect(card.getByText('Trang 3/3')).toBeVisible();
   await expect(awards).toHaveCount(4);
-  await expect(awards.last()).toContainText('1/11/2026');
+  await expect(awards.last()).toContainText('12:00 · 1/11/2026');
   await expect(next).toBeDisabled();
   await card.screenshot({ path: testInfo.outputPath(`history-last-page-${suffix}.png`) });
   await previous.click();
@@ -664,7 +756,7 @@ test('learning journey and private achievements show avatar and paginate the com
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
   profile.leaderboardVisible = false;
   await page.reload();
-  await expect(page.getByTestId('achievement-rank-student').locator(localPhoto)).toBeVisible();
+  await expect(headerAvatar.locator(localPhoto)).toBeVisible();
   await expect(rows).toHaveCount(1);
   await expect(rows.first().locator(localPhoto)).toHaveCount(0);
 });
@@ -724,7 +816,8 @@ test('student can find global ranking, choose name privacy and open all six game
   await expect(page.getByRole('button', { name: 'Lớp 5A', exact: true })).toHaveCount(0);
   await expect(page.getByText('Bạn Sao 9', { exact: true })).toHaveCount(1);
   await expect(page.getByText('Bạn Sao 10', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Xem thêm xếp hạng' }).click();
+  await page.getByRole('button', { name: 'Trang xếp hạng sau' }).click();
+  await expect(page.getByTestId('leaderboard-entry')).toHaveCount(3);
   await expect(page.getByText('Bạn Sao 11', { exact: true })).toHaveCount(1);
   await testInfo.attach('Global leaderboard at 320 px', { body: await page.screenshot(), contentType: 'image/png' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

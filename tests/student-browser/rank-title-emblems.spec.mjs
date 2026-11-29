@@ -18,7 +18,7 @@ for (const width of [360, 768, 1440]) {
     await expect(page.getByText('Tiện ích nhanh',{exact:true})).toBeVisible();
     await page.goto(sites.portal.origin+'/study/achievements');
     await expect(page.getByText('HẠNG THEO SAO',{exact:true})).toBeVisible();
-    await expect(page.getByRole('button',{name:'Lộ trình rank',exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'Lộ trình rank',exact:true})).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({path:testInfo.outputPath('achievements.png'),fullPage:true});
     await page.getByRole('button',{name:'Xem các bậc xếp hạng',exact:true}).click();
@@ -48,7 +48,7 @@ for (const width of [360, 768, 1440]) {
     await expect(guide.getByTestId('approved-emblem-image')).toHaveCount(23);
     await page.screenshot({path:testInfo.outputPath('rank-guide.png'),fullPage:true});
     await guide.getByRole('button',{name:'Đóng Các bậc xếp hạng',exact:true}).click();
-    await expect(page.getByRole('button',{name:'Lộ trình rank',exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'Xem các bậc xếp hạng',exact:true})).toBeVisible();
     if (width === 1440) {
       await page.goto(sites.portal.origin + '/study/profile');
       await expect(page.getByText('Sao đã nhận', { exact: true })).toHaveCount(1);
@@ -71,7 +71,7 @@ for (const position of [201, null]) {
     await login(page,'STUDENT');
     await expect(page.getByText('Tiện ích nhanh',{exact:true})).toBeVisible();
     await page.goto(sites.portal.origin+'/study/achievements');
-    await page.getByRole('button',{name:'Lộ trình rank',exact:true}).click();
+    await page.getByRole('button',{name:'Xem các bậc xếp hạng',exact:true}).click();
     const guide=page.getByRole('dialog');
     const rows=guide.getByTestId('rank-milestone');
     await expect(rows.nth(24).getByText('Cấp hiện tại',{exact:true})).toBeVisible();
@@ -79,7 +79,7 @@ for (const position of [201, null]) {
     await expect(rows.last().getByText('Cấp hiện tại',{exact:true})).toHaveCount(0);
     await guide.getByRole('button',{name:'Đóng Các bậc xếp hạng',exact:true}).click();
     scheme=1;
-    await page.getByRole('button',{name:'Lộ trình rank',exact:true}).click();
+    await page.getByRole('button',{name:'Xem các bậc xếp hạng',exact:true}).click();
     await expect(guide.getByText('Chưa đồng bộ được các bậc',{exact:true})).toBeVisible();
     await expect(rows).toHaveCount(0);
   });

@@ -7,6 +7,7 @@ module.exports = {
   // Tests change public configuration between cases instead of bundling one value.
   transform: {
     '\\.[jt]sx?$': [babelTransform, { ...babelOptions, caller: { ...babelOptions.caller, preserveEnvVars: true } }],
+    '\\.woff2$': require.resolve('jest-expo/src/preset/assetFileTransformer.js'),
   },
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   transformIgnorePatterns: require('jest-expo/jest-preset').transformIgnorePatterns.map(pattern => pattern.replace('(?!(.pnpm|', '(?!(.pnpm|@mathvisionkid/training-games|')),

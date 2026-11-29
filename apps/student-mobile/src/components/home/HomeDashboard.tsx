@@ -98,7 +98,11 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
   const leaders = ranking && ranking.owner === userKey
     ? ranking.data.entries.filter(entry => !entry.self || profile.value?.leaderboardVisible === true).slice(0, 3) : undefined;
   const quickActions = [
-    { title: 'Bài đã lưu', label: 'Bài đã lưu. Xem lại bài làm của em', image: ART.saved, color: '#FDE7F2', action: () => router.push(desktopWeb ? '/saved' as never : '/(tabs)/profile') },
+    { title: 'Bài đã lưu', label: 'Bài đã lưu. Xem lại bài làm của em', image: ART.saved, color: '#FDE7F2', action: () => {
+      if (desktopWeb) router.push('/saved' as never);
+      else if (IS_STUDENT_WEB) router.push({ pathname: '/(tabs)/profile', params: { section: 'saved' } });
+      else router.push('/(tabs)/profile');
+    } },
     { title: 'Luyện tập', label: 'Luyện tập. Làm bài theo chủ đề', image: ART.practice, color: '#E2F3FF', action: () => router.push('/(tabs)/lessons') },
     { title: 'Tiến bộ', label: 'Tiến bộ. Xem hành trình học tập', image: ART.progress, color: '#DEF6EE', action: () => router.push(desktopWeb ? '/(tabs)/profile' : '/(tabs)/achievements') },
     desktopWeb

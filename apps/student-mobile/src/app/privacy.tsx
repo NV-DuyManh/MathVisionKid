@@ -799,15 +799,14 @@ function PrivacyEditor({ activeUri, draft, retrySubmissionId }: { activeUri: str
             disabled={!confirmed || !imageLoaded || imageLoadError || movingMaskId !== null || !containerSize.width || !containerSize.height}
             variant="primary"
           />
-          <View style={{ height: SIZES.small }} />
-          {Platform.OS === 'web' && imageLoaded && !imageLoadError
-            ? <DraftImagePicker title="Chọn ảnh khác" disabled={saving} />
-            : null}
-          <AppButton
-            title="Chụp lại ảnh khác"
-            variant="secondary"
-            onPress={() => Platform.OS === 'web' ? router.replace(cameraRoute) : router.back()}
-          />
+          {Platform.OS !== 'web' ? <>
+            <View style={{ height: SIZES.small }} />
+            <AppButton
+              title="Chụp lại ảnh khác"
+              variant="secondary"
+              onPress={() => router.back()}
+            />
+          </> : null}
         </View>
         </View>
       </SafeAreaView>

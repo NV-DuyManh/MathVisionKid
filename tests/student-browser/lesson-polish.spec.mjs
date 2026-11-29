@@ -279,6 +279,9 @@ test('centers a short hint, constrains long hints and preserves the other lesson
     await page.getByRole('button', { name: 'Gợi ý cách làm bước này', exact: true }).click();
     await page.getByRole('button', { name: 'Gợi ý sau', exact: true }).click();
     await page.getByRole('button', { name: 'Em muốn hiểu gợi ý rõ hơn', exact: true }).click();
+    const panel = page.getByTestId('hint-sheet-panel');
+    await expect(panel.getByText('Dựa vào dữ kiện để tự tính.', { exact: true })).toBeVisible();
+    await expect(panel.locator('img[src*="robot-mascot"]')).toHaveCount(0);
     if (entry.title) await expect(page.getByText(entry.title, { exact: true })).toBeVisible();
     const expanded = await captureCenter(entry.name + '-390', true);
     if (entry.title) {
@@ -998,41 +1001,83 @@ test('unit worksheet cards swap, skip, resume, and teach the selected part', asy
     const box = await locator.boundingBox();
     return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
   };
-  const drag = async (from, to) => {
+  const drag = async (from, to, during) => {
+    const move = async send => {
+      if (during) {
+        const away = { x: from.x, y: 80 };
+        await send(away);
+        await during(away);
+      }
+      const destination = typeof to === 'function' ? await to() : to;
+      await send(destination);
+    };
     if (isMobile) {
       const session = await page.context().newCDPSession(page);
       try {
         await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-        for (const scale of [.25, .5, .75, 1]) {
-          await session.send('Input.dispatchTouchEvent', { type: 'touchMove',
-            touchPoints: [{ x: Math.round(from.x + (to.x - from.x) * scale), y: Math.round(from.y + (to.y - from.y) * scale) }] });
-        }
+        await move(point => session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] }));
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       } finally { await session.detach(); }
     } else {
       await page.mouse.move(from.x, from.y);
       await page.mouse.down();
-      await page.mouse.move(to.x, to.y, { steps: 5 });
+      await move(point => page.mouse.move(point.x, point.y, { steps: 5 }));
       await page.mouse.up();
     }
   };
   const tile = label => page.getByRole('button', { name: new RegExp('^Làm ý ' + label) });
-  const actions = label => page.getByRole('button', { name: 'Thao tác với ý ' + label, exact: true });
   const order = () => page.locator('[data-worksheet-part]').evaluateAll(nodes => nodes.map(node => node.dataset.worksheetPart));
+  const lifted = page.getByTestId('worksheet-lifted-card');
+  const tray = page.getByTestId('worksheet-remove-target');
   await expect(tile('c')).toBeVisible();
-  await drag(await center(tile('c')), await center(tile('a')));
+  await expect(page.getByRole('button', { name: /^Thao tác với ý / })).toHaveCount(0);
+  await expect(tray).toHaveCount(0);
+  await drag(await center(tile('c')), { x: 8, y: 80 });
+  await expect.poll(order).toEqual(['a', 'b', 'c', 'd']);
+  await expect(tile('c')).toHaveCSS('opacity', '1');
+  await drag(await center(tile('c')), await center(tile('a')), async away => {
+    await expect(lifted).toHaveText('Ý c');
+    await expect(lifted).toBeInViewport();
+    await expect(tile('c')).toHaveCSS('opacity', '0');
+    const box = await lifted.boundingBox();
+    const slot = await tile('c').boundingBox();
+    expect(Math.abs(box.width - slot.width)).toBeLessThan(2);
+    expect(Math.abs(box.x + box.width / 2 - away.x)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - away.y)).toBeLessThan(2);
+    await expect.poll(order).toEqual(['a', 'b', 'c', 'd']);
+    await expect(tray).toBeInViewport();
+  });
+  await expect(lifted).toHaveCount(0);
+  await expect(tray).toHaveCount(0);
   await expect.poll(order).toEqual(['c', 'b', 'a', 'd']);
-  await actions('b').press('Enter');
+  await tile('b').press('Shift+F10');
   await page.getByRole('button', { name: 'Đổi với ý d' }).press('Enter');
   await expect.poll(order).toEqual(['c', 'd', 'a', 'b']);
-  await actions('b').click();
-  await page.getByRole('button', { name: 'Bỏ ý này', exact: true }).click();
+  await expect(tile('b')).toBeFocused();
+  await drag(await center(tile('b')), () => center(tray), async () => {
+    await expect(tray).toBeInViewport();
+  });
   await expect(tile('b')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hoàn tác' })).toBeFocused();
   await page.getByRole('button', { name: 'Hoàn tác' }).click();
   await expect.poll(order).toEqual(['c', 'd', 'a', 'b']);
-  await actions('b').click();
+  await expect(tile('b')).toBeFocused();
+  await tile('b').press('Shift+F10');
+  await page.keyboard.press('Escape');
+  await expect(tile('b')).toBeFocused();
+  if (isMobile) {
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await center(tile('b'))] });
+      await page.waitForTimeout(550);
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally { await session.detach(); }
+  } else {
+    await tile('b').click({ button: 'right' });
+  }
   await page.getByRole('button', { name: 'Bỏ ý này', exact: true }).click();
-  await tile('c').click();
+  if (isMobile) await tile('c').tap();
+  else await tile('c').click();
 
   const reference = page.getByTestId('lesson-problem-reference');
   const content = reference.getByTestId('lesson-problem-content');

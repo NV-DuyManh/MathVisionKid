@@ -332,13 +332,20 @@ test('Cancel and reselecting the same file preserve the old draft until a new so
   await expect(page).toHaveURL(/\/study\/privacy/);
   const preview = 'Ảnh gốc để kiểm tra thông tin riêng tư';
   expect(await imageHash(page, preview)).toBe(hash);
+  await expect(page.getByRole('button', { name: 'Chọn ảnh khác', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Chụp lại ảnh khác', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tiếp tục xem lại', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+  await expect(page).toHaveURL(/\/study\/camera/);
+  const pick = page.getByRole('button', { name: 'Chọn ảnh từ thư viện', exact: true });
+  const oldDraft = await storage(page);
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Chọn ảnh khác', exact: true }).click();
-  await chooser;
-  await page.getByLabel('Chọn ảnh bài tập', { exact: true }).dispatchEvent('cancel');
-  expect(await imageHash(page, preview)).toBe(hash);
+  await pick.click();
+  await (await chooser).element().dispatchEvent('cancel');
+  await expect(pick).toBeEnabled();
+  expect(await storage(page)).toEqual(oldDraft);
   const next = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Chọn ảnh khác', exact: true }).click();
+  await pick.click();
   await (await next).setFiles(await picture(page));
   await expect(page).toHaveURL(/\/study\/privacy/);
   await expect.poll(async () => (await storage(page)).rows[0]?.step).toBe('privacy');
@@ -383,7 +390,7 @@ test('Back in a reopened preview returns to the crop for the restored photo', as
   await reopened.getByRole('button', { name: 'Quay lại', exact: true }).click();
   await expect(reopened).toHaveURL(/\/study\/privacy(?:\?|$)/);
   expect(await imageHash(reopened, 'Ảnh gốc để kiểm tra thông tin riêng tư')).toBe(approved);
-  await reopened.getByRole('button', { name: 'Chụp lại ảnh khác', exact: true }).click();
+  await reopened.getByRole('button', { name: 'Quay lại', exact: true }).click();
   await expect(reopened).toHaveURL(/\/study\/camera\?mode=ARITHMETIC/);
   const chooser = reopened.waitForEvent('filechooser');
   await reopened.getByRole('button', { name: 'Chọn ảnh từ thư viện', exact: true }).click();
@@ -418,16 +425,17 @@ test('Rapid repeated picks open one chooser and a failed decode leaves the appro
   const hash = await imageHash(page, 'Ảnh bài tập đang căn chỉnh');
   await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
   await expect(page).toHaveURL(/\/study\/privacy/);
-  const preview = 'Ảnh gốc để kiểm tra thông tin riêng tư';
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+  await expect(page).toHaveURL(/\/study\/camera/);
   let count = 0; page.on('filechooser', () => count++);
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Chọn ảnh khác', exact: true }).dblclick();
+  await page.getByRole('button', { name: 'Chọn ảnh từ thư viện', exact: true }).dblclick();
   await (await chooser).setFiles({ name: 'broken.heic', mimeType: 'image/heic', buffer: Buffer.from('not a photo') });
-  await expect(page.getByRole('alert')).toContainText('Ảnh trước vẫn được giữ');
+  await expect(page.getByRole('alertdialog', { name: 'Chưa mở được ảnh đã chọn' })).toBeVisible();
   expect(count).toBe(1);
-  expect(await imageHash(page, preview)).toBe(hash);
-  await page.reload(); await expect(page.getByLabel(preview)).toBeVisible();
-  expect(await imageHash(page, preview)).toBe(hash);
+  await page.goto(`${sites.portal.origin}/study/crop`);
+  await expect(page.getByLabel('Ảnh bài tập đang căn chỉnh')).toBeVisible();
+  expect(await imageHash(page, 'Ảnh bài tập đang căn chỉnh')).toBe(hash);
 });
 
 test('Editing changes metadata without rewriting photo blobs', async ({ page }) => {
