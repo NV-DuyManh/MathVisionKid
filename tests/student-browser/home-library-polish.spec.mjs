@@ -66,6 +66,8 @@ for (const width of widths) {
     await noPageOverflow(page);
     const quickCards = page.getByTestId('quick-actions-grid').getByRole('button');
     await expect(quickCards).toHaveCount(4);
+    await expect(quickCards.nth(1)).toHaveAccessibleName('Câu đố');
+    await expect(quickCards.nth(2)).toHaveAccessibleName('Trò chơi');
     const bounds = await quickCards.evaluateAll(cards => cards.map(card => {
       const rect = card.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width };
     }));
@@ -108,7 +110,20 @@ for (const width of widths) {
     await page.getByRole('button', { name: 'Đóng thông tin bảo mật', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Chương trình Toán lớp 5', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Học bài / })).toHaveCount(width < 768 ? 1 : 3);
-    await page.getByRole('button', { name: 'Luyện tập. Làm bài theo chủ đề', exact: true }).first().click();
+    if (width === 390 || width === 1440) {
+      await quickCards.nth(1).click();
+      await expect(page).toHaveURL(/\/study\/quiz\/?$/);
+      await expect(page.getByRole('heading', { name: 'Câu đố của em', exact: true })).toBeVisible();
+      await page.goBack();
+      const games = page.getByTestId('quick-actions-grid').getByRole('button', { name: 'Trò chơi', exact: true });
+      if (width === 1440) await games.press('Enter');
+      else await games.click();
+      await expect(page).toHaveURL(/\/study\/games\/?$/);
+      await expect(page.getByRole('heading', { name: /^Khu trò chơi(?: toán học)?$/ })).toBeVisible();
+      await page.goBack();
+      await expect(quickCards).toHaveCount(4);
+    }
+    await page.getByTestId('learning-journey').getByRole('button', { name: 'Luyện tập. Làm bài theo chủ đề', exact: true }).click();
     await expect(page).toHaveURL(/\/study\/lessons/);
     await expect(page.getByRole('heading', { name: 'Toán lớp 5', exact: true })).toBeVisible();
     await expect(page.getByText('8 chương · 28 bài học', { exact: true })).toBeVisible();

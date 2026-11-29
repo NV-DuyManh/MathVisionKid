@@ -1,6 +1,6 @@
 <div align="center">
 
-![MathVision Kids — Small steps. Big discoveries. Student Home and a completed lesson.](docs/media/readme-hero.jpg)
+![MathVision Kids cover with the current Student Home and a guided lesson from a photographed problem.](docs/media/readme-hero.jpg)
 
 # MathVision Kids
 
@@ -25,6 +25,8 @@ A Vietnamese math learning app for grades 1–5. Students can photograph a probl
 
 Students can start with a photographed question, review their own handwritten solution, or choose a topic from the practice library. The same website provides the sign-in page and opens the Student workspace after sign-in. Teacher and administrator accounts have separate workspaces.
 
+On Student Web, **Tiện ích nhanh** opens **Bài đã lưu** (saved work), **Câu đố** (quizzes), and **Trò chơi** (math games). The last card opens **Máy tính** on smaller screens or **Thành tích** on desktop, where the calculator is beside the section heading.
+
 | Capture with care | Understand the work | Learn by doing |
 | :--- | :--- | :--- |
 | Open the camera directly, straighten and crop the page, and cover personal information before sending. | Review the problem or detected lines, correct uncertain text, and add the original question when only a solution was photographed. | Answer one question at a time, check a calculation, and revisit completed steps instead of just receiving a final answer. |
@@ -35,13 +37,22 @@ Students can start with a photographed question, review their own handwritten so
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="docs/media/screenshots/student-home-current.png"><img src="docs/media/screenshots/student-home-current.png" width="230" alt="Student Home with the camera shortcut and learning activities" /></a><br /><strong>1. Start on Student Home</strong><br />Open the camera, practice by topic, or resume saved work.</td>
-    <td align="center" width="33%"><a href="docs/media/screenshots/student-photo-current.png"><img src="docs/media/screenshots/student-photo-current.png" width="230" alt="Worksheet photo with the crop and rotation controls" /></a><br /><strong>2. Prepare the photo</strong><br />Cover personal details and crop to the problem before review.</td>
-    <td align="center" width="33%"><a href="docs/media/screenshots/student-lesson-current.png"><img src="docs/media/screenshots/student-lesson-current.png" width="230" alt="Completed student lesson with the original question, answer, and narration controls" /></a><br /><strong>3. Work through the lesson</strong><br />Try the steps, check the result, and listen to the explanation.</td>
+    <td align="center" width="33%"><a href="docs/media/screenshots/student-home-current.png"><img src="docs/media/screenshots/student-home-current.png" width="230" alt="Student Home showing Bài đã lưu, Câu đố, Trò chơi and Máy tính in Tiện ích nhanh" /></a><br /><strong>1. Start on Student Home</strong><br />Open saved work, quizzes, games, or the calculator.</td>
+    <td align="center" width="33%"><a href="docs/media/screenshots/student-photo-current.png"><img src="docs/media/screenshots/student-photo-current.png" width="230" alt="Photograph of a handwritten math problem in the crop tool" /></a><br /><strong>2. Prepare the photo</strong><br />Review privacy and crop the image to the handwritten problem.</td>
+    <td align="center" width="33%"><a href="docs/media/screenshots/student-lesson-current.png"><img src="docs/media/screenshots/student-lesson-current.png" width="230" alt="Math Guide showing the original problem, text and photo tabs, and the first guided step" /></a><br /><strong>3. Work through the lesson</strong><br />Switch between photo and text, then try the guided steps.</td>
   </tr>
 </table>
 
-### Practice and follow progress
+### Quiz, play and follow progress
+
+<a href="docs/media/screenshots/student-home-desktop-current.jpg"><img src="docs/media/screenshots/student-home-desktop-current.jpg" width="920" alt="Desktop Student Home with navigation, the current Quick Actions, and the learning journey" /></a>
+
+<table>
+  <tr>
+    <td align="center" width="50%"><a href="docs/media/screenshots/student-quiz-desktop-current.jpg"><img src="docs/media/screenshots/student-quiz-desktop-current.jpg" width="440" alt="Student quiz library with quiz filters and practice guidance" /></a><br /><strong>Câu đố</strong></td>
+    <td align="center" width="50%"><a href="docs/media/screenshots/student-games-desktop-current.jpg"><img src="docs/media/screenshots/student-games-desktop-current.jpg" width="440" alt="Math games catalog with Star Race and grade-based games" /></a><br /><strong>Trò chơi</strong></td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -50,7 +61,7 @@ Students can start with a photographed question, review their own handwritten so
   </tr>
 </table>
 
-These screenshots come from the running app on a phone-sized browser viewport. Minh Anh is a demo account, and the photo step uses an owner-supplied handwritten problem. See the [demo walkthrough](docs/DEMO_GUIDE.md).
+The Student Web captures use sample accounts in desktop and phone-sized browsers. The crop and lesson screens reuse a real owner-supplied handwritten problem from the demo gallery. The capture session used a fixed transcription to make the photo flow repeatable. See the [demo walkthrough](docs/DEMO_GUIDE.md).
 
 ## From photo to learning
 
@@ -75,6 +86,7 @@ An isolated calculation can be checked arithmetically. Deciding whether an entir
 - **Account access:** sign in with email and password or Google on Portal. Password recovery uses a verification code sent to the registered email address.
 - **Handwriting tools:** line localization, per-line Vietnamese OCR, review of uncertain readings, and optional cloud assistance.
 - **Practice library:** browse exercises by grade and topic, then start a guided lesson from the selected problem.
+- **Quizzes and math games:** open either from Student Home to revisit a skill or practise with game challenges.
 - **Teacher workspace:** classes, assignments, submission batches, and review workflows.
 - **Admin workspace:** role-based management through the business API.
 - **Catalog Bot:** reuses checked lessons and valid speech privately, with automated storage checks and a visible [GitHub Actions report](https://github.com/NV-DuyManh/MathVisionKid/actions/workflows/lesson-catalog.yml). Open `RUN_CATALOG_BOT.bat` for a read-only snapshot of this machine's catalog; see [catalog details and limits](catalog/README.md).
