@@ -54,7 +54,7 @@ export function RecognitionProgress({ title, description, imageUri, onCancel, ca
     </> : null}
   </>;
 
-  return <ScrollView style={[styles.scroll, desktop && styles.desktopScroll, fillWidth && styles.fillWidth]} contentContainerStyle={[styles.content, desktop && styles.desktopContent, fillWidth && styles.flushContent]} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+  return <ScrollView style={[styles.scroll, desktop && styles.desktopScroll, fillWidth && styles.fillWidth]} contentContainerStyle={[styles.content, desktop && styles.desktopContent, fillWidth && styles.flushContent]} nestedScrollEnabled showsVerticalScrollIndicator={Platform.OS === 'web'}>
     <LinearGradient testID="recognition-progress-preview" colors={['#F2EEFF', '#E6DEFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.scene, compact && styles.sceneCompact, desktop && styles.desktopScene]}>
       <View style={styles.softCircle} />
       <View style={styles.littleCircle} />

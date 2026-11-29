@@ -22,6 +22,13 @@ const webFonts = {
 };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+const scrollbarStyles = `
+  @media (width < ${STUDENT_WEB.workspaceBreakpoint}px), (hover: none) and (pointer: coarse) {
+    * { scrollbar-width: none; }
+    *::-webkit-scrollbar { display: none; }
+  }
+`;
+
 export default function StudentWebLayout() {
   const pathname = usePathname().replace(/^\/(?:study|learn)(?=\/|$)/, '');
   const inGame = /^\/games\/[^/]+/.test(pathname);
@@ -30,6 +37,7 @@ export default function StudentWebLayout() {
   useFonts(webFonts);
   return <View style={{ flex: 1, backgroundColor: COLORS.background }}>
     <Head><title>MathVisionKid — Cùng em học toán</title></Head>
+    <style>{scrollbarStyles}</style>
     {/* Game cameras and hit testing share unzoomed viewport coordinates. */}
     {!inGame && <style>{`@media (min-width: 1100px) and (hover: hover) and (pointer: fine) { :root { zoom: 1.07; } }`}</style>}
     <WebAlerts />

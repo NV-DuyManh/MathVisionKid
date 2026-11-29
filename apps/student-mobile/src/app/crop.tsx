@@ -302,7 +302,7 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
     <View style={styles.tip}><Ionicons name="crop-outline" size={18} color={COLORS.primaryDark} /><Text style={styles.tipText}>{Platform.OS === 'web'
       ? 'Kéo cạnh hoặc góc để cắt. Có thể dùng Tab để chọn cạnh, rồi nhấn phím mũi tên. Kéo thước chia độ để căn thẳng.'
       : 'Kéo cạnh hoặc góc để cắt. Kéo thước chia độ để căn thẳng.'}</Text></View>
-    {Platform.OS === 'web' ? <ScrollView showsVerticalScrollIndicator={!webWorkspace} contentContainerStyle={styles.webEditor}>{editor}</ScrollView> : editor}
+    {Platform.OS === 'web' ? <ScrollView contentContainerStyle={styles.webEditor}>{editor}</ScrollView> : editor}
   </SafeAreaView></GestureHandlerRootView>;
 }
 
