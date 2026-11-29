@@ -341,6 +341,7 @@ test('Cancel and reselecting the same file preserve the old draft until a new so
   await page.getByRole('button', { name: 'Chọn ảnh khác', exact: true }).click();
   await (await next).setFiles(await picture(page));
   await expect(page).toHaveURL(/\/study\/privacy/);
+  await expect.poll(async () => (await storage(page)).rows[0]?.step).toBe('privacy');
   await expect(page.getByRole('checkbox')).not.toBeChecked();
   const pending = await storage(page);
   expect(pending.imageCount).toBe(1);

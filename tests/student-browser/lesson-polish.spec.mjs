@@ -945,7 +945,7 @@ test('unit worksheet cards swap, skip, resume, and teach the selected part', asy
   const steps = cases.map(([label, unit]) => ({
     kind: 'MATH', title: 'Ý ' + label + ' · Đổi sang ' + unit,
     question: 'Viết số đo ở ý ' + label + ' theo đơn vị ' + unit + ' dưới dạng số thập phân.',
-    explanation: 'Tìm phần số đo cần đổi để điền vào chỗ trống.', expression: '', choices: [], unit, answerFormat: 'DECIMAL',
+    explanation: 'Tìm phần số đo cần đổi để điền vào chỗ trống.', expression: '', choices: [], unit, workExcerpt: '', answerFormat: 'DECIMAL',
   }));
   let current = 0, completed = [];
   const sessionId = () => 'unit-worksheet-browser-' + current;
