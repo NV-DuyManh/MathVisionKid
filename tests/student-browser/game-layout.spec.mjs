@@ -23,6 +23,16 @@ async function prepare(page, app) {
   await expect(page.locator('.student-workspace')).toBeVisible();
 }
 
+async function expectCatalogCoversLoaded(page) {
+  const covers = page.locator('img[src*="/illustrations/games/"]:visible');
+  await expect(covers).toHaveCount(6);
+  for (const cover of await covers.all()) {
+    await cover.scrollIntoViewIfNeeded();
+    await expect.poll(() => cover.evaluate(image => image.complete && image.naturalWidth > 0),
+      'The game cover decoded successfully').toBe(true);
+  }
+}
+
 test('terrain answers, loss, replay, five stages, pause, resize and exit preserve the live session', async ({ page, app, isMobile }, info) => {
   test.skip(isMobile, 'The viewport matrix covers touch framing.');
   test.setTimeout(180000);
@@ -79,7 +89,7 @@ test('terrain answers, loss, replay, five stages, pause, resize and exit preserv
   await page.getByTestId('supercar-pause').click();
   await page.getByTestId('supercar-exit').click();
   await expect(page.getByTestId('training-play-terrain-racing')).toBeVisible();
-  await expect.poll(() => page.locator('img').evaluateAll(images => images.every(image => image.complete))).toBe(true);
+  await expectCatalogCoversLoaded(page);
   await open(page, 'terrain-racing');
   await expect(page.getByTestId('supercar-question')).toBeVisible({ timeout: 15000 });
   expect(app.gameAssetFailures).toEqual([]);
@@ -182,7 +192,7 @@ test('race supports wrong and correct answers, turn handover, victory, replay an
   await page.getByTestId('race-pause').click();
   await page.getByTestId('race-exit').click();
   await expect(page.getByTestId('training-play-race-to-finish')).toBeVisible();
-  await expect.poll(() => page.locator('img').evaluateAll(images => images.every(image => image.complete))).toBe(true);
+  await expectCatalogCoversLoaded(page);
   await open(page, 'race-to-finish');
   await expect(startRace).toContainText('XUẤT PHÁT ĐUA NGAY');
   expect(app.gameAssetFailures).toEqual([]);
@@ -246,7 +256,7 @@ test('island pointer construction completes six missions and preserves blocks th
   const completed = (await islandState(page)).blocks;
   await page.getByTestId('island-exit').click();
   await expect(page.getByTestId('training-play-block-island')).toBeVisible();
-  await expect.poll(() => page.locator('img').evaluateAll(images => images.every(image => image.complete))).toBe(true);
+  await expectCatalogCoversLoaded(page);
   await open(page, 'block-island');
   await page.getByTestId('island-mode-medium').click();
   await page.getByTestId('island-continue').click();
@@ -307,10 +317,7 @@ for (const [width, height] of [...desktopSizes, ...zoomReflowSizes, ...mobileSiz
     await expect(page.getByTestId('training-play-block-island')).toBeVisible();
     await expect.poll(() => page.evaluate(() => Number(getComputedStyle(document.documentElement).zoom)))
       .toBe(!isMobile && width >= 1100 ? 1.07 : 1);
-    for (const cover of await page.locator('img[src*="/illustrations/games/"]').all()) {
-      await cover.scrollIntoViewIfNeeded();
-    }
-    await expect.poll(() => page.locator('img').evaluateAll(images => images.every(image => image.complete))).toBe(true);
+    await expectCatalogCoversLoaded(page);
 
     await open(page, 'terrain-racing');
     await expect(page.getByTestId('supercar-question')).toBeVisible({ timeout: 15000 });
