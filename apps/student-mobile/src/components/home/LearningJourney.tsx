@@ -25,13 +25,14 @@ const scenery = [
   { left: '75%', top: 110, size: 55 },
 ] as const;
 
-export function LearningJourney({ desktop, webMap, showTrees, onPractice, onAcquire, onCheck }: {
-  desktop: boolean; webMap: boolean; showTrees: boolean; onPractice: () => void; onAcquire: () => void; onCheck: () => void;
+export function LearningJourney({ desktop, webMap, showTrees, onReview, onPractice, onAcquire, onCheck }: {
+  desktop: boolean; webMap: boolean; showTrees: boolean;
+  onReview: () => void; onPractice: () => void; onAcquire: () => void; onCheck: () => void;
 }) {
   const stages = [
-    { title: 'Ôn tập', detail: 'Kiến thức cơ bản', onPress: onPractice },
+    { title: 'Ôn tập', detail: 'Kiến thức và ví dụ', onPress: onReview },
     { title: 'Luyện tập', detail: 'Làm bài theo chủ đề', onPress: onPractice },
-    { title: 'Khám phá', detail: 'Bài toán quanh em', onPress: onAcquire },
+    { title: 'Khám phá', detail: 'Chụp đề toán', onPress: onAcquire },
     { title: 'Kiểm tra', detail: 'Thử sức với câu đố', onPress: onCheck },
   ];
   return <View style={styles.section} testID="learning-journey">
@@ -56,7 +57,7 @@ export function LearningJourney({ desktop, webMap, showTrees, onPractice, onAcqu
             <Text style={[styles.number, { color: stageColors[index].ink }]}>{index + 1}</Text>
           </LinearGradient><Ionicons name="sparkles" size={16} color="#F3C65D" style={styles.spark} accessible={false} /></View>
           <Text style={[styles.label, !desktop && styles.labelMobile]}>{title}</Text>
-          {webMap && desktop && <Text style={styles.detail}>{detail}</Text>}
+          <Text style={[styles.detail, !desktop && styles.detailMobile]}>{detail}</Text>
         </Pressable>)}
       </View>
     </View>
@@ -76,4 +77,5 @@ const styles = StyleSheet.create({
   number: { color: '#FFF8BF', fontFamily: FONTS.black, fontSize: 25, lineHeight: 34 }, spark: { position: 'absolute', right: -2, top: 0 },
   label: { fontFamily: FONTS.extraBold, color: COLORS.textPrimary, fontSize: 16, textAlign: 'center', marginTop: 3 },
   detail: { fontFamily: FONTS.regular, color: '#756D92', fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 5 },
+  detailMobile: { fontSize: 11, lineHeight: 15, marginTop: 3 },
 });
