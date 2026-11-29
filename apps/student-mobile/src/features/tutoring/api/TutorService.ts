@@ -261,11 +261,12 @@ export const TutorService = {
     if (!['preparing', 'ready', 'busy', 'unavailable'].includes(data?.phase)) throw new Error(INVALID_RESPONSE);
   },
   async startLesson(problemText: string, workText: string,
-    confirmation: { problemConfirmed: boolean; workConfirmed: boolean; guidedUnderstanding?: boolean; startWithReading?: boolean }, signal?: AbortSignal): Promise<LessonResponse> {
+    confirmation: { problemConfirmed: boolean; workConfirmed: boolean; guidedUnderstanding?: boolean; startWithReading?: boolean; worksheetPart?: string }, signal?: AbortSignal): Promise<LessonResponse> {
     if (confirmation?.problemConfirmed !== true || (workText.trim() && confirmation.workConfirmed !== true)
       || (confirmation.guidedUnderstanding !== undefined && typeof confirmation.guidedUnderstanding !== 'boolean')
       || (confirmation.startWithReading !== undefined && typeof confirmation.startWithReading !== 'boolean')
       || (confirmation.startWithReading === true && confirmation.guidedUnderstanding !== true)
+      || (confirmation.worksheetPart !== undefined && (!/^[a-h]$/.test(confirmation.worksheetPart) || !!workText.trim()))
       || problemText.includes('[?]') || workText.includes('[?]')) throw new Error('Em kiểm tra lại đề và các số với ảnh trước nhé.');
     const { data } = await apiClient.post('/student/tutor/lesson', { problemText, workText, ...confirmation }, { timeout: TIMEOUT, signal });
     return lessonResponse(data);

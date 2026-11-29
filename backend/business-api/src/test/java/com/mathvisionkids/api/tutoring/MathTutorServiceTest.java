@@ -601,6 +601,17 @@ class MathTutorServiceTest {
         server.verify();
     }
 
+    @Test void selectedWorksheetPartForwardsTheCompleteOriginalSource() {
+        String source = "Điền số thích hợp vào chỗ trống:\na) 2 m = ... cm\nb) 8 l = ... ml";
+        server.expect(requestTo(URL + "/internal/v1/tutor/lesson"))
+                .andExpect(jsonPath("$.problemText").value(source))
+                .andExpect(jsonPath("$.worksheetPart").value("b"))
+                .andExpect(jsonPath("$.owner").value("student-a"))
+                .andRespond(withSuccess(comprehensionResponse(), MediaType.APPLICATION_JSON));
+        service.lesson(new LessonRequest(source, "", true, false, true, true, "b"), "student-a");
+        server.verify();
+    }
+
     @ParameterizedTest @ValueSource(strings = {"\"true\"", "null", "0"})
     void invalidReadingPreparationFlagsAreRejected(String flag) throws Exception {
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
