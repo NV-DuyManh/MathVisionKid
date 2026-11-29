@@ -394,6 +394,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   },[owner]);
   const lessonSessionId = lesson?.sessionId;
   const lessonStepIndex = lesson?.stepIndex;
+  const lessonComplete = lesson?.status === 'COMPLETE';
+  useLayoutEffect(() => {
+    const activePart = worksheet?.active;
+    if (lessonComplete && activePart && worksheet && !worksheet.completed.includes(activePart)) {
+      setWorksheetDraft({ problem, progress: { ...worksheet, completed: [...worksheet.completed, activePart] } });
+    }
+  }, [lessonComplete, problem, worksheet]);
   useLayoutEffect(() => {
     answerModeDrafts.current = restoredAnswerModeDrafts.current ?? { number: '', fraction: '', showingFallback: false };
     restoredAnswerModeDrafts.current = undefined;
@@ -752,9 +759,6 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         return !item.question && previous?.question ? { ...item, question: previous.question, choices: previous.choices || [] } : item;
       });
       setLesson({ ...result, completed });
-      if (result.status === 'COMPLETE' && worksheet?.active && !worksheet.completed.includes(worksheet.active)) {
-        updateWorksheet({ ...worksheet, completed: [...worksheet.completed, worksheet.active] });
-      }
       setAnswerEdited(false);
       if (hint && result.status === 'HINT' && result.revealedHints?.length) {
         setHintPage(result.revealedHints.length - 1);
