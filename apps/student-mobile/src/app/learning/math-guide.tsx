@@ -269,6 +269,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [preparationCountdown, setPreparationCountdown] = useState<{ lesson: LessonResponse | null; remaining: number }>({ lesson: null, remaining: 0 });
   const [preparationPoll, setPreparationPoll] = useState(0);
   const [attempt, setAttempt] = useState('');
+  const [openedChoiceStep, setOpenedChoiceStep] = useState<string>();
   const [questionDraft,setQuestionDraft]=useState('');
   const [answerEdited, setAnswerEdited] = useState(false);
   const [hintPage, setHintPage] = useState(0);
@@ -466,6 +467,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const validAttempt = !!attempt.trim() && (!fractionInput || /^-?\d+\/[1-9]\d*$/.test(attempt));
   const summaryVisible = !!lesson && summaryStage === 'summary' && !viewingHistory && !editing;
   const solutionVisible = lesson?.status === 'COMPLETE' && !displayedReview && !step && !editing && !viewingHistory;
+  const choiceStep = lesson && step?.kind === 'MATH' && step.choices.length && step.guidance?.length
+    ? `${lesson.sessionId}:${lesson.stepIndex}` : undefined;
+  const teachBeforeChoices = choiceStep !== undefined && openedChoiceStep !== choiceStep
+    && !lesson?.completed.some(item => item.kind !== 'UNDERSTAND') && lesson?.status !== 'TRY_AGAIN';
+  const workedSteps = lesson?.completed.filter(item => item.expression) ?? [];
   const narrationParts = summaryVisible && lesson?.summary ? ['Đề bài đã cho.', ...lesson.summary.givens, 'Điều cần tìm.', lesson.summary.question]
     : displayedReview ? completedNarration([displayedReview]) : step ? stepNarration(step, visibleHint)
     : lesson ? completedNarration(lesson.completed.filter(item => item.kind !== 'UNDERSTAND')) : [];
@@ -1113,8 +1119,14 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
                 ? () => hintPage < hintPages.length - 1 ? setHintPage(value => value + 1) : answer('', true) : undefined}
               onClose={() => setHintOpen(false)}
               onExplain={step.kind === 'UNDERSTAND' || showCalculation ? () => setTool('hint') : undefined} /> : null}
-            {!visibleHint && step.kind !== 'UNDERSTAND' && step.explanation ? <MathText style={styles.stepNoteText}>{step.explanation}</MathText> : null}
-            {step.choices.length ? step.choices.map((choice, index) => <Pressable key={choice} ref={index === 0 ? firstChoice : undefined} accessibilityRole="button" accessibilityLabel={choice} disabled={!!busy || expired}
+            {!visibleHint && step.kind !== 'UNDERSTAND' && (step.choices.length && step.guidance?.length
+              ? step.guidance.map((part, index) => <MathText key={index} style={styles.stepNoteText}>{part}</MathText>)
+              : step.explanation ? <MathText style={styles.stepNoteText}>{step.explanation}</MathText> : null)}
+            {teachBeforeChoices ? <AppButton title="Đối chiếu với các phương án" style={styles.stepButton}
+              disabled={!!busy || expired} onPress={() => {
+                setOpenedChoiceStep(choiceStep);
+                if (Platform.OS === 'web') requestAnimationFrame(() => firstChoice.current?.focus());
+              }} /> : step.choices.length ? step.choices.map((choice, index) => <Pressable key={choice} ref={index === 0 ? firstChoice : undefined} accessibilityRole="button" accessibilityLabel={choice} disabled={!!busy || expired}
               aria-pressed={attempt === choice} accessibilityState={Platform.OS === 'web' ? { disabled: !!busy || expired } : { selected: attempt === choice, disabled: !!busy || expired }}
               accessibilityHint={attempt === choice && lesson.status === 'TRY_AGAIN' && !answerEdited ? 'Em vừa chọn đáp án này. Chưa đúng, em có thể chọn lại.' : undefined}
               onFocus={() => setFocusedChoice(choice)} onBlur={() => setFocusedChoice(null)}
@@ -1163,8 +1175,16 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <AppButton title="Thử lại" variant="ghost" onPress={() => { setAnswerEdited(true); if (step.choices.length) { setAttempt(''); firstChoice.current?.focus(); } else answerInput.current?.focus(); }} />
             </View> : null}
           </View> : <View style={styles.card} onLayout={e => { lessonPosition.current = e.nativeEvent.layout.y; }}>
-            <View ref={stepHeading} tabIndex={-1} accessible accessibilityRole="header" accessibilityLabel="Bài giải"><Text style={styles.heading}>Bài giải</Text></View><Text style={styles.body}>Đây là các bước em đã tự tính và kiểm tra. Em có thể viết lại vào vở.</Text>
-            {lesson.completed.filter(item => item.expression).map((item, index) => <SolutionLine key={index} item={item} />)}
+            <View ref={stepHeading} tabIndex={-1} accessible accessibilityRole="header" accessibilityLabel="Bài giải"><Text style={styles.heading}>Bài giải</Text></View><Text style={styles.body}>{workedSteps.length ? 'Đây là các bước em đã tự tính và kiểm tra. Em có thể viết lại vào vở.' : 'Xem lại cách tìm đáp án của bài này.'}</Text>
+            {workedSteps.map((item, index) => <SolutionLine key={index} item={item} />)}
+            {!workedSteps.length ? lesson.completed.filter(item => item.kind !== 'UNDERSTAND').map((item, index) => (
+              <View key={index} style={styles.solutionDetails}>
+                <MathText style={styles.body}>{item.explanation}</MathText>
+                {item.guidance?.filter(part => part !== item.explanation).map((part, partIndex) => (
+                  <MathText key={partIndex} style={styles.body}>{part}</MathText>
+                ))}
+              </View>
+            )) : null}
             {lesson.conclusion ? <MathText style={styles.question}>{lesson.conclusion}</MathText> : null}
             {work ? <Text style={styles.body}>Em đối chiếu những bước vừa học với bài trong ảnh. Các phép tính vừa nhập đã được kiểm tra; nét chữ và hình vẽ vẫn cần nhìn lại.</Text> : null}
           </View>}

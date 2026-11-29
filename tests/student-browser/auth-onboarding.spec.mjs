@@ -159,3 +159,43 @@ test('small phone introduction keeps Start and Continue together without horizon
   await continueLearning.click();
   await expect(page.getByRole('textbox', { name: 'Email', exact: true })).toBeVisible();
 });
+
+test('signed-in Student skips the public Portal and keeps a direct lesson on reload', async ({ page, app }) => {
+  app.realStudent = true;
+  const portal = sites.portal.origin;
+  const landing = page.getByRole('heading', { name: /Mở vở ô ly/ });
+  const home = page.getByText('Tiện ích nhanh', { exact: true });
+  await page.goto(portal);
+  await expect(landing).toBeVisible();
+
+  await login(page, 'STUDENT');
+  await expect(home).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(portal + '/study/');
+  await expect(home).toBeVisible();
+  await expect(landing).toHaveCount(0);
+
+  await page.goto(portal);
+  await expect(page).toHaveURL(portal + '/study/');
+  await expect(home).toBeVisible();
+
+  const lesson = portal + '/study/learning/math-guide?exampleId=grade-5-review-natural&exampleLevel=easy';
+  await page.goto(lesson);
+  await expect(page.getByTestId('lesson-problem-content')).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(lesson);
+  await expect(page.getByTestId('lesson-problem-content')).toBeVisible();
+});
+
+test('expired Student session leaves the public Portal available', async ({ page, app }) => {
+  app.realStudent = true;
+  app.responses.set('GET /me', ({ reject }) => reject(401));
+  await page.addInitScript(() => {
+    if (location.pathname === '/') localStorage.setItem('mvk_portal_web_session', 'expired-student-session');
+  });
+  await page.goto(sites.portal.origin);
+  await expect(page.getByRole('heading', { name: /Mở vở ô ly/ })).toBeVisible();
+  await expect(page).toHaveURL(sites.portal.origin + '/');
+  expect(await page.evaluate(() => localStorage.getItem('mvk_portal_web_session'))).toBeNull();
+});

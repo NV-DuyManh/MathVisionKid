@@ -294,7 +294,7 @@ def _verified_plan(problem):
     concept = verified_choice(text, [_fold(option) for option in options]) if options else None
     if concept:
         # Numeric folding aids matching, but keep original Vietnamese option text.
-        step = concept['steps'][0]
+        step = concept['steps'][-1]
         index = step['choices'].index(step['correctChoice'])
         step['choices'], step['correctChoice'] = options, options[index]
         return concept
