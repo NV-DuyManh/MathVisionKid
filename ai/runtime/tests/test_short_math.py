@@ -22,6 +22,93 @@ from app.tutoring.short_math import verified_plan
 from _lesson_test_data import step, mock_generation
 
 
+UNIT_WORKSHEET = (
+    'Câu 1. Điền số thích hợp vào chỗ trống:\n'
+    'a) 18 m 36 cm = ................ m\n'
+    'b) 7 m² 4 dm² = ................ m²\n'
+    'c) 6 tấn 58 kg = ................ tấn\n'
+    'd) 4 200 ml = ................ l'
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('source', [
+    UNIT_WORKSHEET,
+    UNIT_WORKSHEET.replace('\n', ' ').replace('²', '^2').replace('................', '…')
+        .replace('4 200 ml', '4\u202f200 mL'),
+    '\n'.join(UNIT_WORKSHEET.splitlines()[index] for index in (0, 1, 3, 2, 4)),
+])
+async def test_unit_worksheet_teaches_and_checks_all_four_parts(source, monkeypatch):
+    monkeypatch.setattr('app.tutoring.catalog.load_plan', lambda _: None)
+    monkeypatch.setattr('app.tutoring.catalog.save_plan', lambda *args: None)
+    provider = AsyncMock(side_effect=lesson.TutorUnavailable('validation'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    request = lesson.LessonRequest(owner='unit-worksheet', problemText=source, problemConfirmed=True,
+                                   guidedUnderstanding=True, startWithReading=True)
+    result = await lesson.start_lesson(request)
+    assert not result.preparingMath and len(result.outline) == 4
+    for label, answer, unit in zip('abcd', ('18,36', '7,04', '6,058', '4,2'), ('m', 'm²', 'tấn', 'l')):
+        assert result.step.title.startswith(f'Ý {label}')
+        assert result.step.unit == unit and not result.step.choices
+        assert result.step.answerFormat == 'DECIMAL'
+        assert 'chỗ trống' in result.step.explanation or 'Đổi đơn vị' in result.step.explanation
+        assert answer not in result.step.explanation and not result.step.expression
+        assert not result.conclusion
+        turn = dict(owner=request.owner, sessionId=result.sessionId, revision=result.revision)
+        hint = lesson.answer_lesson(lesson.TurnRequest(**turn, answer='', hint=True))
+        assert 'đơn vị' in hint.feedback and not hint.step.expression
+        hint = lesson.answer_lesson(lesson.TurnRequest(**turn, answer='', hint=True))
+        assert hint.step.expression and answer not in hint.feedback
+        wrong = lesson.answer_lesson(lesson.TurnRequest(**turn, answer='999'))
+        assert wrong.status == 'TRY_AGAIN' and wrong.revision == result.revision
+        result = lesson.answer_lesson(lesson.TurnRequest(**turn, answer=answer))
+        assert result.completed[-1].answer == answer
+    assert result.status == 'COMPLETE' and len(result.completed) == 4
+    assert not result.conclusion
+    provider.assert_not_awaited()
+
+
+@pytest.mark.parametrize('source', [
+    UNIT_WORKSHEET.replace('ml =', 'kg ='),
+    UNIT_WORKSHEET.replace('b)', 'a)'),
+    UNIT_WORKSHEET + '\nSau đó cộng bốn kết quả.',
+    UNIT_WORKSHEET.replace('6 tấn 58 kg', '6 tấn [?] kg'),
+])
+def test_unit_worksheet_does_not_skip_unverified_parts(source):
+    assert verified_plan(source) is None
+
+
+def test_unit_worksheet_cannot_turn_only_its_last_part_into_the_answer_key():
+    from app.tutoring.quiz_variants import checked_exact, proof
+    with pytest.raises(ValueError, match='single requested result'):
+        proof(checked_exact(UNIT_WORKSHEET))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('label,answer', [('a', '18,36'), ('b', '7,04'), ('c', '6,058'), ('d', '4,2')])
+async def test_selected_unit_worksheet_part_is_a_standalone_lesson(label, answer, monkeypatch):
+    monkeypatch.setattr('app.tutoring.catalog.load_plan', lambda _: None)
+    monkeypatch.setattr('app.tutoring.catalog.save_plan', lambda *args: None)
+    provider = AsyncMock(side_effect=AssertionError('Exact exercise must not call a provider'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    result = await lesson.start_lesson(lesson.LessonRequest(owner='single-worksheet-part',
+        problemText=UNIT_WORKSHEET, worksheetPart=label, problemConfirmed=True, guidedUnderstanding=True, startWithReading=True))
+    assert len(result.outline) == 1 and result.step.title.startswith('Ý ' + label)
+    assert result.step.answerFormat == 'DECIMAL'
+    accepted = lesson.answer_lesson(lesson.TurnRequest(owner='single-worksheet-part',
+        sessionId=result.sessionId, revision=0, answer=answer))
+    assert accepted.status == 'COMPLETE' and accepted.completed[0].answer == answer
+    provider.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('source,label', [(UNIT_WORKSHEET, 'e'), ('Tính 1 + 1.', 'a')])
+async def test_invalid_worksheet_selection_does_not_run_ordinary_lesson(source, label):
+    request = lesson.LessonRequest(owner='invalid-worksheet-part', problemText=source, worksheetPart=label, problemConfirmed=True)
+    with pytest.raises(ValueError, match='verified worksheet part'):
+        await lesson.start_lesson(request)
+
+
 CASES = [
     ('Câu 2. Tính giá trị của biểu thức. 1 (1)/(3) + (5)/(8) : (7)/(2)', '127/84'),
     ('Tính 5/8 ÷ 7/2', '5/28'),

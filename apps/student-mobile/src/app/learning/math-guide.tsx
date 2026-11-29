@@ -1,6 +1,6 @@
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { isCompactStudentWeb, isDesktopStudentWeb, isWideDesktopStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { ScrollViewInstance, TextInputInstance, ViewInstance } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -30,6 +30,8 @@ import { ProblemSummary } from '../../features/tutoring/ProblemSummary';
 import { StudentWorkReview, type WorkReviewCheckpoint } from '../../features/tutoring/StudentWorkReview';
 import { WorkReviewPreparation } from '../../features/tutoring/WorkReviewPreparation';
 import { QuestionPicker } from '../../features/tutoring/QuestionPicker';
+import { WorksheetCards } from '../../features/tutoring/WorksheetCards';
+import { combineUnitWorksheet, restoreWorksheet, unitWorksheetParts, type WorksheetProgress } from '../../features/tutoring/unitWorksheet';
 import { sourceClarification } from '../../features/tutoring/sourceClarification';
 import { LessonListening } from '../../features/tutoring/LessonListening';
 import { LessonCalculation } from '../../features/tutoring/LessonCalculation';
@@ -261,7 +263,14 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [quizPreparationKey] = useState(() => checkpoint?.quizPreparationKey || context?.quizPreparationKey || submissionId());
   const sourceIssue = sourceClarification(problem);
   const needsSourceClarification = sourceIssue !== null;
-  useQuizPreparation(quizPreparationKey, problem, problemConfirmed && !needsSourceClarification);
+  const worksheetParts = useMemo(() => Platform.OS === 'web' && !work.trim() ? unitWorksheetParts(problem) : [], [problem, work]);
+  const [worksheetDraft, setWorksheetDraft] = useState(() => checkpoint?.worksheet
+    ? { problem, progress: restoreWorksheet(worksheetParts, checkpoint.worksheet) } : null);
+  const worksheet = useMemo(() => worksheetParts.length
+    ? worksheetDraft?.problem === problem ? worksheetDraft.progress : restoreWorksheet(worksheetParts)
+    : null, [problem, worksheetDraft, worksheetParts]);
+  const updateWorksheet = (progress: WorksheetProgress) => setWorksheetDraft({ problem, progress });
+  useQuizPreparation(quizPreparationKey, problem, !worksheet && problemConfirmed && !needsSourceClarification);
   const [workConfirmed, setWorkConfirmed] = useState(checkpoint?.workConfirmed ?? (context?.workConfirmed === true));
   const [lesson, setLesson] = useState<LessonResponse | null>(null);
   const [summaryStage, setSummaryStage] = useState<'summary' | 'solving' | undefined>();
@@ -370,13 +379,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[owner]);
   useEffect(()=>{
-    if(restoring||!lesson||!owner||editing)return;
+    if(restoring||!lesson||!owner||editing||worksheet)return;
     const row:LearningProgress={version:1,at:Date.now(),lessonId,sessionId:lesson.sessionId,revision:lesson.revision,stepIndex:lesson.stepIndex,
       problemText:problem,workText:work,attempt:reviewedStep?.studentAnswer||attempt,question:questionDraft,reviewing:!!reviewedStep,completedAnswers:submittedAnswers,summaryStage};
     progressDraft.current=row;
     const timer=setTimeout(()=>{void saveLearningProgress(owner,row).catch(()=>setProgressNotice('Chưa lưu được tiến độ trên thiết bị. Em dùng nút lưu bài nhé.'));},350);
     return()=>clearTimeout(timer);
-  },[owner,restoring,lesson,lessonId,problem,work,attempt,reviewedStep,editing,questionDraft,submittedAnswers,summaryStage]);
+  },[owner,restoring,lesson,lessonId,problem,work,attempt,reviewedStep,editing,questionDraft,submittedAnswers,summaryStage,worksheet]);
   useEffect(()=>{
     const flush=()=>{const row=progressDraft.current;if(row&&owner)void saveLearningProgress(owner,row).catch(()=>{});};
     const listener=AppState.addEventListener('change',state=>{if(state!=='active')flush();});
@@ -385,6 +394,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   },[owner]);
   const lessonSessionId = lesson?.sessionId;
   const lessonStepIndex = lesson?.stepIndex;
+  const lessonComplete = lesson?.status === 'COMPLETE';
+  useLayoutEffect(() => {
+    const activePart = worksheet?.active;
+    if (lessonComplete && activePart && worksheet && !worksheet.completed.includes(activePart)) {
+      setWorksheetDraft({ problem, progress: { ...worksheet, completed: [...worksheet.completed, activePart] } });
+    }
+  }, [lessonComplete, problem, worksheet]);
   useLayoutEffect(() => {
     answerModeDrafts.current = restoredAnswerModeDrafts.current ?? { number: '', fraction: '', showingFallback: false };
     restoredAnswerModeDrafts.current = undefined;
@@ -403,24 +419,25 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       workPhoto: !!imageUri && workImage === imageUri, editing, reviewStarted, reviewFocused,
       progress, historyIndex, hintOpen, hintPage, fractionInput, answerEdited, pendingAnswer: attempt, savedToHistory: saved,
       workReview: workReviewCheckpoint, answerModeDrafts: lesson ? answerModeDrafts.current : undefined,
+      worksheet: worksheet ?? undefined,
     });
     if (!savedCheckpoint) setProgressNotice('Chưa lưu được tiến độ trên thiết bị. Em dùng nút lưu bài nhé.');
   }, [restoring, checkpointScope, checkpointRoute, owner, lesson, lessonId, quizPreparationKey, reading, problem, work,
     workLines, problemConfirmed, sourceNeedsReview, workConfirmed, workImageCurrent, uncertainWork,
     imageUri, problemImage, workImage, editing, reviewStarted, reviewFocused, attempt, questionDraft, reviewedStep,
-    submittedAnswers, summaryStage, historyIndex, hintOpen, hintPage, fractionInput, answerEdited, saved, workReviewCheckpoint]);
+    submittedAnswers, summaryStage, historyIndex, hintOpen, hintPage, fractionInput, answerEdited, saved, workReviewCheckpoint, worksheet]);
   const calculationPosition = useRef(0);
   const lessonPosition = useRef(0);
   const invalidPhoto = reading && ['MULTIPLE', 'UNREADABLE'].includes(reading.kind);
   const preparationWork = workConfirmed && !work.includes('[?]') ? work : '';
   useEffect(() => {
-    if (!owner || restoring || lesson || editing || busy || invalidPhoto || work || needsSourceClarification || (sourceNeedsReview && !problemConfirmed) || problem.trim().length < 3 || problem.includes('[?]')) return;
+    if (!owner || restoring || lesson || editing || busy || invalidPhoto || work || worksheet || needsSourceClarification || (sourceNeedsReview && !problemConfirmed) || problem.trim().length < 3 || problem.includes('[?]')) return;
     const abort = new AbortController();
     // Private preparation starts while the pupil reviews the transcription.
     // It returns no lesson; the normal Start action still requires confirmation.
     void TutorService.prepareLesson(problem.trim(), preparationWork, abort.signal).catch(() => {});
     return () => abort.abort();
-  }, [owner, restoring, problem, preparationWork, work, editing, invalidPhoto, lesson, busy, needsSourceClarification, sourceNeedsReview, problemConfirmed]);
+  }, [owner, restoring, problem, preparationWork, work, worksheet, editing, invalidPhoto, lesson, busy, needsSourceClarification, sourceNeedsReview, problemConfirmed]);
   const divisionLines = workLines.filter(line => line.division);
   const divisionLine = !invalidPhoto && divisionLines.length === 1 ? divisionLines[0] : null;
   const division = divisionLine?.division;
@@ -467,6 +484,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const validAttempt = !!attempt.trim() && (!fractionInput || /^-?\d+\/[1-9]\d*$/.test(attempt));
   const summaryVisible = !!lesson && summaryStage === 'summary' && !viewingHistory && !editing;
   const solutionVisible = lesson?.status === 'COMPLETE' && !displayedReview && !step && !editing && !viewingHistory;
+  const activePartIndex = worksheet?.active ? worksheet.order.indexOf(worksheet.active) : -1;
+  const nextPart = worksheet && activePartIndex >= 0
+    ? [...worksheet.order.slice(activePartIndex + 1), ...worksheet.order.slice(0, activePartIndex)]
+      .find(label => !worksheet.completed.includes(label))
+    : undefined;
+  const skippedParts = worksheet ? worksheetParts.filter(part =>
+    !worksheet.order.includes(part.label) && !worksheet.completed.includes(part.label)).length : 0;
   const choiceStep = lesson && step?.kind === 'MATH' && step.choices.length && step.guidance?.length
     ? `${lesson.sessionId}:${lesson.stepIndex}` : undefined;
   const teachBeforeChoices = choiceStep !== undefined && openedChoiceStep !== choiceStep
@@ -624,6 +648,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       recognitionDraftStore.updateDraft({ processingStarted: false, recoveredAfterReload: false });
       // The Web checkpoint stores text only; the existing masked-photo store retains the preview.
       if (Platform.OS !== 'web') void imageDraftPersistence.complete();
+      const combined = Platform.OS === 'web' && context?.purpose !== 'ADD_WORK' && result.kind === 'MULTIPLE'
+        && result.questions && combineUnitWorksheet(result.questions);
+      if (combined) {
+        result = { kind: 'PROBLEM', problemText: combined, lines: [], needsProblem: false,
+          problemNeedsReview: result.questions?.some(question => question.uncertain) };
+      }
       setReading(result); setLesson(null);
       if (['MULTIPLE', 'UNREADABLE'].includes(result.kind)) return;
       const workRead = result.kind === 'WORK' || result.kind === 'MIXED';
@@ -665,19 +695,34 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     } else recognitionDraftStore.clearDraft();
     router.push({ pathname: '/camera' as any, params: { mode: 'MATH_TUTOR' } });
   };
-  const start = () => {
-    if (restoring || needsSourceClarification || problem.trim().length < 3 || problem.includes('[?]') || !problemConfirmed) return;
+  const start = (part?: string) => {
+    if (restoring || running.current || needsSourceClarification || problem.trim().length < 3 || problem.includes('[?]') || !problemConfirmed) return;
+    const selected = worksheetParts.find(item => item.label === (part ?? worksheet?.active));
+    if (worksheet && (!selected || !worksheet.order.includes(selected.label))) return;
     resumeProgress.current = null;
+    if (worksheet && selected) {
+      updateWorksheet({ ...worksheet, active: selected.label, paused: false });
+      setLesson(null);
+    }
     setTool(null);
     Keyboard.dismiss();
     const confirmedWork = workConfirmed && !work.includes('[?]') ? work : '';
     void run('lesson', signal => TutorService.startLesson(problem, confirmedWork,
-      { problemConfirmed, workConfirmed: !!confirmedWork, guidedUnderstanding: true, startWithReading: true }, signal), result => {
+      { problemConfirmed, workConfirmed: !!confirmedWork, guidedUnderstanding: true, startWithReading: true,
+        ...(selected ? { worksheetPart: selected.label } : {}) }, signal), result => {
       setProgressNotice('');
       setLesson(result); setSummaryStage(undefined); setReviewedStep(null); setHistoryIndex(null); setSubmittedAnswers([]); setAttempt(''); setAnswerEdited(false); setAnswerModeNotice(''); setSaved(false);
       setFractionInput(startsWithFraction(result.step));
       setHintPage(0); setHintOpen(false); setFocusedChoice(null);
     });
+  };
+  const leaveWorksheetPart = (paused: boolean) => {
+    if (!worksheet) return;
+    cancel();
+    resumeProgress.current = null;
+    setLesson(null); setTool(null); setReviewedStep(null); setAttempt(''); setHistoryIndex(null);
+    updateWorksheet({ ...worksheet, active: null, paused });
+    requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }));
   };
   const onHasSolution = () => {
     if (busy || expired || restoring || problem.includes('[?]') || work.includes('[?]') || sourceClarification(problem)) return;
@@ -748,7 +793,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     resumeProgress.current = null;
     setWorkReviewCheckpoint(null);
     cancel(); setError(''); setEditing(field); setLesson(null); setSaved(false); setReviewFocused(false); setReviewStarted(false);
-    if (field === 'problem') setProblemConfirmed(false); else { setWorkConfirmed(false); setWorkLines([]); setWorkImageCurrent(false); }
+    if (field === 'problem') { setProblemConfirmed(false); setWorksheetDraft(null); }
+    else { setWorkConfirmed(false); setWorkLines([]); setWorkImageCurrent(false); }
   };
   const sourceRows = workReviewLines(work);
   // A changed/flattened transcription cannot reuse physical boxes from an older image reading.
@@ -990,11 +1036,24 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <Text style={[styles.body, styles.flex]}>Em đã kiểm tra đề bài và các số</Text>
             </Pressable>
           </> : null}
-          {problem.includes('[?]') ? <Text style={styles.error}>Có dữ kiện chưa rõ. Em chỉnh lại chỗ đánh dấu trước nhé.</Text> : !lesson && !busy ? (
+          {worksheet && problemConfirmed && !needsSourceClarification ? (
+            worksheet.paused ? <View style={styles.hintCard}>
+              <Text style={styles.question}>Em đã dừng ở đây</Text>
+              <Text style={styles.body}>Đã làm {worksheet.completed.length}/{worksheetParts.length} ý.
+                {skippedParts ? ' Bỏ qua ' + skippedParts + ' ý.' : ''}</Text>
+              <AppButton title="Học tiếp" variant="secondary" onPress={() => updateWorksheet({ ...worksheet, paused: false })} />
+              <AppButton title="Về trang chủ" variant="ghost" onPress={() => router.replace('/(tabs)')} />
+            </View> : <>
+              <WorksheetCards parts={worksheetParts} progress={worksheet} disabled={!!busy || restoring || expired}
+                onChange={updateWorksheet} onChoose={start} />
+              {!worksheet.order.length ? <AppButton title="Dừng tại đây" variant="secondary" onPress={() => leaveWorksheetPart(true)} /> : null}
+              <AppButton title="Bài đã làm" variant="ghost" onPress={onHasSolution} disabled={restoring || expired || !!busy} />
+            </>
+          ) : problem.includes('[?]') ? <Text style={styles.error}>Có dữ kiện chưa rõ. Em chỉnh lại chỗ đánh dấu trước nhé.</Text> : !lesson && !busy ? (
             <View style={styles.actionButtons}>
               <AppButton
                 title="Bắt đầu từng bước"
-                onPress={start}
+                onPress={() => start()}
                 disabled={!!sourceIssue || restoring || expired || !!invalidPhoto || !problemConfirmed}
               />
               <AppButton
@@ -1190,8 +1249,14 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           </View>}
           </>}
         </> : null}
-        {solutionVisible && lesson ? <QuizAfterLearningButton sourceType="LESSON" sourceId={lesson.sessionId} /> : null}
-        {solutionVisible ? <AppButton title="Về trang chủ" variant="outlined" onPress={() => router.replace('/(tabs)')} /> : null}
+        {solutionVisible && worksheet?.active ? <View style={styles.actionButtons}>
+          {nextPart ? <AppButton title="Làm ý tiếp theo" onPress={() => start(nextPart)} /> : null}
+          <AppButton title="Chọn ý khác" variant="secondary" onPress={() => leaveWorksheetPart(false)} />
+          <AppButton title="Dừng tại đây" variant="ghost" onPress={() => leaveWorksheetPart(true)} />
+        </View> : solutionVisible ? <>
+          {!worksheet && lesson ? <QuizAfterLearningButton sourceType="LESSON" sourceId={lesson.sessionId} /> : null}
+          <AppButton title="Về trang chủ" variant="outlined" onPress={() => router.replace('/(tabs)')} />
+        </> : null}
       </ScrollView>
       {lesson && !editing && !keyboardVisible ? <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools">
         <View style={styles.tools}>

@@ -755,6 +755,7 @@ for (const width of [375, 1440]) test(`lesson reference switches between text an
   if (desktop) await checkGutters('privacy-editor-frame', 'privacy-editor-tools');
   await page.getByRole('checkbox', { name: 'Tôi đã kiểm tra và che thông tin riêng tư trong ảnh' }).click();
   await page.getByRole('button', { name: 'Tiếp tục xem lại' }).click();
+  await expect(page.getByRole('button', { name: /(?:Chọn|Dùng) ảnh khác/ })).toHaveCount(0);
   if (desktop) {
     await sideBySide('crop-canvas', 'crop-tools');
     await checkGutters('crop-canvas', 'crop-tools');
@@ -762,6 +763,23 @@ for (const width of [375, 1440]) test(`lesson reference switches between text an
     await page.getByRole('slider', { name: 'Góc căn thẳng ảnh' }).press('ArrowRight');
     await expect(page.getByRole('slider', { name: 'Góc căn thẳng ảnh' })).toHaveValue('0.1');
     await page.screenshot({ path: info.outputPath('crop.png') });
+  } else {
+    const canvas = await box('crop-canvas');
+    const corner = page.getByLabel('Kéo góc trên trái');
+    const opposite = page.getByLabel('Kéo góc dưới phải');
+    await expect(corner).toBeVisible();
+    const topLeft = await corner.boundingBox();
+    const bottomRight = await opposite.boundingBox();
+    expect(topLeft.x).toBeGreaterThanOrEqual(canvas.x);
+    expect(topLeft.y).toBeGreaterThanOrEqual(canvas.y);
+    expect(bottomRight.x + bottomRight.width).toBeLessThanOrEqual(canvas.x + canvas.width + 1);
+    expect(bottomRight.y + bottomRight.height).toBeLessThanOrEqual(canvas.y + canvas.height + 1);
+    const x = topLeft.x + topLeft.width / 2, y = topLeft.y + topLeft.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 26, y + 24, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await corner.boundingBox()).x).toBeGreaterThan(topLeft.x + 10);
   }
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh' }).click();
   await expect(page).toHaveURL(/\/study\/learning\/math-guide/);
@@ -905,4 +923,169 @@ test('printed choices open after teaching and keep the explanation in the soluti
   await expect(page.getByRole('heading', { name: 'Bài giải' })).toBeVisible();
   await expect(page.getByText(/Hàng đầu tiên là phần mười/)).toBeVisible();
   await expect(page.getByText('Chọn C.', { exact: false })).toBeVisible();
+});
+
+test('unit worksheet cards swap, skip, resume, and teach the selected part', async ({ page, app, isMobile }) => {
+  test.setTimeout(65000);
+  app.realStudent = true;
+  lessonFixtures(app);
+  const source = [
+    'Câu 1. Điền số thích hợp vào chỗ trống:',
+    'a) 18 m 36 cm = ................ m',
+    'b) 7 m² 4 dm² = ................ m²',
+    'c) 6 tấn 58 kg = ................ tấn',
+    'd) 4 200 ml = ................ l',
+  ].join('\n');
+  const cases = [
+    ['a', 'm', '18,36', '18 + 36 ÷ 100'],
+    ['b', 'm²', '7,04', '7 + 4 ÷ 100'],
+    ['c', 'tấn', '6,058', '6 + 58 ÷ 1000'],
+    ['d', 'l', '4,2', '4200 ÷ 1000'],
+  ];
+  const steps = cases.map(([label, unit]) => ({
+    kind: 'MATH', title: 'Ý ' + label + ' · Đổi sang ' + unit,
+    question: 'Viết số đo ở ý ' + label + ' theo đơn vị ' + unit + ' dưới dạng số thập phân.',
+    explanation: 'Tìm phần số đo cần đổi để điền vào chỗ trống.', expression: '', choices: [], unit, workExcerpt: '', answerFormat: 'DECIMAL',
+  }));
+  let current = 0, completed = [];
+  const sessionId = () => 'unit-worksheet-browser-' + current;
+  const state = (status = 'READY', feedback = '') => ({
+    sessionId: sessionId(), topic: 'Đổi đơn vị đo', goal: 'Đổi số đo về đơn vị bên phải.',
+    revision: completed.length, outline: [steps[current].title], stepIndex: completed.length,
+    step: completed.length ? null : steps[current], completed, status, feedback,
+    hintCount: completed.length ? 0 : 2, hintLevel: 0, revealedHints: [],
+  });
+  app.responses.set('POST /student/tutor/lesson', ({ body, json }) => {
+    current = 'abcd'.indexOf(body.worksheetPart);
+    expect(body.problemText).toBe(source);
+    expect(current).toBeGreaterThanOrEqual(0);
+    completed = [];
+    return json(state());
+  });
+  app.responses.set('POST /student/tutor/lesson/resume', ({ body, json }) => {
+    expect(body.sessionId).toBe(sessionId());
+    expect(body.problemText).toBe(source);
+    return json(state(completed.length ? 'COMPLETE' : 'READY'));
+  });
+  app.responses.set('POST /student/tutor/lesson/answer', ({ body, json }) => {
+    expect(body.revision).toBe(completed.length);
+    const [label, unit, answer, expression] = cases[current];
+    if (body.answer !== answer) return json(state('TRY_AGAIN', 'Em kiểm tra lại hệ số đổi đơn vị.'));
+    completed.push({ ...steps[current], expression, answer, solutionSentence: 'Số đo ở ý ' + label + ' theo đơn vị ' + unit + ' là:' });
+    return json(state('COMPLETE', 'Em đã kiểm tra đúng bước này.'));
+  });
+  // Optional loopback smoke uses the real tutoring HTTP router. Login and unrelated services stay on fixtures.
+  if (process.env.MATHVISION_TEST_TUTOR_RUNTIME) {
+    const runtime = new URL(process.env.MATHVISION_TEST_TUTOR_RUNTIME);
+    expect(runtime.hostname).toBe('127.0.0.1');
+    for (const suffix of ['', '/answer', '/resume']) {
+      app.responses.set('POST /student/tutor/lesson' + suffix, async ({ body, json }) => {
+        const response = await fetch(runtime.href + '/lesson' + suffix, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Internal-API-Key': 'local-worksheet-fixture' },
+          body: JSON.stringify({ ...body, owner: 'worksheet-browser-' + (isMobile ? 'touch' : 'mouse') }),
+        });
+        return json(await response.json(), response.status);
+      });
+    }
+  }
+
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText: source }));
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  const center = async locator => {
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+  };
+  const drag = async (from, to) => {
+    if (isMobile) {
+      const session = await page.context().newCDPSession(page);
+      try {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+        for (const scale of [.25, .5, .75, 1]) {
+          await session.send('Input.dispatchTouchEvent', { type: 'touchMove',
+            touchPoints: [{ x: Math.round(from.x + (to.x - from.x) * scale), y: Math.round(from.y + (to.y - from.y) * scale) }] });
+        }
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } finally { await session.detach(); }
+    } else {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 5 });
+      await page.mouse.up();
+    }
+  };
+  const tile = label => page.getByRole('button', { name: new RegExp('^Làm ý ' + label) });
+  const actions = label => page.getByRole('button', { name: 'Thao tác với ý ' + label, exact: true });
+  const order = () => page.locator('[data-worksheet-part]').evaluateAll(nodes => nodes.map(node => node.dataset.worksheetPart));
+  await expect(tile('c')).toBeVisible();
+  await drag(await center(tile('c')), await center(tile('a')));
+  await expect.poll(order).toEqual(['c', 'b', 'a', 'd']);
+  await actions('b').press('Enter');
+  await page.getByRole('button', { name: 'Đổi với ý d' }).press('Enter');
+  await expect.poll(order).toEqual(['c', 'd', 'a', 'b']);
+  await actions('b').click();
+  await page.getByRole('button', { name: 'Bỏ ý này', exact: true }).click();
+  await expect(tile('b')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Hoàn tác' }).click();
+  await expect.poll(order).toEqual(['c', 'd', 'a', 'b']);
+  await actions('b').click();
+  await page.getByRole('button', { name: 'Bỏ ý này', exact: true }).click();
+  await tile('c').click();
+
+  const reference = page.getByTestId('lesson-problem-reference');
+  const content = reference.getByTestId('lesson-problem-content');
+  const handle = reference.getByRole('button', { name: 'Đổi chiều cao khung đề' });
+  const bodyHeight = () => content.evaluate(element => element.clientHeight);
+  const adjust = async distance => {
+    const from = await center(handle);
+    await drag(from, { ...from, y: from.y + distance });
+  };
+  await expect(content).toContainText('7 m');
+  await expect(handle).toBeVisible();
+  const initial = await bodyHeight();
+  await adjust(-54);
+  await expect.poll(bodyHeight).toBeLessThan(initial);
+  const smaller = await bodyHeight();
+  await adjust(58);
+  await expect.poll(bodyHeight).toBeGreaterThan(smaller);
+  await handle.press('Home');
+  await expect.poll(bodyHeight).toBeLessThanOrEqual(64);
+  await expect.poll(() => content.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
+  })).toBeGreaterThan(0);
+  await reference.getByRole('button', { name: 'Đọc toàn bộ đề bài' }).click();
+  await expect(page.getByRole('heading', { name: 'Toàn bộ đề bài' })).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng Toàn bộ đề bài' }).click();
+  if (isMobile) await handle.tap();
+  else await handle.press('End');
+  await expect.poll(bodyHeight).toBeGreaterThan(smaller);
+
+  const response = page.getByRole('textbox', { name: 'Câu trả lời của em' });
+  const check = page.getByRole('button', { name: 'Kiểm tra bước này' });
+  await expect(response).toHaveAttribute('inputmode', 'decimal');
+  await response.fill('6,58');
+  await page.reload();
+  await expect(response).toHaveValue('6,58');
+  await check.click();
+  await expect(page.getByTestId('incorrect-answer-feedback')).toBeVisible();
+  for (const index of [2, 3, 0]) {
+    const [label, unit, answer] = cases[index];
+    await expect(page.getByText('Viết số đo ở ý ' + label + ' theo đơn vị ' + unit + ' dưới dạng số thập phân.', { exact: true })).toBeVisible();
+    await response.fill(answer);
+    await check.click();
+    await page.getByRole('button', { name: 'Xem bài giải', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Bài giải', exact: true })).toBeVisible();
+    await expect(page.getByText(new RegExp('= ' + answer))).toBeVisible();
+    if (label !== 'a') await page.getByRole('button', { name: 'Làm ý tiếp theo', exact: true }).click();
+  }
+  await expect(page.getByRole('button', { name: 'Làm ý tiếp theo', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dừng tại đây', exact: true }).click();
+  await page.reload();
+  await expect(page.getByText('Đã làm 3/4 ý. Bỏ qua 1 ý.')).toBeVisible();
+  await page.getByRole('button', { name: 'Học tiếp', exact: true }).click();
+  await expect(tile('c')).toHaveAccessibleName('Làm ý c · Đã xong');
+  await expect(tile('b')).toHaveCount(0);
 });

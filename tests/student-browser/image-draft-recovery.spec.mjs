@@ -327,15 +327,21 @@ for (const [operation, message] of [['expire', 'Ảnh đã hết thời gian lư
 test('Cancel and reselecting the same file preserve the old draft until a new source is decoded', async ({ page }) => {
   await start(page); await openCrop(page);
   const hash = await imageHash(page, 'Ảnh bài tập đang căn chỉnh');
+  await expect(page.getByRole('button', { name: 'Chọn ảnh khác', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+  await expect(page).toHaveURL(/\/study\/privacy/);
+  const preview = 'Ảnh gốc để kiểm tra thông tin riêng tư';
+  expect(await imageHash(page, preview)).toBe(hash);
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Chọn ảnh khác', exact: true }).click();
   await chooser;
   await page.getByLabel('Chọn ảnh bài tập', { exact: true }).dispatchEvent('cancel');
-  expect(await imageHash(page, 'Ảnh bài tập đang căn chỉnh')).toBe(hash);
+  expect(await imageHash(page, preview)).toBe(hash);
   const next = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Chọn ảnh khác', exact: true }).click();
   await (await next).setFiles(await picture(page));
   await expect(page).toHaveURL(/\/study\/privacy/);
+  await expect.poll(async () => (await storage(page)).rows[0]?.step).toBe('privacy');
   await expect(page.getByRole('checkbox')).not.toBeChecked();
   const pending = await storage(page);
   expect(pending.imageCount).toBe(1);
@@ -410,15 +416,18 @@ test('An EXIF-oriented JPEG is normalized and retains its orientation after F5',
 test('Rapid repeated picks open one chooser and a failed decode leaves the approved draft intact', async ({ page }) => {
   await start(page); await openCrop(page);
   const hash = await imageHash(page, 'Ảnh bài tập đang căn chỉnh');
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+  await expect(page).toHaveURL(/\/study\/privacy/);
+  const preview = 'Ảnh gốc để kiểm tra thông tin riêng tư';
   let count = 0; page.on('filechooser', () => count++);
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Chọn ảnh khác', exact: true }).dblclick();
   await (await chooser).setFiles({ name: 'broken.heic', mimeType: 'image/heic', buffer: Buffer.from('not a photo') });
   await expect(page.getByRole('alert')).toContainText('Ảnh trước vẫn được giữ');
   expect(count).toBe(1);
-  expect(await imageHash(page, 'Ảnh bài tập đang căn chỉnh')).toBe(hash);
-  await page.reload(); await expect(page.getByLabel('Ảnh bài tập đang căn chỉnh')).toBeVisible();
-  expect(await imageHash(page, 'Ảnh bài tập đang căn chỉnh')).toBe(hash);
+  expect(await imageHash(page, preview)).toBe(hash);
+  await page.reload(); await expect(page.getByLabel(preview)).toBeVisible();
+  expect(await imageHash(page, preview)).toBe(hash);
 });
 
 test('Editing changes metadata without rewriting photo blobs', async ({ page }) => {
