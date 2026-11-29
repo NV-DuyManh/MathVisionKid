@@ -144,7 +144,7 @@ class StudentAccountIntegrationTest {
     }
 
     @Test void everyAvatarIdPersistsWithoutChangingAnotherAccountOrPrivacy() throws Exception {
-        var catalog = java.util.List.of("star", "planet", "leaf", "rocket", "moon", "sun", "robot", "owl", "cat", "rabbit");
+        var catalog = java.util.List.of("star", "planet", "leaf", "rocket", "moon", "sun", "robot", "owl", "cat", "rabbit", "fox", "penguin");
         var initial = profiles.get(pupil.getEmail());
         var peer = profiles.get(other.getEmail());
         assertTrue(catalog.contains(initial.avatar()));
@@ -160,7 +160,7 @@ class StudentAccountIntegrationTest {
             changeProfile("{\"avatar\":\"" + wrong + "\"}", null).andExpect(status().isBadRequest());
         }
         var saved = profiles.get(pupil.getEmail());
-        assertEquals("rabbit", saved.avatar());
+        assertEquals("penguin", saved.avatar());
         assertEquals(initial.displayName(), saved.displayName());
         assertEquals(initial.publicAlias(), saved.publicAlias());
         assertEquals(initial.rank(), saved.rank());

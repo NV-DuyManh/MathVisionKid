@@ -925,8 +925,13 @@ class StudentProfileIntegrationTest {
         }
     }
 
-    @Test void developmentAccountNeverEarnsStarsOrStartsRankedGame() {
+    @Test void developmentAccountCannotJoinLeaderboardEarnStarsOrStartRankedGame() {
         Student demo = createStudent("@mathvision.local");
+        var initial = profiles.get(demo.getEmail());
+        var optIn = new ProfileDtos.Edit(null, null, true, null, false, null, null, initial.privacyRevision());
+        var refusal = assertThrows(com.mathvisionkids.api.common.ApiException.class, () -> profiles.update(demo.getEmail(), optIn));
+        assertEquals("DEMO_LEADERBOARD_UNAVAILABLE", refusal.getCode());
+        assertFalse(profiles.get(demo.getEmail()).leaderboardVisible());
         assertEquals(0, rewards.record(demo.getId(), StudentRewards.Source.LESSON, "demo", "demo"));
         assertEquals(0, profiles.get(demo.getEmail()).stats().days());
         assertThrows(com.mathvisionkids.api.common.ApiException.class, () -> games.start(demo.getEmail()));

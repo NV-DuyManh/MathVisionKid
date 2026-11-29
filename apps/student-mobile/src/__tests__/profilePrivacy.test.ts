@@ -12,6 +12,16 @@ const profile: StudentProfile = {
 };
 beforeEach(() => { jest.clearAllMocks(); });
 
+it('reports a demo leaderboard refusal without retrying the profile write', async () => {
+  jest.mocked(apiClient.put).mockRejectedValue({
+    response: { status: 400, data: { error: { code: 'DEMO_LEADERBOARD_UNAVAILABLE' } } },
+  });
+  await expect(profileApi.update({ leaderboardVisible: true, privacyRevision: profile.privacyRevision },
+    new AbortController().signal)).rejects.toMatchObject({ code: 'DEMO_LEADERBOARD_UNAVAILABLE' });
+  expect(apiClient.put).toHaveBeenCalledTimes(1);
+  expect(apiClient.get).not.toHaveBeenCalled();
+});
+
 it('accepts current server privacy for a name-only edit', async () => {
   const nameEdit = { displayName: 'Sao Sáng', avatar: 'moon', selectedTitle: null };
   const response = { ...profile, ...nameEdit, leaderboardVisible: false, leaderboardNameHidden: true };

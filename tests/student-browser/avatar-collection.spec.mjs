@@ -5,7 +5,7 @@ const avatars = [
   ['star', 'Pháp sư nhí'], ['planet', 'Phi hành gia'], ['leaf', 'Tiên rừng'],
   ['rocket', 'Nhà phát minh'], ['moon', 'Thỏ pháp sư'], ['sun', 'Sư tử học giả'],
   ['robot', 'Robot toán học'], ['owl', 'Cú thông thái'], ['cat', 'Mèo thám hiểm'],
-  ['rabbit', 'Thỏ học sinh'],
+  ['rabbit', 'Thỏ học sinh'], ['fox', 'Cáo khám phá'], ['penguin', 'Cánh cụt mê sách'],
 ];
 const accountUrl = `${sites.portal.origin}/study/account`;
 const pickerName = 'Chọn avatar mặc định';
@@ -38,7 +38,7 @@ async function expectBundledAvatar(container, id) {
   return image;
 }
 
-test('all ten avatar assets load from the Student export across narrow and wide layouts', async ({ page, app, isMobile }, info) => {
+test('all twelve avatar assets load from the Student export across narrow and wide layouts', async ({ page, app, isMobile }, info) => {
   const evidenceWidth = isMobile ? 390 : 1440;
   await page.setViewportSize({ width: evidenceWidth, height: 900 });
   const imageFailures = [];
@@ -77,12 +77,21 @@ test('all ten avatar assets load from the Student export across narrow and wide 
     expect(url.pathname).toMatch(/^\/study\/.+\.(?:png|webp)$/);
     assetUrls.push(url.href);
   }
-  expect(new Set(assetUrls).size).toBe(10);
+  expect(new Set(assetUrls).size).toBe(12);
   const totalBytes = assetUrls.map(url => assetBytes.get(url)).reduce((total, bytes) => total + bytes, 0);
   expect(totalBytes).toBeGreaterThan(0);
   expect(totalBytes).toBeLessThan(1_500_000);
   const assetButtons = dialog.getByRole('button').filter({ has: page.locator('img[src*="avatar-"]') });
-  await expect(assetButtons).toHaveCount(10);
+  await expect(assetButtons).toHaveCount(12);
+  const columns = isMobile ? 3 : 6;
+  expect(await assetButtons.evaluateAll(tiles => {
+    const rows = new Map();
+    for (const tile of tiles) {
+      const top = tile.getBoundingClientRect().top;
+      rows.set(top, (rows.get(top) ?? 0) + 1);
+    }
+    return [...rows.values()];
+  })).toEqual(Array(12 / columns).fill(columns));
   expect(imageFailures).toEqual([]);
   for (const [, label] of avatars) {
     await expect(dialog.getByRole('button', { name: label, exact: true })).toBeInViewport({ ratio: 1 });

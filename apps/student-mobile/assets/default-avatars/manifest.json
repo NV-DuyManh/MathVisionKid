@@ -71,6 +71,22 @@
       "bytes": 40328,
       "sha256": "f2b8a3b649a2982bb50294405fda2dacee3555aeef14f8323cacbb0d6f44cb9e",
       "sourceSha256": "ecd19296534eac0991d6c871fef1102e3f6687aabd8992778eafe67997e9247d"
+    },
+    {
+      "id": "fox",
+      "file": "avatar-fox.webp",
+      "bytes": 45194,
+      "sha256": "9f8a0f296d320f6b6b388b73dc86a334c85c6cc6ff89e7fc011da592e1f039d5",
+      "sourceSha256": "c73576d20c0fdf428a4a62d0dbe9e0e5b24b054065b9c96780f48734952fcd2e",
+      "source": "OpenAI ImageGen"
+    },
+    {
+      "id": "penguin",
+      "file": "avatar-penguin.webp",
+      "bytes": 41246,
+      "sha256": "2bb30f7c2acc1ce96d26917ea8a0341c8e0e5c35faae7c20c73ba46455e1aa64",
+      "sourceSha256": "e3f7773845ce149168b33c08c7648421005d4f9392a3c19ca809c02a7e6bbbd1",
+      "source": "OpenAI ImageGen"
     }
   ]
 }

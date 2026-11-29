@@ -25,7 +25,7 @@ import static com.mathvisionkids.api.studentprofile.ProfileDtos.*;
 @Service
 public class StudentProfileService {
     private static final List<String> INITIAL_AVATARS =
-            List.of("star", "planet", "leaf", "rocket", "moon", "sun", "robot", "owl", "cat", "rabbit");
+            List.of("star", "planet", "leaf", "rocket", "moon", "sun", "robot", "owl", "cat", "rabbit", "fox", "penguin");
     static final Set<String> AVATARS = Set.copyOf(INITIAL_AVATARS);
     private static final int STAR_HISTORY_PAGE_SIZE = 10;
     private record Preferences(String avatar, String alias, boolean visible, boolean reachedChallenger,
@@ -109,7 +109,7 @@ public class StudentProfileService {
                 || photoVisible != current.photoVisible() || removePhoto || changesAvatarSource;
         if (sharePhoto && !photoVisible) throw privacyConflict();
         if (Boolean.TRUE.equals(edit.leaderboardVisible()) && student.getEmail().toLowerCase(Locale.ROOT).endsWith("@mathvision.local"))
-            throw invalid("Tài khoản này không tham gia bảng xếp hạng.");
+            throw new ApiException("DEMO_LEADERBOARD_UNAVAILABLE", "Tài khoản trải nghiệm không tham gia bảng xếp hạng.", HttpStatus.BAD_REQUEST);
         String newSharedPhoto = null;
         if (sharePhoto && !current.photoVisible()) {
             newSharedPhoto = leaderboardAvatar(id, current.googleAvatarUrl());

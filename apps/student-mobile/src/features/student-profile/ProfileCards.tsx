@@ -25,12 +25,17 @@ export function StudentAvatar({ id, size = 54, photo }: { id: string; size?: num
     }
   }
   const avatar = findDefaultAvatar(id);
-  return <View accessible={false} aria-hidden style={[styles.avatar, photoStyle, { backgroundColor: avatar.background }]}>
-    {failedAvatar === avatar.id
-      ? <Ionicons name="person-outline" size={size * .53} color={COLORS.primaryDark} />
-      : <AppIllustration source={avatar.image} style={{ width: size * .88, height: size * .88 }} accessible={false}
-        onError={() => setFailedAvatar(avatar.id)} />}
-  </View>;
+  const rimWidth = Math.max(1, Math.round(size / 32));
+  return <LinearGradient accessible={false} aria-hidden colors={[avatar.rim, '#FFF4DA', avatar.rim]}
+    start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+    style={[photoStyle, { borderWidth: 1, borderColor: avatar.rim, padding: rimWidth }]}>
+    <View style={[styles.avatar, { borderRadius: size / 2, backgroundColor: avatar.background }]}>
+      {failedAvatar === avatar.id
+        ? <Ionicons name="person-outline" size={size * .53} color={COLORS.primaryDark} />
+        : <AppIllustration source={avatar.image} style={styles.avatarArt} accessible={false}
+          onError={() => setFailedAvatar(avatar.id)} />}
+    </View>
+  </LinearGradient>;
 }
 
 export function ProfileRankCard({ profile, compactWeb = false }: { profile: StudentProfile; compactWeb?: boolean }) {
@@ -99,7 +104,8 @@ export const profileStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   ...profileStyles,
-  avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatar: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF' },
+  avatarArt: { width: '100%', height: '100%' },
   webRankCard: { padding: 20, gap: 11, minHeight: 192, overflow: 'hidden' },
   webRankIdentity: { width: '76%', minWidth: 0, zIndex: 1 },
   webRankProgress: { width: '76%', minWidth: 0, gap: 6, zIndex: 1 },

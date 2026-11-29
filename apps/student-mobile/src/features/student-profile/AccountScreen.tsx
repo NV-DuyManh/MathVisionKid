@@ -122,6 +122,12 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
   const leaderboardNameHidden = privacyEdit?.leaderboardNameHidden ?? profile.leaderboardNameHidden ?? true;
   const nameInput = nameDraft ?? profile.displayName;
   const photoVisible = leaderboardVisible && (privacyEdit?.leaderboardPhotoVisible ?? profile.leaderboardPhotoVisible ?? false);
+  const leaderboardHint = !leaderboardVisible
+    ? 'Em đang ẩn khỏi bảng xếp hạng. Thành tích vẫn được lưu trong tài khoản của em.'
+    : [
+      leaderboardNameHidden ? `Bạn bè sẽ thấy bí danh ${profile.publicAlias || 'động vật của em'}.` : 'Bạn bè sẽ thấy tên hiển thị của em trên bảng xếp hạng.',
+      photoVisible ? 'Học sinh khác có thể thấy ảnh này, kể cả khi em dùng bí danh.' : 'Học sinh khác sẽ thấy biểu tượng đại diện của em.',
+    ].join(' ');
   const privacyChanges: PrivacyEdit = {
     leaderboardVisible: leaderboardVisible === profile.leaderboardVisible ? undefined : leaderboardVisible,
     leaderboardNameHidden: leaderboardNameHidden === (profile.leaderboardNameHidden ?? true) ? undefined : leaderboardNameHidden,
@@ -178,6 +184,9 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
         }
       } else if (problem?.code === 'PROFILE_NAME_UNCONFIRMED') {
         setError('Chưa xác nhận được tên hiển thị đã lưu. Em thử lại sau nhé.');
+      } else if (problem?.code === 'DEMO_LEADERBOARD_UNAVAILABLE') {
+        keepPrivacyReductions(profile);
+        setError('Tài khoản trải nghiệm không tham gia bảng xếp hạng.');
       } else {
         setError(problem?.code === 'PROFILE_PRIVACY_UNCONFIRMED'
           ? 'Chưa xác nhận được lựa chọn quyền riêng tư đã lưu. Lựa chọn của em vẫn được giữ; em thử lại sau nhé.'
@@ -339,9 +348,7 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
         disabled={busy || needsPrivacyReload || !leaderboardVisible || !profile.avatarPhoto || (!canExpandSharing && !profile.leaderboardPhotoVisible)} trackColor={webSwitchTrack}
         value={photoVisible} onValueChange={checked => editPrivacy({ leaderboardPhotoVisible: checked })} />
     </View>}
-    <Text style={s.hint}>{Platform.OS === 'web' && !leaderboardVisible ? 'Em đang ẩn khỏi bảng xếp hạng. Thành tích vẫn được lưu trong tài khoản của em.'
-      : leaderboardNameHidden ? `Bạn bè sẽ thấy bí danh ${profile.publicAlias || 'động vật của em'}.` : 'Bạn bè sẽ thấy tên hiển thị của em trên bảng xếp hạng.'} {photoVisible ? 'Học sinh khác có thể thấy ảnh này, kể cả khi em dùng bí danh.' :
-        'Học sinh khác sẽ thấy biểu tượng đại diện của em.'}</Text>
+    <Text style={s.hint}>{leaderboardHint}</Text>
     {needsPrivacyReload && <RecoveryNotice title="Cần tải lại quyền riêng tư"
       message="Quyền riêng tư hoặc ảnh đã thay đổi ở phiên khác. Em kiểm tra kết nối rồi tải lại hồ sơ để xem lựa chọn hiện tại nhé."
       actions={[{ label: 'Tải lại hồ sơ', onPress: () => { void reloadPrivacy(); }, disabled: busy }]} />}
@@ -356,7 +363,7 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
     {notice !== '' && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
     {outdatedConsent && !needsPrivacyReload && <Text accessibilityLiveRegion="polite" style={s.hint}>Quyền riêng tư vừa thay đổi. Em cần chọn lại nếu muốn mở thêm quyền chia sẻ.</Text>}
     <AppButton title="Lưu thay đổi" loading={busy} loadingTitle="Đang cập nhật…" disabled={!dirty} onPress={() => { void save(); }} />
-    {!dirty && !notice && !needsPrivacyReload && <Text style={s.hint}>Thông tin của em đã được lưu.</Text>}
+    {!dirty && !notice && !error && !needsPrivacyReload && <Text style={s.hint}>Thông tin của em đã được lưu.</Text>}
     {avatarChoice && <AvatarPicker selected={avatarChoice.id} busy={busy} canSave={canSaveAvatar}
       message={oldApiShowsPhoto || (supportsAvatarSource && !canSwitchAvatarSource)
         ? 'Em tải lại hồ sơ trên bản ứng dụng mới để chuyển sang avatar mặc định nhé.'
@@ -450,7 +457,7 @@ const s = StyleSheet.create({
   content: { padding: 20, paddingBottom: 36, width: '100%', maxWidth: 1040, alignSelf: 'center', gap: 12 },
   columns: { gap: 18 }, wide: { flexDirection: 'row', alignItems: 'flex-start' }, side: { gap: 18, minWidth: 0 }, editor: { minWidth: 0, gap: 14 }, editorWide: { flex: 1.5 },
   card: { padding: 22, borderRadius: 24, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, gap: 14 },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 18 }, avatarRing: { padding: 6, borderRadius: 54, backgroundColor: COLORS.primaryLight },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 18 }, avatarRing: { padding: 6, borderRadius: 54 },
   avatarFocus: { outlineStyle: 'solid', outlineColor: COLORS.primaryDark, outlineWidth: 2, outlineOffset: 3 },
   avatarOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 54, backgroundColor: '#171044A6', alignItems: 'center', justifyContent: 'center', gap: 3 },
   avatarOverlayText: { fontFamily: FONTS.bold, fontSize: 11, color: '#FFF' }, cameraBadge: { position: 'absolute', right: 1, bottom: 1, width: 25, height: 25, borderRadius: 13, backgroundColor: COLORS.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.border },

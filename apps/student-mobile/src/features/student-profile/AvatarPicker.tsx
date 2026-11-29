@@ -13,8 +13,8 @@ export function AvatarPicker({ selected, busy, canSave, message, error, onSelect
 }) {
   const { width } = useWindowDimensions();
   const [focused, setFocused] = useState<DefaultAvatarId>();
-  const tileWidth = width >= 620 ? '18%' : width >= 320 ? '30%' : '44%';
-  const imageSize = width >= 620 ? 74 : width >= 360 ? 57 : 49;
+  const tileWidth = width >= 620 ? '15%' : width >= 320 ? '30%' : '44%';
+  const imageSize = width >= 620 ? 62 : width >= 360 ? 57 : 49;
 
   return <LessonSheet title="Chọn avatar mặc định" compact onClose={onClose} footer={
     <View style={styles.actions}>
@@ -49,12 +49,12 @@ const styles = StyleSheet.create({
   help: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 20, color: COLORS.textSecondary },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   tile: { position: 'relative', minHeight: 84, alignItems: 'center', gap: 5, paddingHorizontal: 4,
-    paddingVertical: 7, borderWidth: 2, borderColor: 'transparent', borderRadius: 15, backgroundColor: COLORS.background },
-  selected: { borderColor: COLORS.primaryDark, backgroundColor: COLORS.primaryLight },
+    paddingVertical: 7, borderWidth: 2, borderColor: '#E6DAC2', borderRadius: 15, backgroundColor: '#FFFBF2' },
+  selected: { borderColor: '#8D580C', backgroundColor: '#FFF0CB' },
   pressed: { opacity: .78 },
-  focused: { outlineColor: COLORS.primaryDark, outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 2 },
+  focused: { outlineColor: '#6E4511', outlineStyle: 'solid', outlineWidth: 2, outlineOffset: 2 },
   label: { fontFamily: FONTS.bold, textAlign: 'center', fontSize: 12, lineHeight: 16, color: COLORS.textPrimary },
   check: { position: 'absolute', top: 4, right: 4, borderRadius: 10, width: 20, height: 20,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primaryDark },
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#8D580C' },
   error: { fontFamily: FONTS.semiBold, fontSize: 14, color: COLORS.errorText },
 });

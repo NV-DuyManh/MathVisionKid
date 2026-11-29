@@ -119,6 +119,9 @@ export const profileApi = {
       next = parseProfile((await apiClient.put<unknown>(root + '/profile', edit, config)).data);
     } catch (error) {
       const response = (error as { response?: { status?: number; data?: { error?: { code?: string } } } } | null)?.response;
+      if (response?.status === 400 && response.data?.error?.code === 'DEMO_LEADERBOARD_UNAVAILABLE') {
+        throw Object.assign(new Error('Tài khoản trải nghiệm không tham gia bảng xếp hạng.'), { code: 'DEMO_LEADERBOARD_UNAVAILABLE' });
+      }
       if (response?.status !== 409 || response.data?.error?.code !== 'PROFILE_PRIVACY_CONFLICT') throw error;
       const currentProfile = await readPrivacySnapshot(config).catch(() => undefined);
       throw Object.assign(new Error('Lựa chọn quyền riêng tư đã thay đổi.'), {
