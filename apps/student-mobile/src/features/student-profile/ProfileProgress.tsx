@@ -47,8 +47,8 @@ function ActivityChart({ history, showEmptyChart }: { history: StudentProfile['h
   </PersonalPanel>;
 }
 
-export function ProfileProgress({ value, failed, retry, wide, hideHeading = false, showEmptyChart = false }: {
-  value?: StudentProfile; failed?: boolean; retry: () => void; wide: boolean; hideHeading?: boolean; showEmptyChart?: boolean;
+export function ProfileProgress({ value, failed, retry, wide, hideHeading = false, showEmptyChart = false, showLearningLinks = true }: {
+  value?: StudentProfile; failed?: boolean; retry: () => void; wide: boolean; hideHeading?: boolean; showEmptyChart?: boolean; showLearningLinks?: boolean;
 }) {
   const router = useRouter();
   const stats = value?.stats;
@@ -71,12 +71,12 @@ export function ProfileProgress({ value, failed, retry, wide, hideHeading = fals
           ]} />
         </PersonalPanel>
       </View>
-      <View style={[web.stack, wide && web.sideGrow]}>
+      {showLearningLinks && <View style={[web.stack, wide && web.sideGrow]}>
         <PersonalPanel title={stats.today > 0 ? 'Tiếp tục học nhé!' : 'Bắt đầu một bài hôm nay'}>
           <PersonalLink label="Mở bài học" icon="book-outline" tone="purple" onPress={() => router.push('/(tabs)/lessons')} />
           <PersonalLink label="Luyện Quiz" icon="flash-outline" tone="yellow" onPress={() => router.push('/quiz')} />
         </PersonalPanel>
-      </View>
+      </View>}
     </View> : !failed && <ActivityIndicator color={COLORS.primary} accessibilityLabel="Đang tải tiến độ" />}
     {failed && <RecoveryNotice dialog title="Chưa tải được tiến độ" message="Em kiểm tra kết nối rồi thử lại nhé."
       actions={[{ label: 'Thử lại', accessibilityLabel: 'Tải lại tiến độ', icon: 'refresh-outline', onPress: retry }]} />}

@@ -44,19 +44,29 @@ function Library() {
   const [showHelp, setShowHelp] = useState(false);
   const controller = useRef<AbortController | null>(null), active = useRef(false);
   const chooseInitialGroup = useRef(true);
+  const loadedGroup = useRef<QuizGroup | null>(null);
   useFocusEffect(useCallback(() => {
     void retry;
     active.current = true;
     const abort = new AbortController(); controller.current = abort;
-    setBusy(true); setError(''); setResult(null); setTotalStars(null); setUnfinishedCount(null);
+    setBusy(true); setError('');
+    if (!IS_STUDENT_WEB || loadedGroup.current !== group) setResult(null);
+    if (!IS_STUDENT_WEB) { setTotalStars(null); setUnfinishedCount(null); }
     let firstPage: QuizLibrary | null = null, unfinished: number | null = null;
     const openUnfinished = () => {
       if (!chooseInitialGroup.current || !firstPage || unfinished === null || abort.signal.aborted || !active.current) return;
       chooseInitialGroup.current = false;
       if (group === 'PENDING' && firstPage.totalElements === 0 && unfinished > 0) setGroup('IN_PROGRESS');
     };
-    void quizApi.list(group, 0, abort.signal).then(data => { if (active.current && !abort.signal.aborted) { setResult(data); firstPage = data; openUnfinished(); } })
-      .catch(failure => { if (active.current && !abort.signal.aborted) setError(quizError(failure)); })
+    void quizApi.list(group, 0, abort.signal).then(data => {
+      if (active.current && !abort.signal.aborted) {
+        loadedGroup.current = group; setResult(data); firstPage = data; openUnfinished();
+      }
+    }).catch(failure => {
+      if (active.current && !abort.signal.aborted) {
+        loadedGroup.current = null; setResult(null); setError(quizError(failure));
+      }
+    })
       .finally(() => { if (active.current && !abort.signal.aborted) { setBusy(false); controller.current = null; } });
     void quizApi.count(abort.signal).then(data => {
       if (active.current && !abort.signal.aborted) {
@@ -75,7 +85,11 @@ function Library() {
     } catch (failure) { if (active.current && !abort.signal.aborted) setError(quizError(failure)); }
     finally { if (active.current && !abort.signal.aborted) { controller.current = null; setBusy(false); } }
   };
-  const selectGroup = (next: QuizGroup) => { chooseInitialGroup.current = false; setGroup(next); };
+  const selectGroup = (next: QuizGroup) => {
+    chooseInitialGroup.current = false;
+    if (next !== group) setResult(null);
+    setGroup(next);
+  };
   const statusLabel = (quiz: Quiz) => {
     if (quiz.status === 'COMPLETED') {
       const unit = IS_STUDENT_WEB ? 'điểm luyện tập' : 'sao';

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, sites, login } from '../browser/fixtures.mjs';
 
+test.use({ timezoneId: 'UTC' });
+
 for (const width of [360, 390, 430, 768, 1024, 1280, 1440]) {
   test(`leaderboard and privacy controls at ${width}px`, async ({ page, app }, testInfo) => {
     app.realStudent = true;
@@ -45,7 +47,9 @@ for (const width of [360, 390, 430, 768, 1024, 1280, 1440]) {
     if (width < 768) await expect(page.getByRole('heading', { name: 'Em đang dùng bí danh', exact: true })).toBeVisible();
     await expect(page.getByTestId('leaderboard-entry')).toContainText(['Mèo Mun', 'Sóc Nâu', 'Hươu Sao']);
     await expect(page.getByTestId('leaderboard-entry').last()).not.toContainText(profile.displayName);
-    await expect(page.getByText('25/11/2026', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('achievement-rank-card')).not.toContainText(profile.displayName);
+    await expect(page.getByText('03:00 · 25/11/2026', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('leaderboard-pagination')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await testInfo.attach(`achievements-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
     if (width < 768) {
@@ -93,13 +97,25 @@ test('retries ranking and locates the student', async ({ page, app }, testInfo) 
   await expect(page.getByTestId('leaderboard-entry')).toHaveCount(0);
   gradeLevel = null;
   await page.getByRole('button', { name: 'Tải lại bảng xếp hạng', exact: true }).click();
-  await expect(page.getByTestId('leaderboard-entry')).toHaveCount(10);
+  const rows = page.getByTestId('leaderboard-entry');
+  const pagination = page.getByTestId('leaderboard-pagination');
+  const previous = pagination.getByRole('button', { name: 'Trang xếp hạng trước' });
+  const next = pagination.getByRole('button', { name: 'Trang xếp hạng sau' });
+  await expect(rows).toHaveCount(10);
+  await expect(pagination.getByText('Trang 1/2')).toBeVisible();
+  await expect(previous).toBeDisabled();
   await page.getByRole('button', { name: 'Xem vị trí của em', exact: true }).click();
-  await expect(page.getByTestId('leaderboard-entry')).toHaveCount(12);
-  await expect(page.getByTestId('leaderboard-entry').last()).toContainText('Hươu Sao');
-  await expect(page.getByTestId('leaderboard-entry').last()).not.toContainText(profile.displayName);
-  await page.getByTestId('leaderboard-entry').last().scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('Bí danh 11');
+  await expect(rows.last()).toContainText('Hươu Sao');
+  await expect(rows.last()).not.toContainText(profile.displayName);
+  await expect(pagination.getByText('Trang 2/2')).toBeVisible();
+  await expect(next).toBeDisabled();
+  await rows.last().scrollIntoViewIfNeeded();
   await testInfo.attach('leaderboard-private-self-page-two', { body: await page.screenshot(), contentType: 'image/png' });
-  await page.getByRole('button', { name: 'Thu gọn bảng xếp hạng', exact: true }).click();
-  await expect(page.getByTestId('leaderboard-entry')).toHaveCount(10);
+  await previous.click();
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toContainText('Bí danh 1');
+  await next.click();
+  await expect(rows).toHaveCount(2);
 });

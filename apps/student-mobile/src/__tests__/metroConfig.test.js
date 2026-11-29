@@ -8,7 +8,7 @@ const { composeMetroIgnorePatterns } = require(path.join(expoCliRoot, 'build/src
 const source = fs.readFileSync(path.resolve(__dirname, '../../metro.config.js'), 'utf8');
 
 function loadConfig(root, paths, defaultBlockList) {
-  const config = { resolver: { blockList: defaultBlockList } };
+  const config = { resolver: { assetExts: ['png'], blockList: defaultBlockList } };
   const cache = { boundedCacheStore: jest.fn((store, concurrency) => ({ store, concurrency })) };
   const context = {
     __dirname: paths.join(root, 'apps', 'student-mobile'),
@@ -60,6 +60,25 @@ describe.each([
     expect(config.resolver.nodeModulesPaths).toEqual([
       paths.join(root, 'apps', 'student-mobile', 'node_modules'), paths.join(root, 'node_modules'),
     ]);
+  });
+
+  it('bundles WOFF2 and scopes the single-family icon import to Student Web', () => {
+    const { config } = loadConfig(root, paths);
+    const student = paths.join(root, 'apps', 'student-mobile');
+    const fallback = { type: 'empty' };
+    const context = {
+      originModulePath: paths.join(student, 'src', 'app', 'index.tsx'),
+      resolveRequest: jest.fn(() => fallback),
+    };
+    expect(config.resolver.assetExts).toEqual(['png', 'woff2']);
+    expect(config.resolver.resolveRequest(context, '@expo/vector-icons', 'web')).toEqual({
+      type: 'sourceFile',
+      filePath: paths.join(student, 'src', 'components', 'ui', 'studentVectorIcons.web.ts'),
+    });
+    expect(config.resolver.resolveRequest(context, '@expo/vector-icons', 'android')).toBe(fallback);
+    expect(config.resolver.resolveRequest(context, 'react', 'web')).toBe(fallback);
+    const dependency = { ...context, originModulePath: paths.join(root, 'node_modules', 'library', 'index.js') };
+    expect(config.resolver.resolveRequest(dependency, '@expo/vector-icons', 'web')).toBe(fallback);
   });
 
   it('composes with Expo SDK 58 built-in ignore patterns using its installed composer', () => {

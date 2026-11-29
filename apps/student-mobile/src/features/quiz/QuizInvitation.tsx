@@ -33,6 +33,8 @@ function ReadyQuizEntry({ sourceType, sourceId, buttonStyle }: ReadyQuizProps) {
       if (!abort.signal.aborted) setFailed(!['QUIZ_UNSUPPORTED', 'QUIZ_SOURCE_NOT_COMPLETE', 'QUIZ_SOURCE_CHANGED'].includes(quizErrorCode(error) || ''));
     }).finally(() => { if (!abort.signal.aborted) setBusy(false); });
     return () => abort.abort();
+    // The retry button deliberately reruns the focused request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceType, sourceId, retry]));
 
   if (busy) return <PendingTask title="Đang chuẩn bị Quiz…" detail="Đang kiểm tra câu luyện tập. Em có thể về trang chủ; bài đã hoàn thành vẫn được giữ."/>;

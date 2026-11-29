@@ -168,11 +168,13 @@ public class MathTutorService {
     public LessonResponse lesson(LessonRequest request, String owner) {
         if (!request.isSourceConfirmed())
             throw invalid("TRANSCRIPTION_CONFIRMATION_REQUIRED", "Em kiểm tra lại đề và các số với ảnh trước nhé.");
-        var result = lessonResponse(call("/internal/v1/tutor/lesson", java.util.Map.of("owner", owner,
+        var body = new java.util.HashMap<String, Object>(java.util.Map.of("owner", owner,
                 "problemText", request.problemText(), "workText", request.workText(),
                 "problemConfirmed", true, "workConfirmed", Boolean.TRUE.equals(request.workConfirmed()),
                 "guidedUnderstanding", Boolean.TRUE.equals(request.guidedUnderstanding()),
-                "startWithReading", Boolean.TRUE.equals(request.startWithReading())), MediaType.APPLICATION_JSON));
+                "startWithReading", Boolean.TRUE.equals(request.startWithReading())));
+        if (request.worksheetPart() != null) body.put("worksheetPart", request.worksheetPart());
+        var result = lessonResponse(call("/internal/v1/tutor/lesson", body, MediaType.APPLICATION_JSON));
         if (quizSources != null) {
             try { quizSources.record(owner, "LESSON", result.sessionId(), request.problemText(), result.status().equals("COMPLETE")); }
             catch (RuntimeException ex) { quizSources.warnUnavailable(); }

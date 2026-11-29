@@ -105,7 +105,7 @@ it('retries after a grade-only response and reveals the private self row beyond 
     await act(async () => { button('Tải lại bảng xếp hạng').props.onPress(); });
     expect(tree!.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'leaderboard-entry')).toHaveLength(10);
     act(() => { button('Xem vị trí của em').props.onPress(); });
-    expect(tree!.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'leaderboard-entry')).toHaveLength(12);
+    expect(tree!.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'leaderboard-entry')).toHaveLength(2);
     const words = tree!.root.findAllByType('Text' as any).map(node => String(node.props.children)).join(' ');
     expect(words).toContain('Hươu Sao');
     expect(words).not.toContain(profile.displayName);

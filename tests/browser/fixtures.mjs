@@ -14,13 +14,26 @@ const pageOf = content => ({ content, number: 0, size: 20, totalElements: conten
 // Production web bundles and browser storage/navigation are real. Only HTTP API
 // responses are fixtures; this suite does not claim to verify backend RBAC.
 export const test = base.extend({
-  app: async ({ context }, use) => {
+  app: async ({ browserName, context }, use) => {
     const state = { requests: [], unexpected: [], errors: [], expired: false, classesDown: false, assignments: [], responses: new Map() };
     const tickets = new Map();
     const sessions = new Map();
-    const watch = page => page.on('pageerror', error => state.errors.push(error.message));
-    context.pages().forEach(watch);
-    context.on('page', watch);
+    if (browserName === 'webkit') {
+      // WebKit reports canceled XHRs during navigation as pageerrors even when JavaScript catches them.
+      await context.exposeBinding('recordFixtureError', (_, message) => { state.errors.push(message); });
+      await context.addInitScript(() => {
+        window.addEventListener('error', event => {
+          if (event instanceof ErrorEvent) void window.recordFixtureError(event.message);
+        });
+        window.addEventListener('unhandledrejection', event => {
+          void window.recordFixtureError(String(event.reason));
+        });
+      });
+    } else {
+      const watch = page => page.on('pageerror', error => state.errors.push(error.message));
+      context.pages().forEach(watch);
+      context.on('page', watch);
+    }
     let draining = false;
     const activeRoutes = new Set();
     const handleRoute = async route => {
@@ -48,7 +61,10 @@ export const test = base.extend({
       const client = headers['x-mathvision-web'];
       const sessionId = headers['x-mathvision-session'];
       const cookieName = `__Host-mvk_${client}_session`;
-      const secret = headers.cookie?.split('; ').find(value => value.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
+      const requestSecret = headers.cookie?.split('; ').find(value => value.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1);
+      // WebKit omits Cookie from intercepted requests even when it stored Set-Cookie from the fixture.
+      const secret = requestSecret ?? (browserName === 'webkit' && site
+        ? (await context.cookies(url.origin)).find(cookie => cookie.name === cookieName)?.value : undefined);
       const session = sessions.get(sessionId);
       const role = client ? (session?.client === client && session.secret === secret ? session.role : undefined)
         : headers.authorization?.match(/^Bearer fixture\.(STUDENT|TEACHER|ADMIN)\.access$/)?.[1];

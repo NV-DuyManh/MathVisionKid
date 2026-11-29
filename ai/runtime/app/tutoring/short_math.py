@@ -79,6 +79,55 @@ def _measurement_expression(source, target):
     return '+'.join(terms)
 
 
+def unit_worksheet(text):
+    """Require a complete set of labeled, independent measurement blanks."""
+    instruction = re.fullmatch(
+        r'(?:(?:cau|bai)\s+\d+\s*[.):]?\s*)?dien so thich hop vao cho (?:trong|cham)[.:]?\s+(.+)',
+        ' '.join(normalized_units(numeric_notation(text)).split()))
+    if not instruction:
+        return None
+    parts = re.split(r'(?<!\S)([a-h])[.)]\s*', instruction[1])
+    labels = parts[1::2]
+    if parts[0] or len(labels) < 2 or sorted(labels) != list('abcdefgh'[:len(labels)]):
+        return None
+
+    steps = []
+    for label, row in sorted(zip(labels, parts[2::2])):
+        blank = re.fullmatch(r'(.+?)\s*=\s*(?:[.…]{2,}|…|\?)\s*(' + _UNITS + r')\s*[.]?', row.strip())
+        if not blank:
+            return None
+        measurement, target = blank.groups()
+        expression = _measurement_expression(measurement, target)
+        if expression is None:
+            return None
+        unit = _UNIT_LABELS.get(target, target)
+        why = f'Đơn vị cần điền ở ý {label} là {unit}. Đổi đơn vị thì lượng ban đầu vẫn giữ nguyên.'
+        instructions = []
+        for term in expression.split('+'):
+            operation = re.fullmatch(r'([0-9.]+)([*/])(\d+)', term)
+            if operation:
+                amount, sign, factor = operation.groups()
+                action = 'nhân với' if sign == '*' else 'chia cho'
+                instructions.append(f'Lấy {amount.replace(".", ",")} {action} {factor}.')
+        if not instructions:
+            instructions.append('Số đo đã cùng đơn vị với chỗ trống, em giữ nguyên số đã cho.')
+        elif '+' in expression:
+            instructions.append(f'Cộng các phần sau khi đưa về cùng đơn vị {unit}.')
+        step = _plan(f'Ý {label} · Đổi sang {unit}', why, ' '.join(instructions),
+                     expression=expression, unit=target)['steps'][0]
+        step['intro'] = f'Tìm phần số đo cần đổi để điền vào chỗ trống theo đơn vị {unit}.'
+        step['question'] = f'Viết số đo ở ý {label} theo đơn vị {unit} dưới dạng số thập phân.'
+        step['solutionSentence'] = f'Số đo ở ý {label} theo đơn vị {unit} là:'
+        step['hints'] = [
+            f'Đọc đơn vị {unit} ở vế phải để biết cần viết số đo theo đơn vị nào.',
+            'Đổi phần dùng đơn vị khác để các phần có cùng đơn vị. Khi đó em mới cộng chúng lại.' if '+' in expression else
+            'Khi đổi từ đơn vị bé sang đơn vị lớn, chia cho hệ số đổi. Chiều ngược lại thì nhân với hệ số đổi.',
+        ]
+        steps.append(step)
+    return dict(topic='Đổi đơn vị đo', goal='Đổi từng số đo về đơn vị ở bên phải rồi kiểm tra kết quả.',
+                steps=steps, finalAnswerStep=None)
+
+
 def rounded_value(value, place):
     scale = 10**{'hang phan muoi': 1, 'hang phan tram': 2, 'so tu nhien gan nhat': 0}[place]
     shifted = value * scale + Fraction(1, 2)
@@ -268,6 +317,9 @@ def _verified_plan(problem):
     opened = open_number_plan(problem)
     if opened is not None:
         return opened
+    worksheet = unit_worksheet(problem)
+    if worksheet:
+        return worksheet
     multiple = split_choices(problem, allow_statement=True)
     if not multiple:
         count = _one_step_count(problem)
@@ -294,7 +346,7 @@ def _verified_plan(problem):
     concept = verified_choice(text, [_fold(option) for option in options]) if options else None
     if concept:
         # Numeric folding aids matching, but keep original Vietnamese option text.
-        step = concept['steps'][0]
+        step = concept['steps'][-1]
         index = step['choices'].index(step['correctChoice'])
         step['choices'], step['correctChoice'] = options, options[index]
         return concept
