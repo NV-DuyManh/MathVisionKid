@@ -28,7 +28,8 @@ import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+// This fixture clears its repositories between requests. Give it its own in-memory database.
+@SpringBootTest(properties = "spring.datasource.name=teacher-assignment-tests")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 public class TeacherAssignmentControllerTest {
