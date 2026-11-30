@@ -18,6 +18,7 @@ async function openAccount(page, app, profile = {}) {
   app.realStudent = true;
   app.studentProfile = makeStudentProfile(profile);
   await login(page, 'STUDENT');
+  await page.waitForURL(`${sites.portal.origin}/study/`, { waitUntil: 'domcontentloaded' });
   await page.goto(accountUrl);
   await expect(page.getByTestId('account-profile-editor')).toBeVisible();
 }

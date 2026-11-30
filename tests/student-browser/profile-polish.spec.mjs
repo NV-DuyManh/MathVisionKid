@@ -236,6 +236,7 @@ test('changing the photo preserves unsaved privacy reductions for explicit savin
   app.realStudent = true;
   app.studentProfile = makeStudentProfile({ leaderboardVisible: true, leaderboardNameHidden: false });
   await login(page, 'STUDENT');
+  await page.waitForURL(`${sites.portal.origin}/study/`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${sites.portal.origin}/study/account`);
   const participation = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
   const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
@@ -279,6 +280,7 @@ test('changing the photo discards consent drafted for the old image', async ({ p
   const avatar = readFileSync(new URL('../../apps/student-mobile/assets/illustrations/student-avatar.png', import.meta.url));
   app.studentProfile = makeStudentProfile({ leaderboardVisible: true, avatarPhoto: `data:image/png;base64,${avatar.toString('base64')}` });
   await login(page, 'STUDENT');
+  await page.waitForURL(`${sites.portal.origin}/study/`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${sites.portal.origin}/study/account`);
   const share = page.getByRole('switch', { name: 'Hiện ảnh hồ sơ trên bảng xếp hạng' });
   await share.click();
@@ -297,6 +299,7 @@ test('a missing privacy revision blocks expansion and still allows a student to 
   app.legacyStudentProfile = true;
   app.studentProfile = makeStudentProfile({ leaderboardVisible: true, leaderboardNameHidden: true });
   await login(page, 'STUDENT');
+  await page.waitForURL(`${sites.portal.origin}/study/`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${sites.portal.origin}/study/account`);
   const participation = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
   const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
@@ -317,6 +320,7 @@ test('a failed conflict refresh keeps privacy locked until the profile is reload
   app.realStudent = true;
   app.studentProfile = makeStudentProfile();
   await login(page, 'STUDENT');
+  await page.waitForURL(`${sites.portal.origin}/study/`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${sites.portal.origin}/study/account`);
   const participate = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
   const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
