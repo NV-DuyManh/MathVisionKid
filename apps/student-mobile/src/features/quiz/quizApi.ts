@@ -1,4 +1,6 @@
+import { Platform } from 'react-native';
 import apiClient from '../../services/api/apiClient';
+import { tokenStorage } from '../../services/auth/tokenStorage';
 import type { NarrationVoice } from '../tutoring/narrationVoices';
 import { isTransientNarrationError, NARRATION_WAIT_SECONDS } from '../tutoring/narrationApi';
 
@@ -23,6 +25,25 @@ async function mutate<T>(path: string, body?: unknown, signal?: AbortSignal, tim
   const { data } = await apiClient.post<T>(`/student/quizzes/${path}`, body, { signal, timeout });
   changed(); return data;
 }
+async function readLibrary<T>(path: string, signal?: AbortSignal, params?: { group: QuizGroup; page: number; size: number }): Promise<T> {
+  if (Platform.OS !== 'web') return (await apiClient.get<T>(path, { signal, params })).data;
+
+  // Keep every attempt tied to the session that started this read.
+  const config = { signal, params, timeout: 5000, _identity: await tokenStorage.getSessionId() };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return (await apiClient.get<T>(path, config)).data;
+    } catch (error) {
+      const failure = error as QuizFailure | null;
+      const transient = failure?.response
+        ? [408, 500, 502, 503, 504].includes(failure.response.status ?? 0)
+        : ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET'].includes(failure?.code ?? '');
+      if (signal?.aborted || attempt >= 2 || !transient) throw error;
+      await quizWait(400 * (attempt + 1), signal);
+    }
+  }
+}
+
 export const quizApi = {
   async prepare(workflowKey: string, revision: number, problemText: string, problemConfirmed: boolean, signal?: AbortSignal): Promise<QuizPreparation> {
     return (await apiClient.post('/student/quizzes/prepare', { workflowKey, revision, confirmedProblemText: problemText, problemConfirmed }, { signal, timeout: 12000 })).data;
@@ -31,10 +52,10 @@ export const quizApi = {
     return (await apiClient.get(`/student/quizzes/preparations/${id}`, { signal, timeout: 12000 })).data;
   },
   async count(signal?: AbortSignal): Promise<{ pendingCount: number; totalStars: number; verifiedStars?: number }> {
-    return (await apiClient.get('/student/quizzes/pending-count', { signal })).data;
+    return readLibrary('/student/quizzes/pending-count', signal);
   },
   async list(group: QuizGroup, page = 0, signal?: AbortSignal): Promise<QuizLibrary> {
-    return (await apiClient.get('/student/quizzes', { params: { group, page, size: 12 }, signal })).data;
+    return readLibrary('/student/quizzes', signal, { group, page, size: 12 });
   },
   async get(id: string, signal?: AbortSignal): Promise<Quiz> { return (await apiClient.get(`/student/quizzes/${id}`, { signal })).data; },
   async fromLearning(sourceType: 'LESSON' | 'WORK_REVIEW', sourceId: string, signal?: AbortSignal) {
@@ -102,7 +123,7 @@ export function quizWait(milliseconds: number, signal?: AbortSignal): Promise<vo
     if (signal?.aborted) cancel();
   });
 }
-type QuizFailure = { response?: { data?: { error?: { code?: string; message?: string } }; status?: number } };
+type QuizFailure = { code?: string; response?: { data?: { error?: { code?: string; message?: string } }; status?: number } };
 export function quizErrorCode(error: unknown): string | undefined {
   return (error as QuizFailure)?.response?.data?.error?.code;
 }

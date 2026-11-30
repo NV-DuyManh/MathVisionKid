@@ -48,7 +48,17 @@ export function StudentWebWorkspace({ children }: React.PropsWithChildren) {
 
 function WorkspaceSidebar({ pathname }: { pathname: string }) {
   const router = useRouter();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    // The sidebar mounts after the browser has verified the student session.
+    if (typeof window === 'undefined') return false;
+    try { return window.sessionStorage.getItem('student-sidebar-collapsed') === 'true'; }
+    catch { return false; }
+  });
+  function toggleSidebar() {
+    const next = !collapsed;
+    setCollapsed(next);
+    try { window.sessionStorage.setItem('student-sidebar-collapsed', String(next)); } catch { /* Keep the in-page choice. */ }
+  }
   const links = useRef<HTMLAnchorElement[]>([]);
   const section = '/' + pathname.split('/')[1];
   const inPrimaryTabs = primaryTabs.has(section);
@@ -64,34 +74,40 @@ function WorkspaceSidebar({ pathname }: { pathname: string }) {
     event.preventDefault();
     links.current[targets[event.key]]?.focus();
   }
-  return <aside className={`student-workspace-sidebar${collapsed ? ' is-collapsed' : ''}`}>
-    <div className="student-workspace-brand">
-      <Ionicons name="planet" size={32} color="#FFE07C" aria-hidden />
-      <span>MathVision<span>Kid</span><small>Cùng em học Toán</small></span>
-      <button type="button" className="student-workspace-toggle" aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
-        aria-controls="student-workspace-nav" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
-        <Ionicons name={collapsed ? 'chevron-forward' : 'chevron-back'} size={18} color="#E5D9FF" aria-hidden />
-      </button>
-    </div>
-    <nav id="student-workspace-nav" aria-label="Điều hướng học sinh">
-        {destinations.map((item, index) => <Link key={item.path} href={item.href as Href} asChild
-          dismissTo={!inPrimaryTabs && primaryTabs.has(item.path)}>
-          <a ref={element => { if (element) links.current[index] = element; }}
-            aria-label={item.title} aria-current={activeTab === item.path ? 'page' : undefined}
-            onFocus={() => { if (inPrimaryTabs && activeTab !== item.path) router.prefetch(item.href); }}
-            onMouseEnter={() => { if (inPrimaryTabs && activeTab !== item.path) router.prefetch(item.href); }}
-            title={collapsed ? item.title : undefined} onKeyDown={event => moveFocus(event, index)}>
-            <Ionicons name={item.icon} size={22} color="#FFFFFF" aria-hidden /><span>{item.title}</span>
-          </a>
-        </Link>)}
-    </nav>
-    <div className="student-workspace-companion">
-      <Link href={{ pathname: '/account', params: { section: 'privacy' } }} asChild><a className="student-workspace-safety">
-        <Ionicons name="shield-checkmark-outline" size={23} color={STUDENT_WEB.gold} aria-hidden />
-        <span><strong>Học vui, an toàn</strong><small>Bảo vệ thông tin cá nhân của em</small></span>
-      </a></Link>
-    </div>
-  </aside>;
+  return <div className="student-workspace-rail">
+    <button type="button" className="student-workspace-toggle" aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+        aria-controls="student-workspace-nav" aria-expanded={!collapsed} onClick={toggleSidebar}>
+      <span className="student-workspace-toggle-icon" aria-hidden="true">
+        <Ionicons name="chevron-back" size={12} color={STUDENT_WEB.primary} />
+      </span>
+    </button>
+    <aside className={`student-workspace-sidebar${collapsed ? ' is-collapsed' : ''}`}>
+      <div className="student-workspace-brand">
+        <Ionicons name="planet" size={32} color="#FFE07C" aria-hidden />
+        <span>MathVision<span>Kid</span><small>Cùng em học Toán</small></span>
+      </div>
+      <div className="student-workspace-sidebar-scroll">
+        <nav id="student-workspace-nav" aria-label="Điều hướng học sinh">
+            {destinations.map((item, index) => <Link key={item.path} href={item.href as Href} asChild
+              dismissTo={!inPrimaryTabs && primaryTabs.has(item.path)}>
+              <a ref={element => { if (element) links.current[index] = element; }}
+                aria-label={item.title} aria-current={activeTab === item.path ? 'page' : undefined}
+                onFocus={() => { if (inPrimaryTabs && activeTab !== item.path) router.prefetch(item.href); }}
+                onMouseEnter={() => { if (inPrimaryTabs && activeTab !== item.path) router.prefetch(item.href); }}
+                title={collapsed ? item.title : undefined} onKeyDown={event => moveFocus(event, index)}>
+                <Ionicons name={item.icon} size={22} color="#FFFFFF" aria-hidden /><span>{item.title}</span>
+              </a>
+            </Link>)}
+        </nav>
+        <div className="student-workspace-companion">
+          <Link href={{ pathname: '/account', params: { section: 'privacy' } }} asChild><a className="student-workspace-safety" aria-label="Học vui, an toàn" title={collapsed ? 'Học vui, an toàn' : undefined}>
+            <Ionicons name="shield-checkmark-outline" size={23} color={STUDENT_WEB.gold} aria-hidden />
+            <span><strong>Học vui, an toàn</strong><small>Bảo vệ thông tin cá nhân của em</small></span>
+          </a></Link>
+        </div>
+      </div>
+    </aside>
+  </div>;
 }
 
 type Panel = 'search' | 'notifications';

@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,6 +25,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -67,6 +70,9 @@ public class AdminControllerTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private User adminUser;
     private String adminToken;
@@ -234,6 +240,31 @@ public class AdminControllerTest {
     // ============================================================
     // 2. USER PROVISIONING & LIFECYCLE TESTS
     // ============================================================
+
+    @Test
+    public void testUserPaginationOrdersTimestampTiesById() throws Exception {
+        String query = "pagination-" + UUID.randomUUID();
+        var first = UUID.fromString("01000000-0000-4000-8000-000000000001");
+        var second = UUID.fromString("01000000-0000-4000-8000-000000000002");
+        var createdAt = Timestamp.from(Instant.parse("2026-01-01T00:00:00Z"));
+        for (UUID id : List.of(first, second)) {
+            jdbc.update("""
+                    INSERT INTO users (id, email, password_hash, role, display_name, active, created_at, updated_at, token_version)
+                    VALUES (?, ?, ?, 'ADMIN', 'Pagination Admin', true, ?, ?, 0)
+                    """, id, id + "." + query + "@example.test", adminUser.getPasswordHash(), createdAt, createdAt);
+            createdUserIds.add(id);
+        }
+        List<UUID> orderedIds = List.of(second, first);
+        for (int page = 0; page < orderedIds.size(); page++) {
+            mockMvc.perform(get("/api/v1/admin/users")
+                    .header("Authorization", "Bearer " + adminToken)
+                    .param("role", "ADMIN").param("active", "true").param("query", query)
+                    .param("page", String.valueOf(page)).param("size", "1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(2))
+                    .andExpect(jsonPath("$.content[0].userId").value(orderedIds.get(page).toString()));
+        }
+    }
 
     @Test
     public void testAdminCreatesStudentAndTeacherSuccessfully() throws Exception {

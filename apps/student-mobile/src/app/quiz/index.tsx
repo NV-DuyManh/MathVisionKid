@@ -39,6 +39,7 @@ function Library() {
   const Columns = showWorkspace ? View : React.Fragment;
   const [group, setGroup] = useState<QuizGroup>('PENDING'), [result, setResult] = useState<QuizLibrary | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [retry, setRetry] = useState(0);
+  const [loadingProgress, setLoadingProgress] = useState(true);
   const [totalStars, setTotalStars] = useState<number | null>(null);
   const [unfinishedCount, setUnfinishedCount] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -49,7 +50,7 @@ function Library() {
     void retry;
     active.current = true;
     const abort = new AbortController(); controller.current = abort;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setLoadingProgress(true);
     if (!IS_STUDENT_WEB || loadedGroup.current !== group) setResult(null);
     if (!IS_STUDENT_WEB) { setTotalStars(null); setUnfinishedCount(null); }
     let firstPage: QuizLibrary | null = null, unfinished: number | null = null;
@@ -73,7 +74,9 @@ function Library() {
         setTotalStars(IS_STUDENT_WEB ? data.verifiedStars ?? null : data.totalStars);
         setUnfinishedCount(data.pendingCount); unfinished = data.pendingCount; openUnfinished();
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (active.current && !abort.signal.aborted) setLoadingProgress(false);
+    });
     return () => { active.current = false; abort.abort(); controller.current?.abort(); controller.current = null; };
   }, [group, retry]));
   const more = async () => {
@@ -110,7 +113,7 @@ function Library() {
     <ChallengeWebStyles />
     {!showWorkspace && <AppHeader title="Câu đố của em" showBack rightIcon="help-circle-outline" onRightPress={() => setShowHelp(value => !value)}
       rightAccessibilityLabel="Câu đố hoạt động thế nào?" rightAccessibilityState={{ expanded: showHelp }} />}
-    <ScrollView style={s.scroll} contentContainerStyle={[l.content, showWorkspace && l.webContent]} {...(IS_STUDENT_WEB ? { dataSet: { challenge: 'true' } } : {})}>
+    <ScrollView testID="student-page-scroll" style={s.scroll} contentContainerStyle={[l.content, showWorkspace && l.webContent]} {...(IS_STUDENT_WEB ? { dataSet: { challenge: 'true' } } : {})}>
       <Columns {...(showWorkspace ? { style: desktop ? l.webLayout : undefined } : {})}>
       <Columns {...(showWorkspace ? { style: [l.column, desktop && l.webMain] } : {})}>
       {showHelp ? <View style={l.help}><Text accessibilityRole="header" style={l.topic}>Luyện thêm từ bài em đã học</Text>
@@ -130,13 +133,13 @@ function Library() {
             <Ionicons name="play" size={15} color={STUDENT_WEB.ink} accessible={false} /><Text style={l.webHeroActionText}>Thử sức ngay</Text>
           </Pressable>
         </View>
-        <AppIllustration source={require('../../../assets/illustrations/web/robot-mascot.webp')} style={l.heroMascot} accessible={false} />
+        <AppIllustration source={require('../../../assets/illustrations/approved/quick-quiz.webp')} style={l.heroMascot} accessible={false} />
         {showWorkspace && <Pressable accessibilityRole="button" accessibilityLabel="Câu đố hoạt động thế nào?" accessibilityState={{ expanded: showHelp }}
           onPress={() => setShowHelp(value => !value)} style={l.webHeroHelp}><Ionicons name="help-circle-outline" size={23} color="#FFF" accessible={false} /></Pressable>}
       </View> : <View style={[l.intro, compactWeb && l.compactIntro]}>
         <View style={l.introCopy}><Text accessibilityRole="header" style={l.heading}>Cùng thử sức</Text><Text style={l.body}>Ôn lại từ những bài em đã học.</Text>
           {totalStars !== null && totalStars > 0 ? <View style={l.starPill}><Ionicons name="star" size={13} color="#936315" accessible={false} /><Text style={l.starText}>{totalStars} sao đã nhận</Text></View> : null}</View>
-        <Image source={require('../../../assets/illustrations/robot-mascot.png')} style={l.introMascot} accessible={false} />
+        <Image source={IS_STUDENT_WEB ? require('../../../assets/illustrations/approved/quick-quiz.webp') : require('../../../assets/illustrations/robot-mascot.png')} style={l.introMascot} accessible={false} />
       </View>}
       <View style={[l.groups, IS_STUDENT_WEB && l.webGroups]}>{GROUPS.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.title}
         accessibilityState={{ selected: group === item.id }} onPress={() => selectGroup(item.id)}
@@ -155,7 +158,7 @@ function Library() {
           ...(!result ? [{ label: 'Về trang chủ', onPress: () => router.replace('/(tabs)' as never) }] : []),
         ]} /> : <View style={l.help}><Text accessibilityRole="alert" style={l.error}>{error}</Text><AppButton title="Thử lại" variant="secondary" onPress={() => result ? void more() : setRetry(value => value + 1)} /></View> : null}
       {result && !result.items.length ? <View style={[l.empty, showWorkspace && l.webEmpty]}>
-        <View style={l.emptyArt}><Image source={require('../../../assets/illustrations/robot-mascot.png')} style={l.emptyMascot} accessible={false} /></View>
+        <View style={l.emptyArt}><Image source={IS_STUDENT_WEB ? require('../../../assets/illustrations/approved/progress.webp') : require('../../../assets/illustrations/robot-mascot.png')} style={l.emptyMascot} accessible={false} /></View>
         <Text accessibilityRole="header" style={l.emptyTitle}>{empty.title}</Text><Text style={l.emptyBody}>{empty.body}</Text>
         <View style={l.emptyAction}><AppButton title={empty.action} variant="secondary" onPress={() => group === 'PENDING' ? router.replace('/(tabs)/lessons') : selectGroup('PENDING')} /></View>
       </View> : null}
@@ -176,7 +179,7 @@ function Library() {
           {unfinishedCount !== null && <View style={l.dashboardMetric}>
             <Text style={l.dashboardNumber}>{unfinishedCount}</Text><Text style={l.body}>Câu chưa hoàn thành</Text>
           </View>}
-          {unfinishedCount === null && totalStars === null && <Text style={l.body}>{busy ? 'Đang tải tiến độ…' : 'Chưa xem được tiến độ lúc này.'}</Text>}
+          {unfinishedCount === null && totalStars === null && <Text style={l.body}>{loadingProgress ? 'Đang tải tiến độ…' : 'Chưa xem được tiến độ lúc này.'}</Text>}
         </View>
         <View style={l.dashboardCard}>
           <Text accessibilityRole="header" style={l.topic}>Sao đã nhận được</Text>
@@ -203,7 +206,7 @@ function Library() {
 
 const l = StyleSheet.create({
   content: { flexGrow: 1, width: '100%', maxWidth: 840, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 6, paddingBottom: 24, gap: 16 },
-  webContent: { maxWidth: '100%', paddingTop: 18, paddingHorizontal: 22 },
+  webContent: { maxWidth: '100%', paddingTop: 18, paddingHorizontal: STUDENT_WEB.pageGutter },
   webLayout: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
   column: { minWidth: 0, gap: 16, marginBottom: 16 },
   webMain: { flex: 1, minWidth: 0 },

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expectTrainingGameReady } from './game-controls.mjs';
 import { test, expect, sites, login } from '../browser/fixtures.mjs';
@@ -770,7 +771,8 @@ test('student can find global ranking, choose name privacy and open all six game
   const rank = { name: 'Thách Đấu', masterStars: 127, progress: 0, goal: 0, scheme: 2 };
   let profile = {
     displayName: 'Bạn nhỏ yêu toán', gradeLevel: 5, joinedAt: null, classrooms: [{ id: 'class-5a', name: 'Lớp 5A' }],
-    avatar: 'star', leaderboardVisible: true, leaderboardNameHidden: true, publicAlias: 'Sư Tử', selectedTitle: null,
+    avatar: 'star', leaderboardVisible: true, leaderboardNameHidden: true, leaderboardPhotoVisible: false,
+    publicAlias: 'Sư Tử', selectedTitle: null, privacyRevision: randomUUID(),
     stars: 214, rank, highestRank: rank.name, position: null,
     stats: { lessons: 1, quizzes: 0, games: 0, days: 1, week: 1, month: 1, today: 1, streak: 1 },
     titles: [], history: [],
@@ -839,9 +841,12 @@ test('student can find global ranking, choose name privacy and open all six game
   await expect(cards).toHaveCount(5);
   const covers = page.locator('img[src*="illustrations/games/"]');
   await expect(covers).toHaveCount(6);
+  for (const cover of await covers.all()) await cover.scrollIntoViewIfNeeded();
   await expect.poll(() => covers.evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0
     && Math.abs(image.naturalWidth / image.naturalHeight - 16 / 9) < 0.01))).toBe(true);
-  await expect(page.getByRole('button', { name: /^Mở thử thách tính sao ·/ })).toHaveCount(5);
+  await expect(page.getByRole('button', { name: /^Mở thử thách tính sao/ })).toHaveCount(0);
+  await expect(cards.getByText(/^Toán lớp |^Giải 5 câu để có cơ hội nhận sao/)).toHaveCount(0);
+  await expect(cards.getByText('Toán theo lớp · Đếm bước · Tư duy chiến thuật', { exact: true })).toHaveCount(0);
   for (const card of await cards.all()) {
     const box = await card.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
@@ -879,8 +884,7 @@ test('race challenge recovers a lost answer response and explains the reward lim
   });
   await login(page, 'STUDENT');
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
-  await page.goto(`${sites.portal.origin}/study/games`);
-  await page.getByRole('button', { name: 'Mở thử thách tính sao · Đua Về Đích' }).click();
+  await page.goto(`${sites.portal.origin}/study/games/arithmetic-quest?mode=race-to-finish`);
   await page.getByRole('button', { name: 'Bắt đầu hoặc học tiếp' }).click();
   const input = page.getByRole('textbox', { name: 'Đáp án' });
   const submit = page.getByRole('button', { name: 'Gửi đáp án', exact: true });
@@ -1010,7 +1014,7 @@ test('each game opens with its own mobile display policy', async ({ page, app, i
   }
 });
 
-test('camera fallback opens the rear capture picker and sends the selected image to privacy review', async ({ page, app }) => {
+test('camera denial leaves the gallery available and sends the selected image to privacy review', async ({ page, app }) => {
   app.realStudent = true;
   await page.addInitScript(() => {
     const query = navigator.permissions.query.bind(navigator.permissions);
@@ -1027,11 +1031,12 @@ test('camera fallback opens the rear capture picker and sends the selected image
     await expect(page.getByRole('button', { name: 'Thử mở lại máy ảnh' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Chụp ảnh bài toán' })).toHaveCount(0);
   }
-  const [picker] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Chụp bằng máy ảnh điện thoại' }).click(),
-  ]);
-  expect(await picker.element().getAttribute('capture')).toBe('environment');
+  await expect(page.getByRole('button', { name: 'Chụp bằng máy ảnh điện thoại' })).toHaveCount(0);
+  const recovery = page.getByRole('alertdialog', { name: 'Chưa mở được máy ảnh' });
+  const gallery = await recovery.isVisible() ? recovery.getByRole('button', { name: 'Dùng ảnh trong thư viện' })
+    : page.getByRole('button', { name: 'Chọn ảnh từ thư viện', exact: true });
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), gallery.click()]);
+  expect(await picker.element().getAttribute('capture')).toBeNull();
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 240;
@@ -1061,6 +1066,7 @@ test('camera permission, live preview and shutter work with a simulated video st
   await login(page, 'STUDENT');
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
   await page.goto(`${sites.portal.origin}/study/camera`);
+  await expect(page.getByRole('button', { name: 'Chụp bằng máy ảnh điện thoại' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Cho phép mở máy ảnh' }).click();
   const shutter = page.getByRole('button', { name: 'Chụp ảnh bài toán' });
   await expect(shutter).toBeEnabled();

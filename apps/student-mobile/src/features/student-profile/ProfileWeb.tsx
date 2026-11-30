@@ -26,15 +26,16 @@ export function ProfileIdentity({ owner, counts, wide, desktopWeb = false, canOp
   const [showLogout, setShowLogout] = useState(false);
   const { value, failed, retry } = useStudentProfile(owner);
   return <>
-    <LinearGradient colors={['#FCFAFF', '#EDE3FD', '#D8C7F8']} start={{ x: 0, y: .3 }} end={{ x: 1, y: .8 }}
-      style={[styles.hero, wide && styles.heroWide]}>
+    <LinearGradient colors={IS_STUDENT_WEB ? STUDENT_WEB.bannerGradient : ['#FCFAFF', '#EDE3FD', '#D8C7F8']}
+      start={{ x: 0, y: .3 }} end={{ x: 1, y: .8 }}
+      style={[styles.hero, IS_STUDENT_WEB && styles.webHero, wide && styles.heroWide]}>
       <View style={styles.identity}>
-        <View style={styles.avatar}>{desktopWeb && !value ? <View style={{ width: wide ? 64 : 52, height: wide ? 64 : 52 }} /> :
-          <StudentAvatar id={value?.avatar ?? 'star'} photo={value?.avatarPhoto} size={wide ? 64 : 52} />}</View>
+        <View style={styles.avatar}>{value ? <StudentAvatar id={value.avatar} photo={value.avatarPhoto} size={wide ? 64 : 52} />
+          : <View style={{ width: wide ? 64 : 52, height: wide ? 64 : 52 }} />}</View>
         <View style={styles.heroInfo}>
-          <Text accessibilityRole="header" style={styles.heroName}>{value?.displayName || 'Hồ sơ học tập'}</Text>
-          {value?.gradeLevel && <Text style={styles.heroSub}>Khối {value.gradeLevel}</Text>}
-          {value && <View style={styles.titleBadge}><RankEmblem name={value.rank.name} size={30} /><Text style={styles.heroSub}>{value.rank.name}</Text></View>}
+          <Text accessibilityRole="header" style={[styles.heroName, IS_STUDENT_WEB && styles.webHeroName]}>{value?.displayName || 'Hồ sơ học tập'}</Text>
+          {value?.gradeLevel && <Text style={[styles.heroSub, IS_STUDENT_WEB && styles.webHeroSub]}>Khối {value.gradeLevel}</Text>}
+          {value && <View style={styles.titleBadge}><RankEmblem name={value.rank.name} size={30} /><Text style={[styles.heroSub, IS_STUDENT_WEB && styles.webHeroSub]}>{value.rank.name}</Text></View>}
         </View>
       </View>
       <View style={styles.heroActions}>
@@ -66,7 +67,7 @@ export function ProfileIdentity({ owner, counts, wide, desktopWeb = false, canOp
 export function NotebookAside({ counts, onCapture }: { counts?: NotebookCounts; onCapture: () => void }) {
   return <View style={web.stack}>
     <View style={[web.panel, styles.coach]}>
-      <Image source={require('../../../assets/illustrations/web/robot-mascot.webp')} style={styles.mascot} resizeMode="contain" accessible={false} aria-hidden />
+      <Image source={require('../../../assets/illustrations/approved/practice.webp')} style={styles.mascot} resizeMode="contain" accessible={false} aria-hidden />
       <Text accessibilityRole="header" style={web.heading}>Cùng em học bài mới</Text>
       <AppButton title="Chụp bài toán" accessibilityLabel="Mở máy ảnh để học bài mới" onPress={onCapture} />
     </View>
@@ -85,6 +86,7 @@ export function NotebookAside({ counts, onCapture }: { counts?: NotebookCounts; 
 
 const styles = StyleSheet.create({
   hero: { gap: 14, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: STUDENT_WEB.border },
+  webHero: { borderColor: STUDENT_WEB.bannerBorder },
   heroWide: { flexDirection: 'row', alignItems: 'center', padding: 18, gap: 18 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 12, flexGrow: 1, minWidth: 0 },
   avatar: { padding: 4, borderRadius: 41, backgroundColor: '#FFFFFFB0' },
@@ -97,6 +99,8 @@ const styles = StyleSheet.create({
   heroName: { color: STUDENT_WEB.ink, fontFamily: FONTS.black, fontSize: 24, lineHeight: 29 },
   titleBadge: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
   heroSub: { color: STUDENT_WEB.muted, fontFamily: FONTS.bold, fontSize: 14, lineHeight: 21 },
+  webHeroName: { color: STUDENT_WEB.surface },
+  webHeroSub: { color: STUDENT_WEB.onBannerMuted },
   archiveMetric: { gap: 4 },
   archiveMetricLabel: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   track: { height: 7, backgroundColor: '#E9DEF8', borderRadius: 5, overflow: 'hidden' },

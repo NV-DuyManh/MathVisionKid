@@ -108,7 +108,7 @@ export default function GamesScreen() {
 
   return <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}
     onLayout={desktopWeb ? event => setPageWidth(event.nativeEvent.layout.width) : undefined}>
-    <ScrollView aria-hidden={!!dialog || undefined} accessibilityElementsHidden={!!dialog}
+    <ScrollView testID="student-page-scroll" aria-hidden={!!dialog || undefined} accessibilityElementsHidden={!!dialog}
       importantForAccessibility={dialog ? 'no-hide-descendants' : 'auto'}
       contentContainerStyle={[styles.content, desktopWeb && styles.webContent]}>
     <View style={[styles.header, desktopWeb && styles.webHeader]}>
@@ -197,22 +197,20 @@ export default function GamesScreen() {
             });
           }} style={({ pressed }) => [styles.playTarget, !playable && styles.disabled, pressed && styles.pressed]}>
           <GameCover id={game.id} title={game.title} />
-        <View style={[styles.cardBody, desktopWeb && styles.webGameBody]}>
-          <Text testID={`training-grades-${game.id}`} style={styles.math}>{IS_STUDENT_WEB && grade !== undefined
-            ? `Toán lớp ${grade}` : `Khuyến nghị: lớp ${game.grades[0]}–${game.grades[1]}`}</Text>
-          <Text style={styles.copy}>{game.description}</Text><Text style={styles.math}>{game.math}</Text>
-          {game.note && <Text style={styles.note}>{game.note}</Text>}
-          {result && <Text testID={`training-recent-${game.id}`} style={styles.recent}>Gần đây: {({ won: 'Hoàn thành', lost: 'Đã thử sức', abandoned: 'Dừng giữa chừng', restarted: 'Chơi lại' } as const)[result.status]}{result.score !== undefined ? ` · ${result.score}${result.maxScore !== undefined ? '/' + result.maxScore : ''} điểm` : ''}</Text>}
-          {!playable && <Text style={styles.note}>{!game.ready ? 'Chưa sẵn sàng' : 'Đăng nhập để chơi'}</Text>}
-        </View>
+          <View style={[styles.cardBody, desktopWeb && styles.webGameBody]}>
+            {!IS_STUDENT_WEB && <Text testID={`training-grades-${game.id}`} style={styles.math}>Khuyến nghị: lớp {game.grades[0]}–{game.grades[1]}</Text>}
+            <Text style={styles.copy}>{game.description}</Text>
+            {!IS_STUDENT_WEB && <Text style={styles.math}>{game.math}</Text>}
+            {game.note && <Text style={styles.note}>{game.note}</Text>}
+            {result && <Text testID={`training-recent-${game.id}`} style={styles.recent}>Gần đây: {({ won: 'Hoàn thành', lost: 'Đã thử sức', abandoned: 'Dừng giữa chừng', restarted: 'Chơi lại' } as const)[result.status]}{result.score !== undefined ? ` · ${result.score}${result.maxScore !== undefined ? '/' + result.maxScore : ''} điểm` : ''}</Text>}
+            {!playable && <Text style={styles.note}>{!game.ready ? 'Chưa sẵn sàng' : 'Đăng nhập để chơi'}</Text>}
+          </View>
         </Pressable>
-          {playable && access.kind === 'student' && <>
-            <View style={[styles.challenge, desktopWeb && styles.webChallenge]}>
-            <AppButton title="Mở thử thách tính sao" accessibilityLabel={`Mở thử thách tính sao · ${game.title}`} variant="secondary"
-              onPress={() => { void openGame(undefined, () => router.push({ pathname: '/games/arithmetic-quest', params: { mode: game.id } })); }} />
-            <Text style={styles.note}>Giải 5 câu để có cơ hội nhận sao vào hồ sơ.</Text>
-            </View>
-          </>}
+        {!IS_STUDENT_WEB && playable && access.kind === 'student' && <View style={styles.challenge}>
+          <AppButton title="Mở thử thách tính sao" accessibilityLabel={`Mở thử thách tính sao · ${game.title}`} variant="secondary"
+            onPress={() => { void openGame(undefined, () => router.push({ pathname: '/games/arithmetic-quest', params: { mode: game.id } })); }} />
+          <Text style={styles.note}>Giải 5 câu để có cơ hội nhận sao vào hồ sơ.</Text>
+        </View>}
       </View>;
     })}</View>
     </ScrollView>
@@ -225,7 +223,7 @@ export default function GamesScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { flexGrow: 1, width: '100%', maxWidth: 1060, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 32 },
-  webContent: { maxWidth: '100%', paddingHorizontal: 22, paddingTop: 12, paddingBottom: 40 },
+  webContent: { maxWidth: '100%', paddingHorizontal: STUDENT_WEB.pageGutter, paddingTop: 12, paddingBottom: 40 },
   webHeadingCopy: { flex: 1, minWidth: 0, gap: 3 },
   webHeader: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0, paddingHorizontal: 0, paddingVertical: 7, gap: 12 },
   webTitle: { flex: 0, paddingHorizontal: 0, textAlign: 'left', fontFamily: FONTS.black, fontSize: 29, lineHeight: 35 },
@@ -256,7 +254,7 @@ const styles = StyleSheet.create({
   rewardCount: { color: STUDENT_WEB.primary, fontFamily: FONTS.extraBold, fontSize: 19 },
   playTarget: { minHeight: 48 },
   cardBody: { padding: 16, gap: 8 }, challenge: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
-  webGameBody: { padding: 13, gap: 6 }, webChallenge: { paddingHorizontal: 13, paddingBottom: 12, gap: 6 },
+  webGameBody: { padding: 13, gap: 6 },
   math: { fontFamily: FONTS.bold, fontSize: 12, lineHeight: 19, color: COLORS.primaryDark }, note: { fontFamily: FONTS.semiBold, fontSize: 11, color: COLORS.textMuted },
   playText: { fontFamily: FONTS.extraBold, color: '#FFFFFF', fontSize: 15 }, disabled: { opacity: .45 },
   recent: { fontFamily: FONTS.semiBold, fontSize: 12, color: COLORS.textSecondary }, notice: { fontFamily: FONTS.semiBold, color: '#7C4315', fontSize: 13, lineHeight: 21, paddingVertical: 8 }, noticeBox: { backgroundColor: COLORS.warningLight, padding: 12, borderRadius: 14, marginBottom: 16 }, retry: { minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: 12, borderRadius: 14, backgroundColor: COLORS.primary },

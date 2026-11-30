@@ -43,13 +43,13 @@ public class StudentAccountService {
     public Profile photo(String principal, MultipartFile file) {
         var student = profiles.student(principal);
         byte[] image = thumbnail(file);
-        users.lockSessions(student.getId()).orElseThrow();
+        profiles.lockActiveStudentForProfileWrite(student);
         int updated = db.update("UPDATE student_profile_photos SET image_bytes = ?, updated_at = ? WHERE student_id = ?",
                 image, Timestamp.from(Instant.now()), student.getId());
         if (updated == 0) db.update("INSERT INTO student_profile_photos(student_id, image_bytes, updated_at) VALUES (?, ?, ?)",
                 student.getId(), image, Timestamp.from(Instant.now()));
-        profiles.setLeaderboardAvatar(student.getId(), null);
-        return profiles.get(principal);
+        profiles.selectUploadedPhoto(student.getId());
+        return profiles.profile(student);
     }
 
     private byte[] thumbnail(MultipartFile file) {

@@ -12,7 +12,7 @@ jest.mock('../features/calculator/PocketCalculator', () => ({ PocketCalculator: 
 jest.mock('../features/student-profile/useStudentProfile', () => ({ useStudentProfile: () => mockProfile }));
 let tree: TestRenderer.ReactTestRenderer;
 const button = (label: string) => tree.root.findAll(node => node.props.accessibilityLabel === label && node.props.onPress)[0];
-const render = (user?: any, onPractice = jest.fn()) => act(() => { tree = TestRenderer.create(<AuthContext.Provider value={{ user } as any}><HomeDashboard userName="An" userKey={user?.id} onAcquire={() => {}} onArithmetic={() => {}} onPractice={onPractice} onTips={() => {}} onPrivacy={() => {}} /></AuthContext.Provider>); });
+const render = (user?: any, onPractice = jest.fn(), onAcquire = jest.fn()) => act(() => { tree = TestRenderer.create(<AuthContext.Provider value={{ user } as any}><HomeDashboard userName="An" userKey={user?.id} onAcquire={onAcquire} onArithmetic={() => {}} onPractice={onPractice} onTips={() => {}} onPrivacy={() => {}} /></AuthContext.Provider>); });
 beforeEach(() => { jest.clearAllMocks(); mockProfile.value = undefined; mockProfile.failed = false; });
 afterEach(() => { act(() => tree?.unmount()); });
 
@@ -34,12 +34,23 @@ it('keeps four equal quick actions in one non-scrolling row on a phone and after
 
 it('uses real identity, recommendations and exactly four journey entry points', () => {
   mockProfile.value = { displayName: 'Bình Minh', gradeLevel: 5, avatar: 'star', stats: { streak: 0, today: 0 }, history: [] };
-  render({ id: 'student', gradeLevel: 5 });
+  const onPractice = jest.fn(), onAcquire = jest.fn();
+  render({ id: 'student', gradeLevel: 5 }, onPractice, onAcquire);
   const text = tree.root.findAllByType('Text' as any).map(node => String(node.props.children)).join(' ');
   expect(text).toContain('Bình Minh!');
   expect(text).toContain('Bài học gợi ý cho em');
   const journey = tree.root.findAll(node => node.props.testID === 'learning-journey')[0];
   expect(journey.findAll(node => node.props.onPress)).toHaveLength(4);
+  act(() => button('Ôn tập. Kiến thức và ví dụ').props.onPress());
+  expect(onPractice).not.toHaveBeenCalled();
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(tree.root.findAllByType('Text' as any).some(node => node.props.children === 'Ôn phép tính với số tự nhiên')).toBe(true);
+  act(() => button('Đóng Ôn tập Toán lớp 5').props.onPress());
+  const practice = journey.findAll(node => node.props.accessibilityLabel === 'Luyện tập. Làm bài theo chủ đề' && node.props.onPress)[0];
+  act(() => practice.props.onPress());
+  expect(onPractice).toHaveBeenCalledTimes(1);
+  act(() => button('Khám phá. Chụp đề toán').props.onPress());
+  expect(onAcquire).toHaveBeenCalledTimes(1);
   act(() => button('Kiểm tra. Thử sức với câu đố').props.onPress());
   expect(mockPush).toHaveBeenLastCalledWith('/quiz');
   const [recommended, second] = getProblemsByGrade(5);

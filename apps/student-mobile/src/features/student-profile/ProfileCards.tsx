@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, FONTS, IS_STUDENT_WEB } from '../../constants/theme';
@@ -7,28 +7,35 @@ import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import type { StudentProfile } from './profileApi';
 import { RankEmblem } from './RankEmblem';
 import { AppIllustration } from '../../components/ui/AppIllustration';
-
-export const avatars = [
-  { id: 'star', icon: 'star', name: 'Sao nhỏ', color: '#7A4B00', background: '#FFF0BC' },
-  { id: 'planet', icon: 'planet', name: 'Hành tinh', color: '#5630A1', background: '#EEE5FF' },
-  { id: 'leaf', icon: 'leaf', name: 'Lá xanh', color: '#176A50', background: '#DDF6E9' },
-  { id: 'rocket', icon: 'rocket', name: 'Tên lửa', color: '#9E3466', background: '#FFE5F0' },
-  { id: 'moon', icon: 'moon', name: 'Mặt trăng', color: '#385C9E', background: '#E1EDFF' },
-  { id: 'sun', icon: 'sunny', name: 'Mặt trời', color: '#9C461E', background: '#FFE8D8' },
-] as const;
+import { findDefaultAvatar } from './defaultAvatars';
 
 export function StudentAvatar({ id, size = 54, photo }: { id: string; size?: number; photo?: string | null }) {
   const [failedPhoto, setFailedPhoto] = useState<string>();
-  if (photo && photo !== failedPhoto && /^data:image\/(?:jpeg|png);base64,/.test(photo)) return <Image source={{ uri: photo }} style={{ width: size, height: size, borderRadius: size / 2 }}
-    onError={() => setFailedPhoto(photo)} accessible={false} />;
-  if (IS_STUDENT_WEB && photo && photo !== failedPhoto && /^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//.test(photo)) {
-    return <img src={photo} alt="" referrerPolicy="no-referrer" onError={() => setFailedPhoto(photo)}
-      style={{ width: size, height: size, borderRadius: size / 2, objectFit: 'cover' }} />;
+  const [failedAvatar, setFailedAvatar] = useState<string>();
+  const photoStyle = { width: size, height: size, borderRadius: size / 2 };
+  if (photo && photo !== failedPhoto) {
+    if (/^data:image\/(?:jpeg|png);base64,/.test(photo)) {
+      return <Image source={{ uri: photo }} style={photoStyle} onError={() => setFailedPhoto(photo)} accessible={false} />;
+    }
+    if (/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//.test(photo)) {
+      return Platform.OS === 'web'
+        ? <img src={photo} alt="" referrerPolicy="no-referrer" onError={() => setFailedPhoto(photo)}
+          style={{ ...photoStyle, objectFit: 'cover' }} />
+        : <Image source={{ uri: photo }} style={photoStyle} onError={() => setFailedPhoto(photo)} accessible={false} />;
+    }
   }
-  const avatar = avatars.find(item => item.id === id) ?? avatars[0];
-  return <View accessible={false} aria-hidden style={[styles.avatar, { width: size, height: size, backgroundColor: avatar.background }]}>
-    <Ionicons name={avatar.icon} size={size * .53} color={avatar.color} />
-  </View>;
+  const avatar = findDefaultAvatar(id);
+  const rimWidth = Math.max(1, Math.round(size / 32));
+  return <LinearGradient accessible={false} aria-hidden colors={[avatar.rim, '#FFF4DA', avatar.rim]}
+    start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+    style={[photoStyle, { borderWidth: 1, borderColor: avatar.rim, padding: rimWidth }]}>
+    <View style={[styles.avatar, { borderRadius: size / 2, backgroundColor: avatar.background }]}>
+      {failedAvatar === avatar.id
+        ? <Ionicons name="person-outline" size={size * .53} color={COLORS.primaryDark} />
+        : <AppIllustration source={avatar.image} style={styles.avatarArt} accessible={false}
+          onError={() => setFailedAvatar(avatar.id)} />}
+    </View>
+  </LinearGradient>;
 }
 
 export function ProfileRankCard({ profile, compactWeb = false }: { profile: StudentProfile; compactWeb?: boolean }) {
@@ -62,7 +69,7 @@ export function ProfileRankCard({ profile, compactWeb = false }: { profile: Stud
     style={[styles.rankCard, styles.webRankCard]} testID="achievement-rank-card">
     <View style={styles.webRankIdentity}>{identity}</View>
     <View style={styles.webRankProgress}>{progress}</View>
-    <AppIllustration source={require('../../../assets/illustrations/web/robot-mascot.webp')} style={styles.webRankMascot} accessible={false} />
+    <AppIllustration source={require('../../../assets/illustrations/web/achievement-trophy.webp')} style={styles.webRankMascot} accessible={false} />
   </LinearGradient> : <View style={styles.rankCard} testID="achievement-rank-card">{identity}{progress}</View>;
 }
 
@@ -97,7 +104,8 @@ export const profileStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   ...profileStyles,
-  avatar: { alignItems: 'center', justifyContent: 'center', borderRadius: 50 },
+  avatar: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF' },
+  avatarArt: { width: '100%', height: '100%' },
   webRankCard: { padding: 20, gap: 11, minHeight: 192, overflow: 'hidden' },
   webRankIdentity: { width: '76%', minWidth: 0, zIndex: 1 },
   webRankProgress: { width: '76%', minWidth: 0, gap: 6, zIndex: 1 },

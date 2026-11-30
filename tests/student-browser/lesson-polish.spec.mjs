@@ -36,6 +36,10 @@ test('orchard lesson opens each calculation on hint two and checks an exact retr
   app.realStudent = true;
   lessonFixtures(app);
   app.responses.set('POST /student/tutor/lesson', ({ json }) => json(state()));
+  app.responses.set('POST /student/tutor/lesson/preparation', ({ body, json }) => {
+    expect(body.revision).toBe(3);
+    return json(body.retry ? state() : { ...state('RETRYABLE', 'Đây là điều cần tìm, chưa phải dữ kiện đã biết.'), outline: steps.slice(0, 3).map(step => step.title), step: null, preparingMath: true });
+  });
   app.responses.set('POST /student/tutor/lesson/resume', ({ json }) => json(state(completed.length === steps.length ? 'COMPLETE' : 'READY')));
   app.responses.set('POST /student/tutor/lesson/answer', ({ body, json }) => {
     expect(body.revision).toBe(completed.length);
@@ -50,8 +54,9 @@ test('orchard lesson opens each calculation on hint two and checks an exact retr
     completed.push({ ...steps[index], answer: index === 3 ? '4/15' : accepted,
       ...(index === 3 ? { calculationDetails: ['15/15 − 11/15 = 4/15'] } : {}) });
     hintLevel = 0;
-    return json(state(index === 4 ? 'COMPLETE' : 'CORRECT', index === 0
-      ? `«${given}» là thông tin đề cho trực tiếp.` : index === 2 ? 'Đây là điều cần tìm, chưa phải dữ kiện đã biết.' : 'Em đã kiểm tra đúng bước này.'));
+    const checked = state(index === 4 ? 'COMPLETE' : 'CORRECT', index === 0
+      ? `«${given}» là thông tin đề cho trực tiếp.` : index === 2 ? 'Đây là điều cần tìm, chưa phải dữ kiện đã biết.' : 'Em đã kiểm tra đúng bước này.');
+    return json(index === 2 ? { ...checked, outline: checked.outline.slice(0, 3), status: 'PREPARING', step: null, preparingMath: true } : checked);
   });
   await page.setViewportSize({ width: 360, height: 640 });
   await login(page, 'STUDENT');
@@ -79,6 +84,11 @@ test('orchard lesson opens each calculation on hint two and checks an exact retr
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Tóm tắt bài toán', exact: true })).toBeVisible();
   await expect(page.getByText('Có 16 cây cam', { exact: true })).toBeVisible();
+  const recovery = page.getByRole('alertdialog', { name: 'Chưa chuẩn bị được bước giải' });
+  await expect(recovery).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bắt đầu giải', exact: true })).toBeEnabled();
+  expect(app.requests.filter(request => request.path === '/student/tutor/lesson/preparation').map(request => request.body.retry)).toEqual([false, true]);
+  expect(app.requests.filter(request => request.path === '/student/tutor/lesson/answer')).toHaveLength(4);
   await expect(page.getByTestId('lesson-fixed-tools')).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Tiến trình bài học' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mở máy tính bỏ túi' })).toBeVisible();
@@ -433,14 +443,50 @@ test('lesson preparation recovers two temporary service failures without a manua
   expect(app.requests.filter(request => request.path === '/student/tutor/lesson')).toHaveLength(1);
 });
 
-test('preparation retry waits for the server cooldown and starts with one tap', async ({ page, app }) => {
+test('retryable preparation waits for the server cooldown and restarts the same lesson automatically', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  const titles = ['Dữ kiện', 'Câu hỏi', 'Đối chiếu'];
+  const ready = { sessionId: 'lesson-auto-retry-fixture-0001', revision: 3, topic: 'Phân số', goal: 'Tự tính.', understandingSteps: 3,
+    outline: [...titles, firstStep.title], stepIndex: 3, completed: titles.map(title => ({ kind: 'UNDERSTAND', title, expression: '', unit: '', answer: 'Đã kiểm tra', explanation: 'Em đọc đề.' })),
+    step: { ...firstStep, expression: '' }, status: 'READY', feedback: '', preparingMath: false, hintCount: 2, hintLevel: 0, revealedHints: [] };
+  const waiting = { ...ready, outline: titles, status: 'PREPARING', preparingMath: true, step: null };
+  let cooldownStarted = 0;
+  const calls = [];
+  app.responses.set('POST /student/tutor/lesson', ({ json }) => json(waiting));
+  app.responses.set('POST /student/tutor/lesson/preparation', ({ body, json }) => {
+    expect(body).toEqual({ sessionId: ready.sessionId, revision: 3, retry: body.retry });
+    calls.push(body.retry);
+    if (calls.length === 1) {
+      cooldownStarted = Date.now();
+      return json({ ...waiting, status: 'RETRYABLE', retryAfterSeconds: 2 });
+    }
+    if (body.retry) {
+      expect(Date.now() - cooldownStarted).toBeGreaterThanOrEqual(1950);
+      return json(waiting);
+    }
+    return json(ready);
+  });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: problem })}`);
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect.poll(() => calls.length).toBe(1);
+  await expect(page.getByRole('alertdialog', { name: 'Chưa chuẩn bị được bước giải' })).toHaveCount(0);
+  await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
+  expect(calls).toEqual([false, true, false]);
+  expect(app.requests.filter(request => request.path === '/student/tutor/lesson')).toHaveLength(1);
+});
+
+test('unavailable preparation offers a manual retry only after the 60-second wait', async ({ page, app }) => {
   app.realStudent = true;
   lessonFixtures(app);
   const titles = ['Dữ kiện', 'Câu hỏi', 'Đối chiếu'];
   const ready = { sessionId: 'lesson-cooldown-fixture-0001', revision: 3, topic: 'Phân số', goal: 'Tự tính.', understandingSteps: 3,
     outline: [...titles, firstStep.title], stepIndex: 3, completed: titles.map(title => ({ kind: 'UNDERSTAND', title, expression: '', unit: '', answer: 'Đã kiểm tra', explanation: 'Em đọc đề.' })),
     step: { ...firstStep, expression: '' }, status: 'READY', feedback: '', preparingMath: false, retryAfterSeconds: 0, hintCount: 2, hintLevel: 0, revealedHints: [] };
-  app.responses.set('POST /student/tutor/lesson', ({ json }) => json({ ...ready, outline: titles, status: 'RETRYABLE', preparingMath: true, retryAfterSeconds: 3, step: null }));
+  app.responses.set('POST /student/tutor/lesson', ({ json }) => json({ ...ready, outline: titles, status: 'UNAVAILABLE', preparingMath: true, retryAfterSeconds: 60, step: null }));
   app.responses.set('POST /student/tutor/lesson/preparation', ({ body, json }) => {
     expect(body).toEqual({ sessionId: ready.sessionId, revision: 3, retry: true });
     return json(ready);
@@ -449,13 +495,16 @@ test('preparation retry waits for the server cooldown and starts with one tap', 
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
   await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: problem })}`);
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.clock.install();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect(page.getByLabel('Đang chuẩn bị các bước giải')).toBeVisible();
   const dialog = page.getByRole('alertdialog', { name: 'Chưa chuẩn bị được bước giải' });
+  await page.clock.fastForward(58000);
+  await expect(dialog).toHaveCount(0);
+  expect(app.requests.filter(request => request.path === '/student/tutor/lesson/preparation')).toHaveLength(0);
+  await page.clock.fastForward(2500);
   await expect(dialog).toBeVisible();
   const retry = dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true });
-  await expect(retry).toBeDisabled();
-  await expect(page.getByText(/Thử lại sau \d giây/)).toBeVisible();
-  expect(app.requests.filter(request => request.path === '/student/tutor/lesson/preparation')).toHaveLength(0);
   await expect(retry).toBeEnabled();
   await retry.click();
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
