@@ -183,7 +183,7 @@ test('a saved avatar persists through reload and sign-in', async ({ page, app })
   await page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true }).click();
   await expect(page).toHaveURL(`${sites.portal.origin}/`);
   await login(page, 'STUDENT');
-  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(`${sites.portal.origin}/study/`);
   const desktop = page.viewportSize().width >= 768;
   const homeAvatar = desktop ? page.getByRole('link', { name: 'Mở trang Của em', exact: true })
     : page.getByRole('button', { name: 'Trang cá nhân của em', exact: true });

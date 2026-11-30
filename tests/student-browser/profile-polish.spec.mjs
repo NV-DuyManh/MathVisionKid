@@ -295,9 +295,8 @@ test('changing the photo discards consent drafted for the old image', async ({ p
 test('a missing privacy revision blocks expansion and still allows a student to leave the leaderboard', async ({ page, app }, testInfo) => {
   app.realStudent = true;
   app.legacyStudentProfile = true;
+  app.studentProfile = makeStudentProfile({ leaderboardVisible: true, leaderboardNameHidden: true });
   await login(page, 'STUDENT');
-  await expect.poll(() => app.studentProfile).toBeDefined();
-  Object.assign(app.studentProfile, { leaderboardVisible: true, leaderboardNameHidden: true });
   await page.goto(`${sites.portal.origin}/study/account`);
   const participation = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
   const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
@@ -316,9 +315,8 @@ test('a missing privacy revision blocks expansion and still allows a student to 
 
 test('a failed conflict refresh keeps privacy locked until the profile is reloaded', async ({ page, app }) => {
   app.realStudent = true;
+  app.studentProfile = makeStudentProfile();
   await login(page, 'STUDENT');
-  await expect(page).toHaveURL(`${sites.portal.origin}/study/`);
-  await expect.poll(() => app.studentProfile).toBeDefined();
   await page.goto(`${sites.portal.origin}/study/account`);
   const participate = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
   const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
