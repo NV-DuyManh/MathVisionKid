@@ -41,9 +41,14 @@ export const studentWorkspaceStyles = `
       content:''; position:absolute; inset:4px; z-index:-1; border-radius:50%; border:1px solid #D2BFFA;
       background:#F8F3FF; box-shadow:0 2px 8px #27134D42;
     }
-    .student-workspace-toggle-icon { display:flex; align-items:center; color:${STUDENT_WEB.primary}; }
-    .student-workspace-toggle-icon::before { content:''; width:2px; height:13px; border-radius:1px; background:currentColor; }
-    .student-workspace-toggle[aria-expanded="true"] .student-workspace-toggle-icon { flex-direction:row-reverse; }
+    .student-workspace-toggle-icon {
+      display:flex; align-items:center; gap:1px; color:${STUDENT_WEB.primary};
+    }
+    .student-workspace-toggle-icon::after {
+      content:''; width:10px; height:2px; border-radius:1px; background:currentColor;
+      box-shadow:0 -5px currentColor, 0 5px currentColor;
+    }
+    .student-workspace-toggle[aria-expanded="false"] .student-workspace-toggle-icon { transform:scaleX(-1); }
     .student-workspace-toggle:hover::before { background:#EDE2FF; }
     .student-workspace-toggle:active::before { background:#DDCDFA; }
     .student-workspace-sidebar-scroll { display:flex; flex:1; flex-direction:column; min-height:0; overflow-y:auto; overflow-x:hidden; padding:5px 14px 14px; }

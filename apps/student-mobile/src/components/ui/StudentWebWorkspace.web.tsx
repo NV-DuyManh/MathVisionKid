@@ -78,7 +78,7 @@ function WorkspaceSidebar({ pathname }: { pathname: string }) {
     <button type="button" className="student-workspace-toggle" aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
         aria-controls="student-workspace-nav" aria-expanded={!collapsed} onClick={toggleSidebar}>
       <span className="student-workspace-toggle-icon" aria-hidden="true">
-        <Ionicons name={collapsed ? 'chevron-forward' : 'chevron-back'} size={15} color={STUDENT_WEB.primary} />
+        <Ionicons name="chevron-back" size={12} color={STUDENT_WEB.primary} />
       </span>
     </button>
     <aside className={`student-workspace-sidebar${collapsed ? ' is-collapsed' : ''}`}>
