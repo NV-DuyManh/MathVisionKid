@@ -680,6 +680,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     await checkReviewGutters();
     await page.getByRole('button', { name: 'Thu gọn menu' }).click();
     await expect(page.getByRole('button', { name: 'Mở rộng menu' })).toBeVisible();
+    await expect(page.locator('.student-workspace-sidebar')).toHaveCSS('width', '80px');
     await checkReviewGutters();
     await expect(photo).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: info.outputPath('review-result.png') });
