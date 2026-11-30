@@ -36,7 +36,7 @@ export function AccountScreen({ owner, openPrivacy = false, openLogout = false }
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/(tabs)/profile');
   return <SafeAreaView style={[s.screen, desktopWeb && s.webScreen]} edges={['top', 'bottom']}>
     <KeyboardAvoidingView style={[s.screen, desktopWeb && s.webScreen]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, desktopWeb && s.webContent]}>
+      <ScrollView testID="student-page-scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, desktopWeb && s.webContent]}>
         {desktopWeb ? <PersonalPageHeader title="Hồ sơ của em" backLabel="Quay lại" onBack={goBack} />
           : <StudentPageHeader compact title="Hồ sơ của em" showAvatar={false} backLabel="Quay lại" onBack={goBack} />}
         <View style={[s.columns, wide && s.wide, desktopWeb && s.webColumns]}
@@ -443,7 +443,7 @@ function PasswordCard({ available, googleLinked }: { available: boolean; googleL
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   webScreen: { backgroundColor: STUDENT_WEB.background },
-  webContent: { paddingTop: 18, maxWidth: 1170, gap: 12 },
+  webContent: { paddingTop: 18, paddingHorizontal: STUDENT_WEB.pageGutter, maxWidth: '100%', gap: 12 },
   webColumns: { gap: 15 },
   webSide: { flex: 1, maxWidth: 410 },
   webCard: { borderColor: STUDENT_WEB.border, borderRadius: 17, padding: 17 },

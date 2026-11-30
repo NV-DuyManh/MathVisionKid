@@ -1,10 +1,9 @@
-export function pickWebPhoto(capture: boolean): Promise<File | undefined> {
+export function pickWebPhoto(): Promise<File | undefined> {
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
     input.hidden = true;
-    if (capture) input.setAttribute('capture', 'environment');
 
     const finish = () => {
       const photo = input.files?.[0];

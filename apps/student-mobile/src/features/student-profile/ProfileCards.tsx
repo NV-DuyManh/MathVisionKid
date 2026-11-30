@@ -69,7 +69,7 @@ export function ProfileRankCard({ profile, compactWeb = false }: { profile: Stud
     style={[styles.rankCard, styles.webRankCard]} testID="achievement-rank-card">
     <View style={styles.webRankIdentity}>{identity}</View>
     <View style={styles.webRankProgress}>{progress}</View>
-    <AppIllustration source={require('../../../assets/illustrations/web/robot-mascot.webp')} style={styles.webRankMascot} accessible={false} />
+    <AppIllustration source={require('../../../assets/illustrations/web/achievement-trophy.webp')} style={styles.webRankMascot} accessible={false} />
   </LinearGradient> : <View style={styles.rankCard} testID="achievement-rank-card">{identity}{progress}</View>;
 }
 
