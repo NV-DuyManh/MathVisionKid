@@ -26,8 +26,8 @@ async function openGame(page, game) {
 test('grade 1 hides unsupported games and starts Race with grade 1 arithmetic', async ({ page, app }, testInfo) => {
   test.setTimeout(90000);
   await openGames(page, app, 1);
-  await expect(page.getByTestId('training-grades-race-to-finish')).toHaveText('Toán lớp 1');
-  await expect(page.getByTestId('training-grades-energy-defense')).toHaveText('Toán lớp 1');
+  await expect(page.getByTestId('training-play-race-to-finish')).toBeEnabled();
+  await expect(page.getByTestId('training-play-energy-defense')).toBeEnabled();
   for (const game of ['terrain-racing', 'planet-rescue', 'block-island'])
     await expect(page.getByTestId(`training-card-${game}`)).toHaveCount(0);
   await page.goto(`${gamesUrl}/planet-rescue`);
@@ -57,7 +57,7 @@ test('terrain checks division for profile grades 2 and 4 against the animated re
   await expect(page.getByTestId('training-play-terrain-racing')).toBeVisible();
   app.studentProfile.gradeLevel = 4;
   await page.goto(gamesUrl);
-  await expect(page.getByTestId('training-grades-terrain-racing')).toHaveText('Toán lớp 4');
+  await expect(page.getByTestId('training-play-terrain-racing')).toBeEnabled();
   await openGame(page, 'terrain-racing');
   await expect(question).toBeVisible({timeout:30000});
   const nextText=await question.innerText();
@@ -121,7 +121,7 @@ test('grade 5 Defense gives the battlefield more room and fits compact crystal c
   test.skip(isMobile, 'Mouse and keyboard layout.');
   await page.setViewportSize({ width: 1366, height: 768 });
   await openGames(page, app);
-  await expect(page.getByTestId('training-grades-planet-rescue')).toHaveText('Toán lớp 5');
+  await expect(page.getByTestId('training-play-planet-rescue')).toBeEnabled();
   await openGame(page, 'energy-defense');
   await page.getByTestId('energy-start').click();
   await expect(page.getByRole('button', { name: /^Pha lê .*[,]/ }).first()).toBeVisible();

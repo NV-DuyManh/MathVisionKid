@@ -125,7 +125,7 @@ export function ProfileContent({ owner, savedOnly = false, initialTab = 'saved',
         </View>}
   </>;
   return <SafeAreaView style={[styles.screen, desktopWeb && styles.webScreen, compactWeb && styles.compactScreen]} onLayout={event => setPageWidth(event.nativeEvent.layout.width)} edges={['top']}>
-    <ScrollView contentContainerStyle={[styles.content, pageWidth >= 768 && styles.contentWide, desktopWeb && styles.webContent]} showsVerticalScrollIndicator={IS_STUDENT_WEB}>
+    <ScrollView testID="student-page-scroll" contentContainerStyle={[styles.content, pageWidth >= 768 && styles.contentWide, desktopWeb && styles.webContent]} showsVerticalScrollIndicator={IS_STUDENT_WEB}>
       {(desktopWeb || savedOnly) ? <PersonalPageHeader title={savedOnly ? 'Bài đã lưu' : 'Của em'}
         onBack={() => savedOnly ? router.replace('/(tabs)/profile') : router.replace('/(tabs)')}
         backLabel={savedOnly ? 'Về trang của em' : 'Về trang chủ'} onAccount={() => router.push('/account')} />
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   compactEmpty: { backgroundColor: MATHVISION_COLORS.surface },
   compactLesson: { borderColor: MATHVISION_COLORS.border, boxShadow: 'none' },
   webScreen: { backgroundColor: STUDENT_WEB.background },
-  webContent: { maxWidth: '100%', paddingTop: 18, paddingHorizontal: 22 },
+  webContent: { maxWidth: '100%', paddingTop: 18, paddingHorizontal: STUDENT_WEB.pageGutter },
   webTabs: { backgroundColor: STUDENT_WEB.soft, borderRadius: 14 },
   sortButton: { minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: STUDENT_WEB.border, paddingHorizontal: 10, gap: 7, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end' },
   sortLabel: { color: STUDENT_WEB.primary, fontFamily: FONTS.bold, fontSize: 13 },

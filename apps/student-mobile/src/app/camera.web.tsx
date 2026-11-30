@@ -20,7 +20,7 @@ export default function WebCameraScreen() {
   const params = useLocalSearchParams<{ mode?: string; problemText?: string; retrySubmissionId?: string }>();
   const [permission, requestPermission, getPermission] = useCameraPermissions({ get: false });
   useEffect(() => {
-    // WebKit may reject a passive camera permission query. Keep both pickers available.
+    // WebKit may reject a passive camera permission query. Keep the gallery available.
     void getPermission().catch(() => {});
   }, [getPermission]);
   const { width, height } = useWindowDimensions();
@@ -35,11 +35,11 @@ export default function WebCameraScreen() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [torch, setTorch] = useState(false);
-  const [acquisition, setAcquisition] = useState<'LIVE' | 'CAMERA' | 'GALLERY'>();
+  const [acquisition, setAcquisition] = useState<'LIVE' | 'GALLERY'>();
   const busy = acquisition !== undefined;
   const [askingPermission, setAskingPermission] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [failedSource, setFailedSource] = useState<'LIVE' | 'CAMERA' | 'GALLERY'>();
+  const [failedSource, setFailedSource] = useState<'LIVE' | 'GALLERY'>();
   const [showHelp, setShowHelp] = useState(false);
   const active = useRef(true);
   const lock = useRef(false);
@@ -76,7 +76,7 @@ export default function WebCameraScreen() {
     } catch { if (active.current) setError(true); }
     finally { permissionLock.current = false; if (active.current) setAskingPermission(false); }
   };
-  const acquire = async (source: 'LIVE' | 'CAMERA' | 'GALLERY') => {
+  const acquire = async (source: 'LIVE' | 'GALLERY') => {
     if (lock.current || !active.current || (source === 'LIVE' && (!ready || error || !focused || !camera.current))) return;
     lock.current = true;
     setAcquisition(source);
@@ -88,8 +88,8 @@ export default function WebCameraScreen() {
       if (source === 'LIVE') {
         asset = await camera.current!.takePictureAsync({ quality: 1, base64: false });
       } else {
-        // Keep the fallback chooser inside the tap's user activation.
-        const file = await pickWebPhoto(source === 'CAMERA');
+        // Open the gallery inside the tap's user activation.
+        const file = await pickWebPhoto();
         if (!file || !active.current) return;
         temporaryUri = URL.createObjectURL(file);
         asset = { uri: temporaryUri, width: undefined, height: undefined };
@@ -184,8 +184,6 @@ export default function WebCameraScreen() {
             <AppButton title={unavailable ? 'Thử mở lại máy ảnh' : 'Cho phép mở máy ảnh'} variant="secondary"
               loading={askingPermission} loadingTitle="Đang mở máy ảnh…" disabled={busy} onPress={() => void openCamera()} />
           </View>
-          <AppButton title="Chụp bằng máy ảnh điện thoại" variant="ghost" disabled={busy}
-            loading={acquisition === 'CAMERA'} loadingTitle="Đang mở ảnh…" onPress={() => void acquire('CAMERA')} />
         </View>
         <View style={styles.webAside}>
           <View style={styles.webPanel}>
@@ -245,7 +243,6 @@ export default function WebCameraScreen() {
             {!compact ? <Ionicons name="camera-outline" size={36} color="white" /> : null}
             <Text accessibilityRole={unavailable ? 'alert' : undefined} accessibilityLiveRegion="polite" style={[styles.noticeText, compact && styles.compactNoticeText]}>{unavailable ? 'Chưa mở được máy ảnh. Em thử lại hoặc chọn ảnh từ thư viện nhé.' : live ? 'Đang mở máy ảnh…' : askingPermission ? 'Chọn cho phép máy ảnh trong thông báo đang mở. Em cũng có thể chọn ảnh từ thư viện.' : 'Cho phép mở máy ảnh để ngắm và chụp bài toán nhé.'}</Text>
             {live || busy || askingPermission ? <ActivityIndicator color="white" /> : <AppButton title={unavailable ? 'Thử mở lại máy ảnh' : 'Cho phép mở máy ảnh'} onPress={() => void openCamera()} />}
-            <AppButton title="Chụp bằng máy ảnh điện thoại" disabled={busy} onPress={() => void acquire('CAMERA')} />
           </View> : null}
         </View>
         {!compact ? <View style={styles.pill}><Ionicons name="information-circle-outline" size={16} color="white" /><Text style={styles.instruction}>Chỉ chụp một bài toán mỗi lần</Text></View> : null}

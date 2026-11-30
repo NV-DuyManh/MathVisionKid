@@ -139,7 +139,7 @@ function Achievements({ owner }: { owner?: string }) {
     { label: 'Lượt chơi đạt yêu cầu', amount: value.stats.games, icon: 'game-controller-outline', tone: 'yellow' },
   ]} />;
   return <SafeAreaView style={[s.screen, desktopWeb && styles.webScreen, compactWeb && styles.compactWebScreen]} edges={['top']} onLayout={web ? event => setWidth(event.nativeEvent.layout.width) : undefined}>
-    <ScrollView showsVerticalScrollIndicator={web}
+    <ScrollView testID="student-page-scroll" showsVerticalScrollIndicator={web}
       contentContainerStyle={[s.content, desktopWeb ? styles.webContent : styles.compactContent, wide && styles.wideContent]}>
       {desktopWeb ? <PersonalPageHeader title="Thành tích của em" backLabel="Về trang chủ" onBack={() => router.replace('/(tabs)')} />
         : <StudentPageHeader compact title="Thành tích" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
   webScreen: { backgroundColor: STUDENT_WEB.background },
   compactContent: { paddingTop: 12 },
   compactWebScreen: { backgroundColor: MATHVISION_COLORS.background },
-  webContent: { maxWidth: '100%', paddingTop: 18, paddingHorizontal: 22, gap: 12 },
+  webContent: { maxWidth: '100%', paddingTop: 18, paddingHorizontal: STUDENT_WEB.pageGutter, gap: 12 },
   webPanel: { borderColor: STUDENT_WEB.border, borderRadius: STUDENT_WEB.radius, padding: 16, gap: 10 },
   wideContent: { paddingBottom: 38 },
   mainColumns: { gap: 16 }, wideColumns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },

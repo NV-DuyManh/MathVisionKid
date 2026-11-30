@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { AppButton } from '../../components/ui/AppButton';
 import { MathText } from '../../components/domain/MathText';
@@ -34,7 +35,7 @@ export function PrimaryLessonsWeb() {
   const query = typeof q === 'string' ? q : '';
   const requestedLesson = typeof lesson === 'string' ? lesson : '';
 
-  return <ScrollView style={compact ? styles.compactBackground : styles.desktopBackground}
+  return <ScrollView testID="student-page-scroll" style={compact ? styles.compactBackground : styles.desktopBackground}
     contentContainerStyle={[styles.screen, compact ? styles.compactContent : styles.desktopContent]}>
     {compact && <StudentPageHeader compact title="Bài học" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}
     {owner && grade ? <LessonCatalog key={JSON.stringify([owner, grade, query, requestedLesson, section])}
@@ -90,13 +91,13 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
   };
 
   return <>
-    <View style={styles.banner}>
+    <LinearGradient colors={STUDENT_WEB.bannerGradient} start={{ x: 0, y: .3 }} end={{ x: 1, y: .8 }} style={styles.banner}>
       <Text accessibilityRole="header" style={styles.title}>Toán lớp {grade}</Text>
-      <Text style={styles.copy}>{chapters.length} chương · {chapters.reduce((sum, chapter) => sum + chapter.lessons.length, 0)} bài học</Text>
-      {saved && <Text style={styles.copy}>{chapters.flatMap(chapter => chapter.lessons)
+      <Text style={styles.bannerCopy}>{chapters.length} chương · {chapters.reduce((sum, chapter) => sum + chapter.lessons.length, 0)} bài học</Text>
+      {saved && <Text style={styles.bannerCopy}>{chapters.flatMap(chapter => chapter.lessons)
         .filter(lesson => lesson.practice.some(problem => saved.has(problem.id))).length} bài học có bài làm đã lưu</Text>}
-      {savedUnavailable && <Text role="status" style={styles.copy}>Chưa tải được bài đã lưu. Em mở lại trang để thử nhé.</Text>}
-    </View>
+      {savedUnavailable && <Text role="status" style={styles.bannerCopy}>Chưa tải được bài đã lưu. Em mở lại trang để thử nhé.</Text>}
+    </LinearGradient>
     <View style={styles.search}>
       <Ionicons name="search-outline" size={21} color={COLORS.primaryDark} accessible={false} />
       <TextInput accessibilityLabel="Tìm bài học trong lớp" placeholder="Tìm chương hoặc bài học…" placeholderTextColor={COLORS.textMuted}
@@ -272,9 +273,10 @@ const styles = StyleSheet.create({
   compactBackground: { backgroundColor: MATHVISION_COLORS.background },
   desktopBackground: { backgroundColor: STUDENT_WEB.background },
   compactContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 108 },
-  desktopContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 32 },
-  banner: { backgroundColor: '#EEE7FF', borderRadius: 22, gap: 4, padding: 18 },
-  title: { fontFamily: FONTS.bold, fontSize: 30, color: COLORS.textPrimary },
+  desktopContent: { paddingHorizontal: STUDENT_WEB.pageGutter, paddingTop: 18, paddingBottom: 32 },
+  banner: { borderRadius: STUDENT_WEB.radius, borderWidth: 1, borderColor: STUDENT_WEB.bannerBorder, gap: 4, padding: 18 },
+  title: { fontFamily: FONTS.bold, fontSize: 30, color: STUDENT_WEB.surface },
+  bannerCopy: { fontFamily: FONTS.regular, color: STUDENT_WEB.onBannerMuted, fontSize: 16, lineHeight: 24 },
   copy: { fontFamily: FONTS.regular, color: COLORS.textSecondary, fontSize: 16, lineHeight: 24 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', borderColor: '#DED1FF', borderWidth: 1, borderRadius: 16, paddingHorizontal: 14 },
   input: { flex: 1, minWidth: 0, minHeight: 48, color: COLORS.textPrimary, fontFamily: FONTS.regular, fontSize: 16 },

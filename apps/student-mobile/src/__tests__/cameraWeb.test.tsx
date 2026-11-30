@@ -98,14 +98,15 @@ it('keeps the image on normalization failure and allows a fresh live attempt', a
   await act(async () => button('Thử chụp lại').props.onPress());
   expect(push).toHaveBeenCalledWith('/privacy');
 });
-it('offers the rear system camera while the preview is starting or unavailable', async () => {
+it('opens the gallery after the live preview fails', async () => {
   (pickWebPhoto as jest.Mock).mockResolvedValue(new Blob(['photo'], { type: 'image/jpeg' }));
   await render();
-  expect(button('Chụp bằng máy ảnh điện thoại')).toBeDefined();
+  expect(button('Chụp bằng máy ảnh điện thoại')).toBeUndefined();
   failCamera();
   expect(button('Chụp ảnh bài toán').props.disabled).toBe(true);
-  await act(async () => button('Chụp bằng máy ảnh điện thoại').props.onPress());
-  expect(pickWebPhoto).toHaveBeenCalledWith(true);
+  await act(async () => button('Chọn ảnh từ thư viện').props.onPress());
+  expect(pickWebPhoto).toHaveBeenCalledTimes(1);
+  expect(normalizeImageDraft).toHaveBeenCalledWith('blob:photo', undefined, undefined, 'GALLERY');
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:photo');
   expect(push).toHaveBeenCalledWith('/privacy');
 });
@@ -125,7 +126,7 @@ it('keeps gallery and the camera permission action available before permission i
   expect(button('Chọn ảnh từ thư viện').props.disabled).toBe(false);
   await act(async () => button('Cho phép mở máy ảnh').props.onPress());
   expect(requestPermission).toHaveBeenCalledTimes(1);
-  expect(button('Chụp bằng máy ảnh điện thoại')).toBeDefined();
+  expect(button('Chụp bằng máy ảnh điện thoại')).toBeUndefined();
 });
 it('keeps the library usable if the browser cannot query camera permission', async () => {
   getPermission.mockRejectedValueOnce(new Error('NotSupportedError'));
@@ -176,12 +177,13 @@ it('stops the preview on navigation away and ignores a late capture result', asy
   await act(async () => finish({ uri: 'blob:late', width: 200, height: 100 }));
   expect(normalizeImageDraft).not.toHaveBeenCalled(); expect(push).not.toHaveBeenCalled();
 });
-it('replaces an indefinitely starting preview with retry and capture fallback', async () => {
+it('replaces an indefinitely starting preview with camera retry and gallery access', async () => {
   jest.useFakeTimers();
   await render();
   act(() => jest.advanceTimersByTime(15000));
   expect(view.root.findAllByType('CameraView' as any)).toHaveLength(0);
   expect(button('Thử mở lại máy ảnh')).toBeDefined();
-  expect(button('Chụp bằng máy ảnh điện thoại')).toBeDefined();
+  expect(button('Chọn ảnh từ thư viện').props.disabled).toBe(false);
+  expect(button('Chụp bằng máy ảnh điện thoại')).toBeUndefined();
   expect(button('Chụp ảnh bài toán').props.disabled).toBe(true);
 });

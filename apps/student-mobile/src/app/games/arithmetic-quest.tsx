@@ -1,10 +1,12 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthContext } from '../../context/AuthContext';
 import { StudentPageHeader } from '../../components/ui/StudentPageHeader';
 import { ChallengeButton as AppButton, CHALLENGE_COLORS as C, ChallengeWebStyles, StarMedal } from '../../components/ui/ChallengeVisuals';
+import { STUDENT_WEB } from '../../constants/studentWebDesign';
+import { isDesktopStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { FONTS } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
@@ -42,6 +44,8 @@ export default function ArithmeticQuestScreen() {
 
 function Quest({ mode }: { mode: GameMode }) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const desktopWeb = Platform.OS === 'web' && isDesktopStudentWeb(width);
   const game = TRAINING_CATALOG.find(item => item.mode === mode) ?? STAR_QUEST;
   const title = mode === 'ARITHMETIC_QUEST' ? game.title : `${game.title} · Thử thách tính sao`;
   const [run, setRun] = useState<GameRun>();
@@ -103,7 +107,7 @@ function Quest({ mode }: { mode: GameMode }) {
   const length = run?.length ?? 5;
   return <SafeAreaView style={s.screen} edges={['top', 'left', 'right', 'bottom']}>
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-    <ScrollView contentContainerStyle={[s.content, desktopPlay && s.playContent]} keyboardShouldPersistTaps="handled">
+    <ScrollView testID="student-page-scroll" contentContainerStyle={[s.content, desktopWeb && s.webContent, desktopPlay && s.playContent]} keyboardShouldPersistTaps="handled">
       <StudentPageHeader compact title={title} backLabel="Quay lại danh sách trò chơi" onBack={() => router.dismissTo('/games')} />
       <View onLayout={event => setPageWidth(event.nativeEvent.layout.width)} style={[s.workspace, desktopPlay && s.playWorkspace]} testID="quest-workspace" {...(Platform.OS === 'web' ? { dataSet: { challenge: 'true' } } : {})}>
       <ChallengeWebStyles />
@@ -177,6 +181,7 @@ function Quest({ mode }: { mode: GameMode }) {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F7F7FC' },
   content: { width: '100%', maxWidth: 1180, alignSelf: 'center', padding: 16, paddingBottom: 40, gap: 20 },
+  webContent: { maxWidth: '100%', paddingHorizontal: STUDENT_WEB.pageGutter },
   workspace: { gap: 20 },
   playContent: { paddingTop: 8, paddingBottom: 16, gap: 0 },
   playWorkspace: { gap: 12 },
