@@ -8,6 +8,16 @@ export const profile = role => ({
   displayName: `Kiểm thử ${role}`, role, active: true, gradeLevel: 5,
   createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
 });
+export const makeStudentProfile = (overrides = {}) => ({
+  displayName: 'Kiểm thử STUDENT', gradeLevel: 5, joinedAt: null, classrooms: [],
+  avatar: 'star', leaderboardVisible: false, leaderboardNameHidden: true, leaderboardPhotoVisible: false, publicAlias: 'Hươu Sao', selectedTitle: null,
+  privacyRevision: randomUUID(),
+  stars: 1, rank: { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 },
+  highestRank: 'Sắt III', position: null,
+  stats: { lessons: 1, quizzes: 0, games: 0, days: 1, week: 1, month: 1, today: 1, streak: 1 },
+  titles: [], history: [{ source: 'LESSON', completedAt: '2026-11-13T06:00:00Z', stars: 1 }],
+  ...overrides,
+});
 const tokens = role => ({ accessToken: `fixture.${role}.access`, refreshToken: `fixture.${role}.refresh` });
 const pageOf = content => ({ content, number: 0, size: 20, totalElements: content.length, totalPages: 1 });
 
@@ -118,15 +128,7 @@ export const test = base.extend({
       if (path === '/me') return json(state.realStudent && role === 'STUDENT'
         ? { ...profile(role), displayName: state.studentProfile?.displayName ?? profile(role).displayName, userId: '550e8400-e29b-41d4-a716-446655440000' } : profile(role));
       if (state.realStudent && path.startsWith('/student/profile')) {
-        state.studentProfile ??= {
-        displayName: 'Kiểm thử STUDENT', gradeLevel: 5, joinedAt: null, classrooms: [],
-        avatar: 'star', leaderboardVisible: false, leaderboardNameHidden: true, leaderboardPhotoVisible: false, publicAlias: 'Hươu Sao', selectedTitle: null,
-        privacyRevision: randomUUID(),
-        stars: 1, rank: { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 },
-        highestRank: 'Sắt III', position: null,
-        stats: { lessons: 1, quizzes: 0, games: 0, days: 1, week: 1, month: 1, today: 1, streak: 1 },
-        titles: [], history: [{ source: 'LESSON', completedAt: '2026-11-13T06:00:00Z', stars: 1 }],
-        };
+        state.studentProfile ??= makeStudentProfile();
         if (path === '/student/profile/password') return body.currentPassword === 'incorrect-password'
           ? json({ error: { code: 'PASSWORD_CURRENT_INVALID' } }, 400) : establish('STUDENT');
         const ownerProfile = () => {

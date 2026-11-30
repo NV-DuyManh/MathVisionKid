@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { test, expect, sites, login } from '../browser/fixtures.mjs';
+import { test, expect, sites, login, makeStudentProfile } from '../browser/fixtures.mjs';
 
 test('a Google-linked student can set a MathVisionKid password using email verification', async ({ page, app }) => {
   app.realStudent = true;
@@ -234,9 +234,8 @@ test('a stale photo draft refreshes privacy and requires a new confirmation', as
 
 test('changing the photo preserves unsaved privacy reductions for explicit saving', async ({ page, app }, testInfo) => {
   app.realStudent = true;
+  app.studentProfile = makeStudentProfile({ leaderboardVisible: true, leaderboardNameHidden: false });
   await login(page, 'STUDENT');
-  await expect.poll(() => app.studentProfile).toBeDefined();
-  Object.assign(app.studentProfile, { leaderboardVisible: true, leaderboardNameHidden: false });
   await page.goto(`${sites.portal.origin}/study/account`);
   const participation = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
   const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
@@ -277,10 +276,9 @@ test('changing the photo preserves unsaved privacy reductions for explicit savin
 
 test('changing the photo discards consent drafted for the old image', async ({ page, app }) => {
   app.realStudent = true;
-  await login(page, 'STUDENT');
-  await expect.poll(() => app.studentProfile).toBeDefined();
   const avatar = readFileSync(new URL('../../apps/student-mobile/assets/illustrations/student-avatar.png', import.meta.url));
-  Object.assign(app.studentProfile, { leaderboardVisible: true, avatarPhoto: `data:image/png;base64,${avatar.toString('base64')}` });
+  app.studentProfile = makeStudentProfile({ leaderboardVisible: true, avatarPhoto: `data:image/png;base64,${avatar.toString('base64')}` });
+  await login(page, 'STUDENT');
   await page.goto(`${sites.portal.origin}/study/account`);
   const share = page.getByRole('switch', { name: 'Hiện ảnh hồ sơ trên bảng xếp hạng' });
   await share.click();

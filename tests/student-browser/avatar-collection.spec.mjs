@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, sites, login } from '../browser/fixtures.mjs';
+import { test, expect, sites, login, makeStudentProfile } from '../browser/fixtures.mjs';
 
 const avatars = [
   ['star', 'Pháp sư nhí'], ['planet', 'Phi hành gia'], ['leaf', 'Tiên rừng'],
@@ -16,10 +16,8 @@ const profileWrites = app => app.requests.filter(({ method, path }) => method ==
 
 async function openAccount(page, app, profile = {}) {
   app.realStudent = true;
+  app.studentProfile = makeStudentProfile(profile);
   await login(page, 'STUDENT');
-  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
-  await expect.poll(() => app.studentProfile).toBeDefined();
-  Object.assign(app.studentProfile, profile);
   await page.goto(accountUrl);
   await expect(page.getByTestId('account-profile-editor')).toBeVisible();
 }
