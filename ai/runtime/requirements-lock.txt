@@ -10,7 +10,7 @@ argon2-cffi-bindings==26.2.0
 attrs==26.1.0
 billiard==4.3.2
 celery==5.7.0
-certifi==2026.10.23
+certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.2
 click==8.5.1
@@ -23,7 +23,7 @@ contourpy==1.4.0
 cycler==0.12.1
 edge-tts==7.3.1
 fastapi==0.165.0
-filelock==4.2.12
+filelock==4.3.0
 fonttools==4.68.0
 frozenlist==1.8.0
 fsspec==2026.9.0
@@ -38,7 +38,7 @@ kombu==5.7.0
 markupsafe==3.0.4
 matplotlib==3.11.2
 minio==7.2.20
-mpmath==1.4.1
+mpmath==1.3.0
 multidict==7.2.1
 networkx==3.7
 numpy==2.5.5
@@ -64,7 +64,7 @@ pytest-asyncio==1.5.0
 pytest-mock==3.17.0
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.4
-pyyaml==6.0.3
+pyyaml==6.0.4
 redis==8.1.0
 requests==2.34.2
 setuptools==84.2.1
@@ -79,10 +79,10 @@ typing-inspection==0.4.5
 tzdata==2026.6
 tzlocal==5.4.5
 ultralytics==8.4.143
-ultralytics-platform==0.1.119
+ultralytics-platform==0.1.121
 ultralytics-thop==2.2.5
 urllib3==2.8.0
 uvicorn==0.54.0
 vine==5.1.0
-wcwidth==0.9.4
+wcwidth==0.9.5
 yarl==1.25.1
