@@ -10,6 +10,49 @@ async function noPageOverflow(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 }
 
+test('learning journey separates review, practice, camera and quizzes', async ({ page, app, isMobile }, testInfo) => {
+  app.realStudent = true;
+  await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 900 });
+  await login(page, 'STUDENT');
+  await expect(page).toHaveURL(home);
+
+  const journey = page.getByTestId('learning-journey');
+  const review = journey.getByRole('button', { name: 'Ôn tập. Kiến thức và ví dụ', exact: true });
+  await journey.scrollIntoViewIfNeeded();
+  await journey.screenshot({ path: testInfo.outputPath(`pr203-journey-${testInfo.project.name}.jpg`), type: 'jpeg', quality: 90 });
+  if (isMobile) await review.click();
+  else await review.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'Ôn tập Toán lớp 5', exact: true });
+  await expect(sheet.getByRole('heading', { name: 'Ôn phép tính với số tự nhiên', exact: true })).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Ví dụ mẫu', exact: true })).toBeVisible();
+  await expect(sheet.getByText(/960/)).toBeVisible();
+  await expect(page).toHaveURL(home);
+  await sheet.getByRole('button', { name: 'Chủ đề sau', exact: true }).click();
+  await expect(sheet.getByRole('heading', { name: 'Đọc, viết và so sánh số thập phân', exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Chủ đề trước', exact: true }).click();
+  await expect(sheet.getByRole('heading', { name: 'Ôn phép tính với số tự nhiên', exact: true })).toBeVisible();
+  await noPageOverflow(page);
+  await sheet.screenshot({ path: testInfo.outputPath(`pr203-journey-review-${testInfo.project.name}.jpg`), type: 'jpeg', quality: 90 });
+
+  await sheet.getByRole('button', { name: 'Sang luyện tập', exact: true }).click();
+  await expect(page).toHaveURL(/\/study\/lessons\/?$/);
+  await expect(sheet).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(home);
+  await journey.getByRole('button', { name: 'Luyện tập. Làm bài theo chủ đề', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Toán lớp 5', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(home);
+  await journey.getByRole('button', { name: 'Khám phá. Chụp đề toán', exact: true }).click();
+  await expect(page).toHaveURL(/\/study\/camera\?mode=MATH_TUTOR/);
+  await expect(page.getByRole('button', { name: 'Chọn ảnh từ thư viện', exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(home);
+  await journey.getByRole('button', { name: 'Kiểm tra. Thử sức với câu đố', exact: true }).click();
+  await expect(page).toHaveURL(/\/study\/quiz\/?$/);
+  await expect(page.getByRole('heading', { name: 'Câu đố của em', exact: true })).toBeVisible();
+});
+
 test('compact lessons hide the scrollbar and still scroll to the last chapter', async ({ page, app }) => {
   app.realStudent = true;
   await page.setViewportSize({ width: 520, height: 650 });

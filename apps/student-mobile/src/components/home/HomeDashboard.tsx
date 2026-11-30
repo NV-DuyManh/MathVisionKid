@@ -10,6 +10,7 @@ import { AppIllustration as Image } from '../ui/AppIllustration';
 import { buildCompletedLearningActivity } from '../../features/home/learningActivity';
 import { PocketCalculator } from '../../features/calculator/PocketCalculator';
 import { LearningJourney } from './LearningJourney';
+import { LearningReviewSheet } from './LearningReviewSheet';
 import { ResumeLessonCard } from '../../features/tutoring/ResumeLessonCard';
 import { AuthContext } from '../../context/AuthContext';
 import { getProblemsByGrade } from '../../data/primaryMathCurriculum';
@@ -76,6 +77,7 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
   const PrimaryColumn = desktop ? View : React.Fragment;
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [reviewOwner, setReviewOwner] = useState<string>();
   const profile = useStudentProfile(userKey);
   const activity = buildCompletedLearningActivity(profile.value?.history ?? []);
   const streak = profile.value?.stats.streak ?? 0;
@@ -136,7 +138,7 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
     {!desktopWeb && <Text style={styles.pageTitle} accessibilityRole="header">Trang chủ</Text>}
     {!desktopWeb && <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="Trang cá nhân của em" onPress={accountAction} style={styles.avatar}>
-        <StudentAvatar id={profile.value?.avatar ?? 'rocket'} photo={profile.value?.avatarPhoto} size={44} />
+        {profile.value && <StudentAvatar id={profile.value.avatar} photo={profile.value.avatarPhoto} size={44} />}
       </Pressable>
       <View style={styles.headerCopy}>
         <Text style={styles.welcome}>Chào mừng trở lại,</Text>
@@ -177,7 +179,9 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
         <Text style={[styles.quickTitle, wide && styles.quickTitleWide, desktop && styles.desktopQuickTitle]}>{item.title}</Text>
       </Pressable>)}
     </View>
-    <LearningJourney desktop={wide} webMap={desktopWeb} showTrees={isDesktopStudentWeb(width)} onPractice={() => onPractice()} onAcquire={onAcquire} onCheck={() => router.push('/quiz')} />
+    <LearningJourney desktop={wide} webMap={desktopWeb} showTrees={isDesktopStudentWeb(width)}
+      onReview={() => setReviewOwner(userKey)} onPractice={() => onPractice()} onAcquire={onAcquire}
+      onCheck={() => router.push('/quiz')} />
     <View style={styles.headingRow}><Ionicons name="star" size={22} color={desktopWeb ? '#A2650D' : '#F0BB42'} accessible={false} /><Text accessibilityRole="header" style={styles.heading}>Bài học gợi ý cho em</Text>
       {desktopWeb && <Pressable accessibilityRole="button" accessibilityLabel="Xem tất cả bài học" onPress={() => onPractice()} style={styles.utility}><Text style={styles.link}>Xem tất cả</Text></Pressable>}
     </View>
@@ -242,6 +246,9 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
     <View style={styles.footer}><Pressable accessibilityRole="button" accessibilityLabel="Mẹo chụp bài rõ nét" onPress={onTips} style={styles.textButton}><Text style={styles.link}>Mẹo chụp bài</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Bảo vệ thông tin riêng tư của em" onPress={onPrivacy} style={styles.textButton}><Text style={styles.link}>Bảo vệ thông tin riêng tư của em</Text></Pressable></View>
     <PocketCalculator visible={calculatorOpen} onClose={() => setCalculatorOpen(false)} />
+    {reviewOwner !== undefined && reviewOwner === userKey && <LearningReviewSheet grade={registeredGrade}
+      loading={!profile.value && !profile.failed} onRetry={profile.retry}
+      onClose={() => setReviewOwner(undefined)} onPractice={() => { setReviewOwner(undefined); onPractice(); }} />}
     {notificationsOpen ? <LessonSheet title="Thông báo học tập" compact onClose={() => setNotificationsOpen(false)}>
       <Text style={styles.caption}>Chưa có thông báo mới. Em có thể mở lại bài đang học hoặc chọn một bài trong chương trình của mình.</Text>
       {!desktopWeb && <Pressable accessibilityRole="button" accessibilityLabel="Mở lại giới thiệu MathVisionKid" onPress={reopenIntroduction} style={styles.textButton}><Text style={styles.link}>Xem giới thiệu MathVisionKid</Text></Pressable>}

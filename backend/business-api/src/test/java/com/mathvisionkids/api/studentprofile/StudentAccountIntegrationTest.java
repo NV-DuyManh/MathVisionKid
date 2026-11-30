@@ -5,6 +5,8 @@ import com.mathvisionkids.api.auth.JwtUtil;
 import com.mathvisionkids.api.auth.RefreshTokenService;
 import com.mathvisionkids.api.user.Student;
 import com.mathvisionkids.api.user.StudentRepository;
+import com.mathvisionkids.api.user.User;
+import com.mathvisionkids.api.user.UserRepository;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -14,6 +16,8 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class StudentAccountIntegrationTest {
     @Autowired StudentRepository students;
+    @Autowired UserRepository users;
     @Autowired StudentProfileService profiles;
     @Autowired StudentRewards rewards;
     @Autowired PasswordEncoder encoder;
@@ -59,6 +64,13 @@ class StudentAccountIntegrationTest {
         output.write("PRIVATE_METADATA_MARKER".getBytes(StandardCharsets.UTF_8));
         return output.toByteArray();
     }
+
+    ProfileDtos.Profile saveProfile(String email, ProfileDtos.Edit edit) {
+        return profiles.update(email, new ProfileDtos.Edit(edit.displayName(), edit.avatar(), edit.leaderboardVisible(),
+                edit.selectedTitle(), edit.removePhoto(), edit.leaderboardNameHidden(), edit.leaderboardPhotoVisible(),
+                profiles.get(email).privacyRevision()));
+    }
+
     @Test void photoIsNormalizedOwnedPrivateAndCanReturnToPreset() throws Exception {
         String googlePhoto = "https://lh3.googleusercontent.com/a/synthetic-avatar";
         profiles.captureGoogleAvatar(pupil.getId(), googlePhoto);
@@ -66,7 +78,7 @@ class StudentAccountIntegrationTest {
         profiles.captureGoogleAvatar(pupil.getId(), "https://lh3.googleusercontent.com.example.test/other");
         assertEquals(googlePhoto, profiles.get(pupil.getEmail()).avatarPhoto());
         assertNull(profiles.get(other.getEmail()).avatarPhoto());
-        profiles.update(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", true, null));
+        saveProfile(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", true, null));
         assertFalse(mapper.writeValueAsString(profiles.leaderboard(pupil.getEmail(), null)).contains(googlePhoto));
 
         var result = mvc.perform(multipart("/api/v1/student/profile/photo").file(new MockMultipartFile("file", "phone.png", "image/png", picture()))
@@ -80,9 +92,9 @@ class StudentAccountIntegrationTest {
         profiles.captureGoogleAvatar(pupil.getId(), googlePhoto + "-updated");
         assertEquals(photo, profiles.get(pupil.getEmail()).avatarPhoto());
         assertNull(profiles.get(other.getEmail()).avatarPhoto());
-        profiles.update(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", true, null));
+        saveProfile(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", true, null));
         assertFalse(mapper.writeValueAsString(profiles.leaderboard(pupil.getEmail(), null)).contains("data:image"));
-        profiles.update(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", false, null, true));
+        saveProfile(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", false, null, true));
         profiles.captureGoogleAvatar(pupil.getId(), googlePhoto);
         assertNull(profiles.get(pupil.getEmail()).avatarPhoto());
     }
@@ -94,11 +106,11 @@ class StudentAccountIntegrationTest {
         var share = new ProfileDtos.Edit("Sao Nhỏ", "moon", true, null, false, true, true);
         var stop = new ProfileDtos.Edit("Sao Nhỏ", "moon", true, null, false, true, false);
 
-        var profile = profiles.update(pupil.getEmail(), visible);
+        var profile = saveProfile(pupil.getEmail(), visible);
         String alias = profile.publicAlias();
         assertFalse(profile.leaderboardPhotoVisible());
         assertNull(peerAvatar(alias));
-        assertTrue(profiles.update(pupil.getEmail(), share).leaderboardPhotoVisible());
+        assertTrue(saveProfile(pupil.getEmail(), share).leaderboardPhotoVisible());
         assertEquals(pictureUrl, peerAvatar(alias));
         assertNull(profiles.get(other.getEmail()).avatarPhoto());
 
@@ -107,28 +119,297 @@ class StudentAccountIntegrationTest {
         profiles.captureGoogleAvatar(pupil.getId(), pictureUrl + "-new");
         assertNull(peerAvatar(alias));
 
-        assertTrue(profiles.update(pupil.getEmail(), share).leaderboardPhotoVisible());
+        assertTrue(saveProfile(pupil.getEmail(), share).leaderboardPhotoVisible());
         mvc.perform(multipart("/api/v1/student/profile/photo").file(new MockMultipartFile("file", "phone.png", "image/png", picture()))
                 .with(request -> { request.setMethod("PUT"); return request; }).with(user(pupil.getEmail()).roles("STUDENT")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.leaderboardPhotoVisible").value(false));
         assertNull(peerAvatar(alias));
 
-        var shared = profiles.update(pupil.getEmail(), share);
+        var shared = saveProfile(pupil.getEmail(), share);
         String thumbnail = peerAvatar(alias);
         assertNotNull(thumbnail);
         assertNotEquals(shared.avatarPhoto(), thumbnail);
         var image = ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(thumbnail.substring(thumbnail.indexOf(',') + 1))));
         assertEquals(64, image.getWidth());
         assertEquals(64, image.getHeight());
-        assertTrue(profiles.update(pupil.getEmail(), visible).leaderboardPhotoVisible());
+        assertTrue(saveProfile(pupil.getEmail(), visible).leaderboardPhotoVisible());
         assertEquals(thumbnail, peerAvatar(alias));
-        assertFalse(profiles.update(pupil.getEmail(), stop).leaderboardPhotoVisible());
+        assertFalse(saveProfile(pupil.getEmail(), stop).leaderboardPhotoVisible());
         assertNull(peerAvatar(alias));
 
-        assertTrue(profiles.update(pupil.getEmail(), share).leaderboardPhotoVisible());
-        profiles.update(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", false, null));
-        profiles.update(pupil.getEmail(), visible);
+        assertTrue(saveProfile(pupil.getEmail(), share).leaderboardPhotoVisible());
+        saveProfile(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", false, null));
+        saveProfile(pupil.getEmail(), visible);
         assertNull(peerAvatar(alias));
+    }
+
+    @Test void everyAvatarIdPersistsWithoutChangingAnotherAccountOrPrivacy() throws Exception {
+        var catalog = java.util.List.of("star", "planet", "leaf", "rocket", "moon", "sun", "robot", "owl", "cat", "rabbit", "fox", "penguin");
+        var initial = profiles.get(pupil.getEmail());
+        var peer = profiles.get(other.getEmail());
+        assertTrue(catalog.contains(initial.avatar()));
+        assertEquals(java.util.Set.copyOf(catalog), StudentProfileService.AVATARS);
+        for (String id : catalog) {
+            changeProfile("{\"avatar\":\"" + id + "\"}", null).andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.avatar").value(id))
+                    .andExpect(jsonPath("$.privacyRevision").value(initial.privacyRevision().toString()));
+            assertEquals(id, profiles.get(pupil.getEmail()).avatar());
+        }
+        for (String wrong : java.util.List.of("Sao", "Rabbit", "rabbit12345678901", "")) {
+            changeProfile("{\"avatar\":\"" + wrong + "\"}", null).andExpect(status().isBadRequest());
+        }
+        var saved = profiles.get(pupil.getEmail());
+        assertEquals("penguin", saved.avatar());
+        assertEquals(initial.displayName(), saved.displayName());
+        assertEquals(initial.publicAlias(), saved.publicAlias());
+        assertEquals(initial.rank(), saved.rank());
+        assertEquals(initial.gradeLevel(), saved.gradeLevel());
+        assertEquals(initial.leaderboardVisible(), saved.leaderboardVisible());
+        assertEquals(initial.leaderboardNameHidden(), saved.leaderboardNameHidden());
+        assertEquals(peer, profiles.get(other.getEmail()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void selectingDefaultHidesSavedPhotoAndRequiresFreshConsentAfterRestore(boolean uploaded) throws Exception {
+        var photo = "https://lh3.googleusercontent.com/a/source-choice";
+        profiles.captureGoogleAvatar(pupil.getId(), photo);
+        if (uploaded) {
+            var result = mvc.perform(multipart("/api/v1/student/profile/photo")
+                            .file(new MockMultipartFile("file", "phone.png", "image/png", picture()))
+                            .with(request -> { request.setMethod("PUT"); return request; })
+                            .with(user(pupil.getEmail()).roles("STUDENT")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.useDefaultAvatar").value(false))
+                    .andExpect(jsonPath("$.hasSavedAvatarPhoto").value(true)).andReturn();
+            photo = mapper.readTree(result.getResponse().getContentAsString()).path("avatarPhoto").textValue();
+            assertTrue(photo.startsWith("data:image/jpeg;base64,"));
+        }
+        rewards.record(pupil.getId(), StudentRewards.Source.QUIZ, "source-choice", "source-choice");
+        changeProfile("""
+                {"leaderboardVisible":true,"leaderboardPhotoVisible":true}
+                """, privacyRevision()).andExpect(status().isOk());
+        var shared = profiles.get(pupil.getEmail());
+        assertNotNull(peerAvatar(shared.publicAlias()));
+        var oldRevision = shared.privacyRevision().toString();
+        changeProfile("""
+                {"avatar":"robot","useDefaultAvatar":true}
+                """, null).andExpect(status().isConflict());
+        changeProfile("""
+                {"avatar":"robot","useDefaultAvatar":true,"leaderboardPhotoVisible":true}
+                """, oldRevision).andExpect(status().isConflict());
+        assertEquals(shared, profiles.get(pupil.getEmail()));
+        changeProfile("""
+                {"avatar":"robot","useDefaultAvatar":true}
+                """, oldRevision).andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatar").value("robot"))
+                .andExpect(jsonPath("$.useDefaultAvatar").value(true))
+                .andExpect(jsonPath("$.hasSavedAvatarPhoto").value(true))
+                .andExpect(jsonPath("$.avatarPhoto").doesNotExist())
+                .andExpect(jsonPath("$.leaderboardPhotoVisible").value(false));
+        assertNull(peerAvatar(shared.publicAlias()));
+        var pinnedRevision = privacyRevision();
+        assertNotEquals(oldRevision, pinnedRevision);
+        profiles.captureGoogleAvatar(pupil.getId(), "https://lh3.googleusercontent.com/a/later-sign-in");
+        assertEquals(pinnedRevision, privacyRevision());
+        changeProfile("{\"displayName\":\"Tên bản nháp\",\"leaderboardPhotoVisible\":true}", oldRevision)
+                .andExpect(status().isConflict());
+        changeProfile("{\"leaderboardPhotoVisible\":true}", pinnedRevision).andExpect(status().isConflict());
+        changeProfile("{\"avatar\":\"owl\"}", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.useDefaultAvatar").value(true))
+                .andExpect(jsonPath("$.privacyRevision").value(pinnedRevision));
+        changeProfile("{\"useDefaultAvatar\":false}", pinnedRevision).andExpect(status().isOk())
+                .andExpect(jsonPath("$.useDefaultAvatar").value(false))
+                .andExpect(jsonPath("$.avatar").value("owl"))
+                .andExpect(jsonPath("$.avatarPhoto").value(photo))
+                .andExpect(jsonPath("$.leaderboardPhotoVisible").value(false));
+        assertNull(peerAvatar(shared.publicAlias()));
+        var current = profiles.get(pupil.getEmail());
+        assertEquals("Sao Nhỏ", current.displayName());
+        assertNotEquals(pinnedRevision, current.privacyRevision().toString());
+        assertNull(profiles.get(other.getEmail()).avatarPhoto());
+        assertFalse(profiles.get(other.getEmail()).hasSavedAvatarPhoto());
+        changeProfile("{\"leaderboardPhotoVisible\":true}", current.privacyRevision().toString())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.leaderboardPhotoVisible").value(true));
+        assertNotNull(peerAvatar(shared.publicAlias()));
+        changeProfile("{\"leaderboardPhotoVisible\":false}", privacyRevision())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.leaderboardPhotoVisible").value(false));
+        assertNull(peerAvatar(shared.publicAlias()));
+    }
+
+    @Test void pinnedAvatarWithNoSavedPhotoWaitsForAnExplicitUpload() throws Exception {
+        changeProfile("{\"avatar\":\"cat\",\"useDefaultAvatar\":true}", privacyRevision()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasSavedAvatarPhoto").value(false));
+        profiles.captureGoogleAvatar(pupil.getId(), "https://lh3.googleusercontent.com/a/new-sign-in");
+        String pinnedRevision = privacyRevision();
+        changeProfile("{\"useDefaultAvatar\":false}", pinnedRevision).andExpect(status().isConflict());
+        mvc.perform(multipart("/api/v1/student/profile/photo")
+                        .file(new MockMultipartFile("file", "phone.png", "image/png", picture()))
+                        .with(request -> { request.setMethod("PUT"); return request; })
+                        .with(user(pupil.getEmail()).roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatar").value("cat"))
+                .andExpect(jsonPath("$.useDefaultAvatar").value(false))
+                .andExpect(jsonPath("$.hasSavedAvatarPhoto").value(true))
+                .andExpect(jsonPath("$.leaderboardPhotoVisible").value(false));
+        assertNotEquals(pinnedRevision, privacyRevision());
+    }
+
+    @Test void staleConsentCannotShareAReplacementPhotoOrCommitAName() throws Exception {
+        String oldPhoto = "https://lh3.googleusercontent.com/a/confirmed-photo";
+        profiles.captureGoogleAvatar(pupil.getId(), oldPhoto);
+        rewards.record(pupil.getId(), StudentRewards.Source.QUIZ, "replace-photo", "replace-photo");
+        changeProfile("{\"leaderboardVisible\":true}", privacyRevision()).andExpect(status().isOk());
+        String snapshot = privacyRevision();
+        profiles.captureGoogleAvatar(pupil.getId(), oldPhoto + "-replacement");
+
+        changeProfile("{\"displayName\":\"Tên bản nháp\",\"leaderboardPhotoVisible\":true}", snapshot)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("PROFILE_PRIVACY_CONFLICT"));
+        var current = profiles.get(pupil.getEmail());
+        assertEquals("Sao Nhỏ", current.displayName());
+        assertNull(peerAvatar(current.publicAlias()));
+        assertFalse(current.leaderboardPhotoVisible());
+    }
+
+    @Test void revokingTheSamePhotoInvalidatesAnEarlierOptInDraft() throws Exception {
+        String photo = "https://lh3.googleusercontent.com/a/unchanged-photo";
+        profiles.captureGoogleAvatar(pupil.getId(), photo);
+        rewards.record(pupil.getId(), StudentRewards.Source.QUIZ, "revoke-photo", "revoke-photo");
+        changeProfile("{\"leaderboardVisible\":true}", privacyRevision()).andExpect(status().isOk());
+        String snapshot = privacyRevision();
+        changeProfile("{\"leaderboardPhotoVisible\":true}", snapshot).andExpect(status().isOk());
+        changeProfile("{\"leaderboardPhotoVisible\":false}", privacyRevision()).andExpect(status().isOk());
+
+        changeProfile("{\"leaderboardPhotoVisible\":true}", snapshot).andExpect(status().isConflict());
+        changeProfile("{\"displayName\":\"Tên cũ\",\"avatar\":\"moon\",\"leaderboardPhotoVisible\":true}", null)
+                .andExpect(status().isConflict());
+        var current = profiles.get(pupil.getEmail());
+        assertEquals(photo, current.avatarPhoto());
+        assertEquals("Sao Nhỏ", current.displayName());
+        assertNull(peerAvatar(current.publicAlias()));
+    }
+
+    @Test void privacyOnlyKeepsNewNameAndInvalidPhotoConsentIsAtomic() throws Exception {
+        var initial = profiles.get(pupil.getEmail());
+        String snapshot = privacyRevision();
+        changeProfile("{\"displayName\":\"Tên mới\",\"avatar\":\"moon\"}", null).andExpect(status().isOk());
+        changeProfile("{\"leaderboardVisible\":true}", snapshot).andExpect(status().isConflict());
+        changeProfile("{\"leaderboardVisible\":true}", privacyRevision()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Tên mới")).andExpect(jsonPath("$.avatar").value("moon"));
+        String participating = privacyRevision();
+        changeProfile("{\"leaderboardVisible\":false}", participating).andExpect(status().isOk());
+        changeProfile("{\"displayName\":\"Tên bản nháp\",\"leaderboardPhotoVisible\":true}", participating)
+                .andExpect(status().isConflict());
+        changeProfile("{\"displayName\":\"Tên bản nháp\",\"leaderboardPhotoVisible\":true}", privacyRevision())
+                .andExpect(status().isConflict());
+        var current = profiles.get(pupil.getEmail());
+        assertEquals("Tên mới", current.displayName());
+        assertEquals(initial.publicAlias(), current.publicAlias());
+        assertFalse(current.leaderboardVisible());
+    }
+
+    @Test void legacyPartialPrivacyEditsRequireAnUpdateForExpansionAndStillAllowRevocation() throws Exception {
+        changeProfile("""
+                {"displayName":"Tên bản nháp","avatar":"moon","leaderboardVisible":true,"removePhoto":false}
+                """, null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PROFILE_PRIVACY_CONFLICT"))
+                .andExpect(jsonPath("$.error.message").value(
+                        "Em cập nhật ứng dụng hoặc tải lại trang web để thay đổi quyền công khai nhé."));
+        changeProfile("{\"leaderboardVisible\":true}", privacyRevision()).andExpect(status().isOk());
+        changeProfile("{\"leaderboardNameHidden\":false}", null).andExpect(status().isConflict());
+        changeProfile("{\"leaderboardVisible\":false}", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.leaderboardVisible").value(false))
+                .andExpect(jsonPath("$.leaderboardNameHidden").value(true))
+                .andExpect(jsonPath("$.displayName").value("Sao Nhỏ"));
+    }
+
+    @Test void malformedRevisionCannotFallBackToALegacyEdit() throws Exception {
+        var before = profiles.get(pupil.getEmail());
+        for (var malformed : java.util.List.of("", " ", "1-2-3-4-5", "invalid")) {
+            changeProfile("{\"displayName\":\"Tên bản nháp\"}", malformed).andExpect(status().isBadRequest());
+        }
+        assertEquals(before, profiles.get(pupil.getEmail()));
+        changeProfile("{\"privacyRevision\":null,\"avatar\":\"leaf\"}", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatar").value("leaf"))
+                .andExpect(jsonPath("$.privacyRevision").value(before.privacyRevision().toString()));
+    }
+
+    @Test void legacyFullPrivacyPayloadRevokesParticipationWithoutRestoringAStalePublicName() throws Exception {
+        String photo = "https://lh3.googleusercontent.com/a/legacy-consent";
+        profiles.captureGoogleAvatar(pupil.getId(), photo);
+        changeProfile("""
+                {"avatar":"moon","leaderboardVisible":true,"leaderboardNameHidden":false,"leaderboardPhotoVisible":true}
+                """, privacyRevision()).andExpect(status().isOk());
+        changeProfile("{\"leaderboardNameHidden\":true}", privacyRevision()).andExpect(status().isOk());
+        String beforeRevocation = privacyRevision();
+
+        changeProfile("""
+                {"displayName":"Tên bản nháp","avatar":"rocket","leaderboardVisible":false,
+                 "leaderboardNameHidden":false,"removePhoto":false}
+                """, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.leaderboardVisible").value(false))
+                .andExpect(jsonPath("$.leaderboardNameHidden").value(true))
+                .andExpect(jsonPath("$.leaderboardPhotoVisible").value(false))
+                .andExpect(jsonPath("$.displayName").value("Sao Nhỏ"))
+                .andExpect(jsonPath("$.avatar").value("moon"))
+                .andExpect(jsonPath("$.avatarPhoto").value(photo));
+        assertNotEquals(beforeRevocation, privacyRevision());
+        changeProfile("{\"leaderboardVisible\":true,\"leaderboardNameHidden\":false}", beforeRevocation)
+                .andExpect(status().isConflict());
+    }
+
+    private String privacyRevision() throws Exception {
+        var json = mvc.perform(get("/api/v1/student/profile").with(user(pupil.getEmail()).roles("STUDENT")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return mapper.readTree(json).path("privacyRevision").textValue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void renamingWhileHiddenRequiresFreshConsentToShowTheNewName(boolean renamedByAdmin) throws Exception {
+        rewards.record(pupil.getId(), StudentRewards.Source.QUIZ, "name-consent", "name-consent");
+        var before = saveProfile(pupil.getEmail(),
+                new ProfileDtos.Edit("Tên Ban Đầu", null, true, null, null, true, null));
+
+        if (renamedByAdmin) {
+            var admin = new User();
+            admin.setDisplayName("Synthetic Admin");
+            admin.setEmail(UUID.randomUUID() + "@admin.test");
+            admin.setPasswordHash("unused");
+            admin.setRole("ADMIN");
+            users.saveAndFlush(admin);
+
+            mvc.perform(patch("/api/v1/admin/users/" + pupil.getId()).with(user(admin.getEmail()).roles("ADMIN"))
+                            .contentType("application/json").content("{\"displayName\":\"Tên Mới\",\"gradeLevel\":4}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.gradeLevel").value(4));
+        } else {
+            changeProfile("{\"displayName\":\"Tên Mới\"}", null).andExpect(status().isOk());
+        }
+
+        var current = profiles.get(pupil.getEmail());
+        assertEquals("Tên Mới", current.displayName());
+        assertNotEquals(before.privacyRevision(), current.privacyRevision());
+        assertTrue(current.leaderboardNameHidden());
+        changeProfile("{\"displayName\":\"Tên Mới\"}", null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.privacyRevision").value(current.privacyRevision().toString()));
+
+        changeProfile("{\"leaderboardNameHidden\":false}", before.privacyRevision().toString())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("PROFILE_PRIVACY_CONFLICT"));
+        assertNull(peerAvatar(before.publicAlias()));
+        changeProfile("{\"leaderboardNameHidden\":false}", current.privacyRevision().toString())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.leaderboardNameHidden").value(false));
+        assertNull(peerAvatar("Tên Mới"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions changeProfile(String json, String revision) throws Exception {
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(json);
+        if (revision != null) payload.put("privacyRevision", revision);
+        return mvc.perform(put("/api/v1/student/profile").with(user(pupil.getEmail()).roles("STUDENT"))
+                .contentType("application/json").content(payload.toString()));
     }
 
     private String peerAvatar(String alias) throws Exception {

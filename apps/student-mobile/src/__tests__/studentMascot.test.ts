@@ -32,9 +32,20 @@ it('uses the approved robot throughout active student mascot surfaces', () => {
   }
 });
 
-it('keeps the selectable star avatar and completed-day stars independent of the mascot', () => {
-  const profile = fs.readFileSync(path.join(root, 'features/student-profile/ProfileCards.tsx'), 'utf8');
+it('keeps the twelve selectable default avatars and completed-day stars independent of the mascot', () => {
+  const catalog = fs.readFileSync(path.join(root, 'features/student-profile/defaultAvatars.ts'), 'utf8');
+  const assets = path.resolve(root, '../assets/default-avatars');
+  const manifest: { assets: { id: string; file: string; bytes: number; sha256: string }[] } =
+    JSON.parse(fs.readFileSync(path.join(assets, 'manifest.json'), 'utf8'));
+  const expectedIds = ['star', 'planet', 'leaf', 'rocket', 'moon', 'sun', 'robot', 'owl', 'cat', 'rabbit', 'fox', 'penguin'];
+  expect(manifest.assets.map(avatar => avatar.id)).toEqual(expectedIds);
+  expect([...catalog.matchAll(/id: '([a-z]+)'/g)].map(match => match[1])).toEqual(expectedIds);
+  for (const avatar of manifest.assets) {
+    expect(catalog).toContain(`/default-avatars/${avatar.file}'`);
+    const image = fs.readFileSync(path.join(assets, avatar.file));
+    expect(image.length).toBe(avatar.bytes);
+    expect(createHash('sha256').update(image).digest('hex')).toBe(avatar.sha256);
+  }
   const home = fs.readFileSync(path.join(root, 'components/home/HomeDashboard.tsx'), 'utf8');
-  expect(profile).toContain("id: 'star'");
   expect(home).toContain('reward-star.png');
 });

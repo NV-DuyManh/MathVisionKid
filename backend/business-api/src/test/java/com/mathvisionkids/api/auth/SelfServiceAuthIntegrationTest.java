@@ -71,7 +71,7 @@ class SelfServiceAuthIntegrationTest {
         var saved=users.findByEmail((String)body.get("email")).orElseThrow();
         assertEquals("STUDENT",saved.getRole()); assertTrue(encoder.matches("test-password",saved.getPasswordHash()));
         String avatar = db.queryForObject("SELECT avatar FROM student_profile_preferences WHERE student_id = ?", String.class, saved.getId());
-        assertTrue(java.util.Set.of("star", "planet", "leaf", "rocket", "moon", "sun").contains(avatar));
+        assertTrue(java.util.Set.of("star", "planet", "leaf", "rocket", "moon", "sun", "robot", "owl", "cat", "rabbit", "fox", "penguin").contains(avatar));
         profiles.get(saved.getEmail());
         assertEquals(avatar, db.queryForObject("SELECT avatar FROM student_profile_preferences WHERE student_id = ?", String.class, saved.getId()));
         profiles.initialize(saved.getId());

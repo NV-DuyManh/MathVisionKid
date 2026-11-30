@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -32,6 +32,9 @@ import { RoleChip } from '../components/common/RoleChip';
 import { StatusChip } from '../components/common/StatusChip';
 import { UserFormDialog } from '../components/users/UserFormDialog';
 
+const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [DEFAULT_PAGE_SIZE, 20, 50];
+
 export function UsersPage() {
   const [params, setParams] = useSearchParams();
   const { state, search: listParams } = useLocation();
@@ -42,18 +45,19 @@ export function UsersPage() {
   const active = params.get('active') || '';
   const rawPage = Number(params.get('page') || 0);
   const page = Number.isSafeInteger(rawPage) && rawPage >= 0 ? rawPage : 0;
-  const setPage = (value: number) => setParams(prev => {
+  const requestedSize = Number(params.get('size'));
+  const size = PAGE_SIZE_OPTIONS.includes(requestedSize) ? requestedSize : DEFAULT_PAGE_SIZE;
+  const setPage = useCallback((value: number, replace = false) => setParams(prev => {
     const next = new URLSearchParams(prev);
     if (value) next.set('page', String(value)); else next.delete('page');
     return next;
-  }, { state });
+  }, { replace, state }), [setParams, state]);
   const setFilter = (key: 'role' | 'active', value: string) => setParams(prev => {
     const next = new URLSearchParams(prev);
     if (value) next.set(key, value); else next.delete(key);
     next.delete('page');
     return next;
   }, { state });
-  const [size, setSize] = useState(10);
   const creating = params.get('create') === 'true';
   const setCreating = (value: boolean) => setParams(prev => {
     const next = new URLSearchParams(prev);
@@ -72,6 +76,13 @@ export function UsersPage() {
         size,
       }),
   });
+  const lastPage = users.data ? Math.max(0, users.data.totalPages - 1) : page;
+  const pageOutOfRange = page > lastPage;
+  useEffect(() => {
+    if (users.isSuccess && !users.isFetching && pageOutOfRange) {
+      setPage(lastPage, true);
+    }
+  }, [lastPage, pageOutOfRange, setPage, users.isFetching, users.isSuccess]);
 
   return (
     <Box>
@@ -112,7 +123,7 @@ export function UsersPage() {
           }}
         />
 
-        <Card aria-busy={users.isFetching}>
+        <Card aria-busy={users.isFetching || pageOutOfRange}>
           <Box
             component="form"
             className="filter-bar"
@@ -195,7 +206,7 @@ export function UsersPage() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {users.isLoading ? (
+                    {users.isLoading || pageOutOfRange ? (
                       <TableSkeleton rows={5} columns={6} />
                     ) : users.data?.content.length ? (
                       users.data.content.map((user) => (
@@ -264,18 +275,23 @@ export function UsersPage() {
                   </TableBody>
                 </Table>
               </LedgerTable>
-              <TablePagination
+              {users.data && !pageOutOfRange && <TablePagination
                 component="div"
-                count={users.data?.totalElements || 0}
+                count={users.data.totalElements}
                 page={page}
                 onPageChange={(_, p) => setPage(p)}
                 rowsPerPage={size}
-                rowsPerPageOptions={[10, 20, 50]}
+                rowsPerPageOptions={PAGE_SIZE_OPTIONS}
                 onRowsPerPageChange={(e) => {
-                  setSize(Number(e.target.value));
-                  setPage(0);
+                  const nextSize = Number(e.target.value);
+                  setParams(previous => {
+                    const next = new URLSearchParams(previous);
+                    if (nextSize === DEFAULT_PAGE_SIZE) next.delete('size'); else next.set('size', String(nextSize));
+                    next.delete('page');
+                    return next;
+                  }, { state });
                 }}
-              />
+              />}
             </>
           )}
         </Card>

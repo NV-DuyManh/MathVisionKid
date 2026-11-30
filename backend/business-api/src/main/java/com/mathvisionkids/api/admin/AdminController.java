@@ -40,8 +40,9 @@ public class AdminController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int boundedSize = Math.min(Math.max(size, 1), 100);
-        Page<AdminUserResponse> users = adminService.getUsers(role, active, query, 
-                PageRequest.of(page, boundedSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+        var sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        Page<AdminUserResponse> users = adminService.getUsers(role, active, query,
+                PageRequest.of(page, boundedSize, sort));
         return ResponseEntity.ok(users);
     }
 
