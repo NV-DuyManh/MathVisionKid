@@ -10,7 +10,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 jest.mock('expo-router/head',()=>({__esModule:true,default:({children}:any)=>children}));
-jest.mock('expo-font',()=>({useFonts:()=>[true,null]}));
+jest.mock('expo-font',()=>({FontDisplay:{SWAP:'swap'},useFonts:()=>[true,null]}));
 jest.mock('../components/ui/AppIllustration',()=>({prepareIllustrations:jest.fn(() => new Promise<void>(() => {}))}));
 jest.mock('../context/AuthContext', () => ({
   AuthContext: require('react').createContext(null),

@@ -153,7 +153,7 @@ export default function PreviewScreen() {
     <View style={[styles.container, webWorkspace && styles.workspaceInsets]}>
       <AppHeader title="Xem lại bài đã chụp" showBack inWebWorkspace={webWorkspace} backFallback={Platform.OS === 'web' ? '/crop' : undefined} />
 
-      <ScrollView showsVerticalScrollIndicator={!webWorkspace} contentContainerStyle={[styles.content, { minHeight: Math.max(0, height - 90) }, wide && styles.contentWide, IS_STUDENT_WEB && styles.webContent, webWorkspace && styles.workspaceContent]}>
+      <ScrollView contentContainerStyle={[styles.content, { minHeight: Math.max(0, height - 90) }, wide && styles.contentWide, IS_STUDENT_WEB && styles.webContent, webWorkspace && styles.workspaceContent]}>
         {/* Preview image box with quality badge overlay */}
         <View style={[styles.imageContainer, SHADOWS.small, wide && styles.imageWide, IS_STUDENT_WEB && styles.webImage]}>
           <Image source={{ uri: imageUri }} style={styles.image} resizeMode="contain" accessibilityLabel="Ảnh bài toán em đã chọn" onError={() => setImageError(true)} />

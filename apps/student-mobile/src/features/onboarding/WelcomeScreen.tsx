@@ -97,7 +97,7 @@ export default function WelcomeScreen() {
 
   return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <LinearGradient colors={['#3930A9', '#8863DE', '#E6DCF9', '#F8F7FE']} locations={[0, .36, .67, .86]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={Platform.OS === 'web'}>
       <View style={styles.brand}>
         <Ionicons name="planet-outline" size={28} color="#FFDB55" accessible={false} />
         <Text style={[styles.wordmark, width <= 390 && { fontSize: 21 }]} numberOfLines={1}>MathVision<Text style={styles.brandAccent}>Kid</Text></Text>

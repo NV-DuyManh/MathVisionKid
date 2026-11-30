@@ -85,7 +85,7 @@ export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, ex
       <Ionicons name={expanded ? 'chevron-back' : 'chevron-forward'} size={19} color="#DCD0FF" accessible={false} />
       {expanded && <Text style={styles.toggleText}>Thu gọn</Text>}
     </Pressable>
-    <ScrollView nativeID="student-destinations" showsVerticalScrollIndicator={false} contentContainerStyle={styles.sidebarScroll}>{destinations}</ScrollView>
+    <ScrollView nativeID="student-destinations" showsVerticalScrollIndicator={IS_STUDENT_WEB} contentContainerStyle={styles.sidebarScroll}>{destinations}</ScrollView>
     {expanded && <View style={styles.sidebarNote}><AppIllustration source={IS_STUDENT_WEB ? require('../../../assets/illustrations/web/robot-mascot.webp') : require('../../../assets/illustrations/robot-mascot.png')} style={styles.sidebarMascot} accessible={false} /><Text style={styles.noteTitle}>Một chút mỗi ngày</Text><Text style={styles.noteText}>Cùng em hiểu bài, tự tin hơn.</Text></View>}
   </LinearGradient>;
 }

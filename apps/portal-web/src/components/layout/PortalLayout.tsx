@@ -24,6 +24,7 @@ import { showDevTools } from '../../config/runtime';
 
 export const PortalLayout: React.FC = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [checkingSession, setCheckingSession] = useState(tokenStore.hasTokens);
   const navigate = useNavigate();
   const location = typeof useLocation === 'function' ? useLocation() : null;
   const isLandingPage = location ? location.pathname === '/' : (typeof window !== 'undefined' ? window.location.pathname === '/' : true);
@@ -35,6 +36,7 @@ export const PortalLayout: React.FC = () => {
       const request = ++version;
       setUser(null);
       const session = tokenStore.getSessionId();
+      setCheckingSession(Boolean(session));
       if (session) {
         authService
           .getMe()
@@ -51,6 +53,9 @@ export const PortalLayout: React.FC = () => {
             ) {
               tokenStore.clearTokens();
             }
+          })
+          .finally(() => {
+            if (active && request === version) setCheckingSession(false);
           });
       }
     };
@@ -69,6 +74,26 @@ export const PortalLayout: React.FC = () => {
   const isStudent = user && (user.role || '').toUpperCase().replace('ROLE_', '') === 'STUDENT';
   const isTeacher = user && (user.role || '').toUpperCase().replace('ROLE_', '') === 'TEACHER';
   const isAdmin = user && (user.role || '').toUpperCase().replace('ROLE_', '') === 'ADMIN';
+
+  useEffect(() => {
+    if (isLandingPage && isStudent) window.location.replace('/study/');
+  }, [isLandingPage, isStudent]);
+
+  useEffect(() => {
+    if (!isLandingPage) return;
+    const restore = (event: PageTransitionEvent) => {
+      // A cached Portal document can predate the current Student session.
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
+  }, [isLandingPage]);
+
+  if (isLandingPage && (checkingSession || isStudent)) {
+    return <Box role="status" sx={{ textAlign: 'center', py: 8, px: 2 }}>
+      <Typography>Đang xác minh tài khoản…</Typography>
+    </Box>;
+  }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', bgcolor: 'background.default' }}>

@@ -94,6 +94,7 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
   const router = useRouter();
   const { width, height } = useWindowDimensions();
   const webWorkspace = Platform.OS === 'web' && !isCompactStudentWeb(width);
+  const previewGutter = Platform.OS === 'web' && isCompactStudentWeb(width) ? 26 : 0;
   const desktop = isWideDesktopStudentWeb(width);
   const landscape = desktop || (width > height && height < 550 && (Platform.OS !== 'web' || width >= 680));
   const [image, setImage] = useState<{ uri: string; width: number; height: number } | null>(null);
@@ -112,7 +113,12 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
   const dragHandle = useSharedValue<CropHandle | null>(null);
   const pointerStart = useSharedValue({ x: 0, y: 0 });
   const totalAngle = useDerivedValue(() => normalizeRotation(turns.get() * 90 + fine.get()));
-  const frame = useDerivedValue(() => rotatedFrame(size.get().w, size.get().h, totalAngle.get(), viewport.get().w, viewport.get().h));
+  const frame = useDerivedValue(() => {
+    const { w, h } = viewport.get();
+    const inner = rotatedFrame(size.get().w, size.get().h, totalAngle.get(),
+      Math.max(0, w - 2 * previewGutter), Math.max(0, h - 2 * previewGutter));
+    return { ...inner, x: inner.x + previewGutter, y: inner.y + previewGutter };
+  });
   const disabled = !image || loadError || processing;
 
   useEffect(() => {
@@ -286,10 +292,8 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
           <Pressable accessibilityRole="button" accessibilityLabel="Đặt lại ảnh và khung cắt" disabled={disabled} style={styles.secondary} onPress={reset}><Ionicons name="refresh" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Đặt lại</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Dùng toàn ảnh" disabled={disabled} style={styles.secondary} onPress={() => selectImageRegion(FULL_IMAGE)}><Ionicons name="expand" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Toàn ảnh</Text></Pressable>
         </View>
-        {Platform.OS === 'web' ? <>
-          {recovery.issue === 'unavailable' && image ? <Text role="alert">Chưa lưu được ảnh trên thiết bị. Em vẫn có thể làm tiếp; tải lại trang có thể làm mất ảnh.</Text> : null}
-          {image && !loadError ? <DraftImagePicker title="Chọn ảnh khác" disabled={processing} /> : null}
-        </> : null}
+        {Platform.OS === 'web' && recovery.issue === 'unavailable' && image
+          ? <Text role="alert">Chưa lưu được ảnh trên thiết bị. Em vẫn có thể làm tiếp; tải lại trang có thể làm mất ảnh.</Text> : null}
         <AppButton title="Dùng ảnh này" loadingTitle="Đang lưu ảnh…" accessibilityLabel="Xác nhận cắt ảnh" onPress={done} disabled={disabled} loading={processing} />
       </View>
     </View>;
@@ -298,7 +302,7 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
     <View style={styles.tip}><Ionicons name="crop-outline" size={18} color={COLORS.primaryDark} /><Text style={styles.tipText}>{Platform.OS === 'web'
       ? 'Kéo cạnh hoặc góc để cắt. Có thể dùng Tab để chọn cạnh, rồi nhấn phím mũi tên. Kéo thước chia độ để căn thẳng.'
       : 'Kéo cạnh hoặc góc để cắt. Kéo thước chia độ để căn thẳng.'}</Text></View>
-    {Platform.OS === 'web' ? <ScrollView showsVerticalScrollIndicator={!webWorkspace} contentContainerStyle={styles.webEditor}>{editor}</ScrollView> : editor}
+    {Platform.OS === 'web' ? <ScrollView contentContainerStyle={styles.webEditor}>{editor}</ScrollView> : editor}
   </SafeAreaView></GestureHandlerRootView>;
 }
 

@@ -39,7 +39,8 @@ def test_resume_requires_owner_source_and_expiry_and_does_not_renew(owned):
     key,session=owned;until=session.expires
     request=ResumeRequest(owner='pupil-a',sessionId=key,problemText=session.problem_text)
     result=resume(request)
-    assert result.stepIndex==1 and result.revision==1 and result.step.expression=='20 ÷ 5'
+    assert result.stepIndex==1 and result.revision==1
+    assert result.step.question=='Mỗi bạn có mấy bút?' and result.step.expression==''
     assert session.expires==until and 'correctChoice' not in result.model_dump_json()
     with pytest.raises(lesson.LessonExpired):resume(request.model_copy(update={'owner':'other'}))
     with pytest.raises(ValueError):resume(request.model_copy(update={'problemText':'Đề khác.'}))

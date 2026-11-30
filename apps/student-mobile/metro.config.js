@@ -23,6 +23,21 @@ config.resolver.nodeModulesPaths = [
   path.resolve(monorepoRoot, 'node_modules'),
 ];
 
+config.resolver.assetExts.push('woff2');
+
+// Student Web uses Ionicons exclusively. The Expo barrel also loads every
+// other icon family and glyph map when Metro builds the shared web chunk.
+const defaultResolve = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform === 'web' && moduleName === '@expo/vector-icons'
+      && context.originModulePath.startsWith(projectRoot + path.sep)) {
+    return { type: 'sourceFile', filePath: path.join(projectRoot, 'src/components/ui/studentVectorIcons.web.ts') };
+  }
+  return defaultResolve
+    ? defaultResolve(context, moduleName, platform)
+    : context.resolveRequest(context, moduleName, platform);
+};
+
 // Keep generated data, models and local services out of Metro's file map.
 // Anchor at this repository so packages/assets with the same names remain valid.
 const defaultBlockList = config.resolver.blockList;

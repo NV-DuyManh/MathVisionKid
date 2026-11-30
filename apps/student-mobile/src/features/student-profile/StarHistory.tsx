@@ -11,6 +11,11 @@ import { profileApi, type StarActivity } from './profileApi';
 const PREVIEW_SIZE = 3;
 const historyLabels = { LESSON: 'Hoàn thành bài học', QUIZ: 'Giải đúng Quiz', GAME: 'Thắng lượt chơi' };
 const historyIcons = { LESSON: 'book-outline', QUIZ: 'checkmark-circle-outline', GAME: 'game-controller-outline' } as const;
+const vietnamTimeZone = 'Asia/Ho_Chi_Minh';
+const historyDate = new Intl.DateTimeFormat('vi-VN', { timeZone: vietnamTimeZone });
+const historyTime = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: vietnamTimeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 type HistoryPage = Awaited<ReturnType<typeof profileApi.starHistory>>;
 type PageRequest = { page: number };
 
@@ -41,7 +46,10 @@ export function StarHistory({ recent, style }: { recent: StarActivity[]; style?:
     {entries?.length === 0 && <Text style={s.body}>Sao sẽ xuất hiện khi em hoàn thành hoạt động đủ điều kiện.</Text>}
     {entries?.map((item, index) => {
       const key = item.completedAt + item.source + index;
-      const date = new Date(item.completedAt).toLocaleDateString('vi-VN', web ? { timeZone: 'Asia/Ho_Chi_Minh' } : undefined);
+      const completedAt = new Date(item.completedAt);
+      const date = web
+        ? Number.isNaN(completedAt.getTime()) ? 'Chưa rõ thời điểm' : `${historyTime.format(completedAt)} · ${historyDate.format(completedAt)}`
+        : completedAt.toLocaleDateString('vi-VN');
       return web ? <View key={key} style={styles.historyRow} testID="star-history-entry">
         <View style={styles.historyIcon}><Ionicons name={historyIcons[item.source]} size={17} color={COLORS.primaryDark} accessible={false} /></View>
         <View style={styles.grow}><Text style={styles.titleName}>{historyLabels[item.source]}</Text><Text style={styles.titleDetail}>{date}</Text></View>

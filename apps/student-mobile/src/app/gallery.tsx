@@ -354,7 +354,7 @@ export default function CustomGalleryScreen() {
         <FlatList key={columns} style={styles.grid} columnWrapperStyle={styles.gridRow} data={assets} numColumns={columns} keyExtractor={(item) => item.id} renderItem={({ item }) => (<GalleryGridItem item={item} size={itemSize} isSelected={selectedAsset?.id === item.id} onSelect={handleSelectAsset}/>)} contentContainerStyle={[
                 styles.gridContent,
                 { paddingBottom: insets.bottom + 90 }
-            ]} showsVerticalScrollIndicator={false} onEndReached={handleLoadMore} onEndReachedThreshold={0.5} ListFooterComponent={loadingMore ? (<View style={styles.footerLoader}>
+            ]} showsVerticalScrollIndicator={Platform.OS === 'web'} onEndReached={handleLoadMore} onEndReachedThreshold={0.5} ListFooterComponent={loadingMore ? (<View style={styles.footerLoader}>
                 <ActivityRail label="Đang mở thêm ảnh" />
               </View>) : undefined}/>)}
 

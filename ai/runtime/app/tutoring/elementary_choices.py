@@ -129,6 +129,27 @@ def verified_choice(text, options):
             'So sánh mỗi lựa chọn với cận trên và cận dưới; chỉ giữ số tự nhiên nằm giữa cả hai.',
             [v.denominator == 1 and low < v < high for v in vals])
 
+    wording = re.fullmatch(
+        r'tu bon tam the ghi cac chu so\s*:?\s*(\d)\s*;\s*(\d)\s*;\s*(\d)\s*;\s*(\d) va mot tam the dau phay,? '
+        r'co the lap duoc tat ca bao nhieu so thap phan co ba chu so o phan thap phan va be hon 1\?', text)
+    if wording:
+        if len(set(wording.groups())) != 4 or '0' not in wording.groups():
+            return None
+        choice = choose('Đối chiếu với các phương án', 'Chọn phương án ghi đúng số cách xếp em vừa tính.',
+            'So sánh số lượng vừa đếm với từng phương án trong đề.', numeric_choices(6))
+        if choice is None:
+            return None
+        integer = _plan('Xác định phần nguyên', 'Số cần lập bé hơn một nên phần nguyên không thể là một chữ số khác không.',
+            'Dành một thẻ đứng trước dấu phẩy. Em xác định chữ số nào có thể đứng ở vị trí đó.', expression='0')['steps'][0]
+        integer.update(question='Chữ số ở phần nguyên là chữ số nào?', solutionSentence='Chữ số ở phần nguyên là:')
+        count = _plan('Đếm số cách xếp phần thập phân',
+            'Sau dấu phẩy còn ba thẻ khác nhau. Khi đã đặt một thẻ, em không được dùng lại thẻ đó ở hàng khác.',
+            'Đếm số thẻ có thể đặt vào hàng phần mười, rồi phần trăm, rồi phần nghìn. Nhân ba số cách chọn để đếm đủ các cách xếp.',
+            expression='3*2*1', unit='số')['steps'][0]
+        count.update(question='Có tất cả bao nhiêu số thập phân lập được?', solutionSentence='Số thập phân lập được có tất cả là:')
+        return dict(topic='Lập số thập phân từ các thẻ', goal='Xác định phần nguyên rồi đếm các cách xếp sau dấu phẩy.',
+                    finalAnswerStep=2, steps=[integer, count, choice['steps'][0]])
+
     cards = re.fullmatch(r'tu nam tam the (\d)\s*;\s*(\d)\s*;\s*(\d)\s*;\s*(\d) va (?:dau phay,|,) co the lap duoc tat ca bao nhieu so thap phan co ba chu so o phan thap phan va cac so do be hon 1\?', text)
     digits = re.fullmatch(r'cho bon chu so\s*:?\s*(\d)\s*;\s*(\d)\s*;\s*(\d)\s*;\s*(\d)\. co the viet duoc nhieu nhat bao nhieu so thap phan co mat du bon chu so tren ma be hon 1\?', text)
     if cards or digits:

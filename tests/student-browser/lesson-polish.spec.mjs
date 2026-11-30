@@ -279,6 +279,9 @@ test('centers a short hint, constrains long hints and preserves the other lesson
     await page.getByRole('button', { name: 'Gợi ý cách làm bước này', exact: true }).click();
     await page.getByRole('button', { name: 'Gợi ý sau', exact: true }).click();
     await page.getByRole('button', { name: 'Em muốn hiểu gợi ý rõ hơn', exact: true }).click();
+    const panel = page.getByTestId('hint-sheet-panel');
+    await expect(panel.getByText('Dựa vào dữ kiện để tự tính.', { exact: true })).toBeVisible();
+    await expect(panel.locator('img[src*="robot-mascot"]')).toHaveCount(0);
     if (entry.title) await expect(page.getByText(entry.title, { exact: true })).toBeVisible();
     const expanded = await captureCenter(entry.name + '-390', true);
     if (entry.title) {
@@ -527,6 +530,33 @@ test('parent guidance stays on the current step and preserves the child’s draf
   expect(app.requests.filter(item => item.path === '/student/tutor/lesson/answer')).toHaveLength(0);
 });
 
+test('the prepared example keeps the problem open on desktop and collapsible on mobile', async ({ page, app, isMobile }, info) => {
+  test.skip(isMobile, 'Checks both widths in one session using browser resize.');
+  app.realStudent = true;
+  await page.setViewportSize({ width: 1440, height: 880 });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?exampleId=grade-5-review-natural&exampleLevel=easy`);
+  const reference = page.getByTestId('lesson-problem-reference');
+  const content = reference.getByTestId('lesson-problem-content');
+  const collapse = reference.getByRole('button', { name: 'Thu gọn đề bài', exact: true });
+  const expand = reference.getByRole('button', { name: 'Mở đề bài', exact: true });
+  await expect(reference.getByRole('heading', { name: 'Đề bài', exact: true })).toBeVisible();
+  await expect(content).toContainText(/48.*13/);
+  await expect(collapse.or(expand)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '48', exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('de-bai-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await collapse.click();
+  await expect(content).toHaveCount(0);
+  await expand.click();
+  await expect(content).toBeVisible();
+  await collapse.click();
+  await page.setViewportSize({ width: 1440, height: 880 });
+  await expect(content).toBeVisible();
+  await expect(collapse.or(expand)).toHaveCount(0);
+});
+
 for (const width of [360, 390, 430, 768, 1024, 1280, 1440]) {
   test(`guided lesson keeps current tools fixed and pages hints at ${width}px`, async ({ page, app }, testInfo) => {
     app.realStudent = true;
@@ -540,7 +570,7 @@ for (const width of [360, 390, 430, 768, 1024, 1280, 1440]) {
     await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
     await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
     await expect(page.getByTestId('lesson-problem-content')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Thu gọn đề bài', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Thu gọn đề bài', exact: true })).toHaveCount(width < 768 ? 1 : 0);
     const dock = page.getByTestId('lesson-fixed-tools');
     const area = page.getByTestId('lesson-working-area');
     await stableDock(page, dock, area);
@@ -728,6 +758,7 @@ for (const width of [375, 1440]) test(`lesson reference switches between text an
   if (desktop) await checkGutters('privacy-editor-frame', 'privacy-editor-tools');
   await page.getByRole('checkbox', { name: 'Tôi đã kiểm tra và che thông tin riêng tư trong ảnh' }).click();
   await page.getByRole('button', { name: 'Tiếp tục xem lại' }).click();
+  await expect(page.getByRole('button', { name: /(?:Chọn|Dùng) ảnh khác/ })).toHaveCount(0);
   if (desktop) {
     await sideBySide('crop-canvas', 'crop-tools');
     await checkGutters('crop-canvas', 'crop-tools');
@@ -735,6 +766,23 @@ for (const width of [375, 1440]) test(`lesson reference switches between text an
     await page.getByRole('slider', { name: 'Góc căn thẳng ảnh' }).press('ArrowRight');
     await expect(page.getByRole('slider', { name: 'Góc căn thẳng ảnh' })).toHaveValue('0.1');
     await page.screenshot({ path: info.outputPath('crop.png') });
+  } else {
+    const canvas = await box('crop-canvas');
+    const corner = page.getByLabel('Kéo góc trên trái');
+    const opposite = page.getByLabel('Kéo góc dưới phải');
+    await expect(corner).toBeVisible();
+    const topLeft = await corner.boundingBox();
+    const bottomRight = await opposite.boundingBox();
+    expect(topLeft.x).toBeGreaterThanOrEqual(canvas.x);
+    expect(topLeft.y).toBeGreaterThanOrEqual(canvas.y);
+    expect(bottomRight.x + bottomRight.width).toBeLessThanOrEqual(canvas.x + canvas.width + 1);
+    expect(bottomRight.y + bottomRight.height).toBeLessThanOrEqual(canvas.y + canvas.height + 1);
+    const x = topLeft.x + topLeft.width / 2, y = topLeft.y + topLeft.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 26, y + 24, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await corner.boundingBox()).x).toBeGreaterThan(topLeft.x + 10);
   }
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh' }).click();
   await expect(page).toHaveURL(/\/study\/learning\/math-guide/);
@@ -839,4 +887,314 @@ test('grade library explains unavailable saved-work storage', async ({ page, app
   await expect(page.getByText('Chưa tải được bài đã lưu. Em mở lại trang để thử nhé.', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Toán lớp 5', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Mở bài: / })).toHaveCount(0);
+});
+
+test('printed choices open after teaching and keep the explanation in the solution', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  const source = 'Chữ số 7 trong số thập phân 46,071 có giá trị là: A. 7/10 B. 7 C. 7/100 D. 7/1000';
+  const choices = ['7/10', '7', '7/100', '7/1000'];
+  const guidance = ['Xác định vị trí chữ số 7 ở bên phải dấu phẩy.',
+    'Hàng đầu tiên là phần mười, hàng kế tiếp là phần trăm. Ghép chữ số với giá trị của hàng đó.'];
+  const step = { ...firstStep, title: 'Đọc giá trị theo hàng', question: 'Chữ số 7 có giá trị bao nhiêu?',
+    explanation: 'Đối chiếu với từng phương án.', choices, expression: '', unit: '', solutionSentence: '', guidance };
+  const ready = { sessionId: 'printed-choice-lesson-0001', revision: 0, topic: 'Giá trị theo hàng',
+    goal: 'Đọc giá trị của chữ số trong số thập phân.', outline: [step.title], stepIndex: 0, completed: [],
+    step, status: 'READY', feedback: '', revealedHints: [], hintLevel: 0, hintCount: 2 };
+  app.responses.set('POST /student/tutor/lesson', ({ json }) => json(ready));
+  app.responses.set('POST /student/tutor/lesson/answer', ({ body, json }) => {
+    if (body.answer !== '7/100') return json({ ...ready, status: 'TRY_AGAIN', feedback: 'Em kiểm tra lại vị trí của chữ số.' });
+    return json({ ...ready, revision: 1, stepIndex: 1, step: null, status: 'COMPLETE', hintCount: 0,
+      feedback: 'Em đã xác định đúng hàng.',
+      completed: [{ ...step, answer: '7/100' }], conclusion: 'Đáp số: 7/100. Chọn C.' });
+  });
+
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: source })}`);
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect(page.getByText(/Hàng đầu tiên là phần mười/)).toBeVisible();
+  const choiceButton = (name) => page.getByRole('button', { name, exact: true });
+  for (const choice of choices) await expect(choiceButton(choice)).toHaveCount(0);
+  expect(app.requests.filter(request => request.path === '/student/tutor/lesson/answer')).toHaveLength(0);
+  await choiceButton('Đối chiếu với các phương án').click();
+  await choiceButton('7/10').click();
+  await expect(page.getByTestId('incorrect-answer-feedback')).toBeVisible();
+  await choiceButton('7/100').click();
+  await choiceButton('Xem bài giải').click();
+  await expect(page.getByRole('heading', { name: 'Bài giải' })).toBeVisible();
+  await expect(page.getByText(/Hàng đầu tiên là phần mười/)).toBeVisible();
+  await expect(page.getByText('Chọn C.', { exact: false })).toBeVisible();
+});
+
+test('unit worksheet cards swap, skip, resume, and teach the selected part', async ({ page, app, isMobile }) => {
+  test.setTimeout(65000);
+  app.realStudent = true;
+  lessonFixtures(app);
+  const source = [
+    'Câu 1. Điền số thích hợp vào chỗ trống:',
+    'a) 18 m 36 cm = ................ m',
+    'b) 7 m² 4 dm² = ................ m²',
+    'c) 6 tấn 58 kg = ................ tấn',
+    'd) 4 200 ml = ................ l',
+  ].join('\n');
+  const cases = [
+    ['a', 'm', '18,36', '18 + 36 ÷ 100'],
+    ['b', 'm²', '7,04', '7 + 4 ÷ 100'],
+    ['c', 'tấn', '6,058', '6 + 58 ÷ 1000'],
+    ['d', 'l', '4,2', '4200 ÷ 1000'],
+  ];
+  const steps = cases.map(([label, unit]) => ({
+    kind: 'MATH', title: 'Ý ' + label + ' · Đổi sang ' + unit,
+    question: 'Viết số đo ở ý ' + label + ' theo đơn vị ' + unit + ' dưới dạng số thập phân.',
+    explanation: 'Tìm phần số đo cần đổi để điền vào chỗ trống.', expression: '', choices: [], unit, workExcerpt: '', answerFormat: 'DECIMAL',
+  }));
+  let current = 0, completed = [];
+  const sessionId = () => 'unit-worksheet-browser-' + current;
+  const state = (status = 'READY', feedback = '') => ({
+    sessionId: sessionId(), topic: 'Đổi đơn vị đo', goal: 'Đổi số đo về đơn vị bên phải.',
+    revision: completed.length, outline: [steps[current].title], stepIndex: completed.length,
+    step: completed.length ? null : steps[current], completed, status, feedback,
+    hintCount: completed.length ? 0 : 2, hintLevel: 0, revealedHints: [],
+  });
+  app.responses.set('POST /student/tutor/lesson', ({ body, json }) => {
+    current = 'abcd'.indexOf(body.worksheetPart);
+    expect(body.problemText).toBe(source);
+    expect(current).toBeGreaterThanOrEqual(0);
+    completed = [];
+    return json(state());
+  });
+  app.responses.set('POST /student/tutor/lesson/resume', ({ body, json }) => {
+    expect(body.sessionId).toBe(sessionId());
+    expect(body.problemText).toBe(source);
+    return json(state(completed.length ? 'COMPLETE' : 'READY'));
+  });
+  app.responses.set('POST /student/tutor/lesson/answer', ({ body, json }) => {
+    expect(body.revision).toBe(completed.length);
+    const [label, unit, answer, expression] = cases[current];
+    if (body.answer !== answer) return json(state('TRY_AGAIN', 'Em kiểm tra lại hệ số đổi đơn vị.'));
+    completed.push({ ...steps[current], expression, answer, solutionSentence: 'Số đo ở ý ' + label + ' theo đơn vị ' + unit + ' là:' });
+    return json(state('COMPLETE', 'Em đã kiểm tra đúng bước này.'));
+  });
+  // Optional loopback smoke uses the real tutoring HTTP router. Login and unrelated services stay on fixtures.
+  if (process.env.MATHVISION_TEST_TUTOR_RUNTIME) {
+    const runtime = new URL(process.env.MATHVISION_TEST_TUTOR_RUNTIME);
+    expect(runtime.hostname).toBe('127.0.0.1');
+    for (const suffix of ['', '/answer', '/resume']) {
+      app.responses.set('POST /student/tutor/lesson' + suffix, async ({ body, json }) => {
+        const response = await fetch(runtime.href + '/lesson' + suffix, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Internal-API-Key': 'local-worksheet-fixture' },
+          body: JSON.stringify({ ...body, owner: 'worksheet-browser-' + (isMobile ? 'touch' : 'mouse') }),
+        });
+        return json(await response.json(), response.status);
+      });
+    }
+  }
+
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText: source }));
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  const center = async locator => {
+    await locator.scrollIntoViewIfNeeded();
+    const box = await locator.boundingBox();
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+  };
+  const drag = async (from, to, during) => {
+    const move = async send => {
+      if (during) {
+        const away = { x: from.x, y: 80 };
+        await send(away);
+        await during(away);
+      }
+      const destination = typeof to === 'function' ? await to() : to;
+      await send(destination);
+    };
+    if (isMobile) {
+      const session = await page.context().newCDPSession(page);
+      try {
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+        await move(point => session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] }));
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } finally { await session.detach(); }
+    } else {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await move(point => page.mouse.move(point.x, point.y, { steps: 5 }));
+      await page.mouse.up();
+    }
+  };
+  const tile = label => page.getByRole('button', { name: new RegExp('^Làm ý ' + label) });
+  const order = () => page.locator('[data-worksheet-part]').evaluateAll(nodes => nodes.map(node => node.dataset.worksheetPart));
+  const lifted = page.getByTestId('worksheet-lifted-card');
+  const tray = page.getByTestId('worksheet-remove-target');
+  await expect(tile('c')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Thao tác với ý / })).toHaveCount(0);
+  await expect(tray).toHaveCount(0);
+  await drag(await center(tile('c')), { x: 8, y: 80 });
+  await expect.poll(order).toEqual(['a', 'b', 'c', 'd']);
+  await expect(tile('c')).toHaveCSS('opacity', '1');
+  await drag(await center(tile('c')), await center(tile('a')), async away => {
+    await expect(lifted).toHaveText('Ý c');
+    await expect(lifted).toBeInViewport();
+    await expect(tile('c')).toHaveCSS('opacity', '0');
+    const box = await lifted.boundingBox();
+    const slot = await tile('c').boundingBox();
+    expect(Math.abs(box.width - slot.width)).toBeLessThan(2);
+    expect(Math.abs(box.x + box.width / 2 - away.x)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - away.y)).toBeLessThan(2);
+    await expect.poll(order).toEqual(['a', 'b', 'c', 'd']);
+    await expect(tray).toBeInViewport();
+  });
+  await expect(lifted).toHaveCount(0);
+  await expect(tray).toHaveCount(0);
+  await expect.poll(order).toEqual(['c', 'b', 'a', 'd']);
+  await tile('b').press('Shift+F10');
+  await page.getByRole('button', { name: 'Đổi với ý d' }).press('Enter');
+  await expect.poll(order).toEqual(['c', 'd', 'a', 'b']);
+  await expect(tile('b')).toBeFocused();
+  await drag(await center(tile('b')), () => center(tray), async () => {
+    await expect(tray).toBeInViewport();
+  });
+  await expect(tile('b')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hoàn tác' })).toBeFocused();
+  await page.getByRole('button', { name: 'Hoàn tác' }).click();
+  await expect.poll(order).toEqual(['c', 'd', 'a', 'b']);
+  await expect(tile('b')).toBeFocused();
+  await tile('b').press('Shift+F10');
+  await page.keyboard.press('Escape');
+  await expect(tile('b')).toBeFocused();
+  if (isMobile) {
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await center(tile('b'))] });
+      await page.waitForTimeout(550);
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally { await session.detach(); }
+  } else {
+    await tile('b').click({ button: 'right' });
+  }
+  await page.getByRole('button', { name: 'Bỏ ý này', exact: true }).click();
+  if (isMobile) await tile('c').tap();
+  else await tile('c').click();
+
+  const reference = page.getByTestId('lesson-problem-reference');
+  const content = reference.getByTestId('lesson-problem-content');
+  const handle = reference.getByRole('separator', { name: 'Đổi chiều cao khung đề' });
+  const bodyHeight = () => content.evaluate(element => element.clientHeight);
+  const adjust = async distance => {
+    const from = await center(handle);
+    await drag(from, { ...from, y: from.y + distance });
+  };
+  await expect(content).toContainText('7 m');
+  if (isMobile) {
+    await expect(handle).toBeVisible();
+    const initial = await bodyHeight();
+    await adjust(-54);
+    await expect.poll(bodyHeight).toBeLessThan(initial);
+    const smaller = await bodyHeight();
+    await adjust(58);
+    await expect.poll(bodyHeight).toBeGreaterThan(smaller);
+    await handle.press('Home');
+    await expect.poll(bodyHeight).toBeLessThanOrEqual(64);
+    await expect.poll(() => content.evaluate(element => {
+      element.scrollTop = element.scrollHeight;
+      return element.scrollTop;
+    })).toBeGreaterThan(0);
+    await reference.getByRole('button', { name: 'Đọc toàn bộ đề bài' }).click();
+    await expect(page.getByRole('heading', { name: 'Toàn bộ đề bài' })).toBeVisible();
+    await page.getByRole('button', { name: 'Đóng Toàn bộ đề bài' }).click();
+    if (isMobile) await handle.tap();
+    else await handle.press('End');
+    await expect.poll(bodyHeight).toBeGreaterThan(smaller);
+  } else {
+    await expect(handle).toHaveCount(0);
+    await expect(content).toHaveCSS('overflow-y', 'visible');
+  }
+
+  const response = page.getByRole('textbox', { name: 'Câu trả lời của em' });
+  const check = page.getByRole('button', { name: 'Kiểm tra bước này' });
+  await expect(response).toHaveAttribute('inputmode', 'decimal');
+  await response.fill('6,58');
+  await page.reload();
+  await expect(response).toHaveValue('6,58');
+  await check.click();
+  await expect(page.getByTestId('incorrect-answer-feedback')).toBeVisible();
+  for (const index of [2, 3, 0]) {
+    const [label, unit, answer] = cases[index];
+    await expect(page.getByText('Viết số đo ở ý ' + label + ' theo đơn vị ' + unit + ' dưới dạng số thập phân.', { exact: true })).toBeVisible();
+    await response.fill(answer);
+    await check.click();
+    await page.getByRole('button', { name: 'Xem bài giải', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Bài giải', exact: true })).toBeVisible();
+    await expect(page.getByText(new RegExp('= ' + answer))).toBeVisible();
+    if (label !== 'a') await page.getByRole('button', { name: 'Làm ý tiếp theo', exact: true }).click();
+  }
+  await expect(page.getByRole('button', { name: 'Làm ý tiếp theo', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dừng tại đây', exact: true }).click();
+  await page.reload();
+  await expect(page.getByText('Đã làm 3/4 ý. Bỏ qua 1 ý.')).toBeVisible();
+  await page.getByRole('button', { name: 'Học tiếp', exact: true }).click();
+  await expect(tile('c')).toHaveAccessibleName('Làm ý c · Đã xong');
+  await expect(tile('b')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Hoàn tác', exact: true }).click();
+  await expect.poll(order).toEqual(['c', 'd', 'a', 'b']);
+  await expect(tile('c')).toHaveAccessibleName('Làm ý c · Đã xong');
+  await expect(tile('b')).toBeFocused();
+});
+
+test('skipped worksheet cards can all be restored individually or together after resuming', async ({ page, app }) => {
+  app.realStudent = true;
+  const source = [
+    'Câu 1. Điền số thích hợp vào chỗ trống:',
+    'a) 18 m 36 cm = ... m',
+    'b) 7 m² 4 dm² = ... m²',
+    'c) 6 tấn 58 kg = ... tấn',
+  ].join('\n');
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText: source }));
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  const tile = label => page.getByRole('button', { name: 'Làm ý ' + label, exact: true });
+  const order = () => page.locator('[data-worksheet-part]').evaluateAll(nodes => nodes.map(node => node.dataset.worksheetPart));
+  const undo = page.getByRole('button', { name: 'Hoàn tác', exact: true });
+  const undoAll = page.getByRole('button', { name: 'Hoàn tác tất cả', exact: true });
+  const remove = async label => {
+    await tile(label).press('Shift+F10');
+    await page.getByRole('button', { name: 'Bỏ ý này', exact: true }).press('Enter');
+    await expect(tile(label)).toHaveCount(0);
+    await expect(undo).toBeFocused();
+  };
+  const pause = page.getByRole('button', { name: 'Dừng tại đây', exact: true });
+  const resume = page.getByRole('button', { name: 'Học tiếp', exact: true });
+
+  await tile('a').press('Shift+F10');
+  await page.getByRole('button', { name: 'Đổi với ý c', exact: true }).press('Enter');
+  await expect.poll(order).toEqual(['c', 'b', 'a']);
+  for (const label of ['c', 'a', 'b']) await remove(label);
+
+  await pause.click();
+  await resume.click();
+  await expect(undoAll).toBeVisible();
+  await pause.click();
+  await page.reload();
+  await resume.click();
+  await expect.poll(order).toEqual([]);
+
+  for (const [label, restoredOrder] of [['b', ['b']], ['a', ['b', 'a']], ['c', ['c', 'b', 'a']]]) {
+    await undo.press('Enter');
+    await expect.poll(order).toEqual(restoredOrder);
+    await expect(tile(label)).toBeFocused();
+  }
+  await expect(undo).toHaveCount(0);
+
+  for (const label of ['c', 'a', 'b']) await remove(label);
+  await pause.click();
+  await page.reload();
+  await resume.click();
+  await undoAll.click();
+  await expect.poll(order).toEqual(['c', 'b', 'a']);
+  await expect(tile('b')).toBeFocused();
+  await expect(undoAll).toHaveCount(0);
 });

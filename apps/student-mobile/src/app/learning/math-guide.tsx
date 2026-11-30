@@ -1,6 +1,6 @@
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { isCompactStudentWeb, isDesktopStudentWeb, isWideDesktopStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { ScrollViewInstance, TextInputInstance, ViewInstance } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -30,6 +30,8 @@ import { ProblemSummary } from '../../features/tutoring/ProblemSummary';
 import { StudentWorkReview, type WorkReviewCheckpoint } from '../../features/tutoring/StudentWorkReview';
 import { WorkReviewPreparation } from '../../features/tutoring/WorkReviewPreparation';
 import { QuestionPicker } from '../../features/tutoring/QuestionPicker';
+import { WorksheetCards } from '../../features/tutoring/WorksheetCards';
+import { combineUnitWorksheet, restoreWorksheet, unitWorksheetParts, type WorksheetProgress } from '../../features/tutoring/unitWorksheet';
 import { sourceClarification } from '../../features/tutoring/sourceClarification';
 import { LessonListening } from '../../features/tutoring/LessonListening';
 import { LessonCalculation } from '../../features/tutoring/LessonCalculation';
@@ -81,6 +83,15 @@ function startsWithFraction(step: LessonResponse['step']) {
   return step?.answerFormat === 'FRACTION' || (!!step && !step.answerFormat && (step.unit === 'phần' || /phân số|mấy phần/i.test(step.question)));
 }
 
+function LessonDockPlacement({ columns, photo = false, children }: {
+  columns: boolean; photo?: boolean; children: React.ReactNode;
+}) {
+  return columns ? <View style={[styles.desktopLessonColumns, photo && styles.desktopPhotoColumns]}>
+    <View style={styles.desktopSource} />
+    <View style={styles.flex}>{children}</View>
+  </View> : children;
+}
+
 function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
@@ -105,16 +116,23 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
     setIndex(next);
   };
   const returnToLesson = () => router.replace({ pathname: '/(tabs)/lessons', params: { lesson: example.lessonId } });
-  const reference = <LessonProblem problem={example.problem} sidePanel={desktop} />;
+  const dockId = useId();
+  const inlineReference = Platform.OS === 'web' && !isCompactStudentWeb(width) && !desktop;
+  const reference = <LessonProblem problem={example.problem} sidePanel={desktop} dockId={dockId} />;
+  const contentStyle = [styles.content, styles.webContent, spacious && styles.contentWide, desktop && styles.desktopContent];
+  const WorkColumn = desktop ? View : React.Fragment;
   return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.header, spacious && styles.headerWide]}>
       <AppHeader title={example.level === 'easy' ? 'Ví dụ dễ' : 'Ví dụ nâng cao'} showBack backFallback="/(tabs)/lessons" />
     </View>
     <View style={[styles.learningBody, spacious && styles.learningBodyWide]}>
-      {desktop && <ScrollView testID="guide-source-panel" style={styles.desktopSource} contentContainerStyle={styles.desktopSourceContent}>{reference}</ScrollView>}
       <View style={styles.flex}>
-        {!desktop && <View style={styles.reference}>{reference}</View>}
-        <ScrollView ref={scroll} testID="lesson-working-area" contentContainerStyle={[styles.content, styles.webContent, spacious && styles.contentWide, desktop && styles.desktopContent]}>
+        {!desktop && !inlineReference && <View style={styles.reference}>{reference}</View>}
+        <ScrollView ref={scroll} testID={desktop ? 'lesson-workspace-scroll' : 'lesson-working-area'}
+          contentContainerStyle={desktop ? styles.desktopLessonColumns : contentStyle}>
+          {desktop && <View testID="guide-source-panel" style={[styles.desktopSource, styles.desktopSourceContent]}>{reference}</View>}
+          <WorkColumn {...(desktop ? { testID: 'lesson-working-area', style: [...contentStyle, styles.desktopWorkColumn] } : {})}>
+          {inlineReference && reference}
           <View style={styles.progressRow}>
             <View style={styles.rail} accessibilityRole="progressbar" accessibilityLabel="Tiến trình ví dụ"
               accessibilityValue={{ min: 0, max: example.steps.length, now: index + (correct ? 1 : 0) }}>
@@ -148,8 +166,10 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
               <AppButton title="Về bài học" onPress={returnToLesson} />
             </>}
           </View>
+          </WorkColumn>
         </ScrollView>
-        <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools">
+        <LessonDockPlacement columns={desktop}>
+        <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools" nativeID={dockId}>
           <View style={styles.tools}>
             {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'help-circle-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const)
               .map(([value, icon, label]) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={label}
@@ -159,6 +179,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
               </Pressable>)}
           </View>
         </View>
+        </LessonDockPlacement>
       </View>
     </View>
     {tool && <LessonSheet compact title={{ audio: 'Nghe giảng', ask: 'Gợi ý cách làm', menu: 'Em cần gì thêm?' }[tool]} onClose={() => setTool(undefined)}>
@@ -235,6 +256,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   checkpoint: MathGuideCheckpoint | null; checkpointScope: string | null; checkpointRoute: string;
 }) {
   const router = useRouter();
+  const dockId = useId();
   const { width, height, fontScale } = useWindowDimensions();
   const spacious = width >= 1100 && fontScale <= 1.3;
   const desktop = spacious && isWideDesktopStudentWeb(width);
@@ -261,14 +283,31 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [quizPreparationKey] = useState(() => checkpoint?.quizPreparationKey || context?.quizPreparationKey || submissionId());
   const sourceIssue = sourceClarification(problem);
   const needsSourceClarification = sourceIssue !== null;
-  useQuizPreparation(quizPreparationKey, problem, problemConfirmed && !needsSourceClarification);
+  const worksheetParts = useMemo(() => Platform.OS === 'web' && !work.trim() ? unitWorksheetParts(problem) : [], [problem, work]);
+  const [worksheetDraft, setWorksheetDraft] = useState(() => checkpoint?.worksheet
+    ? { problem, progress: restoreWorksheet(worksheetParts, checkpoint.worksheet) } : null);
+  const worksheet = useMemo(() => worksheetParts.length
+    ? worksheetDraft?.problem === problem ? worksheetDraft.progress : restoreWorksheet(worksheetParts)
+    : null, [problem, worksheetDraft, worksheetParts]);
+  const updateWorksheet = (progress: WorksheetProgress) => setWorksheetDraft({ problem, progress });
+  useQuizPreparation(quizPreparationKey, problem, !worksheet && problemConfirmed && !needsSourceClarification);
   const [workConfirmed, setWorkConfirmed] = useState(checkpoint?.workConfirmed ?? (context?.workConfirmed === true));
   const [lesson, setLesson] = useState<LessonResponse | null>(null);
+  const acceptLesson = (result: LessonResponse) => {
+    setLesson(result);
+    if (!worksheet || result.status !== 'COMPLETE') return;
+    setWorksheetDraft(current => {
+      const progress = current?.problem === problem ? current.progress : null;
+      if (!progress?.active || progress.completed.includes(progress.active)) return current;
+      return { problem, progress: { ...progress, completed: [...progress.completed, progress.active] } };
+    });
+  };
   const [summaryStage, setSummaryStage] = useState<'summary' | 'solving' | undefined>();
   const [preparationPaused, setPreparationPaused] = useState(false);
   const [preparationCountdown, setPreparationCountdown] = useState<{ lesson: LessonResponse | null; remaining: number }>({ lesson: null, remaining: 0 });
   const [preparationPoll, setPreparationPoll] = useState(0);
   const [attempt, setAttempt] = useState('');
+  const [openedChoiceStep, setOpenedChoiceStep] = useState<string>();
   const [questionDraft,setQuestionDraft]=useState('');
   const [answerEdited, setAnswerEdited] = useState(false);
   const [hintPage, setHintPage] = useState(0);
@@ -343,7 +382,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           setHintPage(Math.min(checkpoint.hintPage, Math.max(0, (result.revealedHints?.length ?? 1) - 1)));
           setAnswerEdited(checkpoint.answerEdited);
         }
-        setLesson(result);
+        acceptLesson(result);
         setSummaryStage(result.revision === saved.revision ? saved.summaryStage
           : result.understandingSteps === 3 && result.stepIndex === 3 ? 'summary' : undefined);
         setFractionInput(asFraction);
@@ -369,13 +408,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[owner]);
   useEffect(()=>{
-    if(restoring||!lesson||!owner||editing)return;
+    if(restoring||!lesson||!owner||editing||worksheet)return;
     const row:LearningProgress={version:1,at:Date.now(),lessonId,sessionId:lesson.sessionId,revision:lesson.revision,stepIndex:lesson.stepIndex,
       problemText:problem,workText:work,attempt:reviewedStep?.studentAnswer||attempt,question:questionDraft,reviewing:!!reviewedStep,completedAnswers:submittedAnswers,summaryStage};
     progressDraft.current=row;
     const timer=setTimeout(()=>{void saveLearningProgress(owner,row).catch(()=>setProgressNotice('Chưa lưu được tiến độ trên thiết bị. Em dùng nút lưu bài nhé.'));},350);
     return()=>clearTimeout(timer);
-  },[owner,restoring,lesson,lessonId,problem,work,attempt,reviewedStep,editing,questionDraft,submittedAnswers,summaryStage]);
+  },[owner,restoring,lesson,lessonId,problem,work,attempt,reviewedStep,editing,questionDraft,submittedAnswers,summaryStage,worksheet]);
   useEffect(()=>{
     const flush=()=>{const row=progressDraft.current;if(row&&owner)void saveLearningProgress(owner,row).catch(()=>{});};
     const listener=AppState.addEventListener('change',state=>{if(state!=='active')flush();});
@@ -402,24 +441,25 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       workPhoto: !!imageUri && workImage === imageUri, editing, reviewStarted, reviewFocused,
       progress, historyIndex, hintOpen, hintPage, fractionInput, answerEdited, pendingAnswer: attempt, savedToHistory: saved,
       workReview: workReviewCheckpoint, answerModeDrafts: lesson ? answerModeDrafts.current : undefined,
+      worksheet: worksheet ?? undefined,
     });
     if (!savedCheckpoint) setProgressNotice('Chưa lưu được tiến độ trên thiết bị. Em dùng nút lưu bài nhé.');
   }, [restoring, checkpointScope, checkpointRoute, owner, lesson, lessonId, quizPreparationKey, reading, problem, work,
     workLines, problemConfirmed, sourceNeedsReview, workConfirmed, workImageCurrent, uncertainWork,
     imageUri, problemImage, workImage, editing, reviewStarted, reviewFocused, attempt, questionDraft, reviewedStep,
-    submittedAnswers, summaryStage, historyIndex, hintOpen, hintPage, fractionInput, answerEdited, saved, workReviewCheckpoint]);
+    submittedAnswers, summaryStage, historyIndex, hintOpen, hintPage, fractionInput, answerEdited, saved, workReviewCheckpoint, worksheet]);
   const calculationPosition = useRef(0);
   const lessonPosition = useRef(0);
   const invalidPhoto = reading && ['MULTIPLE', 'UNREADABLE'].includes(reading.kind);
   const preparationWork = workConfirmed && !work.includes('[?]') ? work : '';
   useEffect(() => {
-    if (!owner || restoring || lesson || editing || busy || invalidPhoto || work || needsSourceClarification || (sourceNeedsReview && !problemConfirmed) || problem.trim().length < 3 || problem.includes('[?]')) return;
+    if (!owner || restoring || lesson || editing || busy || invalidPhoto || work || worksheet || needsSourceClarification || (sourceNeedsReview && !problemConfirmed) || problem.trim().length < 3 || problem.includes('[?]')) return;
     const abort = new AbortController();
     // Private preparation starts while the pupil reviews the transcription.
     // It returns no lesson; the normal Start action still requires confirmation.
     void TutorService.prepareLesson(problem.trim(), preparationWork, abort.signal).catch(() => {});
     return () => abort.abort();
-  }, [owner, restoring, problem, preparationWork, work, editing, invalidPhoto, lesson, busy, needsSourceClarification, sourceNeedsReview, problemConfirmed]);
+  }, [owner, restoring, problem, preparationWork, work, worksheet, editing, invalidPhoto, lesson, busy, needsSourceClarification, sourceNeedsReview, problemConfirmed]);
   const divisionLines = workLines.filter(line => line.division);
   const divisionLine = !invalidPhoto && divisionLines.length === 1 ? divisionLines[0] : null;
   const division = divisionLine?.division;
@@ -466,6 +506,18 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const validAttempt = !!attempt.trim() && (!fractionInput || /^-?\d+\/[1-9]\d*$/.test(attempt));
   const summaryVisible = !!lesson && summaryStage === 'summary' && !viewingHistory && !editing;
   const solutionVisible = lesson?.status === 'COMPLETE' && !displayedReview && !step && !editing && !viewingHistory;
+  const activePartIndex = worksheet?.active ? worksheet.order.indexOf(worksheet.active) : -1;
+  const nextPart = worksheet && activePartIndex >= 0
+    ? [...worksheet.order.slice(activePartIndex + 1), ...worksheet.order.slice(0, activePartIndex)]
+      .find(label => !worksheet.completed.includes(label))
+    : undefined;
+  const skippedParts = worksheet ? worksheetParts.filter(part =>
+    !worksheet.order.includes(part.label) && !worksheet.completed.includes(part.label)).length : 0;
+  const choiceStep = lesson && step?.kind === 'MATH' && step.choices.length && step.guidance?.length
+    ? `${lesson.sessionId}:${lesson.stepIndex}` : undefined;
+  const teachBeforeChoices = choiceStep !== undefined && openedChoiceStep !== choiceStep
+    && !lesson?.completed.some(item => item.kind !== 'UNDERSTAND') && lesson?.status !== 'TRY_AGAIN';
+  const workedSteps = lesson?.completed.filter(item => item.expression) ?? [];
   const narrationParts = summaryVisible && lesson?.summary ? ['Đề bài đã cho.', ...lesson.summary.givens, 'Điều cần tìm.', lesson.summary.question]
     : displayedReview ? completedNarration([displayedReview]) : step ? stepNarration(step, visibleHint)
     : lesson ? completedNarration(lesson.completed.filter(item => item.kind !== 'UNDERSTAND')) : [];
@@ -603,7 +655,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const retryPreparation = () => {
     if (!lesson || preparationRetrySeconds > 0) return;
     void run('answer', signal => TutorService.lessonPreparation(lesson, true, signal), result => {
-      setLesson(result); setPreparationPaused(false);
+      acceptLesson(result); setPreparationPaused(false);
       setPreparationPoll(value => value + 1);
       setFractionInput(startsWithFraction(result.step));
     });
@@ -618,6 +670,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       recognitionDraftStore.updateDraft({ processingStarted: false, recoveredAfterReload: false });
       // The Web checkpoint stores text only; the existing masked-photo store retains the preview.
       if (Platform.OS !== 'web') void imageDraftPersistence.complete();
+      const combined = Platform.OS === 'web' && context?.purpose !== 'ADD_WORK' && result.kind === 'MULTIPLE'
+        && result.questions && combineUnitWorksheet(result.questions);
+      if (combined) {
+        result = { kind: 'PROBLEM', problemText: combined, lines: [], needsProblem: false,
+          problemNeedsReview: result.questions?.some(question => question.uncertain) };
+      }
       setReading(result); setLesson(null);
       if (['MULTIPLE', 'UNREADABLE'].includes(result.kind)) return;
       const workRead = result.kind === 'WORK' || result.kind === 'MIXED';
@@ -659,19 +717,34 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     } else recognitionDraftStore.clearDraft();
     router.push({ pathname: '/camera' as any, params: { mode: 'MATH_TUTOR' } });
   };
-  const start = () => {
-    if (restoring || needsSourceClarification || problem.trim().length < 3 || problem.includes('[?]') || !problemConfirmed) return;
+  const start = (part?: string) => {
+    if (restoring || running.current || needsSourceClarification || problem.trim().length < 3 || problem.includes('[?]') || !problemConfirmed) return;
+    const selected = worksheetParts.find(item => item.label === (part ?? worksheet?.active));
+    if (worksheet && (!selected || !worksheet.order.includes(selected.label))) return;
     resumeProgress.current = null;
+    if (worksheet && selected) {
+      updateWorksheet({ ...worksheet, active: selected.label, paused: false });
+      setLesson(null);
+    }
     setTool(null);
     Keyboard.dismiss();
     const confirmedWork = workConfirmed && !work.includes('[?]') ? work : '';
     void run('lesson', signal => TutorService.startLesson(problem, confirmedWork,
-      { problemConfirmed, workConfirmed: !!confirmedWork, guidedUnderstanding: true, startWithReading: true }, signal), result => {
+      { problemConfirmed, workConfirmed: !!confirmedWork, guidedUnderstanding: true, startWithReading: true,
+        ...(selected ? { worksheetPart: selected.label } : {}) }, signal), result => {
       setProgressNotice('');
-      setLesson(result); setSummaryStage(undefined); setReviewedStep(null); setHistoryIndex(null); setSubmittedAnswers([]); setAttempt(''); setAnswerEdited(false); setAnswerModeNotice(''); setSaved(false);
+      acceptLesson(result); setSummaryStage(undefined); setReviewedStep(null); setHistoryIndex(null); setSubmittedAnswers([]); setAttempt(''); setAnswerEdited(false); setAnswerModeNotice(''); setSaved(false);
       setFractionInput(startsWithFraction(result.step));
       setHintPage(0); setHintOpen(false); setFocusedChoice(null);
     });
+  };
+  const leaveWorksheetPart = (paused: boolean) => {
+    if (!worksheet) return;
+    cancel();
+    resumeProgress.current = null;
+    setLesson(null); setTool(null); setReviewedStep(null); setAttempt(''); setHistoryIndex(null);
+    updateWorksheet({ ...worksheet, active: null, paused });
+    requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }));
   };
   const onHasSolution = () => {
     if (busy || expired || restoring || problem.includes('[?]') || work.includes('[?]') || sourceClarification(problem)) return;
@@ -707,7 +780,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         const previous = index === lesson.stepIndex ? lesson.step : lesson.completed[index];
         return !item.question && previous?.question ? { ...item, question: previous.question, choices: previous.choices || [] } : item;
       });
-      setLesson({ ...result, completed });
+      acceptLesson({ ...result, completed });
       setAnswerEdited(false);
       if (hint && result.status === 'HINT' && result.revealedHints?.length) {
         setHintPage(result.revealedHints.length - 1);
@@ -742,7 +815,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     resumeProgress.current = null;
     setWorkReviewCheckpoint(null);
     cancel(); setError(''); setEditing(field); setLesson(null); setSaved(false); setReviewFocused(false); setReviewStarted(false);
-    if (field === 'problem') setProblemConfirmed(false); else { setWorkConfirmed(false); setWorkLines([]); setWorkImageCurrent(false); }
+    if (field === 'problem') { setProblemConfirmed(false); setWorksheetDraft(null); }
+    else { setWorkConfirmed(false); setWorkLines([]); setWorkImageCurrent(false); }
   };
   const sourceRows = workReviewLines(work);
   // A changed/flattened transcription cannot reuse physical boxes from an older image reading.
@@ -757,7 +831,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     if (lesson?.revealedHints != null) { answer('', true); return; }
     if (!lesson) return;
     void run('hint', signal => TutorService.resumeLesson(lesson.sessionId, problem, signal), result => {
-      setLesson(result);
+      acceptLesson(result);
       setFractionInput(startsWithFraction(result.step));
       if (result.revealedHints == null || !result.hintCount) {
         setFailedTask('hint');
@@ -820,7 +894,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           {workImage && workImage !== problemImage ? <View style={[styles.photoCard, desktop && styles.desktopPhotoCard]}><Image source={{ uri: workImage }} style={[styles.photo, desktopSourcePhoto]} resizeMode="contain" accessibilityLabel={workImageCurrent ? 'Ảnh bài em đã làm' : 'Ảnh bài làm trước khi sửa bằng chữ'} /><Text style={styles.caption}>{workImageCurrent ? 'Bài em làm' : 'Ảnh trước khi sửa'}</Text></View> : null}
         </View>;
   const problemReference = lesson && !editing && problem ? <LessonProblem key={lesson.sessionId} problem={problem} imageUri={problemImage}
-    sidePanel={desktop} onEdit={() => { setTool(null); edit('problem'); }} /> : null;
+    sidePanel={desktop} dockId={!keyboardVisible ? dockId : undefined} onEdit={() => { setTool(null); edit('problem'); }} /> : null;
+  const problemColumns = desktop && !!problemReference;
+  const inlineReference = web && !isCompactStudentWeb(width) && !desktop;
+  const guideContentStyle = [styles.content, web && styles.webContent, spacious && styles.contentWide,
+    desktop && styles.desktopContent, photoWorkspace && styles.workspaceContent];
+  const WorkColumn = problemColumns ? View : React.Fragment;
+  const revealAnswerInput = problemColumns ? undefined : () => scroll.current?.scrollToEnd({ animated: true });
   const raisedReading = desktop && photoWorkspace && preparing === 'read';
   if (preparing) return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.preparing, photoWorkspace && styles.workspaceInsets, raisedReading && styles.desktopReading]}
@@ -848,11 +928,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       rightAccessibilityLabel="Mở máy tính bỏ túi" onRightPress={() => setCalculatorOpen(true)} /></View>
     {!useTopbarCalculator && <PocketCalculator visible={calculatorOpen} onClose={() => setCalculatorOpen(false)} />}
     <View style={[styles.learningBody, spacious && styles.learningBodyWide, photoWorkspace && styles.workspaceBody]}>
-    {desktop && (problemReference || sourcePhotos) ? <ScrollView testID="guide-source-panel" style={styles.desktopSource}
+    {desktop && !problemColumns && sourcePhotos ? <ScrollView testID="guide-source-panel" style={styles.desktopSource}
       contentContainerStyle={styles.desktopSourceContent} keyboardShouldPersistTaps="handled">
-      {problemReference || sourcePhotos}
+      {sourcePhotos}
     </ScrollView> : null}
-    {!desktop && spacious && lesson ? <ScrollView style={styles.lessonSidebar} contentContainerStyle={styles.lessonSidebarContent} showsVerticalScrollIndicator={false}>
+    {!desktop && spacious && lesson ? <ScrollView style={styles.lessonSidebar} contentContainerStyle={styles.lessonSidebarContent} showsVerticalScrollIndicator={web}>
       <Text style={styles.sidebarEyebrow}>HÀNH TRÌNH CỦA EM</Text><Text style={styles.sidebarTitle}>Hiểu từng bước</Text>
       {lesson.outline.map((title, index) => <View key={`${index}:${title}`} style={[styles.outlineRow, index === visibleStepIndex && styles.outlineCurrent]} accessible
         accessibilityLabel={`Bước ${index + 1}: ${title}. ${viewingHistory && index === visibleStepIndex ? 'Đang xem lại' : index < lesson.stepIndex ? 'Đã hoàn thành' : index === lesson.stepIndex ? 'Đang học' : 'Sắp tới'}`}>
@@ -862,8 +942,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       <AppIllustration source={MASCOT} style={styles.sidebarMascot} accessible={false} /><Text style={styles.sidebarCaption}>Cứ thử từng ý nhỏ. Robot luôn ở đây cùng em.</Text>
     </ScrollView> : null}
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      {!desktop && problemReference ? <View style={[styles.reference, spacious && styles.referenceWide]}>{problemReference}</View> : null}
-      <ScrollView ref={scroll} testID="lesson-working-area" contentContainerStyle={[styles.content, Platform.OS === 'web' && styles.webContent, spacious && styles.contentWide, desktop && styles.desktopContent, photoWorkspace && styles.workspaceContent]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      {!desktop && !inlineReference && problemReference ? <View style={[styles.reference, spacious && styles.referenceWide]}>{problemReference}</View> : null}
+      <ScrollView ref={scroll} testID={problemColumns ? 'lesson-workspace-scroll' : 'lesson-working-area'}
+        contentContainerStyle={problemColumns ? [styles.desktopLessonColumns, photoWorkspace && styles.desktopPhotoColumns] : guideContentStyle}
+        keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={web || problemColumns}>
+        {problemColumns ? <View testID="guide-source-panel" style={[styles.desktopSource, styles.desktopSourceContent]}>{problemReference}</View> : null}
+        <WorkColumn {...(problemColumns ? { testID: 'lesson-working-area', style: [...guideContentStyle, styles.desktopWorkColumn] } : {})}>
+        {inlineReference && problemReference}
         {restoring?<Text accessibilityLiveRegion="polite" style={styles.caption}>Đang kiểm tra bài đang học…</Text>:progressNotice?<Text accessibilityLiveRegion="polite" style={styles.caption}>{progressNotice}</Text>:null}
         {reviewFocused && !lesson ? <Pressable accessibilityRole="button" accessibilityLabel="Xem lại đề và bài làm" style={styles.reviewBack} onPress={() => setReviewFocused(false)}>
           <Ionicons name="chevron-back" size={18} color={COLORS.primaryDark} /><Text style={styles.link}>Xem lại đề và bài làm</Text></Pressable> : null}
@@ -984,11 +1069,24 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <Text style={[styles.body, styles.flex]}>Em đã kiểm tra đề bài và các số</Text>
             </Pressable>
           </> : null}
-          {problem.includes('[?]') ? <Text style={styles.error}>Có dữ kiện chưa rõ. Em chỉnh lại chỗ đánh dấu trước nhé.</Text> : !lesson && !busy ? (
+          {worksheet && problemConfirmed && !needsSourceClarification ? (
+            worksheet.paused ? <View style={styles.hintCard}>
+              <Text style={styles.question}>Em đã dừng ở đây</Text>
+              <Text style={styles.body}>Đã làm {worksheet.completed.length}/{worksheetParts.length} ý.
+                {skippedParts ? ' Bỏ qua ' + skippedParts + ' ý.' : ''}</Text>
+              <AppButton title="Học tiếp" variant="secondary" onPress={() => updateWorksheet({ ...worksheet, paused: false })} />
+              <AppButton title="Về trang chủ" variant="ghost" onPress={() => router.replace('/(tabs)')} />
+            </View> : <>
+              <WorksheetCards parts={worksheetParts} progress={worksheet} disabled={!!busy || restoring || expired}
+                onChange={updateWorksheet} onChoose={start} />
+              {!worksheet.order.length ? <AppButton title="Dừng tại đây" variant="secondary" onPress={() => leaveWorksheetPart(true)} /> : null}
+              <AppButton title="Bài đã làm" variant="ghost" onPress={onHasSolution} disabled={restoring || expired || !!busy} />
+            </>
+          ) : problem.includes('[?]') ? <Text style={styles.error}>Có dữ kiện chưa rõ. Em chỉnh lại chỗ đánh dấu trước nhé.</Text> : !lesson && !busy ? (
             <View style={styles.actionButtons}>
               <AppButton
                 title="Bắt đầu từng bước"
-                onPress={start}
+                onPress={() => start()}
                 disabled={!!sourceIssue || restoring || expired || !!invalidPhoto || !problemConfirmed}
               />
               <AppButton
@@ -1113,8 +1211,14 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
                 ? () => hintPage < hintPages.length - 1 ? setHintPage(value => value + 1) : answer('', true) : undefined}
               onClose={() => setHintOpen(false)}
               onExplain={step.kind === 'UNDERSTAND' || showCalculation ? () => setTool('hint') : undefined} /> : null}
-            {!visibleHint && step.kind !== 'UNDERSTAND' && step.explanation ? <MathText style={styles.stepNoteText}>{step.explanation}</MathText> : null}
-            {step.choices.length ? step.choices.map((choice, index) => <Pressable key={choice} ref={index === 0 ? firstChoice : undefined} accessibilityRole="button" accessibilityLabel={choice} disabled={!!busy || expired}
+            {!visibleHint && step.kind !== 'UNDERSTAND' && (step.choices.length && step.guidance?.length
+              ? step.guidance.map((part, index) => <MathText key={index} style={styles.stepNoteText}>{part}</MathText>)
+              : step.explanation ? <MathText style={styles.stepNoteText}>{step.explanation}</MathText> : null)}
+            {teachBeforeChoices ? <AppButton title="Đối chiếu với các phương án" style={styles.stepButton}
+              disabled={!!busy || expired} onPress={() => {
+                setOpenedChoiceStep(choiceStep);
+                if (Platform.OS === 'web') requestAnimationFrame(() => firstChoice.current?.focus());
+              }} /> : step.choices.length ? step.choices.map((choice, index) => <Pressable key={choice} ref={index === 0 ? firstChoice : undefined} accessibilityRole="button" accessibilityLabel={choice} disabled={!!busy || expired}
               aria-pressed={attempt === choice} accessibilityState={Platform.OS === 'web' ? { disabled: !!busy || expired } : { selected: attempt === choice, disabled: !!busy || expired }}
               accessibilityHint={attempt === choice && lesson.status === 'TRY_AGAIN' && !answerEdited ? 'Em vừa chọn đáp án này. Chưa đúng, em có thể chọn lại.' : undefined}
               onFocus={() => setFocusedChoice(choice)} onBlur={() => setFocusedChoice(null)}
@@ -1139,13 +1243,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <View style={styles.answerRow}>
               {fractionInput ? <View style={styles.fractionAnswer}>
                 <TextInput ref={answerInput} style={styles.fractionNumber} accessibilityLabel="Tử số câu trả lời" value={attempt.split('/')[0]} keyboardType="numeric" maxLength={13}
-                  placeholder="Tử số" editable={!busy && !expired} onFocus={() => scroll.current?.scrollToEnd({ animated: true })} onChangeText={value => changeAttempt(`${value}/${attempt.split('/')[1] || ''}`)} />
+                  placeholder="Tử số" editable={!busy && !expired} onFocus={revealAnswerInput} onChangeText={value => changeAttempt(`${value}/${attempt.split('/')[1] || ''}`)} />
                 <View style={styles.fractionBar} />
                 <TextInput style={styles.fractionNumber} accessibilityLabel="Mẫu số câu trả lời" value={attempt.split('/')[1] || ''} keyboardType="number-pad" maxLength={12}
-                  placeholder="Mẫu số" editable={!busy && !expired} aria-invalid={fractionDenominator === '0'} onFocus={() => scroll.current?.scrollToEnd({ animated: true })}
+                  placeholder="Mẫu số" editable={!busy && !expired} aria-invalid={fractionDenominator === '0'} onFocus={revealAnswerInput}
                   onChangeText={value => changeAttempt(`${attempt.split('/')[0]}/${value}`)} onSubmitEditing={() => answer(attempt)} />
               </View> : <TextInput ref={answerInput} style={styles.numberInput} accessibilityLabel="Câu trả lời của em" value={attempt} onChangeText={changeAttempt} keyboardType={step.answerFormat === 'INTEGER' ? 'numeric' : 'decimal-pad'}
-                maxLength={30} placeholder="Em tính được…" placeholderTextColor={COLORS.textMuted} editable={!busy && !expired} onFocus={() => scroll.current?.scrollToEnd({ animated: true })} onSubmitEditing={() => answer(attempt)} />
+                maxLength={30} placeholder="Em tính được…" placeholderTextColor={COLORS.textMuted} editable={!busy && !expired} onFocus={revealAnswerInput} onSubmitEditing={() => answer(attempt)} />
               }
               {step.unit && !(fractionInput && step.unit === 'phần') ? <Text style={styles.unit}>{step.unit}</Text> : null}
               </View>
@@ -1163,24 +1267,41 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <AppButton title="Thử lại" variant="ghost" onPress={() => { setAnswerEdited(true); if (step.choices.length) { setAttempt(''); firstChoice.current?.focus(); } else answerInput.current?.focus(); }} />
             </View> : null}
           </View> : <View style={styles.card} onLayout={e => { lessonPosition.current = e.nativeEvent.layout.y; }}>
-            <View ref={stepHeading} tabIndex={-1} accessible accessibilityRole="header" accessibilityLabel="Bài giải"><Text style={styles.heading}>Bài giải</Text></View><Text style={styles.body}>Đây là các bước em đã tự tính và kiểm tra. Em có thể viết lại vào vở.</Text>
-            {lesson.completed.filter(item => item.expression).map((item, index) => <SolutionLine key={index} item={item} />)}
+            <View ref={stepHeading} tabIndex={-1} accessible accessibilityRole="header" accessibilityLabel="Bài giải"><Text style={styles.heading}>Bài giải</Text></View><Text style={styles.body}>{workedSteps.length ? 'Đây là các bước em đã tự tính và kiểm tra. Em có thể viết lại vào vở.' : 'Xem lại cách tìm đáp án của bài này.'}</Text>
+            {workedSteps.map((item, index) => <SolutionLine key={index} item={item} />)}
+            {!workedSteps.length ? lesson.completed.filter(item => item.kind !== 'UNDERSTAND').map((item, index) => (
+              <View key={index} style={styles.solutionDetails}>
+                <MathText style={styles.body}>{item.explanation}</MathText>
+                {item.guidance?.filter(part => part !== item.explanation).map((part, partIndex) => (
+                  <MathText key={partIndex} style={styles.body}>{part}</MathText>
+                ))}
+              </View>
+            )) : null}
             {lesson.conclusion ? <MathText style={styles.question}>{lesson.conclusion}</MathText> : null}
             {work ? <Text style={styles.body}>Em đối chiếu những bước vừa học với bài trong ảnh. Các phép tính vừa nhập đã được kiểm tra; nét chữ và hình vẽ vẫn cần nhìn lại.</Text> : null}
           </View>}
           </>}
         </> : null}
-        {solutionVisible && lesson ? <QuizAfterLearningButton sourceType="LESSON" sourceId={lesson.sessionId} /> : null}
-        {solutionVisible ? <AppButton title="Về trang chủ" variant="outlined" onPress={() => router.replace('/(tabs)')} /> : null}
+        {solutionVisible && worksheet?.active ? <View style={styles.actionButtons}>
+          {nextPart ? <AppButton title="Làm ý tiếp theo" onPress={() => start(nextPart)} /> : null}
+          <AppButton title="Chọn ý khác" variant="secondary" onPress={() => leaveWorksheetPart(false)} />
+          <AppButton title="Dừng tại đây" variant="ghost" onPress={() => leaveWorksheetPart(true)} />
+        </View> : solutionVisible ? <>
+          {!worksheet && lesson ? <QuizAfterLearningButton sourceType="LESSON" sourceId={lesson.sessionId} /> : null}
+          <AppButton title="Về trang chủ" variant="outlined" onPress={() => router.replace('/(tabs)')} />
+        </> : null}
+        </WorkColumn>
       </ScrollView>
-      {lesson && !editing && !keyboardVisible ? <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools">
+      {lesson && !editing && !keyboardVisible ? <LessonDockPlacement columns={problemColumns} photo={photoWorkspace}>
+      <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools" nativeID={dockId}>
         <View style={styles.tools}>
           {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'mic-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const).map(([value, icon, label]) => <Pressable
             key={value} accessibilityRole="button" accessibilityLabel={label} disabled={expired} accessibilityState={{ disabled: expired }} style={({ pressed }) => [styles.tool, pressed && { backgroundColor: '#F0E8FF' }, expired && { opacity: .5 }]} onPress={() => setTool(value)}>
             <Ionicons name={icon} size={22} color={COLORS.primaryDark} accessible={false} /><Text style={styles.toolLabel}>{label}</Text>
           </Pressable>)}
         </View>
-      </View> : null}
+      </View>
+      </LessonDockPlacement> : null}
     </KeyboardAvoidingView></View>
     {workOptionsOpen ? <LessonSheet title="Thêm bài em đã làm" compact onClose={() => setWorkOptionsOpen(false)}>
       <Text style={styles.body}>Mình chưa có phần bài làm của em. Em chụp thêm hoặc nhập những bước đã viết nhé.</Text>
@@ -1240,6 +1361,9 @@ const styles = StyleSheet.create({
   workspaceContent: { maxWidth: '100%', paddingHorizontal: 0 },
   desktopSource: { flexBasis: '39%', flexGrow: 0, flexShrink: 0, minWidth: 0 },
   desktopSourceContent: { paddingTop: 16, paddingBottom: 20 },
+  desktopLessonColumns: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  desktopPhotoColumns: { gap: 18 },
+  desktopWorkColumn: { flex: 1, width: 'auto', alignSelf: 'flex-start', minWidth: 0 },
   desktopContent: { maxWidth: 940, paddingHorizontal: 12, paddingBottom: 24 },
   desktopHero: { minHeight: 0, padding: 16 }, desktopMascot: { width: 62, height: 70 },
   desktopPhotos: { flexDirection: 'column' }, desktopPhotoCard: { flex: undefined },

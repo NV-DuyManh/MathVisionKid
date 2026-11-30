@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useId, useState } from 'react';
+import React, { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -7,10 +7,11 @@ import { MathText } from '../../components/domain/MathText';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { StudentPageHeader } from '../../components/ui/StudentPageHeader';
 import { useIsCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
-import { COLORS, FONTS } from '../../constants/theme';
+import { COLORS, FONTS, MATHVISION_COLORS } from '../../constants/theme';
+import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { AuthContext } from '../../context/AuthContext';
 import { foldLessonSearch, getPrimaryChapters, matchesPrimaryLesson, primaryGrade } from '../../data/primaryMathLessons';
-import type { PrimaryChapter, PrimaryGrade, PrimaryLesson } from '../../data/primaryMathLessons';
+import type { PrimaryGrade, PrimaryLesson } from '../../data/primaryMathLessons';
 import { getLessonArtwork } from '../lesson-artwork/lessonArtwork';
 import { logFlowDomain, recognitionDraftStore } from '../recognition/state/recognitionDraftStore';
 import { useStudentProfile } from '../student-profile/useStudentProfile';
@@ -33,9 +34,10 @@ export function PrimaryLessonsWeb() {
   const query = typeof q === 'string' ? q : '';
   const requestedLesson = typeof lesson === 'string' ? lesson : '';
 
-  return <ScrollView contentContainerStyle={styles.screen}>
+  return <ScrollView style={compact ? styles.compactBackground : styles.desktopBackground}
+    contentContainerStyle={[styles.screen, compact ? styles.compactContent : styles.desktopContent]}>
     {compact && <StudentPageHeader compact title="Bài học" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}
-    {owner && grade && !failed ? <LessonCatalog key={JSON.stringify([owner, grade, query, requestedLesson, section])}
+    {owner && grade ? <LessonCatalog key={JSON.stringify([owner, grade, query, requestedLesson, section])}
       owner={owner} grade={grade} initialQuery={query} requestedLesson={requestedLesson}
       requestedSection={typeof section === 'string' ? section : ''} /> :
       owner && !failed && !value ? <Text accessibilityRole="status" style={styles.copy}>Đang mở chương trình học của em…</Text> :
@@ -47,7 +49,7 @@ export function PrimaryLessonsWeb() {
 function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedSection }: {
   owner: string; grade: PrimaryGrade; initialQuery: string; requestedLesson: string; requestedSection: string;
 }) {
-  const chapters = getPrimaryChapters(grade);
+  const chapters = useMemo(() => getPrimaryChapters(grade), [grade]);
   const section = chapters.some(chapter => chapter.lessons.some(lesson =>
     lesson.practice.some(problem => problem.section === requestedSection))) ? requestedSection : '';
   const target = requestedLesson ? chapters.find(chapter => chapter.lessons.some(lesson => lesson.id === requestedLesson)) : undefined;
@@ -74,11 +76,11 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
     return () => { active = false; };
   }, [owner]));
   const keyword = foldLessonSearch(query);
-  const visible = chapters.map(chapter => ({
+  const visible = useMemo(() => chapters.map(chapter => ({
     chapter,
     lessons: chapter.lessons.filter(lesson => (!section || lesson.practice.some(problem => problem.section === section))
       && matchesPrimaryLesson(chapter, lesson, keyword)),
-  })).filter(group => group.lessons.length);
+  })).filter(group => group.lessons.length), [chapters, section, keyword]);
   const total = visible.reduce((sum, group) => sum + group.lessons.length, 0);
   const quickPractice = visible.flatMap(group => group.lessons).find(lesson => lesson.practice.length)?.practice[0];
   const changeQuery = (value: string) => {
@@ -266,7 +268,11 @@ function AreaDiagram({ lessonId }: { lessonId: string }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { width: '100%', maxWidth: 1100, alignSelf: 'center', padding: 16, paddingBottom: 96, gap: 14 },
+  screen: { width: '100%', alignSelf: 'center', gap: 14 },
+  compactBackground: { backgroundColor: MATHVISION_COLORS.background },
+  desktopBackground: { backgroundColor: STUDENT_WEB.background },
+  compactContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 108 },
+  desktopContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 32 },
   banner: { backgroundColor: '#EEE7FF', borderRadius: 22, gap: 4, padding: 18 },
   title: { fontFamily: FONTS.bold, fontSize: 30, color: COLORS.textPrimary },
   copy: { fontFamily: FONTS.regular, color: COLORS.textSecondary, fontSize: 16, lineHeight: 24 },
