@@ -125,7 +125,7 @@ function lessonResponse(value: any): LessonResponse {
         || value.revealedHints.length > 3 || new Set(value.revealedHints).size !== value.revealedHints.length
         || !value.revealedHints.every((hint: unknown) => typeof hint === 'string' && hint.trim() && hint.length <= 500)
         || ((value.hintLevel ?? 0) < 2 && !!value.step?.expression)))
-      || !Array.isArray(value.outline) || (preparing ? understanding !== 3 || value.outline.length !== 3 : value.outline.length - understanding < 1 || value.outline.length - understanding > 6) || !value.outline.every((t: any) => bounded(t, 100))
+      || !Array.isArray(value.outline) || (preparing ? value.outline.length !== understanding : value.outline.length - understanding < 1 || value.outline.length - understanding > 6) || !value.outline.every((t: any) => bounded(t, 100))
       || !Array.isArray(value.completed) || value.completed.length > value.outline.length
       || !value.completed.every((s: any, index: number) => phaseValid(s, index) && bounded(s.title, 100) && bounded(s.expression, 220) && bounded(s.answer, 100) && bounded(s.unit, 20) && bounded(s.explanation, 500)
         && (s.solutionSentence === undefined || bounded(s.solutionSentence, 220))
@@ -137,7 +137,7 @@ function lessonResponse(value: any): LessonResponse {
         && (s.calculationDetails === undefined || (Array.isArray(s.calculationDetails) && s.calculationDetails.length <= 5 && s.calculationDetails.every((d: any) => bounded(d, 500)))))
       || (value.conclusion !== undefined && !bounded(value.conclusion, 150))
       || value.stepIndex !== value.completed.length || !['READY', 'HINT', 'TRY_AGAIN', 'CORRECT', 'COMPLETE', 'PREPARING', 'RETRYABLE', 'UNAVAILABLE'].includes(value.status)
-      || (waiting && (!preparing || understanding !== 3 || value.stepIndex !== 3))
+      || (waiting && (!preparing || value.stepIndex !== understanding))
       || (preparing && value.status === 'COMPLETE') || (value.step === null) !== (value.status === 'COMPLETE' || waiting)
       || (value.step === null ? value.stepIndex !== value.outline.length
         : value.stepIndex >= value.outline.length || !phaseValid(value.step, value.stepIndex) || !stepValid(value.step)
@@ -261,21 +261,22 @@ export const TutorService = {
     if (!['preparing', 'ready', 'busy', 'unavailable'].includes(data?.phase)) throw new Error(INVALID_RESPONSE);
   },
   async startLesson(problemText: string, workText: string,
-    confirmation: { problemConfirmed: boolean; workConfirmed: boolean; guidedUnderstanding?: boolean; startWithReading?: boolean; worksheetPart?: string }, signal?: AbortSignal): Promise<LessonResponse> {
+    confirmation: { problemConfirmed: boolean; workConfirmed: boolean; guidedUnderstanding?: boolean; startWithReading?: boolean; worksheetPart?: string; operationId?: string }, signal?: AbortSignal, timeout = TIMEOUT, identity?: string | null): Promise<LessonResponse> {
     if (confirmation?.problemConfirmed !== true || (workText.trim() && confirmation.workConfirmed !== true)
       || (confirmation.guidedUnderstanding !== undefined && typeof confirmation.guidedUnderstanding !== 'boolean')
       || (confirmation.startWithReading !== undefined && typeof confirmation.startWithReading !== 'boolean')
       || (confirmation.startWithReading === true && confirmation.guidedUnderstanding !== true)
       || (confirmation.worksheetPart !== undefined && (!/^[a-h]$/.test(confirmation.worksheetPart) || !!workText.trim()))
       || problemText.includes('[?]') || workText.includes('[?]')) throw new Error('Em kiểm tra lại đề và các số với ảnh trước nhé.');
-    const { data } = await apiClient.post('/student/tutor/lesson', { problemText, workText, ...confirmation }, { timeout: TIMEOUT, signal });
+    const options = identity === undefined ? { timeout, signal } : { timeout, signal, _identity: identity };
+    const { data } = await apiClient.post('/student/tutor/lesson', { problemText, workText, ...confirmation }, options);
     return lessonResponse(data);
   },
   async answerLesson(lesson: LessonResponse, answer: string, hint = false, signal?: AbortSignal): Promise<LessonResponse> {
     const { data } = await apiClient.post('/student/tutor/lesson/answer', { sessionId: lesson.sessionId, revision: lesson.revision, answer, hint }, { timeout: TIMEOUT, signal });
     return lessonResponse(data);
   },
-  async inspect(imageUri: string, privacyConfirmed: boolean, signal?: AbortSignal): Promise<NotebookRead> {
+  async inspect(imageUri: string, privacyConfirmed: boolean, signal?: AbortSignal, identity?: string | null, timeout = TIMEOUT): Promise<NotebookRead> {
     if (!privacyConfirmed || !imageUri) throw new Error('Em hãy kiểm tra thông tin trên ảnh trước nhé.');
     const form = new FormData();
     if (Platform.OS === 'web') {
@@ -285,7 +286,7 @@ export const TutorService = {
     } else form.append('file', { uri: imageUri, name: 'notebook.jpg', type: 'image/jpeg' } as any);
     form.append('privacyConfirmed', 'true');
     const { data } = await apiClient.post<NotebookRead>('/student/tutor/inspect', form, {
-      transformRequest: [(value) => value], timeout: TIMEOUT, signal,
+      transformRequest: [(value) => value], timeout, signal, ...(identity === undefined ? {} : { _identity: identity }),
     });
     if (!['PROBLEM', 'WORK', 'MIXED', 'MULTIPLE', 'UNREADABLE'].includes(data?.kind)
       || typeof data.problemText !== 'string' || data.problemText.length > 4000 || typeof data.needsProblem !== 'boolean'

@@ -418,6 +418,104 @@ test('device speech recovery returns to the last selected online voice', async (
   await expect(page.getByRole('radio', { name: 'Giọng nữ', exact: true })).toBeChecked();
 });
 
+test('initial lesson reconnects with the same operation and waits for an empty preparation receipt', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  const source = 'Tính 17 + 23.';
+  const ready = { sessionId: 'initial-preparation-fixture', revision: 0, topic: 'Tính toán', goal: 'Tự tính.',
+    understandingSteps: 0, outline: [firstStep.title], stepIndex: 0, completed: [],
+    step: { ...firstStep, question: 'Tổng bằng bao nhiêu?', expression: '' }, status: 'READY', feedback: '',
+    preparingMath: false, hintCount: 2, hintLevel: 0, revealedHints: [] };
+  const operationIds = [];
+  app.responses.set('POST /student/tutor/lesson', ({ body, json, reject }) => {
+    expect(body.operationId).toMatch(/^[a-f0-9-]{36}$/);
+    operationIds.push(body.operationId);
+    return operationIds.length === 1 ? reject(503) : json({
+      ...ready, status: 'PREPARING', step: null, outline: [], preparingMath: true,
+    });
+  });
+  app.responses.set('POST /student/tutor/lesson/preparation', ({ body, json }) => {
+    expect(body).toEqual({ sessionId: ready.sessionId, revision: 0, retry: false });
+    return json(ready);
+  });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: source })}`);
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect(page.getByText('Tổng bằng bao nhiêu?', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(operationIds).toHaveLength(2);
+  expect(new Set(operationIds).size).toBe(1);
+});
+
+test('reloading during initial preparation resumes the existing lesson', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  const source = 'Tính 17 + 23.';
+  const ready = { sessionId: 'reload-initial-preparation', revision: 0, topic: 'Tính toán', goal: 'Tự tính.',
+    understandingSteps: 0, outline: [firstStep.title], stepIndex: 0, completed: [],
+    step: { ...firstStep, question: 'Tổng bằng bao nhiêu?', expression: '' }, status: 'READY', feedback: '',
+    preparingMath: false, hintCount: 2, hintLevel: 0, revealedHints: [] };
+  const pending = { ...ready, status: 'PREPARING', step: null, outline: [], preparingMath: true };
+  let starts = 0;
+  let resumes = 0;
+  app.responses.set('POST /student/tutor/lesson', ({ json }) => {
+    starts++;
+    return json(pending);
+  });
+  app.responses.set('POST /student/tutor/lesson/preparation', ({ json }) => json(pending));
+  app.responses.set('POST /student/tutor/lesson/resume', ({ body, json }) => {
+    expect(body).toEqual({ sessionId: ready.sessionId, problemText: source });
+    resumes++;
+    return json(ready);
+  });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: source })}`);
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Đang chuẩn bị bài học' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Tổng bằng bao nhiêu?', { exact: true })).toBeVisible();
+  expect(starts).toBe(1);
+  expect(resumes).toBe(1);
+});
+
+test('persistent initial transport failure offers recovery only after 60 seconds', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  const ids = [];
+  let recovered = false;
+  app.responses.set('POST /student/tutor/lesson', ({ body, json, reject }) => {
+    ids.push(body.operationId);
+    if (!recovered) return reject(503);
+    return json({ sessionId: 'recovered-initial-operation', revision: 0, topic: 'Tính toán', goal: 'Tự tính.',
+      understandingSteps: 0, outline: [firstStep.title], stepIndex: 0, completed: [],
+      step: { ...firstStep, question: 'Tổng bằng bao nhiêu?', expression: '' }, status: 'READY', feedback: '',
+      preparingMath: false, hintCount: 2, hintLevel: 0, revealedHints: [] });
+  });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: 'Tính 17 + 23.' })}`);
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect.poll(() => ids.length).toBe(1);
+  await page.clock.fastForward(59000);
+  const dialog = page.getByRole('alertdialog', { name: 'Chưa mở được bài học' });
+  await expect(dialog).toHaveCount(0);
+  await page.clock.fastForward(1500);
+  const retry = dialog.getByRole('button', { name: 'Bắt đầu lại bài học' });
+  await expect(retry).toBeVisible();
+  recovered = true;
+  await retry.click();
+  await expect(page.getByText('Tổng bằng bao nhiêu?', { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(ids.length).toBeGreaterThan(1);
+  expect(new Set(ids).size).toBe(1);
+});
+
 test('lesson preparation recovers two temporary service failures without a manual retry', async ({ page, app }) => {
   app.realStudent = true;
   lessonFixtures(app);
@@ -750,7 +848,10 @@ for (const width of [375, 1440]) test(`lesson reference switches between text an
   if (desktop) test.setTimeout(60000);
   const inspect = Promise.withResolvers();
   if (!desktop) inspect.resolve();
+  let inspectAttempts = 0;
   app.responses.set('POST /student/tutor/inspect', async ({ json }) => {
+    inspectAttempts++;
+    if (inspectAttempts === 1) return json({ error: { code: 'TUTOR_BUSY' } }, 503);
     await inspect.promise;
     return json({ kind: 'PROBLEM', problemText: problem, lines: [], needsProblem: false });
   });
@@ -846,6 +947,7 @@ for (const width of [375, 1440]) test(`lesson reference switches between text an
     await checkGutters('guide-source-panel', 'lesson-working-area');
     await page.screenshot({ path: info.outputPath('confirmation.png') });
   }
+  await expect.poll(() => inspectAttempts).toBe(2);
   const calculator = page.getByRole('button', { name: 'Mở máy tính bỏ túi' });
   const topbar = page.locator('.student-workspace-topbar');
   await expect(calculator).toHaveCount(1);

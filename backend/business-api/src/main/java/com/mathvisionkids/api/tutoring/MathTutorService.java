@@ -174,6 +174,7 @@ public class MathTutorService {
                 "guidedUnderstanding", Boolean.TRUE.equals(request.guidedUnderstanding()),
                 "startWithReading", Boolean.TRUE.equals(request.startWithReading())));
         if (request.worksheetPart() != null) body.put("worksheetPart", request.worksheetPart());
+        if (request.operationId() != null) body.put("operationId", request.operationId());
         var result = lessonResponse(call("/internal/v1/tutor/lesson", body, MediaType.APPLICATION_JSON));
         if (quizSources != null) {
             try { quizSources.record(owner, "LESSON", result.sessionId(), request.problemText(), result.status().equals("COMPLETE")); }
@@ -394,7 +395,7 @@ public class MathTutorService {
         int understanding = count == null ? 0 : count.asInt();
         boolean preparing = body.has("preparingMath") && flag(body,"preparingMath");
         if (outline == null || !outline.isArray()
-                || (preparing ? understanding != 3 || outline.size() != 3 : outline.size() - understanding < 1 || outline.size() - understanding > 6)
+                || (preparing ? outline.size() != understanding : outline.size() - understanding < 1 || outline.size() - understanding > 6)
                 || completed == null || !completed.isArray() || completed.size() > outline.size()) throw unavailable();
         java.util.ArrayList<String> titles = new java.util.ArrayList<>();
         for (JsonNode title : outline) {
@@ -464,7 +465,7 @@ public class MathTutorService {
         String status = text(body, "status", 20, false);
         boolean waiting = List.of("PREPARING", "RETRYABLE", "UNAVAILABLE").contains(status);
         if (!List.of("READY", "HINT", "TRY_AGAIN", "CORRECT", "COMPLETE", "PREPARING", "RETRYABLE", "UNAVAILABLE").contains(status)
-                || (waiting && (!preparing || understanding != 3 || done.size() != 3))
+                || (waiting && (!preparing || done.size() != understanding))
                 || (preparing && status.equals("COMPLETE")) || (current == null) != (status.equals("COMPLETE") || waiting)
                 || (current == null ? done.size() != titles.size() : done.size() >= titles.size())) throw unavailable();
         String conclusion = body.has("conclusion") ? text(body, "conclusion", 150, true) : "";

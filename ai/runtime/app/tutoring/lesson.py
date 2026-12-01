@@ -35,6 +35,7 @@ class LessonRequest(TutorModel):
     guidedUnderstanding: StrictBool = False
     startWithReading: StrictBool = False
     worksheetPart: str | None = Field(default=None, pattern=r'^[a-h]$')
+    operationId: str | None = Field(default=None, pattern=r'^[a-f0-9-]{36}$')
 
     @model_validator(mode="after")
     def confirmed_source(self):
@@ -133,12 +134,12 @@ class ReadingPlan(TutorModel):
     """Source-only reading choices; never an unreviewed mathematical plan."""
     topic: str = 'Cùng hiểu đề'
     goal: str = 'Tách điều đã biết và điều cần tìm.'
-    steps: list[Step] = Field(min_length=3, max_length=3)
+    steps: list[Step] = Field(max_length=3)
     finalAnswerStep: None = None
 
     @model_validator(mode='after')
     def reading_only(self):
-        if any(step.kind!='UNDERSTAND' or not step.choices or step.expression or step.unit for step in self.steps):
+        if len(self.steps) not in (0, 3) or any(step.kind!='UNDERSTAND' or not step.choices or step.expression or step.unit for step in self.steps):
             raise ValueError('Only source comprehension can open before mathematical review')
         return self
 
@@ -255,6 +256,8 @@ class Session:
     narration_texts: list[str] = field(default_factory=list)
     preparation_request: LessonRequest | None = field(default=None, repr=False)
     preparation_task: asyncio.Task | None = field(default=None, repr=False)
+    start_request: LessonRequest | None = field(default=None, repr=False)
+    start_replay_until: float = 0
     preparation_attempts: int = 0
     preparation_failure: str = ''
     preparation_retry_at: float = 0
@@ -263,6 +266,8 @@ class Session:
 _sessions: OrderedDict[str, Session] = OrderedDict()
 TTL = 3600
 MAX_SESSIONS = 128
+MAX_ACTIVE_PREPARATIONS = 8
+START_REPLAY_GRACE = 120
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 _SYMBOLS = str.maketrans({'×': '*', '÷': '/', ':': '/', '−': '-'})
 
@@ -644,6 +649,25 @@ def numeric_values(text: str) -> set[str]:
     return set(re.findall(r"\d+(?:\.\d+)?", ungroup_numbers(text).replace(",", ".")))
 
 
+_RELATIVE_YEAR_WORDS = dict(zip(('một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín', 'mười'),
+                                map(str, range(1, 11))))
+_YEAR_WORD = '|'.join(_RELATIVE_YEAR_WORDS)
+_RELATIVE_YEARS = re.compile(
+    rf'\b(?:cách\s+đây|sau)\s+(?P<after>{_YEAR_WORD})\s+năm\b(?!\s+học\b)'
+    rf'|(?:^\s*|[.!?,;]\s*)(?P<before>{_YEAR_WORD})\s+năm\s+(?:trước|sau|nữa)\b',
+    re.IGNORECASE,
+)
+
+
+def source_numbers(text: str) -> set[str]:
+    # Relative year clauses give explicit quantities even when written in words.
+    # Leave compound numbers and general prose to the source reader.
+    return numeric_values(text) | {
+        _RELATIVE_YEAR_WORDS[(match.group('after') or match.group('before')).lower()]
+        for match in _RELATIVE_YEARS.finditer(text)
+    }
+
+
 def safe_public(text: str):
     # Accent folding turns Vietnamese "lần" and the pupil name "Lan" into
     # the network acronym. Match that acronym/context before folding instead.
@@ -791,7 +815,7 @@ def validate_plan(plan: Plan, request: LessonRequest, formula_constants=frozense
             for step, expected in zip(plan.steps, proof['steps'])) else [])
     if proof and any(step.choices for step in plan.steps) and not proved_choices:
         raise ValueError('Choices or key disagree with the exact open-task proof')
-    givens = numeric_values(request.problemText) | formula_constants
+    givens = source_numbers(request.problemText) | formula_constants
     given_values={}
     for literal in sorted(givens,key=lambda item:(len(item),item)):given_values.setdefault(Fraction(literal),literal)
     conversions=unit_conversions(request.problemText)
@@ -990,9 +1014,9 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
     revealed = hints[:session.hint_count]
     answer_kind = answer_format(step, session.answers) if step else None
     # A worksheet with independent results can also have labels a) through d).
-    final_choice = session.plan.steps[-1]
+    final_choice = session.plan.steps[-1] if session.plan.steps else None
     multiple = (split_choices(session.problem_text, allow_statement=True)
-                if not session.worksheet_part and
+                if final_choice is not None and not session.worksheet_part and
                 (session.plan.finalAnswerStep is not None or final_choice.choices or len(session.plan.steps) == 1) else None)
     choice_index = (printed_choice_index(multiple[1], final_choice.choices, final_choice.correctChoice)
                     if multiple and final_choice.kind == 'MATH' and final_choice.choices else None)
@@ -1294,7 +1318,7 @@ def separate_worked_teaching(plan: Plan, request: LessonRequest, constants):
     public view. All moved text still undergoes the future-answer guard and
     independent semantic/arithmetic review before the plan is usable.
     """
-    givens = numeric_values(request.problemText) | constants
+    givens = source_numbers(request.problemText) | constants
     answers = []
     for step in plan.steps:
         if step.initialGuidance:
@@ -1314,7 +1338,7 @@ def separate_worked_teaching(plan: Plan, request: LessonRequest, constants):
 async def generate_plan(request: LessonRequest) -> Plan:
     constants = formula_constants(request.problemText)
     source = {"problemText": request.problemText, "workText": request.workText,
-              "givenNumbers": sorted(numeric_values(request.problemText)),
+              "givenNumbers": sorted(source_numbers(request.problemText)),
               "additionalFormulaConstants": sorted(constants),
               "unitConversions": unit_conversions(request.problemText),
               "knowledgeVersion": math_knowledge.VERSION,
@@ -1407,7 +1431,7 @@ async def generate_plan(request: LessonRequest) -> Plan:
             source.pop("validationIssue", None)
             source.pop("validationIssueCode", None)
             initial_teaching = [guidance_at(step, answers[:index],
-                numeric_values(request.problemText) | constants, reveal_work=False)
+                source_numbers(request.problemText) | constants, reveal_work=False)
                 for index, step in enumerate(plan.steps)]
             for index, initial in enumerate(initial_teaching):
                 if len(initial) < 2 or sum(map(len, initial)) < 180:
@@ -1581,6 +1605,14 @@ async def ready_for_answer(request):
     _owned_turn(request)
 
 
+def _preparation_slot_available(owner):
+    now = time.monotonic()
+    active = [session for session in _sessions.values()
+              if session.expires > now and isinstance(session.plan, ReadingPlan)
+              and session.preparation_task and not session.preparation_task.done()]
+    return len(active) < MAX_ACTIVE_PREPARATIONS and all(session.owner != owner for session in active)
+
+
 def _start_preparation(key, session):
     if session.preparation_task and not session.preparation_task.done():
         return
@@ -1591,6 +1623,8 @@ def _start_preparation(key, session):
 
 
 def preparation_feedback(session):
+    if not session.plan.steps:
+        return 'Sao đang chuẩn bị các bước giải. Đề bài của em đã được giữ lại.'
     if not session.preparation_failure:
         return 'Em đã hoàn thành phần hiểu đề. Sao đang chuẩn bị các bước giải; câu trả lời đúng của em đã được giữ lại.'
     reason = session.preparation_failure.upper()
@@ -1610,6 +1644,10 @@ def lesson_preparation(request: PreparationRequest):
                 and (session.preparation_task is None or session.preparation_task.done())):
             # Bound each retry window, without permanently trapping the same
             # checked session if its provider recovers later.
+            if session.start_request is not None and not _preparation_slot_available(request.owner):
+                session.preparation_failure = 'busy'
+                session.preparation_retry_at = time.monotonic() + 2
+                return present(request.sessionId, session)
             if session.preparation_attempts >= 3:
                 session.preparation_attempts = 0
             _start_preparation(request.sessionId, session)
@@ -1619,6 +1657,16 @@ def lesson_preparation(request: PreparationRequest):
 async def start_lesson(request: LessonRequest) -> LessonResponse:
     from app.tutoring.source_clarification import require_clear_source
     require_clear_source(request.problemText)
+    if request.operationId:
+        now = time.monotonic()
+        for key, session in _sessions.items():
+            original = session.start_request
+            if original and original.owner == request.owner and original.operationId == request.operationId and session.expires > now:
+                if original != request:
+                    raise ValueError("The lesson operation does not match the confirmed source")
+                return present(key, session)
+        if not request.worksheetPart and not _preparation_slot_available(request.owner):
+            raise TutorUnavailable('busy')
     comprehension = []
     if request.guidedUnderstanding and request.worksheetPart is None:
         from app.tutoring.short_math import verified_plan as short_plan
@@ -1631,6 +1679,7 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
                 try:comprehension = labelled_understanding(request.problemText)
                 except UnderstandingUnsupported:pass
     early=request.startWithReading and bool(comprehension)
+    deferred = bool(request.operationId and not request.worksheetPart)
     logger.info('Lesson preparation mode=%s requested_reading=%s source_chars=%d',
                 'reading-first' if early else 'reviewed-plan', request.startWithReading, len(request.problemText))
     if request.worksheetPart:
@@ -1642,25 +1691,33 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
         plan = Plan.model_validate({**worksheet, 'steps': [worksheet['steps'][index]], 'finalAnswerStep': 0})
         validate_plan(plan, request, formula_constants(request.problemText))
     else:
-        plan = ReadingPlan(steps=comprehension) if early else await reviewed_plan(request, comprehension)
+        plan = (ReadingPlan(steps=comprehension if early else [])
+                if early or deferred else await reviewed_plan(request, comprehension))
     now = time.monotonic()
     for key in list(_sessions):
         if _sessions[key].expires < now:
             old=_sessions.pop(key)
             if old.preparation_task and not old.preparation_task.done():old.preparation_task.cancel()
-    while len(_sessions) >= MAX_SESSIONS:
-        _,old=_sessions.popitem(last=False)
-        if old.preparation_task and not old.preparation_task.done():old.preparation_task.cancel()
+    if len(_sessions) >= MAX_SESSIONS:
+        evictable = next((key for key, session in _sessions.items()
+                          if isinstance(session.plan, Plan)
+                          and (session.start_request is None or (
+                              session.start_replay_until <= now and len(session.answers) == len(session.plan.steps)
+                          ))), None)
+        if evictable is None:
+            raise TutorUnavailable('busy')
+        _sessions.pop(evictable)
     key = secrets.token_urlsafe(32)
     summary = None
     if comprehension:
         try:summary = source_summary(request.problemText)
         except UnderstandingUnsupported:pass  # Never call a partial question a complete summary.
     session = Session(request.owner, plan, now + TTL,
-        givens=frozenset(numeric_values(request.problemText)) | formula_constants(request.problemText),
-        summary=summary, problem_text=request.problemText, worksheet_part=request.worksheetPart is not None)
+        givens=frozenset(source_numbers(request.problemText)) | formula_constants(request.problemText),
+        summary=summary, problem_text=request.problemText, worksheet_part=request.worksheetPart is not None,
+        start_request=request if request.operationId else None, start_replay_until=now + START_REPLAY_GRACE)
     _sessions[key] = session
-    if early:
+    if early or deferred:
         session.preparation_request=request
         _start_preparation(key, session)
     logger.info('Tutor lesson started session=%s revision=0 reading=%s', key[:8], early)
