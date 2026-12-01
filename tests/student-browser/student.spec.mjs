@@ -647,6 +647,8 @@ for (const reducedMotion of ['reduce', 'no-preference']) test(`Student quiz star
   await submit.click();
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Chưa đúng rồi, nhưng em thử kiểm tra lại nhé!' })).toBeVisible();
   await expect(page.getByTestId('quiz-success-celebration')).toHaveCount(0);
+  // Measure the layout after the button's decorative transform has settled.
+  await submit.evaluate(button => Promise.allSettled(button.getAnimations().map(animation => animation.finished)));
   const nextOffset = (await submit.boundingBox()).y - (await answer.boundingBox()).y;
   expect(Math.abs(nextOffset - buttonOffset)).toBeLessThan(2);
   await testInfo.attach('Student quiz fixture feedback', { body: await page.screenshot(), contentType: 'image/png' });
