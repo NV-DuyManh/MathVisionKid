@@ -441,7 +441,7 @@ test('lesson preparation recovers two temporary service failures without a manua
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   try {
     await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
-    const progress = page.getByRole('progressbar', { name: 'Tiến độ chuẩn bị' });
+    const progress = page.getByRole('progressbar', { name: 'Đang chuẩn bị các bước giải' });
     await expect(progress).toHaveAttribute('data-sakuga-progress', 'running');
     await expect(progress).toHaveAttribute('aria-valuenow', /^\d{1,2}$/);
     const bar = progress.locator('sakuga-progress').locator('[part="bar"]');
@@ -511,6 +511,7 @@ test('unavailable preparation offers a manual retry only after the 60-second wai
   await page.clock.install();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
   await expect(page.getByLabel('Đang chuẩn bị các bước giải')).toBeVisible();
+  await expect(page.getByText('Thời gian chờ tối đa 60s', { exact: true })).toBeVisible();
   const dialog = page.getByRole('alertdialog', { name: 'Chưa chuẩn bị được bước giải' });
   await page.clock.fastForward(58000);
   await expect(dialog).toHaveCount(0);

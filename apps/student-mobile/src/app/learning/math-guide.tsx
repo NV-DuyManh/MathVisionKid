@@ -55,6 +55,7 @@ import { getPrimaryMathExample, type PrimaryMathExample } from '../../data/prima
 import { DeviceNarration } from '../../features/tutoring/DeviceNarration';
 
 const MASCOT = require('../../../assets/illustrations/robot-mascot.png');
+const WEB_PREPARATION_WAIT_SECONDS = 60;
 
 function SolutionLine({ item }: { item: CompletedLessonStep }) {
   const [expanded, setExpanded] = useState(false);
@@ -631,7 +632,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     let timer: ReturnType<typeof setTimeout>;
     let polls = 0;
     let transientFailures = 0;
-    const maxWait = web ? 60000 : 45000;
+    const maxWait = web ? WEB_PREPARATION_WAIT_SECONDS * 1000 : 45000;
     const deadline = Date.now() + maxWait;
     const stopWaiting = () => {
       abort.abort();
@@ -869,9 +870,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   };
   const atReadingBoundary = !!lesson && lesson.understandingSteps === 3 && lesson.stepIndex === 3;
   const preparing = busy === 'read' || busy === 'lesson' ? busy : finishing?.kind;
+  const preparationProgressLabel = 'Đang chuẩn bị các bước giải';
   const preparationProgress = web
-    ? <TaskProgress steps={['Đã hiểu đề', 'Đang chuẩn bị các bước giải', 'Bắt đầu giải']} activeStep={1} compact />
-    : <ActivityIndicator accessibilityLabel="Đang chuẩn bị các bước giải" color={COLORS.primaryDark} />;
+    ? <TaskProgress steps={['Đã hiểu đề', preparationProgressLabel, 'Bắt đầu giải']} activeStep={1} compact
+        accessibilityLabel={preparationProgressLabel} timeoutSeconds={WEB_PREPARATION_WAIT_SECONDS} />
+    : <ActivityIndicator accessibilityLabel={preparationProgressLabel} color={COLORS.primaryDark} />;
   const preparationIssue = lesson?.preparingMath
     && (preparationPaused || (!web && (lesson.status === 'RETRYABLE' || lesson.status === 'UNAVAILABLE')));
   const preparationActions: RecoveryAction[] = [

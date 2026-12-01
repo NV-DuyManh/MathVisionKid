@@ -5,11 +5,12 @@ import { COLORS, FONTS } from '../../constants/theme';
 import { SakugaProgress } from './SakugaProgress';
 
 export type TaskProgressProps = { steps: readonly string[]; activeStep?: number; complete?: boolean; percent?: number;
-  detail?: string; timeoutSeconds?: number; onTimeout?: () => void; onComplete?: () => void; compact?: boolean };
+  detail?: string; timeoutSeconds?: number; onTimeout?: () => void; onComplete?: () => void; compact?: boolean; accessibilityLabel?: string };
 
 /** MFILM-style visual estimate: creep below 85%, finish only on real readiness.
  * Server milestones are a lower bound. Timeout is never a denominator. */
-export function TaskProgress({ steps, activeStep = 0, complete = false, percent, detail, timeoutSeconds = 45, onTimeout, onComplete, compact = false }: TaskProgressProps) {
+export function TaskProgress({ steps, activeStep = 0, complete = false, percent, detail, timeoutSeconds = 45, onTimeout, onComplete, compact = false,
+  accessibilityLabel = 'Tiến độ chuẩn bị' }: TaskProgressProps) {
   const [started] = useState(Date.now);
   const [clock, setClock] = useState({ seconds: 0, percentage: Number.isFinite(percent) ? Math.max(0, Math.min(99, Math.floor(percent!))) : 6 });
   const [width, setWidth] = useState(0), [reduceMotion, setReduceMotion] = useState(true);
@@ -73,7 +74,7 @@ export function TaskProgress({ steps, activeStep = 0, complete = false, percent,
         {...(Platform.OS === 'web' ? { dataSet: { sakugaFallbackPercent: '' } } : {})}>{percentage}%</Text>
         {!complete ? <Text style={styles.estimate}>Ước tính</Text> : null}</View>
     </View>
-    <View accessibilityRole="progressbar" accessibilityLabel="Tiến độ chuẩn bị"
+    <View accessibilityRole="progressbar" accessibilityLabel={accessibilityLabel}
       {...(Platform.OS === 'web' ? { dataSet: { sakugaProgress: complete ? 'complete' : expired ? 'steady' : 'running' } } : {})}
       accessibilityState={{ busy: !complete }} aria-busy={!complete}
       accessibilityValue={{ min: 0, max: 100, now: percentage, text: accessibleSummary }}
