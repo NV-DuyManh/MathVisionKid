@@ -567,7 +567,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   const problemText = 'Một giỏ có 30 kg táo, đã bán 15 kg. Hỏi còn lại bao nhiêu kg táo?';
   const work = needsCorrection ? '30 - 15 = 20 (kg)' : '30 - 15 = 15 (kg)';
   const inspect = Promise.withResolvers();
-  if (isMobile || needsCorrection) inspect.resolve();
+  if (needsCorrection) inspect.resolve();
   app.responses.set('POST /student/tutor/inspect', async ({ json }) => {
     await inspect.promise;
     return json({ kind: 'MIXED', problemText, needsProblem: false, problemNeedsReview: needsCorrection,
@@ -596,22 +596,44 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   await page.reload();
   if (!isMobile && !needsCorrection) await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
-  if (!isMobile && !needsCorrection) {
+  if (!needsCorrection) {
     try {
-      const preview = page.getByTestId('recognition-progress-preview');
-      const details = page.getByTestId('recognition-progress-details');
-      await expect(preview).toBeVisible();
-      await expect(details).toBeVisible();
-      const [screen, imagePanel, progressPanel] = await Promise.all([
-        page.getByTestId('lesson-reading-screen').boundingBox(), preview.boundingBox(), details.boundingBox(),
-      ]);
-      expect(imagePanel.y).toBeCloseTo(progressPanel.y, 0);
-      const previousTopGap = (screen.height - progressPanel.height - 44) / 2;
-      expect(progressPanel.y - screen.y).toBeCloseTo(previousTopGap / 2, -1);
+      const progress = page.getByRole('progressbar', { name: 'Tiến độ chuẩn bị' });
+      const sakugaBar = progress.locator('sakuga-progress').locator('[part="bar"]');
+      await expect(sakugaBar).toBeVisible();
+      await sakugaBar.scrollIntoViewIfNeeded();
+      await expect(progress.locator('sakuga-progress').locator('[part="label"]')).toHaveText(/^\d{1,2}%$/);
+      // The fixed overlay and its draw coordinates must share the viewport's scale.
+      await expect.poll(() => page.locator('canvas.sakuga-fx').evaluate(canvas => {
+        const bounds = canvas.getBoundingClientRect();
+        return Math.max(Math.abs(bounds.width - innerWidth), Math.abs(bounds.height - innerHeight));
+      })).toBeLessThan(1);
+      await expect.poll(() => progress.locator('sakuga-progress').evaluate(element => {
+        const canvas = document.querySelector('canvas.sakuga-fx');
+        const bar = element.shadowRoot?.querySelector('[part="bar"]');
+        const fill = bar?.querySelector('i');
+        if (!canvas || !bar || !fill) return false;
+        const r = bar.getBoundingClientRect(), scale = canvas.width / innerWidth;
+        const edge = fill.getBoundingClientRect().right;
+        const pixels = canvas.getContext('2d').getImageData((edge - 12) * scale, Math.max(0, r.top - 36) * scale,
+          24 * scale, 34 * scale).data;
+        return pixels.some((value, index) => index % 4 === 3 && value > 200);
+      })).toBe(true);
+      await expect(page.locator('[data-sakuga-fallback-percent]')).toBeHidden();
+      await page.screenshot({ path: info.outputPath('sakuga-recognition.png') });
+      if (!isMobile) {
+        const [screen, imagePanel, progressPanel] = await Promise.all([
+          page.getByTestId('lesson-reading-screen').boundingBox(), page.getByTestId('recognition-progress-preview').boundingBox(),
+          page.getByTestId('recognition-progress-details').boundingBox(),
+        ]);
+        expect(imagePanel.y).toBeCloseTo(progressPanel.y, 0);
+        const previousTopGap = (screen.height - progressPanel.height - 44) / 2;
+        expect(progressPanel.y - screen.y).toBeCloseTo(previousTopGap / 2, -1);
+      }
     } finally {
       inspect.resolve();
     }
-    await page.setViewportSize({ width: 1280, height: 660 });
+    if (!isMobile) await page.setViewportSize({ width: 1280, height: 660 });
   }
   const preparation = page.getByTestId('work-review-preparation');
   await expect(preparation).toBeVisible();

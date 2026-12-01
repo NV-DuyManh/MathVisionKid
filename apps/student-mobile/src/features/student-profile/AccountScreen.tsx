@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import { AuthContext } from '../../context/AuthContext';
 import { StudentPageHeader } from '../../components/ui/StudentPageHeader';
 import { isCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { AppButton } from '../../components/ui/AppButton';
+import { SakugaSwitch } from '../../components/ui/SakugaSwitch';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { LessonSheet } from '../tutoring/LessonSheet';
 import { COLORS, FONTS, IS_STUDENT_WEB } from '../../constants/theme';
@@ -336,15 +337,15 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       <Text accessibilityRole="header" nativeID={IS_STUDENT_WEB ? 'account-privacy-heading' : undefined}
         style={[IS_STUDENT_WEB ? s.heading : s.label, { flex: 1 }]}>Quyền riêng tư</Text>
     </View>
-    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Tham gia bảng xếp hạng</Text><Switch accessibilityLabel="Tham gia bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && !profile.leaderboardVisible)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
+    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Tham gia bảng xếp hạng</Text><SakugaSwitch accessibilityLabel="Tham gia bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && !profile.leaderboardVisible)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
       value={leaderboardVisible} onValueChange={checked => editPrivacy({
         leaderboardVisible: checked, ...(!checked && { leaderboardPhotoVisible: false }),
       })} /></View>
-    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Ẩn tên trên bảng xếp hạng</Text><Switch accessibilityLabel="Ẩn tên trên bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && profile.leaderboardNameHidden !== false)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
+    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Ẩn tên trên bảng xếp hạng</Text><SakugaSwitch accessibilityLabel="Ẩn tên trên bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && profile.leaderboardNameHidden !== false)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
       value={leaderboardNameHidden} onValueChange={checked => editPrivacy({ leaderboardNameHidden: checked })} /></View>
     {IS_STUDENT_WEB && <View style={[s.privacy, s.webPrivacyRow]}>
       <Text style={[s.body, { flex: 1 }]}>Hiện ảnh hồ sơ trên bảng xếp hạng</Text>
-      <Switch accessibilityLabel="Hiện ảnh hồ sơ trên bảng xếp hạng" accessibilityHint="Cho học sinh khác xem ảnh hiện tại của em"
+      <SakugaSwitch accessibilityLabel="Hiện ảnh hồ sơ trên bảng xếp hạng" accessibilityHint="Cho học sinh khác xem ảnh hiện tại của em"
         disabled={busy || needsPrivacyReload || !leaderboardVisible || !profile.avatarPhoto || (!canExpandSharing && !profile.leaderboardPhotoVisible)} trackColor={webSwitchTrack}
         value={photoVisible} onValueChange={checked => editPrivacy({ leaderboardPhotoVisible: checked })} />
     </View>}
@@ -360,7 +361,7 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       actions={photoFailed || dirty ? [{ label: photoFailed ? 'Chọn lại ảnh' : 'Thử lưu lại',
         onPress: () => { void (photoFailed ? choosePhoto() : save()); }, disabled: busy }] : []} />
       : <Text nativeID="account-editor-error" accessibilityRole="alert" style={s.error}>{error}</Text>)}
-    {notice !== '' && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
+    {notice !== '' && <View key={notice} {...(IS_STUDENT_WEB ? { dataSet: { sakugaToast: '' } } : {})}><Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text></View>}
     {outdatedConsent && !needsPrivacyReload && <Text accessibilityLiveRegion="polite" style={s.hint}>Quyền riêng tư vừa thay đổi. Em cần chọn lại nếu muốn mở thêm quyền chia sẻ.</Text>}
     <AppButton title="Lưu thay đổi" loading={busy} loadingTitle="Đang cập nhật…" disabled={!dirty} onPress={() => { void save(); }} />
     {!dirty && !notice && !error && !needsPrivacyReload && <Text style={s.hint}>Thông tin của em đã được lưu.</Text>}
@@ -436,7 +437,7 @@ function PasswordCard({ available, googleLinked }: { available: boolean; googleL
       </View>}
     </>}
     {error !== '' && <Text nativeID="account-password-error" accessibilityRole="alert" style={s.error}>{error}</Text>}
-    {notice !== '' && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
+    {notice !== '' && <View key={notice} {...(IS_STUDENT_WEB ? { dataSet: { sakugaToast: '' } } : {})}><Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text></View>}
   </View>;
 }
 

@@ -428,15 +428,28 @@ test('lesson preparation recovers two temporary service failures without a manua
     hintCount: 2, hintLevel: 0, revealedHints: [], preparingMath: false };
   app.responses.set('POST /student/tutor/lesson', ({ json }) => json({ ...ready, outline: readingTitles, status: 'PREPARING', preparingMath: true, step: null }));
   let checks = 0;
-  app.responses.set('POST /student/tutor/lesson/preparation', ({ body, json, reject }) => {
+  const readyGate = Promise.withResolvers();
+  app.responses.set('POST /student/tutor/lesson/preparation', async ({ body, json, reject }) => {
     expect(body.retry).toBe(false);
-    return ++checks <= 2 ? reject(503) : json(ready);
+    if (++checks <= 2) return reject(503);
+    await readyGate.promise;
+    return json(ready);
   });
   await login(page, 'STUDENT');
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
   await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: problem })}`);
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
-  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  try {
+    await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+    const progress = page.getByRole('progressbar', { name: 'Tiến độ chuẩn bị' });
+    await expect(progress).toHaveAttribute('data-sakuga-progress', 'running');
+    await expect(progress).toHaveAttribute('aria-valuenow', /^\d{1,2}$/);
+    const bar = progress.locator('sakuga-progress').locator('[part="bar"]');
+    await expect(bar).toBeVisible();
+    await expect(bar.locator('i')).toHaveCSS('background-color', 'rgb(255, 95, 168)');
+  } finally {
+    readyGate.resolve();
+  }
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   expect(checks).toBe(3);
   await expect(page.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true })).toHaveCount(0);

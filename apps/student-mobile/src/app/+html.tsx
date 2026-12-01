@@ -4,7 +4,7 @@ import { WEB_DESIGN } from '../constants/theme';
 
 import { STUDENT_WEB } from '../constants/studentWebDesign';
 
-const { colors, focus, motion } = WEB_DESIGN;
+const { colors, focus } = WEB_DESIGN;
 const WEB_STYLES = `
   body { margin: 0; background: ${STUDENT_WEB.background}; }
   button, a, [role="button"], [role="tab"] { touch-action: manipulation; }
@@ -14,12 +14,6 @@ const WEB_STYLES = `
   [data-student-paper="true"] {
     background-image: linear-gradient(#1d4ed81c 1px, transparent 1px), linear-gradient(90deg, #1d4ed81c 1px, transparent 1px);
     background-size: 20px 20px;
-  }
-  [data-student-primary="true"] { transition: transform ${motion.press}ms ease; }
-  [data-student-primary="true"]:active:not([aria-disabled="true"]) { transform: translateY(2px); }
-  @media (prefers-reduced-motion: reduce) {
-    [data-student-primary="true"] { transition: none; }
-    [data-student-primary="true"]:active { transform: none; }
   }
 `;
 

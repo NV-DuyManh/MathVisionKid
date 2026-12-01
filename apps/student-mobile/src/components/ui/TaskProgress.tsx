@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Easing, Platform, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, FONTS } from '../../constants/theme';
+import { SakugaProgress } from './SakugaProgress';
 
 export type TaskProgressProps = { steps: readonly string[]; activeStep?: number; complete?: boolean; percent?: number;
   detail?: string; timeoutSeconds?: number; onTimeout?: () => void; onComplete?: () => void; compact?: boolean };
@@ -54,7 +55,7 @@ export function TaskProgress({ steps, activeStep = 0, complete = false, percent,
     if (!complete) { notifiedComplete.current = false; return; }
     const timer = setTimeout(() => {
       if (!notifiedComplete.current) { notifiedComplete.current = true; completion.current?.(); }
-    }, reduceMotion ? 0 : 220);
+    }, reduceMotion ? 0 : Platform.OS === 'web' ? 760 : 220);
     return () => clearTimeout(timer);
   }, [complete, reduceMotion]);
   if (!steps.length) return null;
@@ -68,16 +69,22 @@ export function TaskProgress({ steps, activeStep = 0, complete = false, percent,
         <View style={styles.currentWords}><Text style={styles.stepCount}>{complete ? 'HOÀN TẤT' : `BƯỚC ${current + 1} / ${steps.length}`}</Text>
           <Text style={styles.currentName}>{expired ? 'Chờ lâu hơn dự kiến' : complete ? 'Đã sẵn sàng' : steps[current]}</Text></View>
       </View>
-      <View style={styles.amount}><Text style={styles.percentage}>{percentage}%</Text>
+      <View style={styles.amount}><Text style={styles.percentage}
+        {...(Platform.OS === 'web' ? { dataSet: { sakugaFallbackPercent: '' } } : {})}>{percentage}%</Text>
         {!complete ? <Text style={styles.estimate}>Ước tính</Text> : null}</View>
     </View>
-    <View style={styles.track} onLayout={event => setWidth(event.nativeEvent.layout.width)} accessibilityRole="progressbar" accessibilityLabel="Tiến độ chuẩn bị"
+    <View accessibilityRole="progressbar" accessibilityLabel="Tiến độ chuẩn bị"
+      {...(Platform.OS === 'web' ? { dataSet: { sakugaProgress: complete ? 'complete' : expired ? 'steady' : 'running' } } : {})}
       accessibilityState={{ busy: !complete }} aria-busy={!complete}
       accessibilityValue={{ min: 0, max: 100, now: percentage, text: accessibleSummary }}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage} aria-valuetext={accessibleSummary}>
-      <Animated.View style={[styles.fill, { transform: [{ translateX: motion.interpolate({ inputRange: [0, 100], outputRange: [-width, 0] }) }], opacity: width ? 1 : 0 }]}>
-        <LinearGradient colors={['#9877FF', '#7754F4', '#6842E8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.gradient} />
-      </Animated.View>
+      <View style={styles.track} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+        <Animated.View style={[styles.fill, { transform: [{ translateX: motion.interpolate({ inputRange: [0, 100], outputRange: [-width, 0] }) }], opacity: width ? 1 : 0 }]}>
+          <LinearGradient colors={['#9877FF', '#7754F4', '#6842E8']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.gradient} />
+        </Animated.View>
+      </View>
+      {Platform.OS === 'web' && !expired ? <SakugaProgress percentage={percentage} /> : null}
     </View>
     <View style={styles.timingRow}><Text style={styles.timing}>{complete ? 'Đã hoàn tất' : `Đã chờ ${clock.seconds}s`}</Text>
       {!complete ? <Text style={styles.limit}>Thời gian chờ tối đa {timeoutSeconds}s</Text> : null}</View>
