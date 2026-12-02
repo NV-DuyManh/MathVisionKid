@@ -32,11 +32,12 @@ _cloud_slots = asyncio.Semaphore(max(1, min(settings.cloud_advisor_max_concurren
 
 
 class TutorUnavailable(Exception):
-    def __init__(self, reason='unavailable'):
+    def __init__(self, reason='unavailable', *, retry_after: float | None = None):
         reason = reason.lower()
         reason = {'rate_limit_429': 'rate_limit', 'pool_unavailable': 'rate_limit',
                   'validation_failed': 'validation'}.get(reason, reason)
         self.reason = reason if reason in {'unavailable', 'rate_limit', 'timeout', 'configuration', 'validation', 'busy'} else 'unavailable'
+        self.retry_after = retry_after if retry_after is not None and math.isfinite(retry_after) and retry_after > 0 else 0.0
         super().__init__()
 
 
@@ -196,10 +197,29 @@ def _image_inputs(images: ImageInput) -> tuple[str, ...]:
     return images
 
 
+_gemini_model_backoff: dict[tuple[int, str], tuple[int, float]] = {}
+
+
 async def _call_gemini(system_prompt: str, user_text: str, image_b64: ImageInput, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None) -> dict:
     pool = get_gemini_pool()
     if pool is None:
         raise TutorUnavailable()
+    loop = asyncio.get_running_loop()
+    model_key = (id(pool), settings.gemini_model)
+    _, backoff_until = _gemini_model_backoff.get(model_key, (0, 0.0))
+    remaining = backoff_until - loop.time()
+    if remaining > 0:
+        raise TutorUnavailable('unavailable', retry_after=remaining)
+
+    def record_outage():
+        # Read the current counter when the request finishes so concurrent failures accumulate.
+        count, until = _gemini_model_backoff.get(model_key, (0, 0.0))
+        count += 1
+        if count >= 2:
+            until = max(until, loop.time() + 60.0)
+        _gemini_model_backoff[model_key] = (count, until)
+        return max(0.0, until - loop.time())
+
     parts = [{"text": user_text}]
     for image in _image_inputs(image_b64):
         parts.append({"inlineData": {"mimeType": "image/jpeg", "data": image}})
@@ -216,7 +236,8 @@ async def _call_gemini(system_prompt: str, user_text: str, image_b64: ImageInput
             thinkingConfig={"thinkingLevel": "low", "includeThoughts": False})
     attempted = set()
     timeout = min(settings.gemini_timeout_seconds, 14.0) if timeout_seconds == 14.0 else timeout_seconds
-    deadline = asyncio.get_running_loop().time() + timeout
+    # Fire slightly before _generate's outer wait_for(timeout=budget) so key/model backoff records timeouts cleanly.
+    deadline = loop.time() + max(0.25, timeout - 0.15)
     # This skips unusable credentials; it is separate from the OCR correction
     # retry budget, which may be zero. Quota/transient errors never try a new key.
     for _ in range(3):
@@ -274,17 +295,21 @@ async def _call_gemini(system_prompt: str, user_text: str, image_b64: ImageInput
             if not isinstance(parsed, dict):
                 raise ValueError("Object required")
             pool.mark_success(entry)
+            _gemini_model_backoff.pop(model_key, None)
             return parsed
         except GeminiError as exc:
             logger.info("Math tutor fallback unavailable (%s)", exc.error_class)
             pool.mark_failure(entry, exc.error_class, exc.retry_after)
+            if exc.error_class == "SERVER_ERROR_5XX":
+                raise TutorUnavailable('unavailable', retry_after=max(exc.retry_after or 0, record_outage())) from None
             # Invalid credentials cannot consume quota: disable them and try an
             # untried credential. Every quota/transient failure stops immediately.
             if exc.error_class != "AUTH_ERROR":
-                raise TutorUnavailable('rate_limit' if exc.error_class == 'RATE_LIMIT_429' else 'unavailable') from None
+                raise TutorUnavailable('rate_limit' if exc.error_class == 'RATE_LIMIT_429' else 'unavailable',
+                                       retry_after=exc.retry_after) from None
         except (httpx.TimeoutException, TimeoutError):
             pool.mark_failure(entry, 'TIMEOUT_OR_MALFORMED_RESPONSE')
-            raise TutorUnavailable('timeout') from None
+            raise TutorUnavailable('timeout', retry_after=record_outage()) from None
         except (httpx.HTTPError, KeyError, IndexError, StopIteration, ValueError, TypeError):
             pool.mark_failure(entry, "TIMEOUT_OR_MALFORMED_RESPONSE", retry_after=5.0)
             raise TutorUnavailable() from None
@@ -332,7 +357,8 @@ async def _call_groq(system_prompt: str, user_text: str, image_b64: ImageInput, 
             pool.report_failure(entry, exc.error_class, exc.retry_after)
             if exc.error_class not in {"AUTH_INVALID", "AUTH_FORBIDDEN"}:
                 raise TutorUnavailable('rate_limit' if exc.error_class == 'RATE_LIMIT' else
-                    'timeout' if exc.error_class in {'TIMEOUT', 'CONNECT_TIMEOUT', 'READ_TIMEOUT'} else 'unavailable') from None
+                    'timeout' if exc.error_class in {'TIMEOUT', 'CONNECT_TIMEOUT', 'READ_TIMEOUT'} else 'unavailable',
+                    retry_after=exc.retry_after) from None
         except httpx.TimeoutException:
             pool.report_failure(entry, 'RESPONSE_VALIDATION_ERROR')
             raise TutorUnavailable('timeout') from None
@@ -368,19 +394,23 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
                      if enabled and keys.strip() and (only_provider is None or name == only_provider)]
         if preferred_provider:providers.sort(key=lambda item:item[0] != preferred_provider)
         failures = []
+        retry_delays = []
         for index,(name,provider) in enumerate(providers):
             try:
                 provider_options = {**options, "reasoning": True} if reasoning and name == 'groq' else options
                 budget = options.get('timeout_seconds',14.0)
                 if index < len(providers)-1:budget=min(budget,PROVIDER_TIMEOUT_SECONDS)
+                if name == 'gemini' and budget < options.get('timeout_seconds', 14.0):
+                    provider_options = {**provider_options, 'timeout_seconds': budget}
                 result=await asyncio.wait_for(provider(system_prompt,user_text,image_b64,**provider_options),timeout=budget)
                 return ProviderResult(result,name)
             except (TutorUnavailable,TimeoutError) as exc:
                 reason=exc.reason if isinstance(exc,TutorUnavailable) else 'timeout'
                 failures.append(reason)
+                retry_delays.append(exc.retry_after if isinstance(exc, TutorUnavailable) else 0.0)
                 logger.info('Math tutor provider unavailable source=%s reason=%s; trying configured fallback',name,reason)
         reason = next((kind for kind in ('rate_limit', 'timeout', 'unavailable', 'configuration') if kind in failures), 'configuration')
-        raise TutorUnavailable(reason)
+        raise TutorUnavailable(reason, retry_after=min(retry_delays, default=0.0))
 
     acquired = False
     try:

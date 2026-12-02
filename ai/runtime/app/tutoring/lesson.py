@@ -115,6 +115,7 @@ class Plan(TutorModel):
     goal: str = Field(min_length=1, max_length=220)
     steps: list[Step] = Field(min_length=1, max_length=9)
     finalAnswerStep: int | None = Field(default=None, ge=0, le=8)
+    finalAnswerSteps: tuple[int, ...] = Field(default=(), exclude=True)
     readingFirst: StrictBool = Field(default=False, exclude=True)
 
     @model_validator(mode="after")
@@ -127,6 +128,12 @@ class Plan(TutorModel):
                 or any(step.kind != "MATH" for step in self.steps[count:])
                 or any(not step.choices or step.expression for step in self.steps[:count])):
             raise ValueError("Use optional three opening comprehension choices and one to six math steps")
+        if self.finalAnswerSteps and (
+            len(set(self.finalAnswerSteps)) != len(self.finalAnswerSteps)
+            or any(not count <= index < len(self.steps) for index in self.finalAnswerSteps)
+            or self.finalAnswerStep != (self.finalAnswerSteps[0] if len(self.finalAnswerSteps) == 1 else None)
+        ):
+            raise ValueError("Reviewed answers must refer to distinct mathematics steps")
         return self
 
 
@@ -302,11 +309,15 @@ def calculate(expression: str) -> Decimal:
 
 
 def written_calculation_sides(row: str) -> list[str] | None:
+    # Strip an optional Vietnamese prose label before ':' when an equality follows
+    # (e.g. "Nửa chu vi mảnh vườn là: 160 : 2 = 80 (m)"), never a numeric division.
+    if '=' in row or '＝' in row:
+        row = re.sub(r'^[^\d=＝+\-−×*÷/()]*[^\W\d_][^\d=＝+\-−×*÷/()]*[:：]\s*', '', row).strip()
     # Remove a trailing unit label, preserving numeric fraction parentheses.
     row = re.sub(r"\s*\([^()]*[^\W\d_][^()]*\)\s*\.?$", "", row).strip()
     row = re.sub(r"(?<=[\d)])\s*(?:học sinh|cây|quyển sách|viên bi|viên kẹo|bông hoa|quả bóng|"
                  r"bút|hộp|quả|đồng|km|hm|dam|m|dm|cm|mm|kg|hg|dag|g|mg|ha|l|dl|cl|ml|tấn|tạ|yến|giờ|phút|giây)"
-                 r"(?:[²³])?\s*\.?$", "", row, flags=re.I)
+                 r"(?:[²³23])?\s*\.?$", "", row, flags=re.I)
     row = re.sub(r"\\(?:d?frac)\s*\{\s*([+-]?\d+)\s*\}\s*\{\s*([1-9]\d*)\s*\}", r"(\1/\2)", row)
     row = row.translate(str.maketrans('⁄∕：·⋅＝－＋', '//:××=-+'))
     row = re.sub(r'(?<=[\d)])\s*[xX]\s*(?=[\d(])', '×', row)
@@ -344,13 +355,27 @@ def checked_written_calculation(excerpt: str) -> tuple[bool, Fraction] | None:
     return (consistent, values[-1]) if values else None
 
 
+def _display_pounds(value: str) -> str:
+    pence = Fraction(value) * 100
+    if pence.denominator != 1:
+        return value
+    whole, cents = divmod(abs(pence.numerator), 100)
+    sign = '-' if pence < 0 else ''
+    return f'{sign}{whole},{cents:02d}'
+
+
 def expression_at(step: Step, answers: list[str], *, for_display=False) -> str:
     expression = display_expression(step.expression, step.fractionNotation) if for_display else step.expression
+    show_pounds = for_display and step.unit == 'bảng' and not step.fractionNotation
+    if show_pounds:
+        expression = expression.replace('.', ',')
     for index, answer in enumerate(answers):
         if re.fullmatch(r"-?\d+(?:\.\d+)?(?:/\d+)?", answer):
             # Render the authored operators before substituting checked values.
             # A slash inside a checked value always represents one fraction.
             value = answer if for_display else f"({answer})" if "/" in answer or answer.startswith('-') else answer
+            if show_pounds:
+                value = _display_pounds(answer)
             expression = expression.replace("{s" + str(index) + "}", value)
             checked = Fraction(answer)
             for part in ("numerator", "denominator"):
@@ -654,7 +679,7 @@ _RELATIVE_YEAR_WORDS = dict(zip(('một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 
 _YEAR_WORD = '|'.join(_RELATIVE_YEAR_WORDS)
 _RELATIVE_YEARS = re.compile(
     rf'\b(?:cách\s+đây|sau)\s+(?P<after>{_YEAR_WORD})\s+năm\b(?!\s+học\b)'
-    rf'|(?:^\s*|[.!?,;]\s*)(?P<before>{_YEAR_WORD})\s+năm\s+(?:trước|sau|nữa)\b',
+    rf'|(?:^\s*|[.!?,;:\n]\s*)(?P<before>{_YEAR_WORD})\s+năm\s+(?:trước|sau|nữa)\b',
     re.IGNORECASE,
 )
 
@@ -668,6 +693,10 @@ def source_numbers(text: str) -> set[str]:
     }
 
 
+_FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]")
+_DEGENERATE_PHRASE = re.compile(r"([^\W\d_][\w\s]{2,34}?)\1{3,}|\b([^\W\d_]{2,})\b(?:\s+\2\b){3,}", re.I)
+
+
 def safe_public(text: str):
     # Accent folding turns Vietnamese "lần" and the pupil name "Lan" into
     # the network acronym. Match that acronym/context before folding instead.
@@ -677,6 +706,8 @@ def safe_public(text: str):
         raise ValueError("Unsafe public lesson")
     if "[?]" in text or "{" in text or "}" in text:
         raise ValueError("Uncertain data")
+    if _FOREIGN_SCRIPT.search(text) or _DEGENERATE_PHRASE.search(text):
+        raise ValueError("Corrupted or non-Vietnamese lesson text")
 
 
 def source_parts(source: str) -> tuple[list[str], str]:
@@ -776,7 +807,8 @@ def prepend_understanding(plan: Plan, steps: list[Step]) -> Plan:
             "initialGuidance": None if step.initialGuidance is None else [shift(item) for item in step.initialGuidance],
             "hints": [shift(item) for item in step.hints]}))
     return Plan(topic=plan.topic, goal=plan.goal, steps=steps + math,
-        finalAnswerStep=None if plan.finalAnswerStep is None else plan.finalAnswerStep + count)
+        finalAnswerStep=None if plan.finalAnswerStep is None else plan.finalAnswerStep + count,
+        finalAnswerSteps=tuple(item + count for item in plan.finalAnswerSteps))
 
 
 def labelled_understanding(source: str) -> list[Step]:
@@ -809,11 +841,12 @@ def validate_plan(plan: Plan, request: LessonRequest, formula_constants=frozense
     # choices only when a complete source proof reproduces their exact order,
     # key and unit. This grants no new operands or permission to leak answers.
     proof = open_number_plan(request.problemText)
-    proved_choices = (proof['steps'] if proof and len(plan.steps) == len(proof['steps'])
+    math_steps = [step for step in plan.steps if step.kind == 'MATH']
+    proved_choices = (proof['steps'] if proof and len(math_steps) == len(proof['steps'])
         and all(not step.expression and step.kind == 'MATH' and step.unit == expected.get('unit', '')
             and step.choices == expected['choices'] and step.correctChoice == expected['correctChoice']
-            for step, expected in zip(plan.steps, proof['steps'])) else [])
-    if proof and any(step.choices for step in plan.steps) and not proved_choices:
+            for step, expected in zip(math_steps, proof['steps'])) else [])
+    if proof and any(step.choices for step in math_steps) and not proved_choices:
         raise ValueError('Choices or key disagree with the exact open-task proof')
     givens = source_numbers(request.problemText) | formula_constants
     given_values={}
@@ -883,9 +916,10 @@ def validate_plan(plan: Plan, request: LessonRequest, formula_constants=frozense
             initial = guidance_at(step, answers[:index], earned, reveal_work=False)
             if initial:
                 step.explanation = next((item for item in initial if re.search(r"vi|nen|can|truoc", _fold(item))), initial[0])
+        generated_choices = bool(proved_choices) and step.kind == 'MATH'
         automatic = "\n".join([step.title, step.solutionSentence, step.explanation, step.question, step.unit,
-                               *([] if proved_choices else step.choices)])
-        if proved_choices:
+                               *([] if generated_choices else step.choices)])
+        if generated_choices:
             for choice in step.choices:
                 safe_public(choice)
         safe_public(automatic)
@@ -935,7 +969,9 @@ def remember_narration(session: Session, paragraphs: list[str]):
 def completed_step(step: Step, session: Session, answer: str) -> CompletedStep:
     expression = expression_at(step, session.answers)
     shown = answer
-    if step.expression and not step.fractionNotation and (
+    if step.expression and not step.fractionNotation and step.unit == 'bảng':
+        shown = _display_pounds(answer)
+    elif step.expression and not step.fractionNotation and (
             '.' in expression or (len(session.plan.steps) == 1 and step.unit)
             or 'dang so thap phan' in _fold(step.question)):
         # Keep exact Fractions internally for dependencies/checking. A terminating
@@ -963,13 +999,13 @@ def answer_format(step: Step, answers: list[str]) -> Literal['INTEGER', 'DECIMAL
         return None
     denominator = calculate_exact(expression_at(step, answers)).denominator
     question = _fold(step.question)
-    if step.unit == 'phần' or re.search(r'\b(?:phan so chi|may phan|phan so nao)\b', question):
+    if re.search(r'\b(?:phan so chi|phan so nao|(?:chiem|bang|duoc)\s+(?:bao nhieu|may)\s+phan\s+(?:cua\b|be\b|cong viec\b|quang duong\b|so\b))', question):
         return 'FRACTION'
     if 'dang so thap phan' in question:
         return 'DECIMAL'
     if denominator == 1:
         return 'INTEGER'
-    if step.fractionNotation:
+    if step.unit == 'phần' or re.search(r'\bmay phan\b', question) or step.fractionNotation:
         return 'FRACTION'
     for factor in (2, 5):
         while denominator % factor == 0:
@@ -1050,6 +1086,12 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
     elif step is None and session.plan.finalAnswerStep is not None:
         final = session.completed[session.plan.finalAnswerStep]
         conclusion = f"Đáp số: {final.answer}" + (f" {final.unit}" if final.unit else "") + "."
+    elif step is None and not waiting and isinstance(session.plan, Plan) and len(session.plan.finalAnswerSteps) >= 2:
+        parts = [f"{session.completed[i].answer}" + (f" {session.completed[i].unit}" if session.completed[i].unit else "")
+                 for i in session.plan.finalAnswerSteps if 0 <= i < len(session.completed)]
+        candidate_conclusion = f"Đáp số: {'; '.join(parts)}." if parts else ""
+        if len(candidate_conclusion) <= 150:
+            conclusion = candidate_conclusion
     response = LessonResponse(sessionId=key, revision=session.revision, topic=session.plan.topic,
         goal=session.plan.goal, outline=[unsolved_label(s, s.title, 'Tìm giá trị cần biết') for s in session.plan.steps], stepIndex=index,
         step=public, completed=session.completed, status="COMPLETE" if step is None and not waiting else status, feedback=feedback, conclusion=conclusion,
@@ -1478,6 +1520,7 @@ async def generate_plan(request: LessonRequest) -> Plan:
                 if not agrees or result.unit != reviewed_step.unit:
                     raise ValueError("Independent answer disagrees with candidate")
             if attempt:validation_audit.record(request.problemText,attempt+1,provider=getattr(parsed,'provider',None),stage='recovered')
+            plan.finalAnswerSteps = tuple(indices)
             return plan
         except (ValueError, TypeError, SyntaxError, ArithmeticError) as exc:
             if isinstance(exc, ValidationError):
@@ -1568,7 +1611,7 @@ async def _prepare_session_math(key, session, comprehension):
                 except TutorUnavailable as error:
                     # A failed checked draft need not make the pupil restart.
                     # Preserve every review; never retry credentials or quota errors.
-                    if attempt or error.reason not in {'validation','busy','timeout'}: raise
+                    if attempt or error.retry_after > 0 or error.reason not in {'validation','busy','timeout'}: raise
                     logger.info('Lesson background preparation recovering category=%s',error.reason)
                     await asyncio.sleep(.15)
         if _sessions.get(key) is not session or session.expires<=time.monotonic():return False
@@ -1586,7 +1629,8 @@ async def _prepare_session_math(key, session, comprehension):
         raise
     except Exception as exc:
         session.preparation_failure = exc.reason if isinstance(exc, TutorUnavailable) else 'timeout' if isinstance(exc, TimeoutError) else 'INTERNAL_ERROR'
-        session.preparation_retry_at = time.monotonic() + (60 if session.preparation_attempts >= 3 else 5)
+        retry_after = exc.retry_after if isinstance(exc, TutorUnavailable) else 0
+        session.preparation_retry_at = time.monotonic() + max(retry_after, 60 if session.preparation_attempts >= 3 else 5)
         logger.info('Lesson mathematics preparation stopped session=%s revision=%d attempt=%d category=%s reason=%s',
                     key[:8], session.revision, session.preparation_attempts, type(exc).__name__, session.preparation_failure)
         return False
@@ -1605,11 +1649,16 @@ async def ready_for_answer(request):
     _owned_turn(request)
 
 
-def _preparation_slot_available(owner):
+def _pending_preparations():
     now = time.monotonic()
-    active = [session for session in _sessions.values()
-              if session.expires > now and isinstance(session.plan, ReadingPlan)
-              and session.preparation_task and not session.preparation_task.done()]
+    return [session for session in _sessions.values()
+            if session.expires > now and isinstance(session.plan, ReadingPlan)
+            and session.preparation_task is not None
+            and not session.preparation_task.done() and not session.preparation_task.cancelling()]
+
+
+def _preparation_slot_available(owner):
+    active = _pending_preparations()
     return len(active) < MAX_ACTIVE_PREPARATIONS and all(session.owner != owner for session in active)
 
 
@@ -1657,6 +1706,7 @@ def lesson_preparation(request: PreparationRequest):
 async def start_lesson(request: LessonRequest) -> LessonResponse:
     from app.tutoring.source_clarification import require_clear_source
     require_clear_source(request.problemText)
+    superseded = None
     if request.operationId:
         now = time.monotonic()
         for key, session in _sessions.items():
@@ -1665,8 +1715,16 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
                 if original != request:
                     raise ValueError("The lesson operation does not match the confirmed source")
                 return present(key, session)
-        if not request.worksheetPart and not _preparation_slot_available(request.owner):
-            raise TutorUnavailable('busy')
+        if not request.worksheetPart:
+            active = _pending_preparations()
+            previous = [session for session in active if session.owner == request.owner]
+            # A newly confirmed problem can replace this pupil's pending work.
+            # Replays above and retries on existing lessons never cancel a newer job.
+            if (len(previous) == 1 and previous[0].start_request is not None
+                    and previous[0].problem_text != request.problemText):
+                superseded = previous[0]
+            if len(active) - int(superseded is not None) >= MAX_ACTIVE_PREPARATIONS or (previous and superseded is None):
+                raise TutorUnavailable('busy')
     comprehension = []
     if request.guidedUnderstanding and request.worksheetPart is None:
         from app.tutoring.short_math import verified_plan as short_plan
@@ -1716,6 +1774,11 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
         givens=frozenset(source_numbers(request.problemText)) | formula_constants(request.problemText),
         summary=summary, problem_text=request.problemText, worksheet_part=request.worksheetPart is not None,
         start_request=request if request.operationId else None, start_replay_until=now + START_REPLAY_GRACE)
+    if superseded is not None:
+        from app.tutoring import plan_preparation
+        superseded.preparation_failure = 'CANCELLED'
+        superseded.preparation_task.cancel()
+        plan_preparation.cancel_source(superseded.start_request)
     _sessions[key] = session
     if early or deferred:
         session.preparation_request=request

@@ -53,6 +53,24 @@ def _verified_plan(problem):
     text = re.sub(r'^\(\d+(?:[.,]\d+)? diem\)\s*', '', text)
     text = re.sub(r'^[a-h][.)]\s*', '', text)
 
+    tray = re.fullmatch(
+        r'co [a-z]{1,20}(?: [a-z]{1,20}){0,2} co (\d{1,6}) hat giong de gieo vao cac khay\. '
+        r'moi khay chua toi da (\d{1,6}) hat\. co xep du \2 hat vao moi khay truoc khi dung khay tiep theo, '
+        r'nen khay cuoi khong day\. hoi phan da lap day cua khay cuoi chiem bao nhieu phan cua khay do\?', text)
+    if tray:
+        total, capacity = map(int, tray.groups())
+        if not 1 < capacity < total or total % capacity == 0:
+            return None
+        remainder = total % capacity
+        options = [Fraction(remainder, capacity), Fraction(capacity - remainder, capacity),
+                   Fraction(remainder, total), Fraction(1)]
+        plan = _choices('Tìm phân số chỉ phần khay đã gieo',
+            'Chỉ đếm các hạt trong khay cuối và so với sức chứa của một khay đầy.',
+            'Chia số hạt cho sức chứa của mỗi khay rồi lấy số dư làm tử số. Mẫu số là số hạt của một khay đầy.',
+            [str(value) for value in options])
+        plan['readingFirst'] = True
+        return plan
+
     transport = re.fullmatch(r'co (\d{1,6}) hoc sinh, moi xe cho toi da (\d{1,6}) hoc sinh\. '
                              r'can it nhat bao nhieu xe de cho het\?', text)
     packing = re.fullmatch(r'co (\d{1,6}) qua [a-z ]+, moi gio xep du (\d{1,6}) qua\. '

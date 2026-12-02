@@ -95,6 +95,8 @@ def load_plan(request):
 def plan_payload(plan):
     """Preserve the boundary between initial guidance and post-answer teaching."""
     data=plan.model_dump()
+    if plan.finalAnswerSteps:
+        data['finalAnswerSteps'] = list(plan.finalAnswerSteps)
     for output,step in zip(data['steps'],plan.steps):output['initialGuidance']=step.initialGuidance
     return data
 

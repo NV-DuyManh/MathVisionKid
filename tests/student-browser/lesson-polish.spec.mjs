@@ -475,7 +475,8 @@ test('reloading during initial preparation resumes the existing lesson', async (
   await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: source })}`);
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Đang chuẩn bị bài học' })).toBeVisible();
+  await expect(page.getByTestId('lesson-preparation-screen')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chuẩn bị các bước học' })).toBeVisible();
   await page.reload();
   await expect(page.getByText('Tổng bằng bao nhiêu?', { exact: true })).toBeVisible();
   expect(starts).toBe(1);
@@ -502,7 +503,10 @@ test('persistent initial transport failure offers recovery only after 60 seconds
   await page.clock.install();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
   await expect.poll(() => ids.length).toBe(1);
-  await page.clock.fastForward(59000);
+  await expect(page.getByText('Thời gian chờ tối đa 60s')).toBeVisible();
+  await page.clock.fastForward(46000);
+  await expect(page.getByText('Chờ lâu hơn dự kiến')).toHaveCount(0);
+  await page.clock.fastForward(13000);
   const dialog = page.getByRole('alertdialog', { name: 'Chưa mở được bài học' });
   await expect(dialog).toHaveCount(0);
   await page.clock.fastForward(1500);
@@ -607,6 +611,50 @@ test('unavailable preparation offers a manual retry only after the 60-second wai
   await retry.click();
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   expect(app.requests.filter(request => request.path === '/student/tutor/lesson/preparation')).toHaveLength(1);
+});
+
+test('manual preparation retry remains available during a long server cooldown', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  const titles = ['Dữ kiện', 'Câu hỏi', 'Đối chiếu'];
+  const ready = { sessionId: 'lesson-manual-cooldown-0001', revision: 3, topic: 'Phân số', goal: 'Tự tính.', understandingSteps: 3,
+    outline: [...titles, firstStep.title], stepIndex: 3, completed: titles.map(title => ({ kind: 'UNDERSTAND', title, expression: '', unit: '', answer: 'Đã kiểm tra', explanation: 'Em đọc đề.' })),
+    step: { ...firstStep, expression: '' }, status: 'READY', feedback: '', preparingMath: false, retryAfterSeconds: 0, hintCount: 2, hintLevel: 0, revealedHints: [] };
+  const preparing = { ...ready, outline: titles, status: 'PREPARING', preparingMath: true, retryAfterSeconds: 0, step: null };
+  const unavailable = { ...preparing, status: 'UNAVAILABLE', retryAfterSeconds: 55 };
+  let phase = 'initial';
+  app.responses.set('POST /student/tutor/lesson', ({ json }) => json(preparing));
+  app.responses.set('POST /student/tutor/lesson/preparation', ({ body, json }) => {
+    if (phase === 'initial') return json(preparing);
+    if (phase === 'cooldown-response') {
+      expect(body.retry).toBe(true);
+      phase = 'cooldown-elapsed';
+      return json(unavailable);
+    }
+    expect(body.retry).toBe(true);
+    return json(ready);
+  });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: problem })}`);
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect(page.getByLabel('Đang chuẩn bị các bước giải')).toBeVisible();
+  await page.clock.fastForward(60500);
+  const dialog = page.getByRole('alertdialog', { name: 'Chưa chuẩn bị được bước giải' });
+  await expect(dialog).toBeVisible();
+  phase = 'cooldown-response';
+  await dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true }).click();
+  await expect.poll(() => phase).toBe('cooldown-elapsed');
+  const retry = dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true });
+  await expect(retry).toBeEnabled();
+  await expect(page.getByText(/tự động thử lại sau/)).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Xem lại đề' })).toBeEnabled();
+  await page.clock.fastForward(55500);
+  await retry.click();
+  await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
 });
 
 test('voice preparation recovers repeated brief outages while preserving the selected male voice', async ({ page, app }, testInfo) => {

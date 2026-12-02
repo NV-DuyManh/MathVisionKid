@@ -79,6 +79,8 @@ function checkedStudentAnswer(step: Pick<CompletedLessonStep, 'answer' | 'choice
 
 type GuideParams = { problemText?: string; workText?: string; lessonId?: string; reflection?: string; guidePhotoId?: string; guideEntryId?: string; exampleId?: string; exampleLevel?: string };
 type GuideTask = 'read' | 'lesson' | 'answer' | 'hint';
+const WEB_PREPARATION_WAIT_SECONDS = 60;
+const WEB_PREPARATION_WAIT_MS = WEB_PREPARATION_WAIT_SECONDS * 1000;
 type EditableField = 'problem' | 'work';
 
 function startsWithFraction(step: LessonResponse['step']) {
@@ -298,6 +300,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [initialStart, setInitialStart] = useState(checkpoint?.initialStart);
   const initialRecovery = useRef(checkpoint?.initialStart);
   const initialPreparationDeadline = useRef<number | undefined>(checkpoint?.initialStart?.deadline);
+  const [preparationDeadline, setPreparationDeadline] = useState<number>();
   const initialPreparing = !!lesson?.preparingMath && lesson.understandingSteps === 0;
   const acceptLesson = (result: LessonResponse) => {
     setLesson(result);
@@ -635,17 +638,18 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     if (!preparationSession || preparationRevision === undefined) return;
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     let polls = 0;
     let transientFailures = 0;
-    const maxWait = web ? (initialPreparing && initialPreparationDeadline.current !== undefined
-      ? Math.max(0, initialPreparationDeadline.current - Date.now()) : 60000) : 45000;
-    const deadline = Date.now() + maxWait;
+    const now = Date.now();
+    const deadline = web && initialPreparing && initialPreparationDeadline.current !== undefined
+      ? initialPreparationDeadline.current : now + (web ? WEB_PREPARATION_WAIT_MS : 45000);
+    const maxWait = Math.max(0, deadline - now);
     const stopWaiting = () => {
       abort.abort();
       clearTimeout(timer);
       if (active.current) setPreparationPaused(true);
     };
-    const timeout = web ? setTimeout(stopWaiting, maxWait) : undefined;
     const nextPollDelay = (retry: boolean, retryAfterSeconds = 0) => retry ? Math.max(1000, retryAfterSeconds * 1000) : 1000;
     const poll = async (retry: boolean) => {
       if (abort.signal.aborted || !active.current) return;
@@ -681,18 +685,30 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     const { status, retryDelay } = preparationState.current;
     const retry = web && (status === 'RETRYABLE' || status === 'UNAVAILABLE');
     const firstDelay = retry ? nextPollDelay(true, retryDelay) : 500;
+    if (web) {
+      setPreparationDeadline(deadline);
+      timeout = setTimeout(stopWaiting, maxWait);
+    }
     if (firstDelay < maxWait) timer = setTimeout(() => void poll(retry), firstDelay);
     return () => { abort.abort(); clearTimeout(timer); clearTimeout(timeout); };
   }, [initialPreparing, preparationSession, preparationRevision, preparationPoll, web]);
   const retryPreparation = () => {
-    if (!lesson || preparationRetrySeconds > 0) return;
-    if (initialPreparing) {
-      const deadline = Date.now() + 60000;
-      initialPreparationDeadline.current = deadline;
-      setInitialStart(current => current ? { ...current, deadline } : current);
-    }
+    if (!lesson || (!web && preparationRetrySeconds > 0)) return;
     void run('answer', signal => TutorService.lessonPreparation(lesson, true, signal), result => {
-      acceptLesson(result); setPreparationPaused(false);
+      const retryDelay = result.retryAfterSeconds || 0;
+      preparationState.current = { status: result.status, retryDelay };
+      acceptLesson(result);
+      if (web && retryDelay > 0 && result.preparingMath) {
+        setPreparationPaused(true);
+        return;
+      }
+      if (web && initialPreparing && result.preparingMath) {
+        const deadline = Date.now() + WEB_PREPARATION_WAIT_MS;
+        initialPreparationDeadline.current = deadline;
+        setPreparationDeadline(deadline);
+        setInitialStart(current => current ? { ...current, deadline } : current);
+      }
+      setPreparationPaused(false);
       setPreparationPoll(value => value + 1);
       setFractionInput(startsWithFraction(result.step));
     });
@@ -784,7 +800,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     const confirmedWork = workConfirmed && !work.includes('[?]') ? work : '';
     const operation = web ? {
       id: initialStart?.part === selected?.label ? initialStart?.id ?? submissionId() : submissionId(),
-      deadline: resumedDeadline ?? Date.now() + 60000,
+      deadline: resumedDeadline ?? Date.now() + WEB_PREPARATION_WAIT_MS,
       retryAt: initialStart?.part === selected?.label ? initialStart?.retryAt : undefined,
       part: selected?.label,
     } : undefined;
@@ -940,13 +956,22 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     });
   };
   const atReadingBoundary = !!lesson && lesson.understandingSteps === 3 && lesson.stepIndex === 3;
-  const preparing = busy === 'read' || busy === 'lesson' ? busy : finishing?.kind;
+  const preparingLesson = initialPreparing && !step && !viewingHistory && !displayedReview && !editing;
+  const preparing = busy === 'read' || busy === 'lesson' ? busy : preparingLesson ? 'lesson' : finishing?.kind;
+  const stopPreparing = () => {
+    cancel();
+    if (preparingLesson) {
+      setInitialStart(undefined);
+      setLesson(null);
+      setPreparationPaused(false);
+    }
+  };
   const preparationIssue = lesson?.preparingMath
     && (preparationPaused || (!web && (lesson.status === 'RETRYABLE' || lesson.status === 'UNAVAILABLE')));
   const preparationActions: RecoveryAction[] = [
-    { label: preparationRetrySeconds > 0 ? `Thử lại sau ${preparationRetrySeconds} giây` : 'Thử chuẩn bị lại',
-      accessibilityLabel: 'Thử chuẩn bị lại', onPress: retryPreparation, disabled: !!busy || expired || preparationRetrySeconds > 0 },
-    { label: 'Xem lại đề', onPress: () => setSummaryStage('summary') },
+    { label: 'Thử chuẩn bị lại',
+      accessibilityLabel: 'Thử chuẩn bị lại', onPress: retryPreparation, disabled: !!busy || expired },
+    { label: 'Xem lại đề', onPress: initialPreparing ? stopPreparing : () => setSummaryStage('summary') },
   ];
   const photoActions: RecoveryAction[] = [
     photoNeedsCrop
@@ -1001,6 +1026,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   if (preparing) return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.preparing, photoWorkspace && styles.workspaceInsets, raisedReading && styles.desktopReading]}
       testID={preparing === 'read' ? 'lesson-reading-screen' : 'lesson-preparation-screen'} accessibilityLiveRegion="polite">
+      {error ? <RecoveryNotice dialog title={errorTitle} message={error} actions={errorActions} /> : null}
+      {web && preparingLesson && preparationIssue && !error && !busy ? (
+        <RecoveryNotice dialog dialogKey={lesson?.sessionId} title="Chưa chuẩn bị được bước giải"
+          message={preparationPaused ? 'Đã hết thời gian chờ. Đề bài và phần em đã làm vẫn được giữ.' : 'Đề bài và phần em đã làm vẫn được giữ.'}
+          actions={preparationActions} />
+      ) : null}
       {raisedReading && <View style={styles.readingSpaceAbove} />}
       <RecognitionProgress
         desktop={desktop}
@@ -1009,10 +1040,20 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         description={preparing === 'read' ? 'Giữ cả đề và phần bài làm để cùng học nhé.' : 'Mỗi bước sẽ có một việc rõ ràng để em thử.'}
         steps={preparing === 'read' ? ['Ảnh đã chọn', 'Đọc đề và bài làm', 'Mở phần kiểm tra'] : ['Đề đã xác nhận', 'Chuẩn bị các bước học', 'Mở bài học']}
         activeStep={1}
+        timeoutSeconds={web && preparing === 'lesson' ? WEB_PREPARATION_WAIT_SECONDS : undefined}
+        deadline={web && preparing === 'lesson'
+          ? (busy === 'lesson' ? initialStart?.deadline : preparationDeadline ?? initialStart?.deadline)
+          : undefined}
         complete={!!finishing}
         onComplete={() => setFinishing(previous => previous?.id === finishing?.id ? null : previous)}
         imageUri={preparing === 'read' ? imageUri : undefined}
-        onCancel={cancel} cancelLabel={preparing === 'read' ? 'Dừng chờ, giữ ảnh' : 'Dừng chờ'} />
+        onCancel={stopPreparing}
+        cancelLabel={preparing === 'read' ? 'Dừng chờ, giữ ảnh' : 'Dừng chờ'}
+        cancelHint={preparing === 'read' ? 'Ảnh của em vẫn được giữ.' : 'Đề bài của em vẫn được giữ.'} />
+      {!web && preparingLesson && preparationIssue ? <View style={styles.card}>
+        <AppButton title="Thử chuẩn bị lại" loadingTitle="Đang chuẩn bị lại bài…" onPress={retryPreparation} loading={busy === 'answer'} disabled={!!busy || expired || preparationRetrySeconds > 0} />
+        {preparationRetrySeconds > 0 ? <Text style={styles.caption}>Em có thể thử chuẩn bị lại sau {preparationRetrySeconds} giây.</Text> : null}
+      </View> : null}
       {raisedReading && <View style={styles.readingSpaceBelow} />}
     </View>
   </SafeAreaView>;

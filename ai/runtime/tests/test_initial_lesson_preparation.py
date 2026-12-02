@@ -59,6 +59,47 @@ async def test_initial_start_returns_before_review_and_retries_reuse_the_owned_s
 
 
 @pytest.mark.asyncio
+async def test_new_problem_replaces_only_its_owners_pending_work(monkeypatch):
+    from app.tutoring import plan_preparation
+
+    monkeypatch.setattr(lesson, '_sessions', OrderedDict())
+    monkeypatch.setattr(plan_preparation, '_jobs', OrderedDict())
+    monkeypatch.setattr(lesson, 'MAX_ACTIVE_PREPARATIONS', 2)
+    release = asyncio.Event()
+    original = lesson.checked_plan
+
+    async def delayed(request):
+        await release.wait()
+        return await original(request)
+
+    monkeypatch.setattr(lesson, 'checked_plan', delayed)
+    old_source = 'Tính 17 + 23.'
+    draft = plan_preparation.SourceDraft(owner='a', problemText=old_source)
+    await plan_preparation.prepare(draft)
+    old_prefetch = plan_preparation._jobs[plan_preparation.source_key(draft)][1]
+    old = lesson.LessonRequest(owner='a', problemText=old_source, problemConfirmed=True, operationId=str(uuid4()))
+    first = await lesson.start_lesson(old)
+    other = await lesson.start_lesson(old.model_copy(update={'owner': 'b'}))
+    first_task = lesson._sessions[first.sessionId].preparation_task
+    other_task = lesson._sessions[other.sessionId].preparation_task
+    await asyncio.sleep(0)
+    replacement = old.model_copy(update={'problemText': 'Tính 18 + 23.', 'operationId': str(uuid4())})
+    try:
+        opened = await lesson.start_lesson(replacement)
+        assert opened.sessionId != first.sessionId
+        assert (await lesson.start_lesson(old)).sessionId == first.sessionId
+        await asyncio.sleep(0)
+        assert first_task.cancelled()
+        assert old_prefetch.cancelled()
+        assert not other_task.done()
+        assert lesson._sessions[first.sessionId].problem_text == old_source
+        assert (await lesson.start_lesson(replacement)).sessionId == opened.sessionId
+    finally:
+        release.set()
+        await asyncio.gather(old_prefetch, *(s.preparation_task for s in lesson._sessions.values()), return_exceptions=True)
+
+
+@pytest.mark.asyncio
 async def test_simulated_burst_is_bounded_and_existing_operations_remain_pollable(monkeypatch):
     monkeypatch.setattr(lesson, '_sessions', OrderedDict())
     original = lesson.reviewed_plan
@@ -146,3 +187,154 @@ async def test_session_pressure_reclaims_finished_work_only_after_replay_grace(m
 ])
 def test_source_numbers_only_read_explicit_relative_years(source, expected):
     assert lesson.source_numbers(source) == expected
+
+
+@pytest.mark.parametrize('bad_text', [
+    'Tìm số cần bớt từ 十九/三十五 thành 二分之一.',
+    'Tìm tổng số học sinh của lớp  ỗi của lớp  ỗi của lớp  ỗi của lớp  ỗi của lớp',
+    'Lớp lớp lớp lớp 5A có bao nhiêu học sinh?',
+])
+def test_safe_public_rejects_foreign_scripts_and_degenerate_repetition(bad_text):
+    with pytest.raises(ValueError, match='Corrupted or non-Vietnamese'):
+        lesson.safe_public(bad_text)
+
+
+@pytest.mark.parametrize('good_text', [
+    'Cuối học kì I và học kì II, lớp 5A có 30 học sinh.',
+    'Số 1000000 có bao nhiêu chữ số 0?',
+    'Điền dấu thích hợp vào chỗ chấm ...',
+])
+def test_safe_public_allows_valid_vietnamese_math_prose(good_text):
+    lesson.safe_public(good_text)
+
+
+def test_answer_format_uses_integer_for_integer_part_counts_and_fraction_for_ratios():
+    integer_parts = lesson.Step(
+        title='Tìm tổng số phần bằng nhau',
+        explanation='Cộng số phần của hai mẹ con.',
+        question='Tổng số phần bằng nhau cách đây sáu năm là bao nhiêu?',
+        expression='5 + 1',
+        unit='phần',
+    )
+    ratio_step = lesson.Step(
+        title='Tìm phân số chỉ số học sinh giỏi',
+        explanation='So sánh với tổng số phần của cả lớp.',
+        question='Số học sinh đạt điểm Giỏi ở học kì I chiếm bao nhiêu phần của cả lớp?',
+        expression='3 / (3 + 7)',
+        unit='phần',
+        fractionNotation=True,
+    )
+    assert lesson.answer_format(integer_parts, []) == 'INTEGER'
+    assert lesson.answer_format(ratio_step, []) == 'FRACTION'
+
+
+@pytest.mark.parametrize(('row', 'expected'), [
+    ('Nửa chu vi mảnh vườn là: 160 : 2 = 80 (m)', (True, 80)),
+    ('Chiều dài là: (80 + 10) : 2 = 45 (m)', (True, 45)),
+    ('Diện tích là: 50 x 30 = 1500 (m2)', (True, 1500)),
+    ('160 : 2 = 80 (m)', (True, 80)),
+    ('12 / 3 / 2 = 2', None),
+])
+def test_written_calculation_verifies_vietnamese_prose_prefixed_equations(row, expected):
+    checked = lesson.checked_written_calculation(row)
+    if expected is None:
+        assert checked is None
+    else:
+        assert checked == expected
+
+
+@pytest.mark.parametrize('cached', [False, True])
+def test_multi_answer_plan_renders_combined_conclusion(cached):
+    step1 = lesson.Step(title='Tính tuổi con', explanation='Tìm tuổi con hiện nay.',
+                        question='Tuổi con hiện nay là bao nhiêu?', expression='7 + 6', unit='tuổi')
+    step2 = lesson.Step(title='Tính tuổi mẹ', explanation='Tìm tuổi mẹ hiện nay.',
+                        question='Tuổi mẹ hiện nay là bao nhiêu?', expression='54 - {s0}', unit='tuổi')
+    plan = lesson.Plan(topic='Tính tuổi', goal='Tìm tuổi mỗi người hiện nay.',
+                       steps=[step1, step2], finalAnswerStep=None, finalAnswerSteps=(0, 1))
+    if cached:
+        from app.tutoring import catalog
+        plan = lesson.Plan.model_validate(catalog.plan_payload(plan))
+    session = lesson.Session('student-a', plan, time.monotonic() + 60, problem_text='Tổng tuổi là 54.')
+    lesson._sessions['multi-answer-conclusion-test'] = session
+    try:
+        r1 = lesson.answer_lesson(lesson.TurnRequest(owner='student-a', sessionId='multi-answer-conclusion-test', revision=0, answer='13'))
+        assert r1.status == 'CORRECT' and r1.conclusion == ''
+        r2 = lesson.answer_lesson(lesson.TurnRequest(owner='student-a', sessionId='multi-answer-conclusion-test', revision=r1.revision, answer='41'))
+        assert r2.status == 'COMPLETE'
+        assert r2.conclusion == 'Đáp số: 13 tuổi; 41 tuổi.'
+    finally:
+        lesson._sessions.pop('multi-answer-conclusion-test', None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('concurrent', [False, True])
+async def test_gemini_model_backoff_short_circuits_after_consecutive_timeouts(monkeypatch, concurrent):
+    import httpx
+    from app.integrations.gemini.key_pool import GeminiKeyPool
+    from app.tutoring import service
+
+    pool = GeminiKeyPool('mock-k1,mock-k2,mock-k3', cooldown_seconds=300)
+    monkeypatch.setattr(service, 'get_gemini_pool', lambda: pool)
+    monkeypatch.setattr(service, '_gemini_model_backoff', {})
+    both_started = asyncio.Event()
+    calls = 0
+
+    async def slow_transport(_request):
+        nonlocal calls
+        calls += 1
+        if concurrent:
+            if calls == 2:
+                both_started.set()
+            await both_started.wait()
+        raise httpx.ReadTimeout('timed out')
+
+    original_client = httpx.AsyncClient
+    monkeypatch.setattr(service.httpx, 'AsyncClient',
+                        lambda **kwargs: original_client(transport=httpx.MockTransport(slow_transport), **kwargs))
+    async def miss():
+        with pytest.raises(TutorUnavailable) as attempt:
+            await service._call_gemini('policy', 'source', None, timeout_seconds=1.0)
+        assert attempt.value.reason == 'timeout'
+
+    if concurrent:
+        await asyncio.gather(miss(), miss())
+    else:
+        await miss()
+        await miss()
+    assert calls == 2
+    with pytest.raises(TutorUnavailable) as third:
+        await service._call_gemini('policy', 'source', None, timeout_seconds=1.0)
+    assert third.value.reason == 'unavailable'
+    assert calls == 2  # Short-circuited without burning another network timeout on key 3.
+
+
+@pytest.mark.asyncio
+async def test_rate_limited_preparation_waits_for_provider_and_resumes_same_session(monkeypatch):
+    monkeypatch.setattr(lesson, '_sessions', OrderedDict())
+    original = lesson.reviewed_plan
+    now = time.monotonic()
+    calls = 0
+
+    async def limited_once(request, comprehension):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TutorUnavailable('rate_limit', retry_after=27)
+        return await original(request, comprehension)
+
+    monkeypatch.setattr(lesson, 'reviewed_plan', limited_once)
+    request = lesson.LessonRequest(owner='student-a', problemText='Tính 17 + 23.',
+                                   problemConfirmed=True, operationId=str(uuid4()))
+    receipt = await lesson.start_lesson(request)
+    session = lesson._sessions[receipt.sessionId]
+    assert await session.preparation_task is False
+    status = lesson.PreparationRequest(owner=request.owner, sessionId=receipt.sessionId,
+                                       revision=receipt.revision, retry=True)
+    assert lesson.lesson_preparation(status).retryAfterSeconds == 27
+    assert calls == 1
+    assert session.preparation_retry_at >= now + 27
+    session.preparation_retry_at = time.monotonic()
+    assert lesson.lesson_preparation(status).status == 'PREPARING'
+    assert await session.preparation_task
+    ready = lesson.lesson_preparation(status)
+    assert calls == 2 and ready.status == 'READY' and ready.sessionId == receipt.sessionId
