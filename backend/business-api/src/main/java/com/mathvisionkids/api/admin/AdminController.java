@@ -147,6 +147,12 @@ public class AdminController {
         return ResponseEntity.ok(adminService.getDashboard());
     }
 
+    @GetMapping("/dashboard/activity")
+    public ResponseEntity<AdminDashboardActivityResponse> getDashboardActivity(
+            @RequestParam(defaultValue = "30") String days) {
+        return ResponseEntity.ok(adminService.getDashboardActivity(days));
+    }
+
     @GetMapping("/audit")
     public ResponseEntity<Page<AdminAuditEventResponse>> getAudit(
             @RequestParam(required = false) String eventType,

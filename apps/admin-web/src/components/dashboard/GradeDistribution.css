@@ -1,0 +1,50 @@
+.grade-distribution-table {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: separate;
+  border-spacing: 4px;
+  font-size: 0.8125rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.grade-distribution-table caption {
+  caption-side: bottom;
+  margin-top: 8px;
+  color: #566177;
+  font-size: 0.75rem;
+  text-align: left;
+}
+
+.grade-distribution-table th:first-child {
+  padding-inline: 0 4px;
+  text-align: left;
+}
+
+.grade-distribution-table thead th {
+  color: #566177;
+}
+
+.grade-distribution-table td {
+  padding: 8px 3px;
+  border: 1px solid var(--admin-line, #e2e8f0);
+  border-radius: 8px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.grade-distribution-students {
+  --grade-tint: 114 103 223;
+}
+
+.grade-distribution-classes {
+  --grade-tint: 49 160 137;
+}
+
+.grade-distribution-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}

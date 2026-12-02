@@ -1,14 +1,15 @@
-import { Box, Card, CardContent, Skeleton, Typography } from '@mui/material';
+import { useState } from 'react';
+import { Box, Card, CardContent, Skeleton, Tooltip, Typography } from '@mui/material';
 import type { AdminDashboardResponse } from '../../types';
 import { hasAccountStatus, isDashboardCount } from './dashboardCounts';
 
 const COUNT_FORMAT = new Intl.NumberFormat('vi-VN');
 const PERCENT_FORMAT = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
 
-function formatShare(share: number) {
+function formatShare(share: number, roundedShare = share) {
   if (share > 0 && share < 0.001) return '<0,1%';
   if (share < 1 && share > 0.999) return '>99,9%';
-  return PERCENT_FORMAT.format(share);
+  return PERCENT_FORMAT.format(roundedShare);
 }
 
 function ChartMessage({ children }: { children: string }) {
@@ -20,6 +21,7 @@ export function AccountCharts({ data, loading, refreshing }: {
   loading: boolean;
   refreshing: boolean;
 }) {
+  const [highlightedRole, setHighlightedRole] = useState<string | null>(null);
   const roles = data ? [
     { label: 'Học sinh', tone: 'student', total: data.totalStudents, active: data.activeStudents, locked: data.disabledStudents },
     { label: 'Giáo viên', tone: 'teacher', total: data.totalTeachers, active: data.activeTeachers, locked: data.disabledTeachers },
@@ -32,6 +34,9 @@ export function AccountCharts({ data, loading, refreshing }: {
   const studentShare = isDashboardCount(studentCount) && isDashboardCount(total) && total > 0
     ? studentCount / total
     : null;
+  // Give the second role the remaining tenths so displayed shares add up to 100%.
+  const studentTenths = studentShare === null ? null : Math.round(studentShare * 1000);
+  const centered = isDashboardCount(total) && total <= 99999;
 
   return (
     <Box className="dashboard-columns account-charts" aria-busy={refreshing}>
@@ -45,28 +50,38 @@ export function AccountCharts({ data, loading, refreshing }: {
             <ChartMessage>Chưa có số liệu cơ cấu tài khoản.</ChartMessage>
           ) : (
             <Box className="account-composition">
-              <Box className="account-composition-ring">
+              <Box className="account-ring">
                 <Box
                   aria-hidden
                   className="account-donut"
+                  data-highlight={highlightedRole}
                   style={studentShare === null ? undefined : {
-                    background: `conic-gradient(var(--account-student) ${studentShare * 100}%, var(--account-teacher) 0%)`,
+                    background: `conic-gradient(var(--student-slice) ${studentShare * 100}%, var(--teacher-slice) 0%)`,
                   }}
                 />
-                <Box className="account-composition-total">
-                  <strong>{COUNT_FORMAT.format(total)}</strong>
-                  <span>Tài khoản</span>
-                </Box>
+                {centered && <Box className="account-composition-total account-ring-total"><strong>{COUNT_FORMAT.format(total)}</strong><span>Tài khoản</span></Box>}
               </Box>
-              <Box component="ul" role="list" className="account-composition-legend" aria-label="Số tài khoản theo vai trò">
-                {roles.map((role) => (
-                  <li key={role.tone}>
-                    <span className={`account-swatch account-swatch--${role.tone}`} aria-hidden />
-                    <span className="account-composition-label">{role.label}</span>
-                    <strong>{COUNT_FORMAT.format(role.total)}</strong>
-                    {total > 0 && <span className="account-composition-share">{formatShare(role.total / total)}</span>}
-                  </li>
-                ))}
+              <Box className="account-composition-details">
+                {!centered && <Box className="account-composition-total"><strong>{COUNT_FORMAT.format(total)}</strong><span>Tài khoản</span></Box>}
+                <Box component="ul" role="list" className="account-composition-legend" aria-label="Số tài khoản theo vai trò">
+                  {roles.map((role) => (
+                    <li key={role.tone}>
+                      <Tooltip describeChild placement="top" title={`${COUNT_FORMAT.format(role.total)} trong ${COUNT_FORMAT.format(total)} tài khoản`}>
+                        <button type="button" aria-pressed={highlightedRole === role.tone}
+                          onClick={() => setHighlightedRole(current => current === role.tone ? null : role.tone)}>
+                          <span className={`account-swatch account-swatch--${role.tone}`} aria-hidden />
+                          <span className="account-composition-label">{role.label}</span>
+                          <strong>{COUNT_FORMAT.format(role.total)}</strong>
+                          {studentTenths !== null && (
+                            <span className="account-composition-share">
+                              {formatShare(role.total / total, (role.tone === 'student' ? studentTenths : 1000 - studentTenths) / 1000)}
+                            </span>
+                          )}
+                        </button>
+                      </Tooltip>
+                    </li>
+                  ))}
+                </Box>
               </Box>
             </Box>
           )}

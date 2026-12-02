@@ -44,7 +44,7 @@ test('admin dashboard shows the API account totals and both status segments on d
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 
   await expect(page.getByRole('link', { name: /Lớp học.*40.*Xem chi tiết/ })).toHaveAttribute('href', '/classes');
-  await expect(page.getByRole('link', { name: /Tài khoản bị khóa.*180.*Xem chi tiết/ })).toHaveAttribute('href', '/users?active=false');
+  await expect(page.getByRole('link', { name: /Tài khoản bị khóa.*180.*Xem mọi tài khoản bị khóa/ })).toHaveAttribute('href', '/users?active=false');
   await expect(page.getByRole('link', { name: 'Toàn bộ nhật ký' })).toHaveAttribute('href', '/audit');
 
   const screenshot = testInfo.outputPath('admin-account-charts.png');
@@ -107,7 +107,7 @@ test('admin dashboard recovers from pending, failed and inconsistent counts with
     await retry.click();
     await expect(status.getByText('Số liệu trạng thái chưa nhất quán.')).toHaveCount(2);
     await expect(composition.getByRole('list')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /Tài khoản bị khóa.*—.*Xem chi tiết/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Tài khoản bị khóa.*—.*Xem mọi tài khoản bị khóa/ })).toBeVisible();
 
     counts = { ...populated, activeStudents: 1201, disabledStudents: -1 };
     await refresh.click();
@@ -130,4 +130,67 @@ test('admin dashboard recovers from pending, failed and inconsistent counts with
   } finally {
     release();
   }
+});
+
+test('admin account composition labels represent the same whole after rounding', async ({ page, app }) => {
+  let counts = { ...empty, totalStudents: 49, activeStudents: 49, totalTeachers: 351, activeTeachers: 351 };
+  app.responses.set('GET /admin/dashboard', ({ json }) => json(counts));
+  await login(page, 'ADMIN');
+  const legend = page.getByRole('list', { name: 'Số tài khoản theo vai trò' });
+  const students = legend.getByRole('listitem').filter({ hasText: 'Học sinh' });
+  const teachers = legend.getByRole('listitem').filter({ hasText: 'Giáo viên' });
+  await expect(students.getByText('12,3%', { exact: true })).toBeVisible();
+  await expect(teachers.getByText('87,7%', { exact: true })).toBeVisible();
+
+  counts = { ...empty, totalStudents: 1, activeStudents: 1, totalTeachers: 1000, activeTeachers: 1000 };
+  await page.getByRole('button', { name: 'Làm mới dữ liệu' }).click();
+  await expect(students.getByText('<0,1%', { exact: true })).toBeVisible();
+  await expect(teachers.getByText('>99,9%', { exact: true })).toBeVisible();
+});
+
+test('admin account chart stays readable with enlarged text and a long total', async ({ page, app }) => {
+  app.responses.set('GET /admin/dashboard', ({ json }) => json({
+    ...empty, totalStudents: 123456489, activeStudents: 123456489, totalTeachers: 300, activeTeachers: 300,
+  }));
+  await page.setViewportSize({ width: 320, height: 800 });
+  await login(page, 'ADMIN');
+  await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+  const composition = page.getByRole('region', { name: 'Cơ cấu tài khoản' });
+  const amount = composition.getByText('123.456.789', { exact: true });
+  await expect(amount).toBeVisible();
+  const ring = await composition.locator('.account-donut').boundingBox();
+  const totalBounds = await amount.boundingBox();
+  expect(ring.width).toBeGreaterThan(100);
+  expect(ring.height).toBeCloseTo(ring.width, 0);
+  expect(totalBounds.x + totalBounds.width).toBeLessThanOrEqual(320);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('admin analytics filters daily counts and exposes exact values by keyboard', async ({ page, app }) => {
+  app.responses.set('GET /admin/dashboard/activity', ({ json, query }) => {
+    const length = Number(query.days);
+    return json({ days: Array.from({ length }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 11, 2 - length + i + 1)).toISOString().slice(0, 10),
+      students: i === length - 1 ? 4 : 0, teachers: 0, classes: i === length - 2 ? 2 : 0,
+    })) });
+  });
+  await login(page, 'ADMIN');
+  const activity = page.getByRole('region', { name: 'Tài khoản và lớp mới' });
+  await expect(activity.getByText('4 học sinh mới trong kỳ')).toBeVisible();
+  await activity.getByRole('button', { name: '7 ngày' }).click();
+  const slider = activity.getByRole('slider');
+  await expect(slider).toHaveAttribute('max', '6');
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuetext', /0 Học sinh/);
+  await activity.getByRole('button', { name: 'Lớp học' }).click();
+  await expect(slider).toHaveAttribute('aria-valuetext', /2 Lớp học/);
+  await activity.getByRole('button', { name: 'Giáo viên' }).click();
+  await expect(activity.getByText('Không có bản ghi mới trong khoảng đã chọn.')).toBeVisible();
+
+  const legend = page.getByRole('list', { name: 'Số tài khoản theo vai trò' });
+  const student = legend.getByRole('button', { name: /Học sinh/ });
+  await student.focus();
+  await student.press('Enter');
+  await expect(student).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.account-donut')).toHaveAttribute('data-highlight', 'student');
 });

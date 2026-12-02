@@ -1,0 +1,143 @@
+.dashboard-activity {
+  margin-bottom: 16px;
+}
+
+.dashboard-activity > .MuiCardContent-root {
+  padding: clamp(16px, 2vw, 26px);
+}
+
+.activity-heading,
+.activity-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.activity-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--admin-paper-line);
+  border-radius: 10px;
+  background: #f7f8fc;
+}
+
+.activity-switch .MuiButton-root {
+  color: #475569;
+  min-width: 0;
+  min-height: 38px;
+  padding-inline: 10px;
+}
+
+.activity-switch .MuiButton-root[aria-pressed='true'] {
+  background: #fff;
+  box-shadow: 0 0 0 1px #dbe2ef;
+  color: var(--admin-action);
+}
+
+.activity-switch .MuiButton-root:focus-visible,
+.activity-slider input:focus-visible {
+  outline: 2px solid var(--admin-action);
+  outline-offset: 2px;
+}
+
+.activity-series {
+  margin: 16px 0;
+}
+
+.activity-body {
+  --series-color: #3456bc;
+  --series-soft: #eaf0ff;
+  color: #475569;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-body[data-series='teachers'] { --series-color: #0e7490; --series-soft: #e7f5f8; }
+.activity-body[data-series='classes'] { --series-color: #6743b3; --series-soft: #f0ebfc; }
+
+.activity-summary strong {
+  margin-right: 4px;
+  color: var(--admin-ink);
+  font-size: 1.75rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.activity-summary output {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--series-soft);
+  color: var(--series-color);
+}
+
+.activity-plot {
+  display: grid;
+  grid-template-columns: minmax(1.3em, max-content) minmax(0, 1fr);
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.activity-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.activity-bars {
+  display: flex;
+  min-width: 0;
+  height: clamp(88px, 14vw, 158px);
+  border-block: 1px solid #aebbd0;
+  background: repeating-linear-gradient(to top, #fff 0, #fff calc(25% - 1px), #e6ebf4 calc(25% - 1px), #e6ebf4 25%);
+}
+
+.activity-bar-slot {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.activity-bar-slot[data-selected='true'] { background: var(--series-soft); }
+
+.activity-bar-slot > span {
+  width: min(75%, 30px);
+  border-radius: 3px 3px 0 0;
+  background: var(--series-color);
+}
+
+.activity-dates {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 4px 0 10px 2em;
+}
+
+.activity-slider {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.activity-slider input {
+  width: min(100%, 190px);
+  min-height: 28px;
+  accent-color: var(--series-color);
+}
+
+.activity-empty {
+  padding: 22px 12px;
+  margin-top: 10px !important;
+  background: #f7f8fc;
+  border-radius: 10px;
+}

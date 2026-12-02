@@ -1,5 +1,6 @@
 import { Box, Button, Card, CardContent, Skeleton, Typography } from '@mui/material';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import PeopleOutline from '@mui/icons-material/PeopleAltOutlined';
 import SchoolOutlined from '@mui/icons-material/SchoolOutlined';
@@ -8,6 +9,7 @@ import LockOutlined from '@mui/icons-material/LockOutlined';
 import Refresh from '@mui/icons-material/Refresh';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import Add from '@mui/icons-material/Add';
+import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
 import { useAuth } from '../context/AuthContext';
 import { adminService } from '../services/api/adminService';
 import { AdminTopbar } from '../components/layout/AdminTopbar';
@@ -17,18 +19,20 @@ import { StatCard } from '../components/common/StatCard';
 import { RequestError } from '../components/common/RequestError';
 import { AuditEventChip } from '../components/common/AuditEventChip';
 import { AccountCharts } from '../components/dashboard/AccountCharts';
+import { DashboardActivity } from '../components/dashboard/DashboardActivity';
+import { GradeDistribution } from '../components/dashboard/GradeDistribution';
 import { hasAccountStatus, isDashboardCount } from '../components/dashboard/dashboardCounts';
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [period, setPeriod] = useState<7 | 30 | 90>(30);
   const dashboard = useQuery({ queryKey: ['admin-dashboard'], queryFn: adminService.getDashboard });
   const audit = useQuery({ queryKey: ['admin-recent-audit'], queryFn: () => adminService.getAudit({ page: 0, size: 5 }) });
   const data = dashboard.data;
-  const lockedAccounts = data
+  const hasStatusCounts = data
     && hasAccountStatus(data.totalStudents, data.activeStudents, data.disabledStudents)
-    && hasAccountStatus(data.totalTeachers, data.activeTeachers, data.disabledTeachers)
-    ? data.disabledStudents + data.disabledTeachers
-    : null;
+    && hasAccountStatus(data.totalTeachers, data.activeTeachers, data.disabledTeachers);
 
   const metrics = [
     {
@@ -59,11 +63,22 @@ export function DashboardPage() {
       color: '#334155',
     },
     {
+      label: 'Tài khoản được bật',
+      value: hasStatusCounts ? data.activeStudents + data.activeTeachers : null,
+      description: 'Học sinh và giáo viên được phép đăng nhập',
+      icon: CheckCircleOutlined,
+      path: '/users?active=true',
+      linkText: 'Xem mọi tài khoản được bật',
+      tone: '#ECFDF5',
+      color: '#047857',
+    },
+    {
       label: 'Tài khoản bị khóa',
-      value: lockedAccounts,
+      value: hasStatusCounts ? data.disabledStudents + data.disabledTeachers : null,
       description: 'Tài khoản học sinh và giáo viên đã khóa',
       icon: LockOutlined,
       path: '/users?active=false',
+      linkText: 'Xem mọi tài khoản bị khóa',
       tone: '#FEF2F2',
       color: '#DC2626',
     },
@@ -85,6 +100,8 @@ export function DashboardPage() {
               onClick={() => {
                 void dashboard.refetch();
                 void audit.refetch();
+                void queryClient.invalidateQueries({ queryKey: ['admin-dashboard-activity'] });
+                void queryClient.invalidateQueries({ queryKey: ['admin-dashboard-grades'] });
               }}
               sx={{ borderRadius: 2.5, fontWeight: 700 }}
             >
@@ -108,8 +125,8 @@ export function DashboardPage() {
         )}
 
         <Typography component="h2" variant="h4" sx={{ mb: 1.5 }}>Tài khoản và lớp học</Typography>
-        <Box className="metric-grid" sx={{ mb: 3 }} aria-busy={dashboard.isFetching}>
-          {metrics.map(({ label, value, description, icon: Icon, path, tone, color }) => (
+        <Box className="metric-grid dashboard-metrics" sx={{ mb: 3 }} aria-busy={dashboard.isFetching}>
+          {metrics.map(({ label, value, description, icon: Icon, path, linkText, tone, color }) => (
             <StatCard
               key={label}
               title={label}
@@ -120,11 +137,14 @@ export function DashboardPage() {
               tone={tone}
               color={color}
               path={path}
+              linkText={linkText}
             />
           ))}
         </Box>
 
+        <DashboardActivity period={period} setPeriod={setPeriod} />
         <AccountCharts data={data} loading={dashboard.isLoading} refreshing={dashboard.isFetching} />
+        <GradeDistribution />
 
         <Box className="dashboard-columns">
           <Card component="section" aria-label="Nhật ký hoạt động gần đây" aria-busy={audit.isFetching}>

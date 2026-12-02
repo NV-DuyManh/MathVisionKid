@@ -132,6 +132,7 @@ a:hover {
   border-radius: var(--admin-panel-radius);
   padding: 24px;
   margin-bottom: 24px;
+  background: linear-gradient(110deg, #fff 47%, #f1f4fe);
 }
 
 .dashboard-hero > :first-child {
@@ -154,9 +155,19 @@ a:hover {
   --account-student: var(--admin-action);
   --account-teacher: #0E7490;
   --account-active: #047857;
-  --account-locked: #A34C0B;
+  --account-locked: #9E3652;
   --account-chart-track: #E9EDF5;
-  margin-bottom: 24px;
+  margin-bottom: 16px;
+}
+
+.account-charts > .MuiCard-root > .MuiCardContent-root {
+  padding: clamp(16px, 2vw, 26px);
+}
+
+@media (min-width: 1390px) {
+  .dashboard-metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 .account-chart-message {
@@ -175,33 +186,46 @@ a:hover {
   margin-top: 22px;
 }
 
-.account-composition-ring {
-  display: grid;
-  place-items: center;
-  flex: 0 0 154px;
+.account-ring {
+  position: relative;
+  flex: 0 0 min(100%, 154px);
   aspect-ratio: 1;
 }
 
-.account-composition-ring > * {
-  grid-area: 1 / 1;
-}
-
 .account-donut {
-  width: 100%;
-  height: 100%;
+  --student-slice: var(--account-student);
+  --teacher-slice: var(--account-teacher);
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
   background: var(--account-chart-track);
 }
 
-.account-composition-total {
-  display: grid;
-  align-content: center;
-  width: calc(100% - 36px);
-  aspect-ratio: 1;
-  padding: 10px;
-  border-radius: 50%;
+.account-donut[data-highlight='student'] { --teacher-slice: #bec9dd; }
+.account-donut[data-highlight='teacher'] { --student-slice: #bec9dd; }
+.account-composition:has(li:first-child button:is(:hover, :focus-visible)) .account-donut:not([data-highlight]) { --teacher-slice: #bec9dd; }
+.account-composition:has(li:last-child button:is(:hover, :focus-visible)) .account-donut:not([data-highlight]) { --student-slice: #bec9dd; }
+
+.account-donut::after {
+  content: '';
+  position: absolute;
+  inset: 12%;
+  border-radius: inherit;
   background: #FFF;
-  text-align: center;
+}
+
+.account-composition-details {
+  display: grid;
+  flex: 1 1 192px;
+  min-width: 0;
+  gap: 12px;
+}
+
+.account-composition-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   overflow-wrap: anywhere;
 }
 
@@ -218,6 +242,23 @@ a:hover {
   font-size: 0.75rem;
 }
 
+.account-ring-total {
+  position: absolute;
+  inset: 17%;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.account-ring-total strong {
+  font-size: min(1.5rem, 1.75rem);
+}
+
+.account-ring-total span {
+  font-size: min(.75rem, .92rem);
+}
+
 .account-composition-legend,
 .account-status-list {
   display: grid;
@@ -227,23 +268,27 @@ a:hover {
   margin: 0;
 }
 
-.account-composition-legend {
-  flex: 1 1 192px;
-}
-
-.account-composition-legend li {
+.account-composition-legend button {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) minmax(0, auto) auto;
+  grid-template-columns: 10px minmax(3em, 1.4fr) minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 10px;
   border-radius: 8px;
+  border: 1px solid transparent;
   background: #F5F7FC;
   color: var(--admin-ink);
+  font: inherit;
   font-size: 0.8125rem;
+  text-align: start;
+  cursor: pointer;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+
+.account-composition-legend button:is(:hover, [aria-pressed='true']) { border-color: #c8d4ef; }
+.account-composition-legend button:focus-visible { outline: 2px solid var(--admin-action); outline-offset: 1px; }
 
 .account-swatch {
   width: 10px;
@@ -293,7 +338,7 @@ a:hover {
 }
 
 .account-status-bar-locked {
-  background: repeating-linear-gradient(135deg, var(--account-locked) 0 4px, #C37436 4px 6px);
+  background: repeating-linear-gradient(135deg, var(--account-locked) 0 4px, #C3657C 4px 6px);
 }
 
 .account-status-counts {
