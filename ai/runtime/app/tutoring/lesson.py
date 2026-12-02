@@ -687,7 +687,8 @@ _RELATIVE_YEARS = re.compile(
 def source_numbers(text: str) -> set[str]:
     # Relative year clauses give explicit quantities even when written in words.
     # Leave compound numbers and general prose to the source reader.
-    return numeric_values(text) | {
+    from app.tutoring.public_source_library import expand_quantity_fractions
+    return numeric_values(expand_quantity_fractions(text)) | {
         _RELATIVE_YEAR_WORDS[(match.group('after') or match.group('before')).lower()]
         for match in _RELATIVE_YEARS.finditer(text)
     }

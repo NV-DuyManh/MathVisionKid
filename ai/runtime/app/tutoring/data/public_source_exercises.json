@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "uk-sta-ks2-2025",
+      "sourceUrl": "https://www.gov.uk/government/publications/key-stage-2-tests-2025-mathematics-test-materials",
+      "answerKeyUrl": "https://assets.publishing.service.gov.uk/media/682dc3717fb7a7d9cd77515b/2025_KS2_mathematics_mark_schemes.pdf",
+      "licenseUrl": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+      "attribution": "Contains material developed by the Standards and Testing Agency for 2025 national curriculum assessments and licensed under Open Government Licence v3.0",
+      "entries": [
+        {
+          "id": "p1-q02",
+          "problemText": "456 − 385 = ?",
+          "expectedSteps": [
+            {
+              "answer": "71",
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "id": "p1-q04",
+          "problemText": "47,65 + 51,783 = ?",
+          "expectedSteps": [
+            {
+              "answer": "99.433",
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "id": "p1-q08",
+          "problemText": "12 × 3 × 10 = ?",
+          "expectedSteps": [
+            {
+              "answer": "360",
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "id": "p1-q18",
+          "problemText": "1/3 − 1/9 = ?",
+          "expectedSteps": [
+            {
+              "answer": "2/9",
+              "unit": ""
+            }
+          ]
+        },
+        {
+          "id": "p2-q14",
+          "problemText": "Kirsty đạp xe trong tuần trước. Từ nhà tới trường dài 4,3 dặm; từ trường về nhà dài 4,3 dặm; từ trường tới sân quần vợt dài 2,6 dặm; từ sân quần vợt về nhà dài 3,1 dặm. Thứ Hai, thứ Ba và thứ Năm, bạn đi từ nhà tới trường rồi về thẳng nhà. Thứ Tư và thứ Sáu, bạn đi từ nhà tới trường, từ trường tới sân quần vợt rồi về nhà. Hỏi tổng quãng đường bạn đạp trong tuần là bao nhiêu dặm?",
+          "expectedSteps": [
+            {
+              "answer": "8.6",
+              "unit": "dặm"
+            },
+            {
+              "answer": "10",
+              "unit": "dặm"
+            },
+            {
+              "answer": "45.8",
+              "unit": "dặm"
+            }
+          ]
+        },
+        {
+          "id": "p2-q16",
+          "problemText": "Hộp thứ nhất nặng 1 1/4 ki-lô-gam. Hộp thứ hai nặng 1,4 ki-lô-gam. Hỏi khối lượng hai hộp chênh nhau bao nhiêu ki-lô-gam?",
+          "expectedSteps": [
+            {
+              "answer": "1.25",
+              "unit": "kg"
+            },
+            {
+              "answer": "0.15",
+              "unit": "kg"
+            }
+          ]
+        },
+        {
+          "id": "p2-q19",
+          "problemText": "Một chuyến đi của trường cho 12 học sinh hết tổng cộng 780 bảng Anh, gồm tiền đi lại, ăn uống và khách sạn. Tiền đi lại của mỗi học sinh là 27 bảng Anh và tiền ăn của mỗi học sinh là 16 bảng Anh. Hỏi tiền khách sạn cho một học sinh là bao nhiêu bảng Anh?",
+          "expectedSteps": [
+            {
+              "answer": "324",
+              "unit": "bảng Anh"
+            },
+            {
+              "answer": "192",
+              "unit": "bảng Anh"
+            },
+            {
+              "answer": "264",
+              "unit": "bảng Anh"
+            },
+            {
+              "answer": "22",
+              "unit": "bảng Anh"
+            }
+          ]
+        },
+        {
+          "id": "p2-q21",
+          "problemText": "Một đồng xu 1 penny nặng 3,56 gam. Một đồng xu 10 penny nặng 6,5 gam. Biết 1 bảng Anh bằng 100 penny. Có hai nhóm tiền đều trị giá 1 bảng Anh: nhóm thứ nhất chỉ có xu 1 penny, nhóm thứ hai chỉ có xu 10 penny. Hỏi hai nhóm chênh nhau bao nhiêu gam?",
+          "expectedSteps": [
+            {
+              "answer": "356",
+              "unit": "gam"
+            },
+            {
+              "answer": "65",
+              "unit": "gam"
+            },
+            {
+              "answer": "291",
+              "unit": "gam"
+            }
+          ]
+        },
+        {
+          "id": "p3-q19",
+          "problemText": "Jacob dùng các khối gỗ cùng kích thước để xếp hai tháp. Tháp cao gồm 5 khối và cao 22 cm. Tháp thấp gồm 3 khối. Hỏi tháp thấp cao bao nhiêu xăng-ti-mét?",
+          "expectedSteps": [
+            {
+              "answer": "4.4",
+              "unit": "cm"
+            },
+            {
+              "answer": "13.2",
+              "unit": "cm"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
