@@ -973,7 +973,7 @@ def completed_step(step: Step, session: Session, answer: str) -> CompletedStep:
         shown = _display_pounds(answer)
     elif step.expression and not step.fractionNotation and (
             '.' in expression or (len(session.plan.steps) == 1 and step.unit)
-            or 'dang so thap phan' in _fold(step.question)):
+            or answer_format(step, session.answers) == 'DECIMAL'):
         # Keep exact Fractions internally for dependencies/checking. A terminating
         # decimal exercise should still LOOK like a decimal, never a rounded float.
         value = Fraction(answer)
@@ -1630,7 +1630,7 @@ async def _prepare_session_math(key, session, comprehension):
     except Exception as exc:
         session.preparation_failure = exc.reason if isinstance(exc, TutorUnavailable) else 'timeout' if isinstance(exc, TimeoutError) else 'INTERNAL_ERROR'
         retry_after = exc.retry_after if isinstance(exc, TutorUnavailable) else 0
-        session.preparation_retry_at = time.monotonic() + max(retry_after, 60 if session.preparation_attempts >= 3 else 5)
+        session.preparation_retry_at = time.monotonic() + max(retry_after, 5)
         logger.info('Lesson mathematics preparation stopped session=%s revision=%d attempt=%d category=%s reason=%s',
                     key[:8], session.revision, session.preparation_attempts, type(exc).__name__, session.preparation_failure)
         return False

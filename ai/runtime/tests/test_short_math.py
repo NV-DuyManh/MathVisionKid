@@ -470,3 +470,63 @@ async def test_canoe_and_age_lessons_complete_without_a_provider(source, expecte
 ])
 def test_two_word_problem_proofs_reject_ambiguous_or_inconsistent_variants(source):
     assert verified_plan(source) is None
+
+
+BOX_SOURCE = 'Hộp thứ nhất nặng 1 1/4 ki-lô-gam. Hộp thứ hai nặng 1,4 ki-lô-gam. Hỏi khối lượng hai hộp chênh nhau bao nhiêu ki-lô-gam?'
+TOWER_SOURCE = 'Jacob dùng các khối gỗ cùng kích thước để xếp hai tháp. Tháp cao gồm 5 khối và cao 22 cm. Tháp thấp gồm 3 khối. Hỏi tháp thấp cao bao nhiêu xăng-ti-mét?'
+TRIP_SOURCE = 'Một chuyến đi của trường cho 12 học sinh hết tổng cộng 780 bảng Anh, gồm tiền đi lại, ăn uống và khách sạn. Tiền đi lại của mỗi học sinh là 27 bảng Anh và tiền ăn của mỗi học sinh là 16 bảng Anh. Hỏi tiền khách sạn cho một học sinh là bao nhiêu bảng Anh?'
+CYCLE_SOURCE = 'Kirsty đạp xe trong tuần trước. Từ nhà tới trường dài 4,3 dặm; từ trường về nhà dài 4,3 dặm; từ trường tới sân quần vợt dài 2,6 dặm; từ sân quần vợt về nhà dài 3,1 dặm. Thứ Hai, thứ Ba và thứ Năm, bạn đi từ nhà tới trường rồi về thẳng nhà. Thứ Tư và thứ Sáu, bạn đi từ nhà tới trường, từ trường tới sân quần vợt rồi về nhà. Hỏi tổng quãng đường bạn đạp trong tuần là bao nhiêu dặm?'
+COINS_SOURCE = 'Một đồng xu 1 penny nặng 3,56 gam. Một đồng xu 10 penny nặng 6,5 gam. Biết 1 bảng Anh bằng 100 penny. Có hai nhóm tiền đều trị giá 1 bảng Anh: nhóm thứ nhất chỉ có xu 1 penny, nhóm thứ hai chỉ có xu 10 penny. Hỏi hai nhóm chênh nhau bao nhiêu gam?'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('source', 'expected', 'unit'), [
+    (BOX_SOURCE, ('5/4', '3/20'), 'kg'),
+    (BOX_SOURCE.replace('1,4', '1,1'), ('5/4', '3/20'), 'kg'),
+    (TOWER_SOURCE, ('22/5', '66/5'), 'cm'),
+    (TOWER_SOURCE.replace('5 khối', '4 khối').replace('22 cm', '14 cm'), ('7/2', '21/2'), 'cm'),
+    (TRIP_SOURCE, ('324', '192', '264', '22'), 'bảng Anh'),
+    (TRIP_SOURCE.replace('780 bảng', '792 bảng'), ('324', '192', '276', '23'), 'bảng Anh'),
+    (CYCLE_SOURCE, ('43/5', '10', '229/5'), 'dặm'),
+    (CYCLE_SOURCE.replace('Thứ Hai, thứ Ba và thứ Năm', 'Thứ Hai và thứ Ba'), ('43/5', '10', '186/5'), 'dặm'),
+    (COINS_SOURCE, ('356', '65', '291'), 'gam'),
+    (COINS_SOURCE.replace('3,56 gam', '0,50 gam'), ('50', '65', '15'), 'gam'),
+])
+async def test_measurement_and_cost_lessons_prepare_even_when_provider_is_rate_limited(source, expected, unit, monkeypatch):
+    cloud = AsyncMock(side_effect=lesson.TutorUnavailable('RATE_LIMIT_429', retry_after=120))
+    monkeypatch.setattr(lesson, 'generate_plan', cloud)
+    monkeypatch.setattr('app.tutoring.catalog.load_plan', lambda request: None)
+    monkeypatch.setattr('app.tutoring.catalog.save_plan', lambda *args: None)
+    request = lesson.LessonRequest(owner='offline-measurement', problemText=source, problemConfirmed=True,
+                                   guidedUnderstanding=True, startWithReading=True, operationId=str(uuid4()))
+    result = await lesson.start_lesson(request)
+    session = lesson._sessions[result.sessionId]
+    assert await session.preparation_task
+    assert result.preparingMath
+    for reading in session.plan.steps[:result.understandingSteps]:
+        result = lesson.answer_lesson(lesson.TurnRequest(
+            owner=request.owner, sessionId=result.sessionId, revision=result.revision, answer=reading.correctChoice))
+    assert result.step.kind == 'MATH'
+    for value in expected:
+        result = lesson.answer_lesson(lesson.TurnRequest(
+            owner=request.owner, sessionId=result.sessionId, revision=result.revision, answer=value))
+        assert Fraction(result.completed[-1].answer.replace(',', '.')) == Fraction(value)
+    assert result.status == 'COMPLETE'
+    assert result.completed[-1].unit == unit
+    if unit in {'kg', 'cm', 'dặm'}:
+        assert ',' in result.completed[-1].answer
+    cloud.assert_not_awaited()
+
+
+@pytest.mark.parametrize('source', [
+    BOX_SOURCE.replace('1 1/4', '1 4/4'),
+    TOWER_SOURCE.replace('cùng kích thước', 'khác kích thước'),
+    TOWER_SOURCE.replace('gồm 3 khối', 'gồm 6 khối'),
+    TRIP_SOURCE.replace('780 bảng', '500 bảng'),
+    CYCLE_SOURCE.replace('Thứ Tư và thứ Sáu', 'Thứ Ba và thứ Sáu'),
+    CYCLE_SOURCE.replace('rồi về thẳng nhà', 'rồi ghé cửa hàng và về nhà'),
+    COINS_SOURCE.replace('100 penny', '99 penny'),
+    COINS_SOURCE.replace('chỉ có xu 10 penny', 'có cả xu 10 penny lẫn xu 1 penny'),
+])
+def test_measurement_and_cost_proofs_decline_inconsistent_or_unrecognized_sources(source):
+    assert verified_plan(source) is None
