@@ -34,7 +34,7 @@ export function DashboardActivity({ period, setPeriod }: {
   period: typeof periods[number];
   setPeriod: (period: typeof periods[number]) => void;
 }) {
-  const [category, setCategory] = useState<typeof series[number]['key']>('students');
+  const [category, setCategory] = useState<'all' | typeof series[number]['key']>('all');
   const [selected, setSelected] = useState<number | null>(null);
   const activity = useQuery({
     queryKey: ['admin-dashboard-activity', period],
@@ -43,10 +43,14 @@ export function DashboardActivity({ period, setPeriod }: {
   const days = readDays(activity.data, period);
   const index = Math.min(selected ?? period - 1, period - 1);
   const point = days?.[index];
-  const label = series.find(({ key }) => key === category)?.label;
-  const sum = days?.reduce((total, day) => total + day[category], 0);
-  const maximum = days ? Math.max(...days.map(day => day[category]), 1) : 1;
+  const visibleSeries = category === 'all' ? series : series.filter(({ key }) => key === category);
+  const totals = visibleSeries.map(({ key, label }) => ({
+    key, label, count: days?.reduce((total, day) => total + day[key], 0) ?? 0,
+  }));
+  const hasActivity = totals.some(({ count }) => count > 0);
+  const maximum = days ? Math.max(1, ...days.flatMap(day => visibleSeries.map(({ key }) => day[key]))) : 1;
   const selectedLabel = point ? fullDate.format(new Date(point.date)) : '';
+  const selectedCounts = point ? visibleSeries.map(({ key, label }) => `${countFormat.format(point[key])} ${label}`).join(', ') : '';
 
   return (
     <Card component="section" className="dashboard-activity" aria-labelledby="dashboard-activity-heading" aria-busy={activity.isFetching}>
@@ -66,8 +70,11 @@ export function DashboardActivity({ period, setPeriod }: {
           </div>
         </div>
         <div className="activity-switch activity-series" role="group" aria-label="Nhóm số liệu">
+          <Button size="small" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>Tất cả</Button>
           {series.map(({ key, label: name }) => (
-            <Button key={key} size="small" aria-pressed={category === key} onClick={() => setCategory(key)}>{name}</Button>
+            <Button key={key} size="small" aria-pressed={category === key} onClick={() => setCategory(key)}>
+              <span className="activity-key" data-metric={key} aria-hidden />{name}
+            </Button>
           ))}
         </div>
         {activity.isLoading && <Skeleton variant="rounded" height={215} aria-hidden />}
@@ -78,13 +85,17 @@ export function DashboardActivity({ period, setPeriod }: {
         {!days && !activity.isPending && !activity.isError && (
           <Typography variant="body2" color="text.secondary">Dữ liệu theo ngày chưa đầy đủ.</Typography>
         )}
-        {days && point && sum !== undefined && (
-          <div className="activity-body" data-series={category}>
+        {days && point && (
+          <div className="activity-body">
             <div className="activity-summary">
-              <span><strong>{countFormat.format(sum)}</strong> {label?.toLocaleLowerCase('vi-VN')} mới trong kỳ</span>
-              {sum > 0 && <output htmlFor="activity-date"><b>{selectedLabel}</b><span>{countFormat.format(point[category])} {label?.toLocaleLowerCase('vi-VN')}</span></output>}
+              <div className="activity-totals">
+                {totals.map(({ key, label, count }) => (
+                  <span data-metric={key} key={key}><strong>{countFormat.format(count)}</strong> {label.toLocaleLowerCase('vi-VN')} mới trong kỳ</span>
+                ))}
+              </div>
+              {hasActivity && <output htmlFor="activity-date"><b>{selectedLabel}</b><span>{selectedCounts.toLocaleLowerCase('vi-VN')}</span></output>}
             </div>
-            {sum === 0 ? (
+            {!hasActivity ? (
               <Typography variant="body2" color="text.secondary" className="activity-empty">Không có bản ghi mới trong khoảng đã chọn.</Typography>
             ) : (
               <>
@@ -95,7 +106,9 @@ export function DashboardActivity({ period, setPeriod }: {
                       <div key={day.date} className="activity-bar-slot" data-selected={i === index}
                         onPointerEnter={event => { if (event.pointerType === 'mouse') setSelected(i); }}
                         onPointerDown={() => setSelected(i)}>
-                        <span style={{ height: `${day[category] / maximum * 100}%` }} />
+                        {visibleSeries.map(({ key }) => (
+                          <span key={key} data-metric={key} style={{ height: `${day[key] / maximum * 100}%` }} />
+                        ))}
                       </div>
                     ))}
                   </div>
@@ -108,7 +121,7 @@ export function DashboardActivity({ period, setPeriod }: {
                 <label className="activity-slider" htmlFor="activity-date">
                   Chọn ngày xem chi tiết
                   <input id="activity-date" type="range" min={0} max={period - 1} value={index}
-                    aria-valuetext={`${selectedLabel}, ${countFormat.format(point[category])} ${label}`}
+                    aria-valuetext={`${selectedLabel}, ${selectedCounts}`}
                     onChange={event => setSelected(Number(event.currentTarget.value))} />
                 </label>
               </>

@@ -177,7 +177,12 @@ test('admin analytics filters daily counts and exposes exact values by keyboard'
   await login(page, 'ADMIN');
   const activity = page.getByRole('region', { name: 'Tài khoản và lớp mới' });
   await expect(activity.getByText('4 học sinh mới trong kỳ')).toBeVisible();
+  await expect(activity.getByText('2 lớp học mới trong kỳ')).toBeVisible();
+  await expect(activity.getByRole('slider')).toHaveAttribute('aria-valuetext', /4 Học sinh, 0 Giáo viên, 0 Lớp học/);
+  await activity.getByRole('button', { name: '30 ngày' }).click();
+  await expect(activity.getByRole('slider')).toHaveAttribute('max', '29');
   await activity.getByRole('button', { name: '7 ngày' }).click();
+  await activity.getByRole('button', { name: 'Học sinh' }).click();
   const slider = activity.getByRole('slider');
   await expect(slider).toHaveAttribute('max', '6');
   await slider.press('ArrowLeft');

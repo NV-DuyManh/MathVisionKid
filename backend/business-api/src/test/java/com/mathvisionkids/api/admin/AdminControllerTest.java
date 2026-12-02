@@ -226,6 +226,35 @@ public class AdminControllerTest {
     }
 
     @Test
+    public void testAdminAnalyticsAggregatesAndRejectsOtherRoles() throws Exception {
+        String engagement = "/api/v1/admin/dashboard/learning-engagement";
+        String outcomes = "/api/v1/admin/learning/quiz-outcomes";
+        String usage = "/api/v1/admin/usage-analytics";
+        for (String endpoint : List.of(engagement, outcomes, usage)) {
+            mockMvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
+            mockMvc.perform(get(endpoint).header("Authorization", "Bearer " + studentToken)).andExpect(status().isForbidden());
+            mockMvc.perform(get(endpoint).header("Authorization", "Bearer " + teacherToken)).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get(engagement).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weeks.length()").value(8))
+                .andExpect(jsonPath("$.weeks[0].quizSubmitters").value(0));
+        mockMvc.perform(get(outcomes).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grades.length()").value(5))
+                .andExpect(jsonPath("$.grades[2].completedWithinSevenDays").value(0));
+        mockMvc.perform(get(usage).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parentControls.students").value(1))
+                .andExpect(jsonPath("$.parentControls.pinConfigured").value(0))
+                .andExpect(jsonPath("$.parentControls.neither").value(0))
+                .andExpect(jsonPath("$.days.length()").value(7))
+                .andExpect(jsonPath("$.appDuration.studentDays").value(0));
+        mockMvc.perform(get(usage).param("days", "week").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     public void testAdminDashboardCountsLockedAccountsAndDefaultsMissingRolesToZero() throws Exception {
         studentUser.setActive(false);
         studentRepository.save(studentUser);

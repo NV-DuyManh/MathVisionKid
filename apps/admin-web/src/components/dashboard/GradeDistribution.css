@@ -1,5 +1,6 @@
 .grade-distribution-table {
   width: 100%;
+  table-layout: fixed;
   margin-top: 16px;
   border-collapse: separate;
   border-spacing: 4px;
@@ -17,8 +18,10 @@
 }
 
 .grade-distribution-table th:first-child {
+  width: 24%;
   padding-inline: 0 4px;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .grade-distribution-table thead th {
@@ -26,19 +29,19 @@
 }
 
 .grade-distribution-table td {
-  padding: 8px 3px;
+  padding: 12px 3px;
   border: 1px solid var(--admin-line, #e2e8f0);
-  border-radius: 8px;
+  border-radius: 10px;
   font-weight: 800;
   overflow-wrap: anywhere;
 }
 
 .grade-distribution-students {
-  --grade-tint: 114 103 223;
+  --grade-tint: 114 63 219;
 }
 
 .grade-distribution-classes {
-  --grade-tint: 49 160 137;
+  --grade-tint: 230 133 41;
 }
 
 .grade-distribution-message {

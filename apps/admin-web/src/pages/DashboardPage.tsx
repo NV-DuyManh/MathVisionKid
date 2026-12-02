@@ -21,12 +21,13 @@ import { AuditEventChip } from '../components/common/AuditEventChip';
 import { AccountCharts } from '../components/dashboard/AccountCharts';
 import { DashboardActivity } from '../components/dashboard/DashboardActivity';
 import { GradeDistribution } from '../components/dashboard/GradeDistribution';
+import { analyticsNavigation } from '../components/dashboard/analyticsNavigation';
 import { hasAccountStatus, isDashboardCount } from '../components/dashboard/dashboardCounts';
 
 export function DashboardPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [period, setPeriod] = useState<7 | 30 | 90>(30);
+  const [period, setPeriod] = useState<7 | 30 | 90>(7);
   const dashboard = useQuery({ queryKey: ['admin-dashboard'], queryFn: adminService.getDashboard });
   const audit = useQuery({ queryKey: ['admin-recent-audit'], queryFn: () => adminService.getAudit({ page: 0, size: 5 }) });
   const data = dashboard.data;
@@ -123,6 +124,19 @@ export function DashboardPage() {
             Đang hiển thị số liệu từ lần tải thành công gần nhất.
           </Typography>
         )}
+
+        <Box component="section" aria-labelledby="dashboard-analytics-menu" sx={{ mb: 3 }}>
+          <Typography component="h2" variant="h4" id="dashboard-analytics-menu" sx={{ mb: 1.5 }}>Phân tích</Typography>
+          <Box className="dashboard-analysis-links">
+            {analyticsNavigation.map(({ path, label, description, icon: Icon, tone }) => (
+              <Link className="dashboard-analysis-link" data-tone={tone} to={path} key={path}>
+                <span className="dashboard-analysis-icon"><Icon aria-hidden fontSize="small" /></span>
+                <span><strong>{label}</strong><small>{description}</small></span>
+                <ArrowForward aria-hidden fontSize="small" className="dashboard-analysis-arrow" />
+              </Link>
+            ))}
+          </Box>
+        </Box>
 
         <Typography component="h2" variant="h4" sx={{ mb: 1.5 }}>Tài khoản và lớp học</Typography>
         <Box className="metric-grid dashboard-metrics" sx={{ mb: 3 }} aria-busy={dashboard.isFetching}>

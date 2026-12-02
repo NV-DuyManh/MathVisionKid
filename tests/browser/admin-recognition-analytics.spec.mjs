@@ -4,7 +4,7 @@ import { sites } from './sites.mjs';
 test('recognition analytics explains unavailable OCR aggregates', async ({ page, app }, testInfo) => {
   await login(page, 'ADMIN');
   await openNavigation(page, 'ADMIN');
-  await page.getByRole('link', { name: 'Theo dõi nhận diện' }).click();
+  await page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('link', { name: 'Theo dõi nhận diện' }).click();
 
   const status = page.getByRole('region', { name: 'Chưa có nguồn thống kê tổng hợp' });
   await expect(page.getByRole('heading', { name: 'Theo dõi nhận diện AI', level: 1 })).toBeVisible();
