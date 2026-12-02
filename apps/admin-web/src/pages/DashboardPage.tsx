@@ -1,4 +1,4 @@
-import { Box, Button, Card, CardContent, LinearProgress, Skeleton, Typography } from '@mui/material';
+import { Box, Button, Card, CardContent, Skeleton, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import PeopleOutline from '@mui/icons-material/PeopleAltOutlined';
@@ -16,12 +16,19 @@ import { PageHeader } from '../components/common/PageHeader';
 import { StatCard } from '../components/common/StatCard';
 import { RequestError } from '../components/common/RequestError';
 import { AuditEventChip } from '../components/common/AuditEventChip';
+import { AccountCharts } from '../components/dashboard/AccountCharts';
+import { hasAccountStatus, isDashboardCount } from '../components/dashboard/dashboardCounts';
 
 export function DashboardPage() {
   const { user } = useAuth();
   const dashboard = useQuery({ queryKey: ['admin-dashboard'], queryFn: adminService.getDashboard });
   const audit = useQuery({ queryKey: ['admin-recent-audit'], queryFn: () => adminService.getAudit({ page: 0, size: 5 }) });
   const data = dashboard.data;
+  const lockedAccounts = data
+    && hasAccountStatus(data.totalStudents, data.activeStudents, data.disabledStudents)
+    && hasAccountStatus(data.totalTeachers, data.activeTeachers, data.disabledTeachers)
+    ? data.disabledStudents + data.disabledTeachers
+    : null;
 
   const metrics = [
     {
@@ -45,7 +52,7 @@ export function DashboardPage() {
     {
       label: 'Lớp học',
       value: data?.totalClasses,
-      description: 'Lớp học đang vận hành',
+      description: 'Lớp học đã tạo trong hệ thống',
       icon: MeetingRoomOutlined,
       path: '/classes',
       tone: '#F1F5F9',
@@ -53,8 +60,8 @@ export function DashboardPage() {
     },
     {
       label: 'Tài khoản bị khóa',
-      value: data && data.disabledStudents + data.disabledTeachers,
-      description: 'Cần kiểm tra hoặc kích hoạt lại',
+      value: lockedAccounts,
+      description: 'Tài khoản học sinh và giáo viên đã khóa',
       icon: LockOutlined,
       path: '/users?active=false',
       tone: '#FEF2F2',
@@ -94,6 +101,11 @@ export function DashboardPage() {
             void dashboard.refetch();
           }}
         />
+        {dashboard.isRefetchError && (
+          <Typography color="text.secondary" variant="body2" sx={{ mb: 2 }}>
+            Đang hiển thị số liệu từ lần tải thành công gần nhất.
+          </Typography>
+        )}
 
         <Typography component="h2" variant="h4" sx={{ mb: 1.5 }}>Tài khoản và lớp học</Typography>
         <Box className="metric-grid" sx={{ mb: 3 }} aria-busy={dashboard.isFetching}>
@@ -101,7 +113,7 @@ export function DashboardPage() {
             <StatCard
               key={label}
               title={label}
-              value={dashboard.isLoading ? null : value}
+              value={isDashboardCount(value) ? value : null}
               loading={dashboard.isLoading}
               description={description}
               icon={<Icon fontSize="small" />}
@@ -112,7 +124,8 @@ export function DashboardPage() {
           ))}
         </Box>
 
-        {/* Two-Column Structured Section */}
+        <AccountCharts data={data} loading={dashboard.isLoading} refreshing={dashboard.isFetching} />
+
         <Box className="dashboard-columns">
           <Card component="section" aria-label="Nhật ký hoạt động gần đây" aria-busy={audit.isFetching}>
             <Box
@@ -198,73 +211,21 @@ export function DashboardPage() {
             )}
           </Card>
 
-          {/* Account Health & Quick Actions */}
-          <Box sx={{ display: 'grid', gap: 2.5, alignContent: 'start' }}>
-            <Card>
-              <CardContent sx={{ p: 2.5 }}>
-                <Typography variant="h6" component="h2" sx={{ fontWeight: 800, color: '#0F172A', fontSize: '1rem', mb: 2 }}>
-                  Trạng thái tài khoản
-                </Typography>
-                {dashboard.isLoading ? (
-                  <Skeleton height={100} />
-                ) : data ? (
-                  [
-                    {
-                      label: 'Học sinh đang hoạt động',
-                      active: data.activeStudents,
-                      total: data.totalStudents,
-                      disabled: data.disabledStudents,
-                    },
-                    {
-                      label: 'Giáo viên đang hoạt động',
-                      active: data.activeTeachers,
-                      total: data.totalTeachers,
-                      disabled: data.disabledTeachers,
-                    },
-                  ].map((item) => (
-                    <Box key={item.label} sx={{ mt: 2 }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mb: 0.75 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: '#334155' }}>
-                          {item.label}
-                        </Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#0F172A' }}>
-                          {item.active}/{item.total}
-                        </Typography>
-                      </Box>
-                      <LinearProgress
-                        color={item.label.startsWith('Giáo viên') ? 'success' : 'primary'}
-                        variant="determinate"
-                        value={item.total ? (item.active / item.total) * 100 : 0}
-                        aria-label={item.label}
-                        sx={{ height: 6, borderRadius: 3, bgcolor: '#F1F5F9' }}
-                      />
-                      <Typography variant="caption" sx={{ color: '#64748B', display: 'block', mt: 0.5 }}>
-                        {item.disabled} tài khoản tạm khóa
-                      </Typography>
-                    </Box>
-                  ))
-                ) : (
-                  <Typography color="text.secondary">Chưa tải được trạng thái.</Typography>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card component="section" aria-label="Tác vụ nhanh" sx={{ bgcolor: 'var(--admin-paper)', borderColor: 'var(--admin-paper-line)' }}>
-              <CardContent sx={{ p: 2.5 }}>
-                <Typography component="h2" variant="h6" sx={{ fontWeight: 800, color: '#0F172A', fontSize: '1rem', mb: 0.5 }}>
-                  Tác vụ nhanh
-                </Typography>
-                <Box sx={{ display: 'grid', gap: 1, mt: 2 }}>
-                  <Button component={Link} to="/users?create=true" variant="contained" startIcon={<Add />}>
-                    Tạo tài khoản người dùng
-                  </Button>
-                  <Button component={Link} to="/classes?create=true" variant="outlined" startIcon={<Add />}>
-                    Tạo lớp học mới
-                  </Button>
-                </Box>
-              </CardContent>
-            </Card>
-          </Box>
+          <Card component="section" aria-label="Tác vụ nhanh" sx={{ alignSelf: 'start', bgcolor: 'var(--admin-paper)', borderColor: 'var(--admin-paper-line)' }}>
+            <CardContent sx={{ p: 2.5 }}>
+              <Typography component="h2" variant="h6" sx={{ fontWeight: 800, color: '#0F172A', fontSize: '1rem', mb: 0.5 }}>
+                Tác vụ nhanh
+              </Typography>
+              <Box sx={{ display: 'grid', gap: 1, mt: 2 }}>
+                <Button component={Link} to="/users?create=true" variant="contained" startIcon={<Add />}>
+                  Tạo tài khoản người dùng
+                </Button>
+                <Button component={Link} to="/classes?create=true" variant="outlined" startIcon={<Add />}>
+                  Tạo lớp học mới
+                </Button>
+              </Box>
+            </CardContent>
+          </Card>
         </Box>
 
         {dashboard.dataUpdatedAt > 0 && (

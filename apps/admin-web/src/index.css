@@ -150,6 +150,163 @@ a:hover {
   gap: 16px;
 }
 
+.account-charts {
+  --account-student: var(--admin-action);
+  --account-teacher: #0E7490;
+  --account-active: #047857;
+  --account-locked: #A34C0B;
+  --account-chart-track: #E9EDF5;
+  margin-bottom: 24px;
+}
+
+.account-chart-message {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 164px;
+}
+
+.account-composition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px 24px;
+  margin-top: 22px;
+}
+
+.account-composition-ring {
+  display: grid;
+  place-items: center;
+  flex: 0 0 154px;
+  aspect-ratio: 1;
+}
+
+.account-composition-ring > * {
+  grid-area: 1 / 1;
+}
+
+.account-donut {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--account-chart-track);
+}
+
+.account-composition-total {
+  display: grid;
+  align-content: center;
+  width: calc(100% - 36px);
+  aspect-ratio: 1;
+  padding: 10px;
+  border-radius: 50%;
+  background: #FFF;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.account-composition-total strong {
+  color: var(--admin-ink);
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-composition-total span {
+  color: #475569;
+  font-size: 0.75rem;
+}
+
+.account-composition-legend,
+.account-status-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.account-composition-legend {
+  flex: 1 1 192px;
+}
+
+.account-composition-legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) minmax(0, auto) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #F5F7FC;
+  color: var(--admin-ink);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.account-swatch--student { background: var(--account-student); }
+.account-swatch--teacher { background: var(--account-teacher); }
+
+.account-composition-label {
+  font-weight: 700;
+}
+
+.account-composition-share,
+.account-status-share {
+  color: #475569;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-status-list {
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.account-status-heading,
+.account-status-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.account-status-bar {
+  display: flex;
+  height: 14px;
+  margin: 6px 0 4px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--account-chart-track);
+}
+
+.account-status-bar-active {
+  background: var(--account-active);
+}
+
+.account-status-bar-locked {
+  background: repeating-linear-gradient(135deg, var(--account-locked) 0 4px, #C37436 4px 6px);
+}
+
+.account-status-counts {
+  color: #475569;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.account-status-counts strong {
+  color: var(--admin-ink);
+}
+
 @media (max-width: 1199px) {
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
