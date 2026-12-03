@@ -120,14 +120,15 @@ export function playSakugaInput(target: EventTarget | null) {
   lastTyped = performance.now();
   textMeasure ??= document.createElement('canvas').getContext('2d');
   const style = getComputedStyle(target);
-  const p = fx.at(target, 0);
+  const p = fx.at(target, 0, 0);
   const padding = Number.parseFloat(style.paddingLeft) || 0;
   if (textMeasure) textMeasure.font = style.font || style.fontSize + ' ' + style.fontFamily;
   const line = target.value.slice(0, target.selectionEnd ?? target.value.length).split('\n').at(-1) ?? '';
-  const distance = (textMeasure?.measureText(line).width ?? 0) - target.scrollLeft;
-  const x = p.x + Math.min(p.w - 8, Math.max(8, padding + distance));
-  fx.puff(x, p.y + 9, { size: fx.rnd(4, 6), n: 2, vy: -22, vx: fx.rnd(-10, 10), life: .4 });
-  if (Math.random() < .35) fx.shards(x, p.y + 6, { n: 2, speed: 110, size: 3, life: .5 });
+  const distance = (padding + (textMeasure?.measureText(line).width ?? 0) - target.scrollLeft) * (target.currentCSSZoom || 1);
+  const x = p.x + Math.min(p.w - 8, Math.max(8, distance));
+  const y = p.y - 10;
+  fx.puff(x, y, { size: fx.rnd(3.5, 4.5), n: 2, spread: .55, vy: -18, vx: fx.rnd(-10, 10), life: .4 });
+  if (Math.random() < .35) fx.shards(x, y, { n: 2, speed: 65, size: 2, life: .35, arc: 1.2, grav: 0 });
 }
 
 export function releaseSakugaSlider(target: EventTarget | null) {
@@ -191,8 +192,8 @@ export const sakugaControls = `
   }
   :has(> [data-sakuga-progress] > sakuga-progress:defined) > :first-child [data-sakuga-fallback-percent] { display: none; }
   [data-sakuga-progress] > sakuga-progress::part(progress) { padding-top: 76px; }
-  .mv-sakuga-toggle { display: inline-grid; width: 70px; height: 38px; place-items: center; flex-shrink: 0; }
-  .mv-sakuga-toggle > sakuga-toggle { display: block; margin: 0; grid-area: 1 / 1; transform: scale(.62); }
+  .mv-sakuga-toggle { position: relative; width: 70px; height: 38px; flex: 0 0 70px; }
+  .mv-sakuga-toggle > sakuga-toggle { display: block; position: absolute; top: 50%; left: 50%; margin: 0; transform: translate(-50%, -50%) scale(.62); }
   [data-sakuga-toast] { animation: mvk-toast 400ms cubic-bezier(.2,1.45,.3,1) both; }
   @keyframes mvk-toast { from { transform: translateX(-20px) scaleX(1.12); } to { transform: none; } }
   [data-sakuga-reward] > div { animation: mvk-star 360ms ease-out both; }

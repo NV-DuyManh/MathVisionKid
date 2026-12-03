@@ -526,7 +526,7 @@ test('Avatar account page edits name beside the header, uploads through the avat
   await expect(page.getByRole('alert')).toHaveText('Hai lần nhập mật khẩu mới chưa giống nhau.');
   expect(app.requests.filter(request => request.path === '/student/profile/password')).toHaveLength(0);
   await page.getByLabel('Nhập lại mật khẩu mới', { exact: true }).fill('NewPassword-123');
-  await page.getByRole('button', { name: 'Cập nhật mật khẩu', exact: true }).click();
+  await page.getByLabel('Nhập lại mật khẩu mới', { exact: true }).press('Enter');
   await expect(page.getByRole('alert')).toHaveText('Mật khẩu hiện tại chưa đúng. Em kiểm tra lại nhé.');
   await page.getByLabel('Mật khẩu hiện tại', { exact: true }).fill('CurrentPassword-123');
   await page.getByRole('button', { name: 'Cập nhật mật khẩu', exact: true }).click();

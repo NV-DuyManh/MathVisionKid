@@ -260,6 +260,7 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
     setAvatarChoice(undefined);
     setAvatarError('');
   };
+  const saveName = () => { void save(true); };
   const saveAvatar = async (reusePhoto = false) => {
     if (lock.current || (reusePhoto ? !canSwitchAvatarSource || !profile.hasSavedAvatarPhoto : !canSaveAvatar || !avatarChoice)) return;
     const sourceChanged = reusePhoto || wantsDefaultSource;
@@ -375,10 +376,11 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       onSave={() => { void saveAvatar(); }} onClose={closeAvatarPicker} />}
     {editingName ? <LessonSheet title="Đổi tên của em" compact onClose={() => { if (!busy) { setNameDraft(undefined); setEditingName(false); setError(''); } }}>
       <TextInput accessibilityLabel="Tên hiển thị" aria-describedby={error ? 'account-name-help account-name-error' : 'account-name-help'} aria-invalid={Boolean(error) && invalidName} autoFocus autoComplete="name" style={s.input} editable={!busy}
-        value={nameInput} onChangeText={next => { setNameDraft(next); setError(''); setNotice(''); }} />
+        value={nameInput} onSubmitEditing={IS_STUDENT_WEB ? saveName : undefined}
+        onChangeText={next => { setNameDraft(next); setError(''); setNotice(''); }} />
       <Text nativeID="account-name-help" style={s.hint}>Tên có thể gồm chữ và số, tối đa 50 từ.</Text>
       {error ? <Text nativeID="account-name-error" accessibilityRole="alert" style={s.error}>{error}</Text> : null}
-      <AppButton title="Lưu tên" loading={busy} onPress={() => { void save(true); }} />
+      <AppButton title="Lưu tên" loading={busy} onPress={saveName} />
     </LessonSheet> : null}
   </View>;
 }
@@ -429,11 +431,11 @@ function PasswordCard({ available, googleLinked }: { available: boolean; googleL
         {[['Mật khẩu hiện tại', current, setCurrent], ['Mật khẩu mới', next, setNext], ['Nhập lại mật khẩu mới', confirmation, setConfirmation]].map(([label, value, setter], index) => <View key={String(label)} style={{ gap: 6 }}>
           <Text style={s.label}>{String(label)}</Text><TextInput accessibilityLabel={String(label)} aria-describedby="account-password-help account-password-error" style={s.input} value={value as string} editable={!busy} secureTextEntry={!show}
             autoComplete={index === 0 ? 'current-password' : 'new-password'} autoCapitalize="none" autoCorrect={false} maxLength={index === 0 ? 200 : 72}
-            onChangeText={setter as (value: string) => void} />
+            onChangeText={setter as (value: string) => void} onSubmitEditing={IS_STUDENT_WEB ? submit : undefined} />
         </View>)}
         <Text nativeID="account-password-help" style={s.hint}>Mật khẩu mới có ít nhất 8 ký tự.</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} style={s.passwordToggle} onPress={() => setShow(value => !value)}><Text style={s.link}>{show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}</Text></Pressable>
-        <AppButton title="Cập nhật mật khẩu" loading={busy} loadingTitle="Đang đổi mật khẩu…" onPress={() => { void submit(); }} />
+        <AppButton title="Cập nhật mật khẩu" loading={busy} loadingTitle="Đang đổi mật khẩu…" onPress={submit} />
       </View>}
     </>}
     {error !== '' && <Text nativeID="account-password-error" accessibilityRole="alert" style={s.error}>{error}</Text>}
