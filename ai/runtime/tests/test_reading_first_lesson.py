@@ -279,3 +279,19 @@ async def test_answer_api_never_advances_to_unreviewed_math(pending_lesson,monke
         result=await client.post('/lesson/preparation',json={'owner':session.owner,'sessionId':response.sessionId,'revision':3},headers=headers)
         assert result.status_code==200 and result.json()['step']['kind']=='MATH'
         assert result.json()['preparingMath'] is False and result.json()['revision']==3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('provider_delay, expected_delay', [(0, 5), (8, 8), (55, 55)])
+async def test_third_preparation_failure_honors_real_retry_delay(pending_lesson, provider_delay, expected_delay):
+    response, session, gate, cloud, _ = pending_lesson
+    session.preparation_attempts = 3
+    cloud.side_effect = TutorUnavailable('RATE_LIMIT_429', retry_after=provider_delay)
+    gate.set()
+    assert await session.preparation_task is False
+    for _ in range(3):
+        lesson.answer_lesson(turn(response, session))
+    failed = lesson.lesson_preparation(lesson.PreparationRequest(
+        owner=session.owner, sessionId=response.sessionId, revision=session.revision))
+    assert failed.retryAfterSeconds == expected_delay
+    assert isinstance(session.plan, lesson.ReadingPlan)

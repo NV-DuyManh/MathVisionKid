@@ -4,11 +4,18 @@ import type { WorkReview, WorkReviewRow, MissingWorkPart } from './api/TutorServ
 export type RowErrorKind = NonNullable<WorkReviewRow['errorKind']>;
 
 export function isWorkReviewIssue(row: Pick<WorkReviewRow, 'sourceText' | 'status' | 'errorKind' | 'rowKind'>): boolean {
-  if (row.status !== 'FIX' || row.rowKind === 'HEADING' || row.rowKind === 'EXPLANATION') return false;
+  if (row.status !== 'FIX' || row.rowKind === 'HEADING') return false;
+  if (row.rowKind === 'EXPLANATION') {
+    // Keep pure prose wording rows (no digits, e.g. "Số cây trong vườn là:")
+    // out of math corrections, while preserving wrong numeric claims like
+    // "Chiều dài hơn chiều rộng là: 10 (m)" so they are never hidden from the UI.
+    return /\d/.test(row.sourceText);
+  }
   if (row.rowKind === 'CALCULATION' || row.rowKind === 'ANSWER' || row.errorKind === 'DEPENDENT') return true;
-  return row.errorKind !== 'EXPLANATION'
+  return (row.errorKind !== 'EXPLANATION' || /\d/.test(row.sourceText))
     && (/[=＝≠<>≤≥≈]/.test(row.sourceText) || /^(?:đáp số|đáp án|kết quả)\s*[:：]\s*\(?[+-]?\d/iu.test(row.sourceText)
-      || /^\(?[+-]?\d[\d.,\s()+*/×÷:−-]*$/u.test(row.sourceText));
+      || /^\(?[+-]?\d[\d.,\s()+*/×÷:−-]*$/u.test(row.sourceText)
+      || /\d/.test(row.sourceText));
 }
 export interface RowPresentation {
   status: WorkReviewRow['status'];

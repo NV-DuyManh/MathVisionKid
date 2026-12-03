@@ -601,6 +601,29 @@ class MathTutorServiceTest {
         server.verify();
     }
 
+    @Test void initialPreparationForwardsOperationAndAllowsNoInventedReadingSteps() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var body = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(comprehensionResponse());
+        body.put("preparingMath", true);
+        body.put("understandingSteps", 0);
+        body.put("status", "PREPARING");
+        body.putNull("step");
+        body.putArray("outline");
+        body.putArray("completed");
+        String operationId = "11111111-1111-4111-8111-111111111111";
+        server.expect(requestTo(URL + "/internal/v1/tutor/lesson"))
+                .andExpect(jsonPath("$.operationId").value(operationId))
+                .andExpect(jsonPath("$.owner").value("student-a"))
+                .andRespond(withSuccess(mapper.writeValueAsString(body), MediaType.APPLICATION_JSON));
+        var request = new LessonRequest("Tính 17 + 23.", "", true, false, true, true, null, operationId);
+        var result = service.lesson(request, "student-a");
+        assertEquals("PREPARING", result.status());
+        assertTrue(result.preparingMath());
+        assertTrue(result.outline().isEmpty());
+        assertNull(result.step());
+        server.verify();
+    }
+
     @Test void selectedWorksheetPartForwardsTheCompleteOriginalSource() {
         String source = "Điền số thích hợp vào chỗ trống:\na) 2 m = ... cm\nb) 8 l = ... ml";
         server.expect(requestTo(URL + "/internal/v1/tutor/lesson"))

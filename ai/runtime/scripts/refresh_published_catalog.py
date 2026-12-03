@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.tutoring import catalog, lesson
+from app.tutoring import catalog, lesson, public_source_library
 from app.tutoring.quiz_variants import exact_plan
 
 
@@ -75,4 +75,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true', help='Refresh plans only if every existing reference still matches')
     args = parser.parse_args()
-    print(f'{verify(write=args.write)} published exercises verified; no private data or providers accessed.')
+    source_count = len(public_source_library.load_reviewed_sources(public_source_library.SOURCE))
+    print(f'{verify(write=args.write)} published exercises and {source_count} public-source exercises verified. '
+          'No private data or providers accessed.')

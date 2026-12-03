@@ -132,7 +132,7 @@ test('Student retries photo reading after a temporary service failure', async ({
       if (firstUpload) expect(jpeg.equals(firstUpload)).toBe(true);
       else firstUpload = jpeg;
     }
-    if (++inspections === 1) return json({ error: { code: 'TUTOR_BUSY' } }, 503);
+    if (++inspections <= 2) return json({ error: { code: 'TUTOR_BUSY' } }, 503);
     return json({ kind: 'PROBLEM', problemText, lines: [], needsProblem: false });
   });
   app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'ready' }));
@@ -147,12 +147,13 @@ test('Student retries photo reading after a temporary service failure', async ({
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh' }).click();
   await expect(page).toHaveURL(/\/study\/learning\/math-guide/);
   await expect(page.getByText(/Đang có nhiều yêu cầu đọc ảnh/)).toBeVisible();
+  expect(inspections).toBe(2);
   const retry = page.getByRole('button', { name: 'Đọc lại ảnh', exact: true });
   await expect(retry).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Nhập đề bằng chữ', exact: true })).toBeVisible();
   await retry.click();
   await expect(page.getByText(problemText, { exact: true })).toBeVisible();
-  expect(app.requests.filter(({ path }) => path === '/student/tutor/inspect')).toHaveLength(2);
+  expect(app.requests.filter(({ path }) => path === '/student/tutor/inspect')).toHaveLength(3);
 });
 
 test('Student previews and crops a local worksheet without sending it', async ({ page, app }, testInfo) => {
