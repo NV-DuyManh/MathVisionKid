@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import { AuthContext } from '../../context/AuthContext';
 import { StudentPageHeader } from '../../components/ui/StudentPageHeader';
 import { isCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { AppButton } from '../../components/ui/AppButton';
+import { SakugaSwitch } from '../../components/ui/SakugaSwitch';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { LessonSheet } from '../tutoring/LessonSheet';
 import { COLORS, FONTS, IS_STUDENT_WEB } from '../../constants/theme';
@@ -259,6 +260,7 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
     setAvatarChoice(undefined);
     setAvatarError('');
   };
+  const saveName = () => { void save(true); };
   const saveAvatar = async (reusePhoto = false) => {
     if (lock.current || (reusePhoto ? !canSwitchAvatarSource || !profile.hasSavedAvatarPhoto : !canSaveAvatar || !avatarChoice)) return;
     const sourceChanged = reusePhoto || wantsDefaultSource;
@@ -336,15 +338,15 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       <Text accessibilityRole="header" nativeID={IS_STUDENT_WEB ? 'account-privacy-heading' : undefined}
         style={[IS_STUDENT_WEB ? s.heading : s.label, { flex: 1 }]}>Quyền riêng tư</Text>
     </View>
-    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Tham gia bảng xếp hạng</Text><Switch accessibilityLabel="Tham gia bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && !profile.leaderboardVisible)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
+    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Tham gia bảng xếp hạng</Text><SakugaSwitch accessibilityLabel="Tham gia bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && !profile.leaderboardVisible)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
       value={leaderboardVisible} onValueChange={checked => editPrivacy({
         leaderboardVisible: checked, ...(!checked && { leaderboardPhotoVisible: false }),
       })} /></View>
-    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Ẩn tên trên bảng xếp hạng</Text><Switch accessibilityLabel="Ẩn tên trên bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && profile.leaderboardNameHidden !== false)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
+    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Ẩn tên trên bảng xếp hạng</Text><SakugaSwitch accessibilityLabel="Ẩn tên trên bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && profile.leaderboardNameHidden !== false)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
       value={leaderboardNameHidden} onValueChange={checked => editPrivacy({ leaderboardNameHidden: checked })} /></View>
     {IS_STUDENT_WEB && <View style={[s.privacy, s.webPrivacyRow]}>
       <Text style={[s.body, { flex: 1 }]}>Hiện ảnh hồ sơ trên bảng xếp hạng</Text>
-      <Switch accessibilityLabel="Hiện ảnh hồ sơ trên bảng xếp hạng" accessibilityHint="Cho học sinh khác xem ảnh hiện tại của em"
+      <SakugaSwitch accessibilityLabel="Hiện ảnh hồ sơ trên bảng xếp hạng" accessibilityHint="Cho học sinh khác xem ảnh hiện tại của em"
         disabled={busy || needsPrivacyReload || !leaderboardVisible || !profile.avatarPhoto || (!canExpandSharing && !profile.leaderboardPhotoVisible)} trackColor={webSwitchTrack}
         value={photoVisible} onValueChange={checked => editPrivacy({ leaderboardPhotoVisible: checked })} />
     </View>}
@@ -360,7 +362,7 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       actions={photoFailed || dirty ? [{ label: photoFailed ? 'Chọn lại ảnh' : 'Thử lưu lại',
         onPress: () => { void (photoFailed ? choosePhoto() : save()); }, disabled: busy }] : []} />
       : <Text nativeID="account-editor-error" accessibilityRole="alert" style={s.error}>{error}</Text>)}
-    {notice !== '' && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
+    {notice !== '' && <View key={notice} {...(IS_STUDENT_WEB ? { dataSet: { sakugaToast: '' } } : {})}><Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text></View>}
     {outdatedConsent && !needsPrivacyReload && <Text accessibilityLiveRegion="polite" style={s.hint}>Quyền riêng tư vừa thay đổi. Em cần chọn lại nếu muốn mở thêm quyền chia sẻ.</Text>}
     <AppButton title="Lưu thay đổi" loading={busy} loadingTitle="Đang cập nhật…" disabled={!dirty} onPress={() => { void save(); }} />
     {!dirty && !notice && !error && !needsPrivacyReload && <Text style={s.hint}>Thông tin của em đã được lưu.</Text>}
@@ -374,10 +376,11 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
       onSave={() => { void saveAvatar(); }} onClose={closeAvatarPicker} />}
     {editingName ? <LessonSheet title="Đổi tên của em" compact onClose={() => { if (!busy) { setNameDraft(undefined); setEditingName(false); setError(''); } }}>
       <TextInput accessibilityLabel="Tên hiển thị" aria-describedby={error ? 'account-name-help account-name-error' : 'account-name-help'} aria-invalid={Boolean(error) && invalidName} autoFocus autoComplete="name" style={s.input} editable={!busy}
-        value={nameInput} onChangeText={next => { setNameDraft(next); setError(''); setNotice(''); }} />
+        value={nameInput} onSubmitEditing={IS_STUDENT_WEB ? saveName : undefined}
+        onChangeText={next => { setNameDraft(next); setError(''); setNotice(''); }} />
       <Text nativeID="account-name-help" style={s.hint}>Tên có thể gồm chữ và số, tối đa 50 từ.</Text>
       {error ? <Text nativeID="account-name-error" accessibilityRole="alert" style={s.error}>{error}</Text> : null}
-      <AppButton title="Lưu tên" loading={busy} onPress={() => { void save(true); }} />
+      <AppButton title="Lưu tên" loading={busy} onPress={saveName} />
     </LessonSheet> : null}
   </View>;
 }
@@ -428,15 +431,15 @@ function PasswordCard({ available, googleLinked }: { available: boolean; googleL
         {[['Mật khẩu hiện tại', current, setCurrent], ['Mật khẩu mới', next, setNext], ['Nhập lại mật khẩu mới', confirmation, setConfirmation]].map(([label, value, setter], index) => <View key={String(label)} style={{ gap: 6 }}>
           <Text style={s.label}>{String(label)}</Text><TextInput accessibilityLabel={String(label)} aria-describedby="account-password-help account-password-error" style={s.input} value={value as string} editable={!busy} secureTextEntry={!show}
             autoComplete={index === 0 ? 'current-password' : 'new-password'} autoCapitalize="none" autoCorrect={false} maxLength={index === 0 ? 200 : 72}
-            onChangeText={setter as (value: string) => void} />
+            onChangeText={setter as (value: string) => void} onSubmitEditing={IS_STUDENT_WEB ? submit : undefined} />
         </View>)}
         <Text nativeID="account-password-help" style={s.hint}>Mật khẩu mới có ít nhất 8 ký tự.</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} style={s.passwordToggle} onPress={() => setShow(value => !value)}><Text style={s.link}>{show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}</Text></Pressable>
-        <AppButton title="Cập nhật mật khẩu" loading={busy} loadingTitle="Đang đổi mật khẩu…" onPress={() => { void submit(); }} />
+        <AppButton title="Cập nhật mật khẩu" loading={busy} loadingTitle="Đang đổi mật khẩu…" onPress={submit} />
       </View>}
     </>}
     {error !== '' && <Text nativeID="account-password-error" accessibilityRole="alert" style={s.error}>{error}</Text>}
-    {notice !== '' && <Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
+    {notice !== '' && <View key={notice} {...(IS_STUDENT_WEB ? { dataSet: { sakugaToast: '' } } : {})}><Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text></View>}
   </View>;
 }
 

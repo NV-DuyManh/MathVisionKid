@@ -19,6 +19,16 @@ The tool never reads a pupil database or calls a cloud provider. It refuses to u
 
 Git transfers this published catalog when pushed/pulled; it does not continuously synchronize separate computers or train model weights. Speech caches remain private, so shipping a plan does not claim instant speech on every new device.
 
+## Approved public source library
+
+The Tutor also looks up the full exercise in `ai/runtime/app/tutoring/data/public_source_exercises.json`. Each source pack records the publisher, license, answer key, Vietnamese transcription, and independently checked answers and units. The runtime indexes these files, proves each solution locally, and reuses the checked plans across accounts. Only the trusted files populate this index. Requests and private SQLite data do not add entries.
+
+Matching accepts whitespace and equivalent print notation, such as `1¼ kg` and `1 1/4 kg`. The complete question, values, units, decimal marks and conditions must match. An uncertain, changed or partial question follows the existing lesson path. Requests with pupil work keep the existing work-review path.
+
+The first pack contains four arithmetic items and five reasoning items from [KS2 mathematics 2025](https://www.gov.uk/government/publications/key-stage-2-tests-2025-mathematics-test-materials), transcribed or adapted into Vietnamese. Contains material developed by the Standards and Testing Agency for 2025 national curriculum assessments and licensed under [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
+To add an approved pack, include its provenance and independently verified answer and unit for every step in the JSON, then run `python ai/runtime/scripts/refresh_published_catalog.py` and the Tutor catalog tests. The checker rejects duplicate full sources and discrepancies against the current solver. A deployed runtime loads updated packs on restart.
+
 ## Runtime
 
 - Private SQLite at `ai/runtime/state/lesson-catalog.sqlite3` by default. No dependency or cloud call is needed to read it. Git and container builds exclude the private state.

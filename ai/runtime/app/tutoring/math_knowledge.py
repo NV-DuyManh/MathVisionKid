@@ -74,16 +74,25 @@ def average_quantities(problem):
     average = re.fullmatch(r'tinh trung binh cong cua (?:(' + words + r') so|cac so) (.+?)\.?', text)
     daily = re.fullmatch(r'(?:mot ban|[a-z]+) doc duoc (.+?) trang trong (' + words + r') ngay\. '
                          r'hoi trung binh moi ngay doc bao nhieu trang\?', text)
+    travel = re.fullmatch(r'(' + words + r'|[2-8]) ban di den truong moi ngay voi cac quang duong lan luot la (.+?)\. '
+                          r'hoi trung binh moi ban di bao nhieu km den truong moi ngay\?', normalized_units(text))
     if average:
         count_word, series = average.groups()
     elif daily:
         series, count_word = daily.groups()
+    elif travel:
+        count_word, series = travel.groups()
     else:
         return None
     amounts = re.split(r';\s*|,\s+|\s+va\s+', series)
-    if 2 <= len(amounts) <= 8 and count_words.get(count_word, len(amounts)) == len(amounts) and all(
+    if travel:
+        if not all(amount.endswith(' km') for amount in amounts):
+            return None
+        amounts = [amount.removesuffix(' km') for amount in amounts]
+    count = int(count_word) if count_word and count_word.isdecimal() else count_words.get(count_word, len(amounts))
+    if 2 <= len(amounts) <= 8 and count == len(amounts) and all(
             re.fullmatch(r'\d{1,9}(?:[.,]\d{1,9})?', amount) for amount in amounts):
-        return [amount.replace(',', '.') for amount in amounts], 'trang' if daily else ''
+        return [amount.replace(',', '.') for amount in amounts], 'km' if travel else 'trang' if daily else ''
     return None
 
 

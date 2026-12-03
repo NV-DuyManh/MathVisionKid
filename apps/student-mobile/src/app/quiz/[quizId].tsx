@@ -10,6 +10,7 @@ import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { MathText } from '../../components/domain/MathText';
 import { TaskProgress } from '../../components/ui/TaskProgress';
 import { PendingTask } from '../../components/ui/PendingTask';
+import { SakugaBurst } from '../../components/ui/SakugaBurst';
 import { Quiz, quizApi, quizError } from '../../features/quiz/quizApi';
 import { quizTime, submissionId, validQuizAnswer } from '../../features/quiz/quizInput';
 import { quizDraftRun, readQuizDraft, saveQuizDraft } from '../../features/quiz/quizDraft';
@@ -27,17 +28,18 @@ const QUIZ_SCORE_UNIT = IS_STUDENT_WEB ? 'điểm luyện tập' : 'sao';
 const QUIZ_CHALLENGE_TITLE = IS_STUDENT_WEB ? 'Thử sức với câu mới' : 'Thử thách nâng sao';
 const SCORE_ICONS = IS_STUDENT_WEB ? ['ellipse-outline', 'checkmark-circle'] as const : ['star-outline', 'star'] as const;
 
-function Reward({ stars }: { stars: number }) {
+function Reward({ stars, celebrate }: { stars: number; celebrate: boolean }) {
   const [opacity] = useState(() => new Animated.Value(1));
   useEffect(() => {
-    if (IS_STUDENT_WEB && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (IS_STUDENT_WEB) return;
     let active = true;
     void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
       if (active && !reduced && stars > 0) { opacity.setValue(.3); Animated.timing(opacity, { toValue: 1, duration: 500, useNativeDriver: true }).start(); }
     });
     return () => { active = false; opacity.stopAnimation(); };
   }, [opacity, stars]);
-  return <Animated.View style={[s.stars, { opacity }]} accessibilityLabel={`${stars} ${QUIZ_SCORE_UNIT}`}>
+  return <Animated.View style={[s.stars, { opacity }]} accessibilityLabel={`${stars} ${QUIZ_SCORE_UNIT}`}
+    {...(IS_STUDENT_WEB && celebrate && stars > 0 ? { dataSet: { sakugaReward: '' } } : {})}>
     {[0, 1, 2].map(index => <View key={index} style={s.resultMedal} accessible={false}><Ionicons name={SCORE_ICONS[index < stars ? 1 : 0]} color={index < stars ? '#A66800' : '#88769C'} size={30} accessible={false} /></View>)}
   </Animated.View>;
 }
@@ -58,6 +60,7 @@ const QUIZ_FAILURE_TITLES: Record<QuizTask, string> = {
 function Challenge({ id, owner }: { id: string; owner: string }) {
   const router = useRouter();
   const [quiz, setQuiz] = useState<Quiz | null>(null), [answer, setAnswer] = useState(''), [feedback, setFeedback] = useState('');
+  const [celebratedRun, setCelebratedRun] = useState<string | null>(null);
   const [error, setError] = useState(''), [task, setTask] = useState<QuizTask | null>(null), [loading, setLoading] = useState(true);
   const [failedTask, setFailedTask] = useState<QuizTask | null>(null);
   const busy = task !== null;
@@ -93,7 +96,7 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
   }
   useFocusEffect(useCallback(() => {
     void retry;
-    active.current = true; setLoading(true); setError(''); setInvalidAnswer(false); setFailedTask(null);
+    active.current = true; setLoading(true); setError(''); setInvalidAnswer(false); setFailedTask(null); setCelebratedRun(null);
     const abort = new AbortController(); controller.current = abort;
     void quizApi.get(id, abort.signal).then(next => { if (active.current && !abort.signal.aborted) apply(next); })
       .catch(failure => { if (active.current && !abort.signal.aborted) setError(quizError(failure)); })
@@ -125,6 +128,9 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
       const result = await quizApi.submit(id, request.requestId, request.answer, signal);
       if (active.current && !signal.aborted) {
         pending.current = null;
+        if (IS_STUDENT_WEB && result.attempt.correct && !result.quiz.completedWithSolution && result.quiz.status === 'COMPLETED') {
+          setCelebratedRun(result.quiz.startedAt);
+        }
         if (draftRun.current && result.quiz.status === 'IN_PROGRESS') saveQuizDraft(id, draftRun.current, { answer });
         setFeedback(result.quiz.status === 'COMPLETED' ? result.quiz.completedWithSolution ? 'Em đã hoàn thành bài luyện tập cùng cách giải. Mình tiếp tục khám phá nhé!'
           : result.attempt.correct ? 'Đúng rồi! Em đã hoàn thành bài luyện tập này.' : 'Quiz này đã được hoàn thành. Em có thể xem lại những lần thử bên dưới nhé.'
@@ -137,7 +143,7 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
   const replayQuiz = (mode: 'PRACTICE' | 'CHALLENGE' = 'CHALLENGE') => {
     void perform(mode === 'CHALLENGE' ? 'challenge' : 'practice', async signal => {
       const next = await quizApi.replay(id, mode, signal);
-      if (active.current && !signal.aborted) { setAnswer(''); setFeedback(''); setTool(null); pending.current = null; }
+      if (active.current && !signal.aborted) { setAnswer(''); setFeedback(''); setTool(null); setCelebratedRun(null); pending.current = null; }
       return next;
     });
   };
@@ -181,9 +187,10 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
             </View>
             {done ? <View style={s.result}>
               <View style={s.resultPanel}>
-              {quiz.replayMode !== 'PRACTICE' ? <Reward stars={earnedStars}/> : null}
+              {quiz.replayMode !== 'PRACTICE' ? <Reward stars={earnedStars} celebrate={celebratedRun !== null && celebratedRun === quiz.startedAt}/> : null}
               <Text accessibilityLiveRegion={IS_STUDENT_WEB ? 'polite' : undefined} style={[s.heading,{textAlign:'center'}]}>{quiz.completedWithSolution ? 'Mình cùng hiểu thêm một bài!' : 'Em đã hoàn thành rồi!'}</Text>
               <Text style={[s.body,{textAlign:'center'}]}>{quiz.replayMode === 'PRACTICE' ? 'Em đã ôn lại bài cũ. Thành tích của em được giữ nguyên.' : `Lượt này: ${earnedStars} ${QUIZ_SCORE_UNIT} · Kỷ lục: ${quiz.stars} ${QUIZ_SCORE_UNIT}`}</Text>
+              {celebratedRun && celebratedRun === quiz.startedAt ? <SakugaBurst testID="quiz-success-celebration" tone="gold" /> : null}
               </View>
               <AppButton title={QUIZ_CHALLENGE_TITLE} loadingTitle="Đang chuẩn bị câu mới…" style={s.workButton} disabled={busy} loading={task === 'challenge'} onPress={() => replayQuiz('CHALLENGE')}/>
               {task === 'challenge' || task === 'practice' ? <PendingTask key={task} title={task === 'challenge' ? 'Đang tạo câu mới cùng dạng' : 'Đang mở lại bài cũ'} detail="Em có thể xem lại cách giải hoặc về trang chủ trong lúc chờ. Bài đã làm vẫn được giữ."/> : null}

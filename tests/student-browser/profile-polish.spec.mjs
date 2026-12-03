@@ -127,6 +127,142 @@ test('student can choose who sees their profile photo on the leaderboard', async
   await expect(page.getByRole('button', { name: 'Thay ảnh đại diện' }).locator(`img[src="${picture}"]`)).toBeVisible();
 });
 
+test('Sakuga switches keep their size and typing effects stay above the field', async ({ page, app, isMobile }) => {
+  app.realStudent = true;
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/account`);
+  const toggle = page.locator('sakuga-toggle').getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
+  await expect(toggle).toHaveAttribute('data-drawn', '');
+  const spacing = await page.locator('sakuga-toggle').evaluateAll(toggles => toggles.map(control => {
+    const row = control.parentElement.parentElement.getBoundingClientRect();
+    const track = control.shadowRoot.querySelector('.track').getBoundingClientRect();
+    return { top: track.top - row.top, bottom: row.bottom - track.bottom, right: row.right - track.right };
+  }));
+  expect(spacing).toHaveLength(3);
+  for (const { top, bottom, right } of spacing) {
+    expect(Math.abs(top - bottom)).toBeLessThan(1);
+    expect(top).toBeGreaterThan(4);
+    expect(right).toBeGreaterThan(8);
+  }
+  const thumbEdges = () => toggle.evaluate(button => {
+    const canvas = button.querySelector('canvas');
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const x = button.getAttribute('aria-checked') === 'true' ? 214 : 86;
+    const y = 229;
+    return [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([dx, dy]) => {
+      for (let distance = 1; distance < 48; distance++) {
+        const pixel = ((y + dy * distance) * canvas.width + x + dx * distance) * 4;
+        if (pixels[pixel] < 70 && pixels[pixel + 1] < 70 && pixels[pixel + 3] > 128) return distance;
+      }
+      return -1;
+    });
+  });
+  const leftThumb = await thumbEdges();
+  for (const radius of leftThumb) expect(Math.abs(radius - 34)).toBeLessThanOrEqual(1);
+  const sampleToggle = duration => toggle.evaluate((button, duration) => {
+    const canvas = button.querySelector('canvas');
+    const context = canvas.getContext('2d');
+    const measure = () => {
+      const { width, height } = canvas;
+      const pixels = context.getImageData(0, 0, width, height).data;
+      const pixel = (x, y) => (y * width + x) * 4;
+      const visible = (x, y) => pixels[pixel(x, y) + 3] > 128;
+      let left = 150, right = 150;
+      while (visible(left - 1, 229)) left--;
+      while (visible(right + 1, 229)) right++;
+      // Sample the vertical edges away from the splash.
+      let top = 229;
+      while (visible(215, top - 1)) top--;
+      let bottom = 260;
+      while (visible(150, bottom)) bottom++;
+      let lettering = false;
+      for (let i = 0; i < pixel(0, 128); i += 4) {
+        if (pixels[i] > 180 && pixels[i + 1] < 150 && pixels[i + 2] > 90 && pixels[i + 3] > 128) {
+          lettering = true;
+          break;
+        }
+      }
+      const highlight = x => pixels[pixel(x, 220)] > 225 && visible(x, 220);
+      return { left, right, top, bottom, lettering, thumbLeft: highlight(84), thumbRight: highlight(215) };
+    };
+    const first = measure();
+    window.sakugaSwitchSamples = new Promise(resolve => {
+      button.addEventListener('click', () => {
+        const started = performance.now();
+        const frames = [first];
+        const sample = now => {
+          frames.push(measure());
+          if (now - started < duration) requestAnimationFrame(sample);
+          else resolve(frames);
+        };
+        requestAnimationFrame(sample);
+      }, { once: true });
+    });
+  }, duration);
+  await sampleToggle(1600);
+  await toggle.press('Space');
+  await expect(toggle).toBeChecked();
+  const turningOn = await page.evaluate(() => window.sakugaSwitchSamples);
+  expect(turningOn[0]).toMatchObject({ thumbLeft: true, thumbRight: false, lettering: false });
+  expect(turningOn.some(frame => frame.lettering)).toBe(true);
+  expect(turningOn.at(-1)).toMatchObject({ thumbLeft: false, thumbRight: true, lettering: false });
+  expect(await thumbEdges()).toEqual(leftThumb);
+  await sampleToggle(500);
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  const turningOff = await page.evaluate(() => window.sakugaSwitchSamples);
+  expect(turningOff.at(-1)).toMatchObject({ thumbLeft: true, thumbRight: false, lettering: false });
+  expect(await thumbEdges()).toEqual(leftThumb);
+  for (const frame of [...turningOn, ...turningOff]) {
+    expect(Math.abs(frame.left - 42)).toBeLessThanOrEqual(2);
+    expect(Math.abs(frame.right - 257)).toBeLessThanOrEqual(2);
+    expect(Math.abs(frame.top - 185)).toBeLessThanOrEqual(2);
+    expect(Math.abs(frame.bottom - 273)).toBeLessThanOrEqual(2);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await sampleToggle(500);
+  await toggle.press('Space');
+  const reducedMotion = await page.evaluate(() => window.sakugaSwitchSamples);
+  expect(reducedMotion.slice(1).every(frame => frame.thumbRight && !frame.lettering)).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  await page.goto(`${sites.portal.origin}/study/lessons`);
+  const field = isMobile
+    ? page.getByRole('textbox', { name: 'Tìm bài học trong lớp' })
+    : page.getByRole('searchbox', { name: 'Tìm bài học, chủ đề' });
+  await expect(field).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean(window.SakugaFX))).toBe(true);
+  await field.evaluate(input => {
+    window.sakugaTypingPixels = new Promise(resolve => {
+      input.addEventListener('input', () => {
+        const started = performance.now();
+        let above = false, inside = false;
+        const sample = now => {
+          const canvas = document.querySelector('canvas.sakuga-fx');
+          if (canvas) {
+            const r = input.getBoundingClientRect();
+            const scale = canvas.width / innerWidth;
+            const painted = (top, height) => height > 0 && canvas.getContext('2d')
+              .getImageData(r.left * scale, top * scale, Math.min(r.width, 150) * scale, height * scale)
+              .data.some((value, index) => index % 4 === 3 && value > 100);
+            const aboveTop = Math.max(0, r.top - 32);
+            above ||= painted(aboveTop, r.top - aboveTop);
+            inside ||= painted(r.top + 1, r.height - 2);
+          }
+          if (now - started < 420) requestAnimationFrame(sample);
+          else resolve({ above, inside });
+        };
+        requestAnimationFrame(sample);
+      }, { once: true });
+    });
+  });
+  await field.press('P');
+  await expect(field).toHaveValue('P');
+  expect(await page.evaluate(() => window.sakugaTypingPixels)).toEqual({ above: true, inside: false });
+});
+
 test('saving a name preserves privacy settings refreshed while the account editor is open', async ({ page, app }) => {
   app.realStudent = true;
   await login(page, 'STUDENT');
@@ -157,8 +293,9 @@ test('saving a name preserves privacy settings refreshed while the account edito
   // After B revokes, A changes only the name. Its old switches must not be sent.
   Object.assign(app.studentProfile, { leaderboardVisible: false, leaderboardNameHidden: true, privacyRevision: randomUUID() });
   await page.getByRole('button', { name: 'Đổi tên hiển thị' }).click();
-  await page.getByRole('textbox', { name: 'Tên hiển thị' }).fill('Minh Anh');
-  await page.getByRole('button', { name: 'Lưu tên' }).click();
+  const name = page.getByRole('textbox', { name: 'Tên hiển thị' });
+  await name.fill('Minh Anh');
+  await name.press('Enter');
   await expect(page.getByText('Đã lưu hồ sơ của em.')).toBeVisible();
   expect(app.requests.findLast(request => request.method === 'PUT' && request.path === '/student/profile').body)
     .toEqual({ displayName: 'Minh Anh' });

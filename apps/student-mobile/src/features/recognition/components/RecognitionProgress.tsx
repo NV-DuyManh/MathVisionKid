@@ -5,10 +5,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, SHADOWS } from '../../../constants/theme';
 import { TaskProgress, TaskProgressProps } from '../../../components/ui/TaskProgress';
 
-type Props = { title: string; description: string; imageUri?: string; onCancel?: () => void; cancelLabel?: string; desktop?: boolean; fillWidth?: boolean } & Partial<TaskProgressProps>;
+type Props = { title: string; description: string; imageUri?: string; onCancel?: () => void; cancelLabel?: string; cancelHint?: string; desktop?: boolean; fillWidth?: boolean } & Partial<TaskProgressProps>;
 const MASCOT = require('../../../../assets/illustrations/robot-mascot.png');
 
-export function RecognitionProgress({ title, description, imageUri, onCancel, cancelLabel = 'Quay lại', steps, activeStep, complete, percent, detail, timeoutSeconds, onTimeout, onComplete, desktop = false, fillWidth = false }: Props) {
+export function RecognitionProgress({ title, description, imageUri, onCancel, cancelLabel = 'Quay lại', cancelHint = 'Ảnh của em vẫn được giữ.', steps, activeStep, complete, percent, detail, timeoutSeconds, deadline, onTimeout, onComplete, desktop = false, fillWidth = false }: Props) {
   const [motion] = useState(() => new Animated.Value(0));
   const [width, setWidth] = useState(240);
   const [reduceMotion, setReduceMotion] = useState(true);
@@ -36,8 +36,10 @@ export function RecognitionProgress({ title, description, imageUri, onCancel, ca
   const details = <>
     <Text style={[styles.title, desktop && styles.desktopText]} accessibilityRole="header">{title}</Text>
     <Text style={[styles.description, desktop && styles.desktopText]}>{description}</Text>
-    {staged ? <TaskProgress key={title} steps={steps!} activeStep={activeStep} complete={complete} percent={percent} detail={detail} timeoutSeconds={timeoutSeconds} onTimeout={onTimeout} onComplete={onComplete} /> : <View style={styles.track} onLayout={event => setWidth(event.nativeEvent.layout.width)}
-      accessibilityRole="progressbar" accessibilityLabel={title} accessibilityState={{ busy: true }} aria-busy={true}>
+    {staged ? <TaskProgress key={title} steps={steps!} activeStep={activeStep} complete={complete} percent={percent} detail={detail} timeoutSeconds={timeoutSeconds}
+      deadline={deadline} onTimeout={onTimeout} onComplete={onComplete} /> : <View style={styles.track} onLayout={event => setWidth(event.nativeEvent.layout.width)}
+      accessibilityRole="progressbar" accessibilityLabel={title} accessibilityState={{ busy: true }} aria-busy={true}
+      {...(Platform.OS === 'web' ? { dataSet: { sakugaProgress: 'running' } } : {})}>
       <Animated.View style={[styles.bar, { width: width * 0.34,
         transform: [{ translateX: reduceMotion ? width * 0.33 : motion.interpolate({ inputRange: [0, 1], outputRange: [-width * 0.34, width] }) }],
       }]}>
@@ -45,8 +47,9 @@ export function RecognitionProgress({ title, description, imageUri, onCancel, ca
       </Animated.View>
     </View>}
     {onCancel ? <>
-      <Text style={styles.hint}>Ảnh của em vẫn được giữ.</Text>
+      <Text style={styles.hint}>{cancelHint}</Text>
       <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={cancelLabel}
+        {...(Platform.OS === 'web' ? { dataSet: { sakugaAction: 'secondary' } } : {})}
         style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}>
         <Ionicons name="arrow-back" size={17} color={COLORS.primaryDark} accessible={false} />
         <Text style={styles.cancelText}>{cancelLabel}</Text>

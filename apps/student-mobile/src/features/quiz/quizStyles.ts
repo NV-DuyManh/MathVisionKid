@@ -46,7 +46,7 @@ export const quizStyles = StyleSheet.create({
   webWorkTools: { backgroundColor: WEB_DESIGN.colors.blueLight, borderRadius: WEB_DESIGN.radii.panel, borderColor: WEB_DESIGN.colors.line },
   workTool: { backgroundColor: 'transparent', minHeight: 58, borderRadius: 13 },
   resultMedal: { width: 52, height: 56, borderRadius: 18, backgroundColor: '#FFF7E3', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#F8E4B0' },
-  resultPanel: { backgroundColor: '#F6FBF8', borderRadius: 20, padding: 14, gap: 12, borderWidth: 1, borderColor: '#DFEDE4' },
+  resultPanel: { position: 'relative', backgroundColor: '#F6FBF8', borderRadius: 20, padding: 14, gap: 12, borderWidth: 1, borderColor: '#DFEDE4' },
   webFeedback: { color: '#7D431D', backgroundColor: '#FFF5D9', borderColor: WEB_DESIGN.colors.paperLine, borderWidth: 1, borderRadius: WEB_DESIGN.radii.panel, padding: 12 },
   emptyFeedback: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
   workspace: { width: '100%', gap: 24 },

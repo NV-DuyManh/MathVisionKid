@@ -1,6 +1,7 @@
 """Worksheet regressions: exact first-request solutions without provider calls."""
 from unittest.mock import AsyncMock
 from fractions import Fraction
+from uuid import uuid4
 import pytest
 
 from app.tutoring import lesson
@@ -20,6 +21,55 @@ def test_blank_working_rows_and_explicit_mcq_instruction_do_not_require_cloud():
     assert verified_plan(mcq)['steps'][0]['correctChoice'] == '24,18'
 from app.tutoring.short_math import verified_plan
 from _lesson_test_data import step, mock_generation
+
+
+@pytest.mark.parametrize(('source', 'answers'), [
+    ('Sáu bạn đi đến trường mỗi ngày với các quãng đường lần lượt là 1,5 km; 2 km; 2,4 km; 3 km; 2,1 km và 4 km. '
+     'Hỏi trung bình mỗi bạn đi bao nhiêu ki-lô-mét đến trường mỗi ngày?', ['5/2']),
+    ('Lan mua bốn món với ba giá đã biết là 2,30 bảng, 1,20 bảng và 1,80 bảng. Món còn lại là sữa. '
+     'Lan đưa 10 bảng và nhận lại 2,70 bảng. Hỏi giá của sữa là bao nhiêu bảng?', ['73/10', '53/10', '2']),
+    ('Cô Mai có 58 hạt giống để gieo vào các khay. Mỗi khay chứa tối đa 8 hạt. Cô xếp đủ 8 hạt vào mỗi khay '
+     'trước khi dùng khay tiếp theo, nên khay cuối không đầy. Hỏi phần đã lấp đầy của khay cuối chiếm bao nhiêu phần của khay đó?', ['1/4']),
+    ('Một lớp bầu lớp trưởng. 2/3 số học sinh bầu cho An. 9 học sinh còn lại bầu cho Bình. '
+     'Hỏi lớp có bao nhiêu học sinh?', ['1/3', '27']),
+    ('Một hội trường có 220 ghế. Lúc 18 giờ có 160 ghế đã có người ngồi. Lúc 20 giờ còn 15 ghế trống. '
+     'Hỏi từ 18 giờ đến 20 giờ có thêm bao nhiêu ghế được lấp đầy?', ['205', '45']),
+])
+@pytest.mark.asyncio
+async def test_official_word_problem_patterns_solve_locally_and_keep_the_full_source(source, answers, monkeypatch):
+    provider = AsyncMock(side_effect=AssertionError('This complete pattern has an exact solution'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    request = lesson.LessonRequest(owner=str(uuid4()), problemText=source, problemConfirmed=True)
+    plan = await lesson.checked_plan(request)
+    actual = []
+    for item in plan.steps:
+        actual.append(str(Fraction(item.correctChoice)) if item.choices else
+                      str(lesson.calculate_exact(lesson.expression_at(item, actual))))
+    assert actual == answers
+    guided = await lesson.reviewed_plan(request, lesson.source_understanding(source))
+    assert [item.kind for item in guided.steps[:3]] == ['UNDERSTAND'] * 3
+    assert len(guided.steps) == 3 + len(answers)
+    assert verified_plan(source + ' Hỏi còn mấy cái?') is None
+    provider.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_money_lesson_keeps_decimal_display_and_exact_step_dependencies():
+    source = ('Lan mua bốn món với ba giá đã biết là 1,10 bảng, 0,90 bảng và 1,50 bảng. Món còn lại là sữa. '
+              'Lan đưa 10 bảng và nhận lại 4 bảng. Hỏi giá của sữa là bao nhiêu bảng?')
+    request = lesson.LessonRequest(owner=str(uuid4()), problemText=source, problemConfirmed=True)
+    opened = await lesson.start_lesson(request)
+    result = opened
+    try:
+        for answer in ('6', '3,50', '2,50'):
+            result = lesson.answer_lesson(lesson.TurnRequest(
+                owner=request.owner, sessionId=opened.sessionId, revision=result.revision, answer=answer))
+        assert result.status == 'COMPLETE'
+        assert result.completed[-1].answer == '2,50'
+        assert result.completed[-1].expression == '6,00 − 3,50'
+        assert result.conclusion == 'Đáp số: 2,50 bảng.'
+    finally:
+        lesson._sessions.pop(opened.sessionId, None)
 
 
 UNIT_WORKSHEET = (
@@ -355,3 +405,128 @@ async def test_choice_key_cannot_disagree_with_independent_review(monkeypatch):
     with pytest.raises(lesson.TutorUnavailable):
         await lesson.start_lesson(lesson.LessonRequest(owner='choice-review', problemText=source, problemConfirmed=True))
     assert cloud.await_count == 4
+
+
+CANOE_SOURCE = (
+    'Một ca nô đi xuôi hết một đoạn sông trong 3 giờ và đi ngược đoạn đó trong 4 giờ 30 phút. '
+    'Vận tốc riêng của ca nô và vận tốc dòng nước đều không đổi. '
+    'Hỏi một chiếc phao trôi theo dòng nước mất bao nhiêu giờ để đi hết đoạn sông?'
+)
+AGE_SOURCE = (
+    'Tám năm trước, tuổi mẹ gấp 7 lần tuổi con và tổng tuổi của hai người khi đó là 32. '
+    'Hỏi kể từ nay còn bao nhiêu năm thì tuổi mẹ bằng hai lần tuổi con?'
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('source', 'expected', 'unit'), [
+    (CANOE_SOURCE, ('9/2', '1/3', '2/9', '1/18', '18'), 'giờ'),
+    (CANOE_SOURCE.replace('chiếc phao', 'cái thùng rỗng'),
+     ('9/2', '1/3', '2/9', '1/18', '18'), 'giờ'),
+    (CANOE_SOURCE.replace('3 giờ', '2 giờ').replace('4 giờ 30 phút', '4 giờ'),
+     ('1/2', '1/4', '1/8', '8'), 'giờ'),
+    (AGE_SOURCE, ('4', '28', '24', '12', '12'), 'năm'),
+    ('Câu 2: '+AGE_SOURCE, ('4', '28', '24', '12', '12'), 'năm'),
+    (AGE_SOURCE.replace('Tám năm', '5 năm').replace('gấp 7', 'gấp 5').replace('là 32', 'là 36'),
+     ('6', '30', '24', '11', '13'), 'năm'),
+])
+async def test_canoe_and_age_lessons_complete_without_a_provider(source, expected, unit, monkeypatch):
+    provider = AsyncMock(side_effect=lesson.TutorUnavailable('rate_limit', retry_after=120))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    monkeypatch.setattr('app.tutoring.catalog.load_plan', lambda request: None)
+    monkeypatch.setattr('app.tutoring.catalog.save_plan', lambda *args: None)
+
+    request = lesson.LessonRequest(owner='offline-word-problem', problemText=source, problemConfirmed=True,
+                                   guidedUnderstanding=True, startWithReading=True,
+                                   operationId=str(uuid4()))
+    result = await lesson.start_lesson(request)
+    assert not result.conclusion
+    assert await lesson._sessions[result.sessionId].preparation_task
+    result = lesson.lesson_preparation(lesson.PreparationRequest(
+        owner=request.owner, sessionId=result.sessionId, revision=result.revision))
+    session = lesson._sessions[result.sessionId]
+    for step in session.plan.steps[:result.understandingSteps]:
+        result = lesson.answer_lesson(lesson.TurnRequest(
+            owner=request.owner, sessionId=result.sessionId, revision=result.revision, answer=step.correctChoice))
+    for value in expected:
+        result = lesson.answer_lesson(lesson.TurnRequest(
+            owner=request.owner, sessionId=result.sessionId, revision=result.revision, answer=value))
+        assert Fraction(result.completed[-1].answer.replace(',', '.')) == Fraction(value)
+    assert result.status == 'COMPLETE'
+    assert result.conclusion == f'Đáp số: {expected[-1]} {unit}.'
+    provider.assert_not_awaited()
+
+
+@pytest.mark.parametrize('source', [
+    CANOE_SOURCE.replace('đều không đổi', 'có thể thay đổi'),
+    CANOE_SOURCE.replace('chiếc phao', 'cái thùng rồng'),
+    CANOE_SOURCE.replace('4 giờ 30 phút', '2 giờ'),
+    CANOE_SOURCE.replace('4 giờ 30 phút', '4 giờ 90 phút'),
+    CANOE_SOURCE.replace('theo dòng nước mất', 'ngược dòng nước mất'),
+    AGE_SOURCE.replace('còn bao nhiêu năm', 'đã bao nhiêu năm'),
+    AGE_SOURCE.replace('hai lần tuổi con', '7 lần tuổi con'),
+    AGE_SOURCE.replace('là 32', 'là 33'),
+    AGE_SOURCE + ' Hỏi tuổi mẹ hiện nay.',
+])
+def test_two_word_problem_proofs_reject_ambiguous_or_inconsistent_variants(source):
+    assert verified_plan(source) is None
+
+
+BOX_SOURCE = 'Hộp thứ nhất nặng 1 1/4 ki-lô-gam. Hộp thứ hai nặng 1,4 ki-lô-gam. Hỏi khối lượng hai hộp chênh nhau bao nhiêu ki-lô-gam?'
+TOWER_SOURCE = 'Jacob dùng các khối gỗ cùng kích thước để xếp hai tháp. Tháp cao gồm 5 khối và cao 22 cm. Tháp thấp gồm 3 khối. Hỏi tháp thấp cao bao nhiêu xăng-ti-mét?'
+TRIP_SOURCE = 'Một chuyến đi của trường cho 12 học sinh hết tổng cộng 780 bảng Anh, gồm tiền đi lại, ăn uống và khách sạn. Tiền đi lại của mỗi học sinh là 27 bảng Anh và tiền ăn của mỗi học sinh là 16 bảng Anh. Hỏi tiền khách sạn cho một học sinh là bao nhiêu bảng Anh?'
+CYCLE_SOURCE = 'Kirsty đạp xe trong tuần trước. Từ nhà tới trường dài 4,3 dặm; từ trường về nhà dài 4,3 dặm; từ trường tới sân quần vợt dài 2,6 dặm; từ sân quần vợt về nhà dài 3,1 dặm. Thứ Hai, thứ Ba và thứ Năm, bạn đi từ nhà tới trường rồi về thẳng nhà. Thứ Tư và thứ Sáu, bạn đi từ nhà tới trường, từ trường tới sân quần vợt rồi về nhà. Hỏi tổng quãng đường bạn đạp trong tuần là bao nhiêu dặm?'
+COINS_SOURCE = 'Một đồng xu 1 penny nặng 3,56 gam. Một đồng xu 10 penny nặng 6,5 gam. Biết 1 bảng Anh bằng 100 penny. Có hai nhóm tiền đều trị giá 1 bảng Anh: nhóm thứ nhất chỉ có xu 1 penny, nhóm thứ hai chỉ có xu 10 penny. Hỏi hai nhóm chênh nhau bao nhiêu gam?'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('source', 'expected', 'unit'), [
+    (BOX_SOURCE, ('5/4', '3/20'), 'kg'),
+    (BOX_SOURCE.replace('1,4', '1,1'), ('5/4', '3/20'), 'kg'),
+    (TOWER_SOURCE, ('22/5', '66/5'), 'cm'),
+    (TOWER_SOURCE.replace('5 khối', '4 khối').replace('22 cm', '14 cm'), ('7/2', '21/2'), 'cm'),
+    (TRIP_SOURCE, ('324', '192', '264', '22'), 'bảng Anh'),
+    (TRIP_SOURCE.replace('780 bảng', '792 bảng'), ('324', '192', '276', '23'), 'bảng Anh'),
+    (CYCLE_SOURCE, ('43/5', '10', '229/5'), 'dặm'),
+    (CYCLE_SOURCE.replace('Thứ Hai, thứ Ba và thứ Năm', 'Thứ Hai và thứ Ba'), ('43/5', '10', '186/5'), 'dặm'),
+    (COINS_SOURCE, ('356', '65', '291'), 'gam'),
+    (COINS_SOURCE.replace('3,56 gam', '0,50 gam'), ('50', '65', '15'), 'gam'),
+])
+async def test_measurement_and_cost_lessons_prepare_even_when_provider_is_rate_limited(source, expected, unit, monkeypatch):
+    cloud = AsyncMock(side_effect=lesson.TutorUnavailable('RATE_LIMIT_429', retry_after=120))
+    monkeypatch.setattr(lesson, 'generate_plan', cloud)
+    monkeypatch.setattr('app.tutoring.catalog.load_plan', lambda request: None)
+    monkeypatch.setattr('app.tutoring.catalog.save_plan', lambda *args: None)
+    request = lesson.LessonRequest(owner='offline-measurement', problemText=source, problemConfirmed=True,
+                                   guidedUnderstanding=True, startWithReading=True, operationId=str(uuid4()))
+    result = await lesson.start_lesson(request)
+    session = lesson._sessions[result.sessionId]
+    assert await session.preparation_task
+    assert result.preparingMath
+    for reading in session.plan.steps[:result.understandingSteps]:
+        result = lesson.answer_lesson(lesson.TurnRequest(
+            owner=request.owner, sessionId=result.sessionId, revision=result.revision, answer=reading.correctChoice))
+    assert result.step.kind == 'MATH'
+    for value in expected:
+        result = lesson.answer_lesson(lesson.TurnRequest(
+            owner=request.owner, sessionId=result.sessionId, revision=result.revision, answer=value))
+        assert Fraction(result.completed[-1].answer.replace(',', '.')) == Fraction(value)
+    assert result.status == 'COMPLETE'
+    assert result.completed[-1].unit == unit
+    if unit in {'kg', 'cm', 'dặm'}:
+        assert ',' in result.completed[-1].answer
+    cloud.assert_not_awaited()
+
+
+@pytest.mark.parametrize('source', [
+    BOX_SOURCE.replace('1 1/4', '1 4/4'),
+    TOWER_SOURCE.replace('cùng kích thước', 'khác kích thước'),
+    TOWER_SOURCE.replace('gồm 3 khối', 'gồm 6 khối'),
+    TRIP_SOURCE.replace('780 bảng', '500 bảng'),
+    CYCLE_SOURCE.replace('Thứ Tư và thứ Sáu', 'Thứ Ba và thứ Sáu'),
+    CYCLE_SOURCE.replace('rồi về thẳng nhà', 'rồi ghé cửa hàng và về nhà'),
+    COINS_SOURCE.replace('100 penny', '99 penny'),
+    COINS_SOURCE.replace('chỉ có xu 10 penny', 'có cả xu 10 penny lẫn xu 1 penny'),
+])
+def test_measurement_and_cost_proofs_decline_inconsistent_or_unrecognized_sources(source):
+    assert verified_plan(source) is None
