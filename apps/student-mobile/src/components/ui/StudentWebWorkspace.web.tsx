@@ -11,6 +11,7 @@ import type { SavedLesson } from '../../features/tutoring/learningHistory';
 import { StudentAvatar } from '../../features/student-profile/ProfileCards';
 import { StudentWebProfileProvider, useStudentProfile } from '../../features/student-profile/useStudentProfile';
 import { studentWorkspaceStyles } from './studentWorkspaceStyles.web';
+import { loadSakuga, observeSakugaFeedback, playSakugaAction, playSakugaInput, playSakugaTooltip, releaseSakugaSlider, sakugaControls } from './sakugaControls.web';
 import { isDesktopStudentWeb } from './useIsCompactStudentWeb';
 import { PocketCalculator } from '../../features/calculator/PocketCalculator';
 
@@ -34,8 +35,31 @@ export function StudentWebWorkspace({ children }: React.PropsWithChildren) {
     ? String(auth.user.id || auth.user.userId || '') : '';
   const gameRoute = /^\/games\/[^/]+\/?$/.test(pathname);
   const enabled = Boolean(owner) && (workspace.test(pathname) || (gameRoute && isDesktopStudentWeb(width)));
-  return <StudentWebProfileProvider owner={owner}><div className="student-workspace">
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!enabled || !root.current) return;
+    void loadSakuga('progress').catch(() => {});
+    return observeSakugaFeedback(root.current);
+  }, [enabled]);
+  return <StudentWebProfileProvider owner={owner}><div className="student-workspace" ref={root}
+    onClickCapture={event => playSakugaAction(event.target)}
+    onInputCapture={event => playSakugaInput(event.target)}
+    onPointerUpCapture={event => releaseSakugaSlider(event.target)}
+    onKeyUpCapture={event => releaseSakugaSlider(event.target)}
+    onFocusCapture={event => { if (event.target.matches(':focus-visible')) playSakugaTooltip(event.target); }}
+    onPointerOver={event => {
+      const anchor = event.target instanceof Element ? event.target.closest('[data-sakuga-tip]') : null;
+      if (event.pointerType !== 'touch' && anchor &&
+          (!(event.relatedTarget instanceof Node) || !anchor.contains(event.relatedTarget))) playSakugaTooltip(anchor);
+    }}
+    onKeyDownCapture={event => {
+      if (!event.repeat && (event.key === 'Enter' || event.key === ' ') &&
+          event.target instanceof Element && event.target.closest(':is([role="button"], [role="checkbox"], [role="radio"]):not(button, input)')) {
+        playSakugaAction(event.target);
+      }
+    }}>
     <style>{studentWorkspaceStyles}</style>
+    <style>{sakugaControls}</style>
     {enabled && <a className="student-workspace-skip" href="#student-workspace-content">Đến nội dung chính</a>}
     {enabled && <WorkspaceSidebar pathname={pathname} />}
     <div className="student-workspace-main">
@@ -197,13 +221,13 @@ function WorkspaceHeader({ owner, pathname }: { owner: string; pathname: string 
           <Link href="/(tabs)/lessons" onPress={close}>Xem bài học</Link>
         </div>}
       </div>
-      <Link href="/(tabs)/achievements" asChild><a className="student-workspace-icon" aria-label="Xem thành tích của em">
+      <Link href="/(tabs)/achievements" asChild><a className="student-workspace-icon" aria-label="Xem thành tích của em" data-sakuga-tip="Thành tích">
         <Ionicons name="trophy-outline" size={22} color={STUDENT_WEB.primary} aria-hidden />
       </a></Link>
       {profile && <Link href="/(tabs)/achievements" asChild>
         <a className="student-workspace-stars"><Ionicons name="star" size={18} color="#956300" aria-hidden />{profile.stars} sao</a>
       </Link>}
-      {profile ? <Link href="/(tabs)/profile" asChild><a className="student-workspace-icon" aria-label="Mở trang Của em" title="Của em" onClick={close}>
+      {profile ? <Link href="/(tabs)/profile" asChild><a className="student-workspace-icon" aria-label="Mở trang Của em" data-sakuga-tip="Của em" onClick={close}>
         <StudentAvatar id={profile.avatar} photo={profile.avatarPhoto} size={36} />
       </a></Link> : <span className="student-workspace-icon" style={{ visibility: 'hidden' }} aria-hidden="true" />}
     </div>

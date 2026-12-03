@@ -142,6 +142,7 @@ function Library() {
         <Image source={IS_STUDENT_WEB ? require('../../../assets/illustrations/approved/quick-quiz.webp') : require('../../../assets/illustrations/robot-mascot.png')} style={l.introMascot} accessible={false} />
       </View>}
       <View style={[l.groups, IS_STUDENT_WEB && l.webGroups]}>{GROUPS.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.title}
+        {...(IS_STUDENT_WEB ? { dataSet: { sakugaTab: group === item.id ? 'active' : 'inactive' } } : {})}
         accessibilityState={{ selected: group === item.id }} onPress={() => selectGroup(item.id)}
         style={({ pressed }) => [l.group, showWorkspace && l.webGroup, group === item.id && (showWorkspace ? l.webSelected : l.selected), pressed && l.pressed]}>
           {showWorkspace && <Ionicons name={item.id === 'PENDING' ? 'hourglass-outline' : item.id === 'IN_PROGRESS' ? 'play-outline' : 'checkmark-circle-outline'}

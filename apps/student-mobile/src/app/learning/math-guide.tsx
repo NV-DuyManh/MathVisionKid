@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppHeader } from '../../components/ui/AppHeader';
 import { AppButton } from '../../components/ui/AppButton';
+import { TaskProgress } from '../../components/ui/TaskProgress';
 import type { RecoveryAction } from '../../components/ui/RecoveryNotice';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { COLORS, FONTS, SHADOWS } from '../../constants/theme';
@@ -956,6 +957,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     });
   };
   const atReadingBoundary = !!lesson && lesson.understandingSteps === 3 && lesson.stepIndex === 3;
+  const preparationProgressLabel = 'Đang chuẩn bị các bước giải';
+  const preparationProgress = web
+    ? <TaskProgress steps={['Đã hiểu đề', preparationProgressLabel, 'Bắt đầu giải']} activeStep={1} compact
+        accessibilityLabel={preparationProgressLabel} timeoutSeconds={WEB_PREPARATION_WAIT_SECONDS} deadline={preparationDeadline} />
+    : <ActivityIndicator accessibilityLabel={preparationProgressLabel} color={COLORS.primaryDark} />;
   const preparingLesson = initialPreparing && !step && !viewingHistory && !displayedReview && !editing;
   const preparing = busy === 'read' || busy === 'lesson' ? busy : preparingLesson ? 'lesson' : finishing?.kind;
   const stopPreparing = () => {
@@ -1284,7 +1290,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               {!(web && preparationIssue) && <Text style={styles.caption}>Phần hiểu đề đã được giữ. Mình đang chuẩn bị các bước giải cho em.</Text>}
               {preparationIssue
                 ? !web && <AppButton title="Thử chuẩn bị lại" onPress={retryPreparation} loading={busy === 'answer'} disabled={!!busy || expired || preparationRetrySeconds > 0} />
-                : <ActivityIndicator accessibilityLabel="Đang chuẩn bị các bước giải" color={COLORS.primaryDark} />}
+                : preparationProgress}
               {!web && preparationRetrySeconds > 0 ? <Text style={styles.caption}>Em có thể thử chuẩn bị lại sau {preparationRetrySeconds} giây.</Text> : null}
             </> : null}
             <AppButton title="Bắt đầu giải" disabled={!!busy || expired || !step || lesson.preparingMath} onPress={() => {
@@ -1302,7 +1308,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
             </>}
             {preparationIssue && !web ? <AppButton title="Thử chuẩn bị lại" loadingTitle="Đang chuẩn bị lại bài…" onPress={retryPreparation} loading={busy === 'answer'} disabled={!!busy || expired || preparationRetrySeconds > 0} /> : null}
             {!web && preparationRetrySeconds > 0 ? <Text style={styles.caption}>Em có thể thử chuẩn bị lại sau {preparationRetrySeconds} giây.</Text> : null}
-            {(web || lesson.status === 'PREPARING') && !preparationPaused ? <ActivityIndicator accessibilityLabel="Đang chuẩn bị các bước giải" color={COLORS.primaryDark} /> : null}
+            {(web || lesson.status === 'PREPARING') && !preparationPaused ? preparationProgress : null}
           </View> : displayedReview ? <View style={styles.card} accessibilityLiveRegion="polite" onLayout={e => { lessonPosition.current = e.nativeEvent.layout.y; }}>
             <Text style={styles.eyebrow}>{viewingHistory ? `XEM LẠI · BƯỚC ${visibleStepIndex + 1}` : displayedReview.kind === 'UNDERSTAND' ? 'CÙNG HIỂU ĐỀ' : `ĐÃ KIỂM TRA BƯỚC ${lesson.stepIndex - (lesson.understandingSteps || 0)}`}</Text>
             <View ref={stepHeading} tabIndex={-1} accessible accessibilityRole="header" accessibilityLabel={displayedReview.title}>

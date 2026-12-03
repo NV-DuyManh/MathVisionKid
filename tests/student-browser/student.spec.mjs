@@ -526,7 +526,7 @@ test('Avatar account page edits name beside the header, uploads through the avat
   await expect(page.getByRole('alert')).toHaveText('Hai lần nhập mật khẩu mới chưa giống nhau.');
   expect(app.requests.filter(request => request.path === '/student/profile/password')).toHaveLength(0);
   await page.getByLabel('Nhập lại mật khẩu mới', { exact: true }).fill('NewPassword-123');
-  await page.getByRole('button', { name: 'Cập nhật mật khẩu', exact: true }).click();
+  await page.getByLabel('Nhập lại mật khẩu mới', { exact: true }).press('Enter');
   await expect(page.getByRole('alert')).toHaveText('Mật khẩu hiện tại chưa đúng. Em kiểm tra lại nhé.');
   await page.getByLabel('Mật khẩu hiện tại', { exact: true }).fill('CurrentPassword-123');
   await page.getByRole('button', { name: 'Cập nhật mật khẩu', exact: true }).click();
@@ -575,15 +575,20 @@ test('anonymous Student deep link returns to login and missing bundles return 40
   expect(missing.status()).toBe(404);
 });
 
-test('Student quiz starts, shows feedback and completes with the existing API contract', async ({ page, app }, testInfo) => {
+for (const reducedMotion of ['reduce', 'no-preference']) test(`Student quiz starts, shows feedback and completes with motion preference ${reducedMotion}`, async ({ page, app }, testInfo) => {
   app.realStudent = true;
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion });
   await page.addInitScript(() => {
     const reward = '[aria-label="3 điểm luyện tập"]';
     window.quizRewardWasDimmed = false;
+    window.quizBurst = null;
     new MutationObserver(() => {
       const element = document.querySelector(reward);
       if (element && Number(getComputedStyle(element).opacity) < 1) window.quizRewardWasDimmed = true;
+      const burst = document.querySelector('[data-testid="quiz-success-celebration"]');
+      if (burst && !window.quizBurst) {
+        window.quizBurst = { tone: burst.getAttribute('data-tone'), pointerEvents: getComputedStyle(burst).pointerEvents };
+      }
     }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
   });
   const id = 'notebook-fixture';
@@ -642,17 +647,29 @@ test('Student quiz starts, shows feedback and completes with the existing API co
   await expect(answer).toHaveValue('41');
   await submit.click();
   await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Chưa đúng rồi, nhưng em thử kiểm tra lại nhé!' })).toBeVisible();
+  await expect(page.getByTestId('quiz-success-celebration')).toHaveCount(0);
+  // Measure the layout after the button's decorative transform has settled.
+  await submit.evaluate(button => Promise.allSettled(button.getAnimations().map(animation => animation.finished)));
   const nextOffset = (await submit.boundingBox()).y - (await answer.boundingBox()).y;
   expect(Math.abs(nextOffset - buttonOffset)).toBeLessThan(2);
   await testInfo.attach('Student quiz fixture feedback', { body: await page.screenshot(), contentType: 'image/png' });
   await answer.fill('42');
   await page.getByRole('button', { name: 'Hoàn thành', exact: true }).click();
   await expect(page.getByText('Em đã hoàn thành rồi!', { exact: true })).toBeVisible();
+  const burst = page.getByTestId('quiz-success-celebration');
+  await expect.poll(() => page.evaluate(() => window.quizBurst)).toEqual(
+    reducedMotion === 'no-preference' ? { tone: 'gold', pointerEvents: 'none' } : null,
+  );
+  await expect(burst).toHaveCount(0);
   const reward = page.getByLabel('3 điểm luyện tập', { exact: true });
   await expect(reward).toBeVisible();
   await expect(reward).toHaveCSS('opacity', '1');
   expect(await page.evaluate(() => window.quizRewardWasDimmed)).toBe(false);
   await testInfo.attach('Student quiz fixture completed', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.reload();
+  await expect(page.getByText('Em đã hoàn thành rồi!', { exact: true })).toBeVisible();
+  await expect(burst).toHaveCount(0);
+  expect(await page.evaluate(() => window.quizBurst)).toBeNull();
 });
 
 test('Student Web forwards its old login route to the shared form', async ({ page, app }) => {

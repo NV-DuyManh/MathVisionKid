@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated, AppState, Easing, Platform, StyleSheet, Te
 import { Ionicons } from '@expo/vector-icons';
 import { FONTS } from '../../constants/theme';
 import { MathText } from '../../components/domain/MathText';
+import { SakugaBurst } from '../../components/ui/SakugaBurst';
 
 const COLORS = ['#7055F6', '#F59E0B', '#10B981', '#3B82F6', '#EC4899'];
 const PIECES = Array.from({ length: 18 }, (_, index) => ({
@@ -15,12 +16,13 @@ export function CorrectAnswerFeedback({ message, detail = '' }: { message: strin
   const [motion] = useState(() => new Animated.Value(0));
   const [celebrating, setCelebrating] = useState(false);
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     let active = true;
     let animation: Animated.CompositeAnimation | undefined;
     void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
       if (!active || reduced || AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
       setCelebrating(true);
-      animation = Animated.timing(motion, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' });
+      animation = Animated.timing(motion, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: true });
       animation.start(() => { if (active) setCelebrating(false); });
     }).catch(() => {});
     const stop = () => { animation?.stop(); setCelebrating(false); };
@@ -32,6 +34,7 @@ export function CorrectAnswerFeedback({ message, detail = '' }: { message: strin
     <View style={styles.badge}><Ionicons name="checkmark" size={23} color="#24794E" accessible={false} /></View>
     <View style={styles.words}><Text style={styles.title}>{message || 'Em làm đúng rồi!'}</Text>
       {detail ? <MathText style={styles.caption}>{detail}</MathText> : null}</View>
+    {Platform.OS === 'web' ? <SakugaBurst testID="correct-answer-celebration" /> : null}
     {celebrating ? <View testID="correct-answer-celebration" style={styles.burst} pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {PIECES.map((piece, index) => <Animated.View key={index} style={[styles.piece, { backgroundColor: piece.color,
         opacity: motion.interpolate({ inputRange: [0, .65, 1], outputRange: [1, 1, 0] }),

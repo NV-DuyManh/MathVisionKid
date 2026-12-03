@@ -75,3 +75,5 @@ Trong PR #208, phần sửa quyền riêng tư Student của **Nam (tranhoainam2
 Trong [PR #203](https://github.com/NV-DuyManh/MathVisionKid/pull/203), **Nam (tranhoainam298)** bổ sung phiên bản quyền riêng tư hồ sơ, cải thiện phân trang Admin và xử lý gián đoạn gia hạn lượt chơi. Tích hợp giữ nguyên lịch sử nguồn tại `28f503f67fac1c28b001ce68cb9c3ac3eb71b153`. **NV-DuyManh** bổ sung kiểm tra xác nhận lại khi đổi tên và điều chỉnh thứ tự triển khai.
 
 Trong [PR #211](https://github.com/NV-DuyManh/MathVisionKid/pull/211), **Kha (deptraivodich)** đưa khối lớp trong hồ sơ vào các trò luyện toán, cập nhật sân Thủ Thành và giữ khung đề bài mở trên bố cục desktop. Lịch sử nguồn tại `7e1f3efe027341849b624773eb5a8cf564dac929` được giữ khi tích hợp.
+
+**Justin Finkelman ([finktheartist](https://github.com/finktheartist))** tạo Sakuga VFX. **Kha (deptraivodich)** tích hợp hiệu ứng vào Student Web và căn lớp vẽ theo tọa độ trình duyệt. Component Progress và Toggle lấy từ [Sakuga VFX `58e1fae`](https://github.com/finktheartist/sakuga-vfx/tree/58e1fae697fde98957d4bdad21e9ae8184bed7bf) và giữ [thông báo giấy phép MIT](apps/student-mobile/public/licenses/sakuga-vfx.txt).
