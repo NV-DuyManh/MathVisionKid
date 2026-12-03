@@ -5,6 +5,7 @@ ambiguous choices and inconsistent units keep the independently reviewed path.
 """
 import re
 import ast
+import unicodedata
 from fractions import Fraction
 
 from app.tutoring.choice_source import numeric_notation, split_choices
@@ -272,6 +273,63 @@ def _remaining_amount(text):
                 finalAnswerStep=len(steps) - 1, steps=steps, readingFirst=True)
 
 
+def _context_steps(text):
+    ballot = re.fullmatch(
+        r'mot lop bau lop truong\. (\d{1,3}/[1-9]\d{0,2}) so hoc sinh bau cho ([a-z]{1,20})\. '
+        r'([1-9]\d{0,4}) hoc sinh con lai bau cho ([a-z]{1,20})\. hoi lop co bao nhieu hoc sinh\?', text)
+    if ballot:
+        share, first, count, last = ballot.groups()
+        remaining = 1 - Fraction(share)
+        if first == last or remaining <= 0 or Fraction(count) / remaining % 1:
+            return None
+        steps = [
+            ('Tìm phân số chỉ nhóm còn lại', 'Cả lớp là một đơn vị.', 'Lấy một đơn vị trừ phần đã nêu trước.', f'1-{share}', 'phần'),
+            ('Tìm số học sinh của cả lớp', 'Biết cả số học sinh và phân số của nhóm còn lại.',
+             'Chia số học sinh còn lại cho phân số tìm được ở bước trước.', f'{count}/{{s0}}', 'học sinh'),
+        ]
+    else:
+        seats = re.fullmatch(
+            r'mot hoi truong co (\d{1,6}) ghe\. luc (\d{1,2}) gio co (\d{1,6}) ghe da co nguoi ngoi\. '
+            r'luc (\d{1,2}) gio con (\d{1,6}) ghe trong\. hoi tu \2 gio den \4 gio co them bao nhieu ghe duoc lap day\?', text)
+        cash = re.fullmatch(
+            rf'([a-z]{{1,20}}) mua (?:bon|4) mon voi (?:ba|3) gia da biet la ({_NUMBER}) bang, ({_NUMBER}) bang va ({_NUMBER}) bang\. '
+            rf'mon con lai la ([a-z]{{1,20}}(?: [a-z]{{1,20}}){{0,2}})\. \1 dua ({_NUMBER}) bang va nhan lai ({_NUMBER}) bang\. '
+            r'hoi gia cua \5 la bao nhieu bang\?', text)
+        if seats:
+            total, start, occupied, end, empty = map(int, seats.groups())
+            if not (0 <= start < end < 24 and 0 <= occupied <= total - empty):
+                return None
+            steps = [
+                ('Tìm số ghế có người ngồi lúc sau', 'Ghế có người ngồi và ghế trống cộng lại bằng tổng số ghế.',
+                 'Lấy tổng số ghế trừ số ghế trống ở mốc sau.', f'{total}-{empty}', 'ghế'),
+                ('Tìm số ghế có thêm người ngồi', 'Cần so số ghế có người ở hai mốc giờ.',
+                 'Lấy số ghế có người lúc sau trừ số ghế có người lúc đầu.', f'{{s0}}-{occupied}', 'ghế'),
+            ]
+        elif cash:
+            a, b, c, paid, change = (cash[i].replace(',', '.') for i in (2, 3, 4, 6, 7))
+            if any((_number(amount) * 100).denominator != 1 for amount in (a, b, c, paid, change)):
+                return None
+            if _number(paid) - _number(change) < sum(map(_number, (a, b, c))):
+                return None
+            steps = [
+                ('Tìm số tiền thực trả', 'Tiền thừa được trả lại nên không tính vào số tiền đã mua hàng.',
+                 'Lấy tiền đưa cho người bán trừ tiền thừa.', f'{paid}-{change}', 'bảng'),
+                ('Tính tổng giá đã biết', 'Các giá đã cho đều dùng cùng đơn vị.',
+                 'Cộng riêng các giá đã biết.', f'{a}+{b}+{c}', 'bảng'),
+                ('Tìm giá món còn thiếu', 'Tổng tiền thực trả gồm cả món chưa biết giá.',
+                 'Lấy tiền thực trả trừ tổng các giá đã biết.', '{s0}-{s1}', 'bảng'),
+            ]
+        else:
+            return None
+    plan_steps = []
+    for title, why, how, expression, unit in steps:
+        step = _plan(title, why, how, expression=expression, unit=unit, fraction=unit == 'phần')['steps'][0]
+        step['solutionSentence'] = title.removeprefix('Tìm ').removeprefix('Tính ') + ' là:'
+        plan_steps.append(step)
+    return dict(topic=steps[-1][0], goal='Dùng dữ kiện trong đề để tìm kết quả qua từng bước.',
+                steps=plan_steps, finalAnswerStep=len(plan_steps) - 1, readingFirst=True)
+
+
 _DIGITS = dict(zip('khong mot hai ba bon nam sau bay tam chin'.split(), range(10)))
 
 
@@ -301,6 +359,240 @@ def _spoken_integer(words):
         return hundreds + tens
     units = {**_DIGITS, 'tu': 4, 'lam': 5}
     return hundreds + tens + units[rest[0]] if len(rest) == 1 and rest[0] in units and units[rest[0]] else None
+
+
+
+def _word_problem_plan(topic, goal, rows):
+    steps = []
+    for title, why, how, expression, unit in rows:
+        step = _plan(title, why, how, expression=expression, unit=unit, fraction=not unit)['steps'][0]
+        step['solutionSentence'] = title.removeprefix('Tìm ').removeprefix('Đổi ') + ' là:'
+        steps.append(step)
+    return dict(topic=topic, goal=goal, finalAnswerStep=len(steps) - 1, steps=steps, readingFirst=True)
+
+
+def _mass_difference(text):
+    match = re.fullmatch(
+        rf'hop thu nhat nang (\d{{1,6}}) (\d{{1,6}})/([1-9]\d{{0,5}}) kg\. '
+        rf'hop thu hai nang ({_NUMBER}) kg\. hoi khoi luong hai hop chenh nhau bao nhieu kg\?',
+        normalized_units(text),
+    )
+    if not match:
+        return None
+    whole, numerator, denominator = map(int, match.groups()[:3])
+    other = match[4].replace(',', '.')
+    if not 0 < numerator < denominator or _number(other) <= 0:
+        return None
+    difference = f'{other}-{{s0}}' if _number(other) >= whole + Fraction(numerator, denominator) else f'{{s0}}-{other}'
+    return _word_problem_plan('So sánh khối lượng', 'Tìm phần khối lượng chênh lệch giữa hai hộp.', [
+        ('Đổi khối lượng hộp thứ nhất',
+         'Số đo của hộp thứ nhất gồm phần nguyên và phần phân số.',
+         'Cộng phần nguyên với phân số đã cho để biểu diễn toàn bộ khối lượng.',
+         f'{whole}+{numerator}/{denominator}', 'kg'),
+        ('Tìm chênh lệch khối lượng hai hộp',
+         'Cả hai số đo đều dùng cùng đơn vị. Hiệu giữa số lớn và số bé cho biết phần chênh lệch.',
+         'Dùng khối lượng hộp thứ nhất vừa tìm và khối lượng hộp thứ hai. Lấy số lớn trừ số bé.',
+         difference, 'kg'),
+    ])
+
+
+def _tower_height(text):
+    match = re.fullmatch(
+        rf'[a-z]{{1,20}} dung cac khoi go cung kich thuoc de xep hai thap\. '
+        rf'thap cao gom ([1-9]\d{{0,5}}) khoi va cao ({_NUMBER}) (mm|cm|dm|m)\. '
+        r'thap thap gom ([1-9]\d{0,5}) khoi\. hoi thap thap cao bao nhieu \3\?',
+        normalized_units(text),
+    )
+    if not match:
+        return None
+    tall, height, unit, short = match.groups()
+    if int(short) >= int(tall) or _number(height) <= 0:
+        return None
+    return _word_problem_plan('Chiều cao của tháp', 'Tìm chiều cao tháp thấp từ kích thước một khối.', [
+        ('Tìm chiều cao một khối gỗ', 'Các khối gỗ có cùng kích thước.',
+         'Chia chiều cao của tháp cao cho số khối gỗ trong tháp đó.', f'{height.replace(",", ".")}/{tall}', unit),
+        ('Tìm chiều cao tháp thấp', 'Mỗi khối đóng góp cùng một chiều cao.',
+         'Nhân chiều cao một khối với số khối gỗ trong tháp thấp.', f'{{s0}}*{short}', unit),
+    ])
+
+
+def _school_trip_cost(text):
+    match = re.fullmatch(
+        rf'mot chuyen di cua truong cho ([1-9]\d{{0,5}}) hoc sinh het tong cong ({_NUMBER}) bang anh, '
+        rf'gom tien di lai, an uong va khach san\. tien di lai cua moi hoc sinh la ({_NUMBER}) bang anh '
+        rf'va tien an cua moi hoc sinh la ({_NUMBER}) bang anh\. '
+        r'hoi tien khach san cho mot hoc sinh la bao nhieu bang anh\?', text,
+    )
+    if not match:
+        return None
+    count, total, transport, meals = (part.replace(',', '.') for part in match.groups())
+    remainder = _number(total) - int(count) * (_number(transport) + _number(meals))
+    if remainder < 0 or (remainder * 100 / int(count)).denominator != 1:
+        return None
+    unit = 'bảng Anh'
+    return _word_problem_plan('Chi phí chuyến đi', 'Tìm tiền khách sạn cho mỗi học sinh.', [
+        ('Tìm tiền đi lại của cả nhóm', 'Chi phí đi lại được cho cho mỗi học sinh.',
+         'Nhân tiền đi lại của mỗi học sinh với số học sinh.', f'{transport}*{count}', unit),
+        ('Tìm tiền ăn của cả nhóm', 'Chi phí ăn uống cũng được cho theo từng học sinh.',
+         'Nhân tiền ăn của mỗi học sinh với số học sinh.', f'{meals}*{count}', unit),
+        ('Tìm tiền khách sạn của cả nhóm', 'Tổng chi phí gồm đúng ba khoản đã nêu.',
+         'Trừ tiền đi lại và tiền ăn của cả nhóm khỏi tổng chi phí.', f'{total}-{{s0}}-{{s1}}', unit),
+        ('Tìm tiền khách sạn cho mỗi học sinh', 'Cần chia tiền khách sạn của cả nhóm để tìm phần mỗi bạn.',
+         'Chia tiền khách sạn ở bước trước cho số học sinh.', f'{{s2}}/{count}', unit),
+    ])
+
+
+def _weekly_cycling_distance(text):
+    weekdays = r'thu (?:hai|ba|tu|nam|sau|bay)|chu nhat'
+    day_group = rf'(?:{weekdays})(?:(?:, | va )(?:{weekdays}))*'
+    match = re.fullmatch(
+        rf'[a-z]{{1,20}} dap xe trong tuan truoc\. tu nha toi truong dai ({_NUMBER}) dam; '
+        rf'tu truong ve nha dai ({_NUMBER}) dam; tu truong toi san quan vot dai ({_NUMBER}) dam; '
+        rf'tu san quan vot ve nha dai ({_NUMBER}) dam\. '
+        rf'({day_group}), ban di tu nha toi truong roi ve thang nha\. '
+        rf'({day_group}), ban di tu nha toi truong, tu truong toi san quan vot roi ve nha\. '
+        r'hoi tong quang duong ban dap trong tuan la bao nhieu dam\?', text,
+    )
+    if not match:
+        return None
+    outbound, inbound, to_court, from_court = (part.replace(',', '.') for part in match.groups()[:4])
+    if any(_number(part) <= 0 for part in (outbound, inbound, to_court, from_court)):
+        return None
+    direct_days, court_days = (re.findall(weekdays, group) for group in match.groups()[4:])
+    days = direct_days + court_days
+    if len(set(days)) != len(days):
+        return None
+    total = '+'.join(['{s0}'] * len(direct_days) + ['{s1}'] * len(court_days))
+    return _word_problem_plan('Quãng đường đạp xe trong tuần', 'Tính quãng đường của từng loại ngày rồi cộng lại.', [
+        ('Tìm quãng đường một ngày về thẳng nhà', 'Ngày về thẳng nhà có hai chặng.',
+         'Cộng quãng đường từ nhà đến trường và từ trường về nhà.', f'{outbound}+{inbound}', 'dặm'),
+        ('Tìm quãng đường một ngày ghé sân quần vợt', 'Ngày ghé sân quần vợt có ba chặng.',
+         'Cộng quãng đường từ nhà đến trường, từ trường đến sân và từ sân về nhà.',
+         f'{outbound}+{to_court}+{from_court}', 'dặm'),
+        ('Tìm tổng quãng đường cả tuần', 'Mỗi ngày được tính theo đúng lộ trình của ngày đó.',
+         'Lấy quãng đường của mỗi lộ trình cho từng ngày có lộ trình đó, rồi cộng tất cả.',
+         total, 'dặm'),
+    ])
+
+
+def _equal_value_coin_mass(text):
+    match = re.fullmatch(
+        rf'mot dong xu (?P<first>[1-9]\d{{0,2}}) penny nang (?P<first_mass>{_NUMBER}) gam\. '
+        rf'mot dong xu (?P<second>[1-9]\d{{0,2}}) penny nang (?P<second_mass>{_NUMBER}) gam\. '
+        r'biet 1 bang anh bang 100 penny\. co hai nhom tien deu tri gia 1 bang anh: '
+        r'nhom thu nhat chi co xu (?P=first) penny, nhom thu hai chi co xu (?P=second) penny\. '
+        r'hoi hai nhom chenh nhau bao nhieu gam\?', text,
+    )
+    if not match:
+        return None
+    first, second = int(match['first']), int(match['second'])
+    first_mass, second_mass = (match[key].replace(',', '.') for key in ('first_mass', 'second_mass'))
+    if first == second or 100 % first or 100 % second or min(_number(first_mass), _number(second_mass)) <= 0:
+        return None
+    difference = '{s0}-{s1}' if _number(first_mass) / first >= _number(second_mass) / second else '{s1}-{s0}'
+    return _word_problem_plan('Khối lượng các nhóm tiền xu', 'Tìm chênh lệch khối lượng của hai nhóm có cùng giá trị.', [
+        ('Tìm khối lượng nhóm thứ nhất', 'Mỗi đồng xu trong nhóm thứ nhất có cùng mệnh giá và khối lượng.',
+         'Đổi giá trị nhóm sang penny. Chia cho mệnh giá một đồng để tìm số đồng rồi nhân với khối lượng một đồng.',
+         f'100/{first}*{first_mass}', 'gam'),
+        ('Tìm khối lượng nhóm thứ hai', 'Nhóm thứ hai có cùng tổng giá trị nhưng dùng loại xu khác.',
+         'Chia giá trị nhóm theo penny cho mệnh giá loại xu thứ hai rồi nhân với khối lượng một đồng loại đó.',
+         f'100/{second}*{second_mass}', 'gam'),
+        ('Tìm chênh lệch khối lượng hai nhóm', 'Phần chênh lệch là hiệu của hai khối lượng.',
+         'Lấy khối lượng nhóm nặng hơn trừ khối lượng nhóm nhẹ hơn.', difference, 'gam'),
+    ])
+
+
+def _floating_object(text, source):
+    match = re.fullmatch(
+        r'(?:mot )?ca no di xuoi het mot doan song trong (?P<down>' + _NUMBER + r') gio '
+        r'va di nguoc doan do trong (?P<up>' + _NUMBER + r') gio(?: (?P<minutes>\d{1,2}) phut)?\. '
+        r'van toc rieng cua ca no va van toc dong nuoc deu khong doi\. '
+        r'hoi (?P<object>mot chiec phao|mot cai thung rong) troi theo dong nuoc mat bao nhieu gio de di het doan song\?',
+        text,
+    )
+    if not match:
+        return None
+    # Accent folding would also accept the observed OCR error “thùng rồng”.
+    normalized_source = unicodedata.normalize('NFC', source).lower()
+    if match['object'] == 'mot cai thung rong' and not re.search(r'\bthùng\s+rỗng\s+trôi\b', normalized_source):
+        return None
+    down = _number(match['down'])
+    up = _number(match['up'])
+    minutes = int(match['minutes'] or 0)
+    if not 0 <= minutes < 60 or not 0 < down < up + Fraction(minutes, 60):
+        return None
+
+    up_hours = match['up'].replace(',', '.')
+    rows = []
+    if match['minutes'] is not None:
+        rows.append(('Đổi thời gian đi ngược dòng sang giờ',
+                     'Các vận tốc phải được tính trong cùng một đơn vị thời gian.',
+                     'Đổi số phút sang giờ rồi cộng vào số giờ đã cho.',
+                     f"{up_hours}+{minutes}/60", 'giờ'))
+        up_hours = '{s0}'
+    first = len(rows)
+    rows.extend([
+        ('Tìm phần đoạn sông đi xuôi trong một giờ',
+         'Coi độ dài cả đoạn sông là một đơn vị.',
+         'Chia một đơn vị cho số giờ ca nô đi xuôi hết đoạn sông.',
+         f"1/{match['down'].replace(',', '.')}", ''),
+        ('Tìm phần đoạn sông đi ngược trong một giờ',
+         'Ca nô đi đều khi ngược dòng nên mỗi giờ đi được một phần như nhau.',
+         'Chia một đơn vị cho thời gian đi ngược đã tính theo giờ.',
+         f'1/{up_hours}', ''),
+        ('Tìm phần đoạn sông mà dòng nước đi được trong một giờ',
+         'Dòng nước đẩy ca nô khi xuôi và cản ca nô khi ngược.',
+         'Lấy vận tốc xuôi trừ vận tốc ngược rồi chia đôi hiệu để tìm vận tốc dòng nước.',
+         f'({{s{first}}}-{{s{first+1}}})/2', ''),
+        ('Tìm thời gian vật trôi hết đoạn sông',
+         'Vật thả nổi trôi cùng vận tốc với dòng nước.',
+         'Chia cả đoạn sông cho phần đoạn sông mà dòng nước đi được trong một giờ.',
+         f'1/{{s{first+2}}}', 'giờ'),
+    ])
+    return _word_problem_plan('Chuyển động xuôi và ngược dòng', 'Tìm thời gian vật trôi hết đoạn sông.', rows)
+
+
+def _future_age_ratio(text):
+    match = re.fullmatch(
+        r'(?P<ago>\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi) nam truoc, '
+        r'tuoi me gap (?P<before>\d{1,2}) lan tuoi con va tong tuoi cua hai nguoi khi do la (?P<total>\d{1,3})\. '
+        r'hoi ke tu nay con bao nhieu nam thi tuoi me bang (?P<target>hai|\d{1,2}) lan tuoi con\?',
+        text,
+    )
+    if not match:
+        return None
+    ago = int(match['ago']) if match['ago'].isdigit() else _spoken_integer(match['ago'])
+    before = int(match['before'])
+    total = int(match['total'])
+    target = 2 if match['target'] == 'hai' else int(match['target'])
+    if not 0 < ago < 100 or not 1 < target < before or total <= 0 or total % (before + 1):
+        return None
+    child = total // (before + 1)
+    difference = (before - 1) * child
+    if difference % (target - 1) or difference // (target - 1) <= child + ago:
+        return None
+    return _word_problem_plan('Tìm tuổi theo tỉ số', 'Tìm thời gian từ hiện nay đến lúc hai tuổi có tỉ số đề hỏi.', [
+        ('Tìm tuổi con vào thời điểm trước đây',
+         'Khi đó tuổi con ứng với một phần, còn tuổi mẹ ứng với số phần theo tỉ số đã cho.',
+         'Cộng số phần tuổi mẹ và tuổi con rồi chia tổng tuổi cho số phần ấy.',
+         f'{total}/({before}+1)', 'tuổi'),
+        ('Tìm tuổi mẹ vào thời điểm trước đây',
+         'Để tìm tuổi mẹ khi đó, dùng tuổi con ở cùng thời điểm.',
+         'Lấy tuổi con ở bước trước nhân với tỉ số tuổi lúc đó.',
+         f'{{s0}}*{before}', 'tuổi'),
+        ('Tìm hiệu tuổi của mẹ và con',
+         'Mỗi năm cả mẹ và con đều thêm cùng một số tuổi nên hiệu tuổi giữ nguyên.',
+         'Lấy tuổi mẹ trừ tuổi con ở cùng thời điểm.',
+         '{s1}-{s0}', 'tuổi'),
+        ('Tìm tuổi con hiện nay',
+         'Tuổi con hiện nay lớn hơn tuổi con trước đây đúng bằng số năm đã qua.',
+         'Cộng số năm đã qua vào tuổi con ở thời điểm trước đây.',
+         f'{{s0}}+{ago}', 'tuổi'),
+        ('Tìm số năm phải chờ',
+         'Ở thời điểm cần tìm, hiệu tuổi ứng với số phần của mẹ bớt một phần của con.',
+         'Chia hiệu tuổi cho số phần chênh lệch để tìm tuổi con khi đó rồi trừ tuổi con hiện nay.',
+         f'{{s2}}/({target}-1)-{{s3}}', 'năm'),
+    ])
 
 
 def verified_plan(problem):
@@ -334,6 +626,13 @@ def _verified_plan(problem):
     text = re.sub(r'^[a-h][.)]\s*', '', text)
     text = re.sub(r'^\(\d+(?:[.,]\d+)?\s*diem\)\s*', '', text)
     text = re.sub(r'^khoanh vao chu cai truoc cau tra loi dung[.:]?\s*', '', text)
+    if not options:
+        word_problem = _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text)
+        if word_problem:
+            return word_problem
+        for solve in (_mass_difference, _tower_height, _school_trip_cost, _weekly_cycling_distance, _equal_value_coin_mass):
+            if plan := solve(text):
+                return plan
     truth = _truth_statement(text) if not options else None
     if truth:
         return truth

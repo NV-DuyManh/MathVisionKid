@@ -186,6 +186,19 @@ it('stops automatic lesson preparation polling for an expired session', async ()
   } finally { jest.useRealTimers(); }
 });
 
+it('keeps the full preparation progress screen visible during initial deferred preparation', async () => {
+  jest.useFakeTimers();
+  try {
+    const pending = { ...LESSON, status: 'PREPARING', preparingMath: true, understandingSteps: 0, outline: [], step: null };
+    (TutorService.startLesson as jest.Mock).mockResolvedValue(pending);
+    (TutorService.lessonPreparation as jest.Mock).mockReset().mockResolvedValue(pending);
+    await render();
+    await act(async () => button('Bắt đầu từng bước').props.onPress());
+    expect(view.root.findAllByProps({ testID: 'lesson-preparation-screen' }).length).toBeGreaterThan(0);
+    expect(readText()).not.toContain('Sao đang chuẩn bị các bước giải');
+  } finally { jest.useRealTimers(); }
+});
+
 it('waits for the server cooldown before enabling one preparation retry', async () => {
   jest.useFakeTimers();
   try {

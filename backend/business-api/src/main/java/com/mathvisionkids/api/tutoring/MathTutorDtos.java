@@ -123,7 +123,12 @@ public final class MathTutorDtos {
                                 @NotNull @Size(max = 6000) String workText,
                                 @NotNull @AssertTrue Boolean problemConfirmed,
                                 @NotNull Boolean workConfirmed, Boolean guidedUnderstanding, Boolean startWithReading,
-                                @Pattern(regexp = "[a-h]") String worksheetPart) {
+                                @Pattern(regexp = "[a-h]") String worksheetPart,
+                                @Pattern(regexp = "[a-f0-9-]{36}") String operationId) {
+        public LessonRequest(String problemText, String workText, Boolean problemConfirmed, Boolean workConfirmed,
+                             Boolean guidedUnderstanding, Boolean startWithReading, String worksheetPart) {
+            this(problemText, workText, problemConfirmed, workConfirmed, guidedUnderstanding, startWithReading, worksheetPart, null);
+        }
         public LessonRequest(String problemText, String workText, Boolean problemConfirmed, Boolean workConfirmed,
                              Boolean guidedUnderstanding, Boolean startWithReading) {
             this(problemText, workText, problemConfirmed, workConfirmed, guidedUnderstanding, startWithReading, null);

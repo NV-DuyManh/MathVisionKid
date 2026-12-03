@@ -5,14 +5,16 @@ import { COLORS, FONTS } from '../../constants/theme';
 import { SakugaProgress } from './SakugaProgress';
 
 export type TaskProgressProps = { steps: readonly string[]; activeStep?: number; complete?: boolean; percent?: number;
-  detail?: string; timeoutSeconds?: number; onTimeout?: () => void; onComplete?: () => void; compact?: boolean; accessibilityLabel?: string };
+  detail?: string; timeoutSeconds?: number; deadline?: number; onTimeout?: () => void; onComplete?: () => void; compact?: boolean; accessibilityLabel?: string };
 
 /** MFILM-style visual estimate: creep below 85%, finish only on real readiness.
  * Server milestones are a lower bound. Timeout is never a denominator. */
-export function TaskProgress({ steps, activeStep = 0, complete = false, percent, detail, timeoutSeconds = 45, onTimeout, onComplete, compact = false,
+export function TaskProgress({ steps, activeStep = 0, complete = false, percent, detail, timeoutSeconds = 45, deadline, onTimeout, onComplete, compact = false,
   accessibilityLabel = 'Tiến độ chuẩn bị' }: TaskProgressProps) {
-  const [started] = useState(Date.now);
-  const [clock, setClock] = useState({ seconds: 0, percentage: Number.isFinite(percent) ? Math.max(0, Math.min(99, Math.floor(percent!))) : 6 });
+  const [mountedAt] = useState(Date.now);
+  const limitSeconds = timeoutSeconds;
+  const started = deadline === undefined ? mountedAt : deadline - limitSeconds * 1000;
+  const [clock, setClock] = useState({ started, seconds: 0, percentage: Number.isFinite(percent) ? Math.max(0, Math.min(99, Math.floor(percent!))) : 6 });
   const [width, setWidth] = useState(0), [reduceMotion, setReduceMotion] = useState(true);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   const [motion] = useState(() => new Animated.Value(0));
@@ -31,16 +33,17 @@ export function TaskProgress({ steps, activeStep = 0, complete = false, percent,
       const elapsed = Math.max(0, (Date.now() - started) / 1000);
       const reported = Number.isFinite(percent) ? Math.min(99, Math.max(0, Math.floor(percent!))) : 0;
       setClock(previous => {
-        const estimate = elapsed >= timeoutSeconds ? previous.percentage : Math.floor(6 + 79 * (1 - Math.exp(-elapsed / 8)));
-        const next = { seconds: Math.floor(elapsed), percentage: Math.max(previous.percentage, reported, estimate) };
-        return next.seconds === previous.seconds && next.percentage === previous.percentage ? previous : next;
+        const priorEstimate = previous.started === started ? previous.percentage : 6;
+        const estimate = Math.floor(6 + 79 * (1 - Math.exp(-Math.min(elapsed, limitSeconds) / 8)));
+        const next = { started, seconds: Math.min(limitSeconds, Math.floor(elapsed)), percentage: Math.max(priorEstimate, reported, estimate) };
+        return next.started === previous.started && next.seconds === previous.seconds && next.percentage === previous.percentage ? previous : next;
       });
     };
     tick();
     const timer = setInterval(tick, 250);
     return () => clearInterval(timer);
-  }, [started, complete, foreground, percent, timeoutSeconds]);
-  const expired = !complete && clock.seconds >= timeoutSeconds;
+  }, [started, complete, foreground, percent, limitSeconds]);
+  const expired = deadline === undefined && !complete && clock.seconds >= limitSeconds;
   useEffect(() => {
     if (expired && !notifiedTimeout.current) { notifiedTimeout.current = true; timeout.current?.(); }
   }, [expired]);
@@ -88,7 +91,7 @@ export function TaskProgress({ steps, activeStep = 0, complete = false, percent,
       {Platform.OS === 'web' && !expired ? <SakugaProgress percentage={percentage} /> : null}
     </View>
     <View style={styles.timingRow}><Text style={styles.timing}>{complete ? 'Đã hoàn tất' : `Đã chờ ${clock.seconds}s`}</Text>
-      {!complete ? <Text style={styles.limit}>Thời gian chờ tối đa {timeoutSeconds}s</Text> : null}</View>
+      {!complete ? <Text style={styles.limit}>Thời gian chờ tối đa {limitSeconds}s</Text> : null}</View>
     {expired || detail ? <Text style={[styles.detail, expired && styles.expired]} accessibilityLiveRegion="polite">{expired ? 'Chưa hoàn tất trong thời gian chờ. Em thử lại hoặc dùng cách khác nhé.' : detail}</Text> : null}
     {!compact ? <View style={styles.list}>
       {steps.map((step, index) => {

@@ -52,6 +52,18 @@ it('does not calculate its percentage from the timeout', () => {
   expect(text()).toContain('Đã chờ 9s');
 });
 
+it('shows a fresh 60-second window when the preparation deadline restarts', () => {
+  const renderWindow = (deadline: number) => <TaskProgress steps={steps} timeoutSeconds={60} deadline={deadline} />;
+  act(() => { view = TestRenderer.create(renderWindow(Date.now() + 60000)); });
+  act(() => jest.advanceTimersByTime(60000));
+  expect(text()).toContain('Đã chờ 60s');
+  act(() => view.update(renderWindow(Date.now() + 60000)));
+  expect(text().replace(/,/g, '')).toContain('Thời gian chờ tối đa 60s');
+  expect(text()).toContain('Đã chờ 0s');
+  act(() => jest.advanceTimersByTime(3000));
+  expect(text()).toContain('Đã chờ 3s');
+});
+
 it.each([-10, NaN, 99])('bounds an invalid active step without implying completion: %s', index => {
   render(index);
   expect(progress().props.accessibilityValue.text).toContain(`Bước ${Number.isFinite(index) && index > 0 ? 3 : 1}/3`);

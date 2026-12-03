@@ -379,7 +379,10 @@ def _dependent_rows(rows: list[ReviewedRow]) -> list[ReviewedRow]:
         elif row.errorKind == 'DEPENDENT':
             row = rows[index] = row.model_copy(update={'status': 'UNSURE', 'errorKind': 'NONE',
                 'feedback': 'Cần đối chiếu kết quả đã dùng ở bước này.', 'hints': []})
-        has_cause |= row.status == 'FIX' and row.errorKind in {'CALCULATION', 'OPERAND', 'DEPENDENT', 'UNIT'}
+        has_cause |= row.status == 'FIX' and (
+            row.errorKind in {'CALCULATION', 'OPERAND', 'DEPENDENT', 'UNIT'}
+            or bool(re.search(r'\d', row.sourceText))
+        )
     return rows
 
 
