@@ -71,7 +71,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
       accessibilityLabel={accessibilityLabel || title}
       accessibilityState={{ disabled: !isInteractive, busy: loading }}
       aria-busy={loading}
-      {...(IS_STUDENT_WEB && variant === 'primary' ? { dataSet: { studentPrimary: 'true' } } : {})}
+      {...(IS_STUDENT_WEB ? { dataSet: { sakugaAction: variant === 'primary' || variant === 'danger' ? 'primary' : 'secondary' } } : {})}
     >
       {loading ? (
         <View style={styles.loadingContent}>

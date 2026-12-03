@@ -36,8 +36,10 @@ export function RecognitionProgress({ title, description, imageUri, onCancel, ca
   const details = <>
     <Text style={[styles.title, desktop && styles.desktopText]} accessibilityRole="header">{title}</Text>
     <Text style={[styles.description, desktop && styles.desktopText]}>{description}</Text>
-    {staged ? <TaskProgress key={title} steps={steps!} activeStep={activeStep} complete={complete} percent={percent} detail={detail} timeoutSeconds={timeoutSeconds} deadline={deadline} onTimeout={onTimeout} onComplete={onComplete} /> : <View style={styles.track} onLayout={event => setWidth(event.nativeEvent.layout.width)}
-      accessibilityRole="progressbar" accessibilityLabel={title} accessibilityState={{ busy: true }} aria-busy={true}>
+    {staged ? <TaskProgress key={title} steps={steps!} activeStep={activeStep} complete={complete} percent={percent} detail={detail} timeoutSeconds={timeoutSeconds}
+      deadline={deadline} onTimeout={onTimeout} onComplete={onComplete} /> : <View style={styles.track} onLayout={event => setWidth(event.nativeEvent.layout.width)}
+      accessibilityRole="progressbar" accessibilityLabel={title} accessibilityState={{ busy: true }} aria-busy={true}
+      {...(Platform.OS === 'web' ? { dataSet: { sakugaProgress: 'running' } } : {})}>
       <Animated.View style={[styles.bar, { width: width * 0.34,
         transform: [{ translateX: reduceMotion ? width * 0.33 : motion.interpolate({ inputRange: [0, 1], outputRange: [-width * 0.34, width] }) }],
       }]}>
@@ -47,6 +49,7 @@ export function RecognitionProgress({ title, description, imageUri, onCancel, ca
     {onCancel ? <>
       <Text style={styles.hint}>{cancelHint}</Text>
       <Pressable onPress={onCancel} accessibilityRole="button" accessibilityLabel={cancelLabel}
+        {...(Platform.OS === 'web' ? { dataSet: { sakugaAction: 'secondary' } } : {})}
         style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}>
         <Ionicons name="arrow-back" size={17} color={COLORS.primaryDark} accessible={false} />
         <Text style={styles.cancelText}>{cancelLabel}</Text>
