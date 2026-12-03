@@ -29,6 +29,14 @@ def source_key(request):
     return request.owner, request.problemText, request.workText
 
 
+def cancel_source(request):
+    key = source_key(request)
+    entry = _jobs.get(key)
+    if entry is not None and not entry[1].done():
+        _jobs.pop(key)
+        entry[1].cancel()
+
+
 def prune():
     for key, (expires, task) in list(_jobs.items()):
         if expires <= time.monotonic() and task.done():

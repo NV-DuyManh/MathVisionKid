@@ -320,6 +320,30 @@ def test_lesson_budget_is_forwarded_to_both_providers_with_hard_caps(monkeypatch
     assert primary.await_args.kwargs == fallback.await_args.kwargs == {"max_output_tokens": 6500, "timeout_seconds": 24}
     run(service._generate("lesson", "source", max_output_tokens=100000, timeout_seconds=1000))
     assert fallback.await_args.kwargs == {"max_output_tokens": 7000, "timeout_seconds": 24}
+    fallback.side_effect = service.TutorUnavailable('timeout')
+    primary.side_effect = None
+    primary.return_value = safe_response()
+    run(service._generate("lesson", "source", max_output_tokens=6500, timeout_seconds=24,
+                          preferred_provider="gemini"))
+    assert fallback.await_args.kwargs["timeout_seconds"] == service.PROVIDER_TIMEOUT_SECONDS
+    assert primary.await_args.kwargs["timeout_seconds"] == 24
+
+
+
+def test_provider_rate_limit_uses_fallback_then_reports_the_earliest_recovery(monkeypatch):
+    primary = AsyncMock(side_effect=service.TutorUnavailable('rate_limit', retry_after=49))
+    fallback = AsyncMock(return_value=safe_response())
+    monkeypatch.setattr(service, '_call_groq', primary)
+    monkeypatch.setattr(service, '_call_gemini', fallback)
+    result = run(service._generate('lesson', 'source'))
+    assert result == safe_response() and result.provider == 'gemini'
+    assert primary.await_count == fallback.await_count == 1
+
+    fallback.side_effect = service.TutorUnavailable('rate_limit', retry_after=27)
+    with pytest.raises(service.TutorUnavailable) as blocked:
+        run(service._generate('lesson', 'source'))
+    assert blocked.value.reason == 'rate_limit' and blocked.value.retry_after == 27
+    assert primary.await_count == fallback.await_count == 2
 
 
 def test_last_fallback_uses_requested_latency_budget_inside_the_shared_deadline(monkeypatch):

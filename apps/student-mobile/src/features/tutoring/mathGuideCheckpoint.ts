@@ -11,6 +11,7 @@ const MAX_SIZE = 250000;
 export type MathGuideCheckpoint = {
   lessonId: string;
   quizPreparationKey: string;
+  initialStart?: { id: string; deadline: number; retryAt?: number; part?: string };
   reading: NotebookRead | null;
   problem: string;
   work: string;
@@ -66,6 +67,10 @@ export function readMathGuideCheckpoint(scope: string, route: string): MathGuide
         || row.reading && (!Array.isArray(row.reading.lines) || typeof row.reading.problemText !== 'string')
         || row.workReview?.result && !Array.isArray(row.workReview.result.rows)
         || row.progress && !validLearningProgress(row.progress)) return null;
+    const initial = row.initialStart;
+    if (initial && (!/^[a-f0-9-]{36}$/.test(initial.id) || !Number.isFinite(initial.deadline)
+      || initial.deadline > saved.savedAt + 60000 || (initial.retryAt !== undefined && !Number.isFinite(initial.retryAt))
+      || (initial.part !== undefined && !/^[a-h]$/.test(initial.part)))) delete row.initialStart;
     const drafts = row.answerModeDrafts;
     if (drafts && (typeof drafts.number !== 'string' || drafts.number.length > 500
         || typeof drafts.fraction !== 'string' || drafts.fraction.length > 500

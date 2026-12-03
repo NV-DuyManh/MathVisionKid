@@ -71,23 +71,30 @@ def load_plan(request):
     from app.tutoring import lesson
     source = normalized_source(request.problemText)
     version, entries = published_entries()
-    # The reviewed exact source takes priority over an older account copy.
-    for published in (True, False):
-        if published:
-            raw = entries.get(source) if version == policy('plan') else None
-        else:
-            raw = _operation('get', 'plan', request.owner, source)
-        if raw is None:
-            continue
+    from app.tutoring import public_source_library
+    # Keep the original published inventory first, then verified source packs.
+    # Pupil results can only enter the last, account-scoped tier.
+    for origin in ('published', 'public-source', 'private'):
         try:
-            plan = lesson.Plan.model_validate_json(raw)
+            if origin == 'public-source':
+                plan = public_source_library.lookup(request.problemText)
+                if plan is None:
+                    continue
+            else:
+                if origin == 'published':
+                    raw = entries.get(source) if version == policy('plan') else None
+                else:
+                    raw = _operation('get', 'plan', request.owner, source)
+                if raw is None:
+                    continue
+                plan = lesson.Plan.model_validate_json(raw)
             if any(step.kind != 'MATH' for step in plan.steps):
                 raise ValueError('Catalog stores only checked base plans')
             lesson.validate_plan(plan, request, lesson.formula_constants(request.problemText))
-            logger.info('Lesson catalog plan hit scope=%s', 'published' if published else 'private')
+            logger.info('Lesson catalog plan hit scope=%s', origin)
             return plan
         except (ValueError, TypeError, SyntaxError, ArithmeticError):
-            if not published:
+            if origin == 'private':
                 _operation('remove', 'plan', request.owner, source)
     return None
 
@@ -95,6 +102,8 @@ def load_plan(request):
 def plan_payload(plan):
     """Preserve the boundary between initial guidance and post-answer teaching."""
     data=plan.model_dump()
+    if plan.finalAnswerSteps:
+        data['finalAnswerSteps'] = list(plan.finalAnswerSteps)
     for output,step in zip(data['steps'],plan.steps):output['initialGuidance']=step.initialGuidance
     return data
 

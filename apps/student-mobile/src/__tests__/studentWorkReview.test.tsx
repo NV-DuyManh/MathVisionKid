@@ -277,3 +277,18 @@ it('never presents an old photo as the current source after a text-only correcti
   expect(button('Chụp lại bài em đã sửa')).toBeDefined();
   expect(props.onCaptureWork).not.toHaveBeenCalled();
 });
+
+it('shows a FIX row with a wrong numeric claim even when classified as EXPLANATION', async () => {
+  const workText = 'Nửa chu vi mảnh vườn là: 160 : 2 = 80 (m)\nChiều dài hơn chiều rộng là: 10 (m)';
+  (TutorService.reviewWork as jest.Mock).mockImplementation(async ({ sourceId }) => ({ ...makeResult(sourceId),
+    rows: [
+      { lineIndex: 0, sourceText: 'Nửa chu vi mảnh vườn là: 160 : 2 = 80 (m)', rowKind: 'CALCULATION', status: 'OK', errorKind: 'NONE', feedback: 'Phép tính đúng.', hints: [] },
+      { lineIndex: 1, sourceText: 'Chiều dài hơn chiều rộng là: 10 (m)', rowKind: 'EXPLANATION', status: 'FIX', errorKind: 'OPERAND',
+        feedback: 'Khi bớt chiều dài và thêm chiều rộng cùng một đoạn thì hiệu phải gồm cả hai phần.', hints: ['Em xem lại khoảng chênh lệch giữa dài và rộng.'] },
+    ] }));
+  await act(async () => { view = TestRenderer.create(<StudentWorkReview {...props} workText={workText} autoStart />); });
+  expect(text()).toContain('Dòng 2');
+  expect(text()).toContain('Chiều dài hơn chiều rộng là: 10 (m)');
+  expect(text()).toContain('hiệu phải gồm cả hai phần');
+  expect(button('Em nhập dòng vừa sửa')).toBeDefined();
+});
