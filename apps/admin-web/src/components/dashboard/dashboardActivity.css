@@ -1,0 +1,170 @@
+.dashboard-activity {
+  margin-bottom: 16px;
+  border-color: #dedafa !important;
+  background: linear-gradient(135deg, #f5f2ff 0, #fff 58%) !important;
+}
+
+.dashboard-activity > .MuiCardContent-root {
+  padding: clamp(16px, 2vw, 26px);
+}
+
+.activity-heading,
+.activity-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.activity-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--admin-paper-line);
+  border-radius: 10px;
+  background: #f1edfc;
+}
+
+.activity-switch .MuiButton-root {
+  color: #475569;
+  min-width: 0;
+  min-height: 38px;
+  padding-inline: 10px;
+}
+
+.activity-switch .MuiButton-root[aria-pressed='true'] {
+  background: #fff;
+  box-shadow: 0 0 0 1px #dbe2ef;
+  color: var(--admin-action);
+}
+
+.activity-switch .MuiButton-root:focus-visible,
+.activity-slider input:focus-visible {
+  outline: 2px solid var(--admin-action);
+  outline-offset: 2px;
+}
+
+.activity-series {
+  margin: 16px 0;
+}
+
+.dashboard-activity [data-metric='students'] { --metric-color: #6745d0; --metric-end: #9671f4; --metric-soft: #eee6ff; }
+.dashboard-activity [data-metric='teachers'] { --metric-color: #007b83; --metric-end: #20acaa; --metric-soft: #dcf7f5; }
+.dashboard-activity [data-metric='classes'] { --metric-color: #bd571d; --metric-end: #ea9342; --metric-soft: #fff0dd; }
+
+.activity-key {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--metric-color);
+}
+
+.activity-body {
+  color: #475569;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.activity-totals > span {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--metric-soft);
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+.activity-summary strong {
+  margin-right: 4px;
+  color: var(--metric-color);
+  font-size: 1.75rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.activity-summary output {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #ece8ff;
+  color: #463199;
+}
+
+.activity-plot {
+  display: grid;
+  grid-template-columns: minmax(1.3em, max-content) minmax(0, 1fr);
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.activity-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.activity-bars {
+  display: flex;
+  min-width: 0;
+  height: clamp(88px, 14vw, 158px);
+  border-bottom: 1px solid #b8afd4;
+  border-radius: 8px 8px 0 0;
+  background: repeating-linear-gradient(to top, #f9f7ff 0, #f9f7ff calc(25% - 1px), #e8e3f5 calc(25% - 1px), #e8e3f5 25%);
+}
+
+.activity-bar-slot {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: min(3px, 3%);
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.activity-bar-slot[data-selected='true'] { background: #eae2fc; }
+
+.activity-bar-slot > span {
+  flex: 0 1 30px;
+  max-width: 80%;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(to top, var(--metric-color) 40%, var(--metric-end));
+}
+
+.activity-dates {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 4px 0 10px 2em;
+}
+
+.activity-slider {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.activity-slider input {
+  width: min(100%, 190px);
+  min-height: 28px;
+  accent-color: #6745d0;
+}
+
+.activity-empty {
+  padding: 22px 12px;
+  margin-top: 10px !important;
+  background: #f7f8fc;
+  border-radius: 10px;
+}

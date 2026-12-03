@@ -7,6 +7,9 @@ import { ClassesPage } from './pages/ClassesPage';
 import { ClassDetailPage } from './pages/ClassDetailPage';
 import { AuditPage } from './pages/AuditPage';
 import { RecognitionAnalyticsPage } from './pages/RecognitionAnalyticsPage';
+import { OrganizationAnalyticsPage } from './pages/OrganizationAnalyticsPage';
+import { LearningAnalyticsPage } from './pages/LearningAnalyticsPage';
+import { UsageAnalytics } from './pages/UsageAnalytics';
 import { StatusPage } from './pages/StatusPage';
 import { AdminLayout } from './components/layout/AdminLayout';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
@@ -25,6 +28,9 @@ export function App() {
       <Route path="classes" element={<ClassesPage />} />
       <Route path="classes/:classId" element={<ClassDetailPage />} />
       <Route path="audit" element={<AuditPage />} />
+      <Route path="analytics/organization" element={<OrganizationAnalyticsPage />} />
+      <Route path="analytics/learning" element={<LearningAnalyticsPage />} />
+      <Route path="usage/analytics" element={<UsageAnalytics />} />
       <Route path="recognition/analytics" element={<RecognitionAnalyticsPage />} />
       <Route path="*" element={<StatusPage />} />
     </Route>

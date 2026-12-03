@@ -27,6 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -214,7 +216,123 @@ public class AdminControllerTest {
         mockMvc.perform(get("/api/v1/admin/dashboard")
                 .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalStudents").exists());
+                .andExpect(jsonPath("$.totalStudents").value(1))
+                .andExpect(jsonPath("$.activeStudents").value(1))
+                .andExpect(jsonPath("$.disabledStudents").value(0))
+                .andExpect(jsonPath("$.totalTeachers").value(1))
+                .andExpect(jsonPath("$.activeTeachers").value(1))
+                .andExpect(jsonPath("$.disabledTeachers").value(0))
+                .andExpect(jsonPath("$.totalClasses").value(0));
+    }
+
+    @Test
+    public void testAdminAnalyticsAggregatesAndRejectsOtherRoles() throws Exception {
+        String engagement = "/api/v1/admin/dashboard/learning-engagement";
+        String outcomes = "/api/v1/admin/learning/quiz-outcomes";
+        String usage = "/api/v1/admin/usage-analytics";
+        for (String endpoint : List.of(engagement, outcomes, usage)) {
+            mockMvc.perform(get(endpoint)).andExpect(status().isUnauthorized());
+            mockMvc.perform(get(endpoint).header("Authorization", "Bearer " + studentToken)).andExpect(status().isForbidden());
+            mockMvc.perform(get(endpoint).header("Authorization", "Bearer " + teacherToken)).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get(engagement).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weeks.length()").value(8))
+                .andExpect(jsonPath("$.weeks[0].quizSubmitters").value(0));
+        mockMvc.perform(get(outcomes).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grades.length()").value(5))
+                .andExpect(jsonPath("$.grades[2].completedWithinSevenDays").value(0));
+        mockMvc.perform(get(usage).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parentControls.students").value(1))
+                .andExpect(jsonPath("$.parentControls.pinConfigured").value(0))
+                .andExpect(jsonPath("$.parentControls.neither").value(0))
+                .andExpect(jsonPath("$.days.length()").value(7))
+                .andExpect(jsonPath("$.appDuration.studentDays").value(0));
+        mockMvc.perform(get(usage).param("days", "week").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    public void testAdminDashboardCountsLockedAccountsAndDefaultsMissingRolesToZero() throws Exception {
+        studentUser.setActive(false);
+        studentRepository.save(studentUser);
+        teacherRepository.deleteById(teacherUser.getId());
+
+        mockMvc.perform(get("/api/v1/admin/dashboard")
+                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalStudents").value(1))
+                .andExpect(jsonPath("$.activeStudents").value(0))
+                .andExpect(jsonPath("$.disabledStudents").value(1))
+                .andExpect(jsonPath("$.totalTeachers").value(0))
+                .andExpect(jsonPath("$.activeTeachers").value(0))
+                .andExpect(jsonPath("$.disabledTeachers").value(0));
+    }
+
+    @Test
+    public void testDashboardActivityGroupsRealRecordsByVietnamDateAndFillsMissingDays() throws Exception {
+        ZoneId vietnam = ZoneId.of("Asia/Ho_Chi_Minh");
+        LocalDate today = LocalDate.now(vietnam);
+        LocalDate start = today.minusDays(6);
+        var firstMidnight = start.atStartOfDay(vietnam).toOffsetDateTime();
+        var secondMidnight = firstMidnight.plusDays(1);
+        jdbc.update("update users set created_at = ?, active = false where id = ?", firstMidnight, studentUser.getId());
+        jdbc.update("update users set created_at = ? where id = ?", secondMidnight, teacherUser.getId());
+        jdbc.update("update users set created_at = ? where id = ?", firstMidnight, adminUser.getId());
+
+        Classroom classroom = new Classroom();
+        classroom.setName("Dashboard activity");
+        classroom.setGradeLevel(3);
+        classroom.setTeacher(teacherUser);
+        classroom.setCreatedAt(secondMidnight.minusSeconds(1).toInstant());
+        classroom = classroomRepository.save(classroom);
+        createdClassIds.add(classroom.getClassId());
+        Classroom olderClassroom = new Classroom();
+        olderClassroom.setName("Before dashboard range");
+        olderClassroom.setGradeLevel(3);
+        olderClassroom.setTeacher(teacherUser);
+        olderClassroom.setCreatedAt(firstMidnight.minusSeconds(1).toInstant());
+        olderClassroom = classroomRepository.save(olderClassroom);
+        createdClassIds.add(olderClassroom.getClassId());
+
+        mockMvc.perform(get("/api/v1/admin/dashboard/activity").param("days", "7")
+                .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days.length()").value(7))
+                .andExpect(jsonPath("$.days[0].date").value(start.toString()))
+                .andExpect(jsonPath("$.days[0].students").value(1))
+                .andExpect(jsonPath("$.days[0].teachers").value(0))
+                .andExpect(jsonPath("$.days[0].classes").value(1))
+                .andExpect(jsonPath("$.days[1].date").value(start.plusDays(1).toString()))
+                .andExpect(jsonPath("$.days[1].students").value(0))
+                .andExpect(jsonPath("$.days[1].teachers").value(1))
+                .andExpect(jsonPath("$.days[1].classes").value(0))
+                .andExpect(jsonPath("$.days[6].date").value(today.toString()))
+                .andExpect(jsonPath("$.days[6].students").value(0))
+                .andExpect(jsonPath("$.days[6].teachers").value(0))
+                .andExpect(jsonPath("$.days[6].classes").value(0));
+    }
+
+    @Test
+    public void testDashboardActivityRequiresAdminAndSupportsOnlyConfiguredRanges() throws Exception {
+        String activityPath = "/api/v1/admin/dashboard/activity";
+        mockMvc.perform(get(activityPath)).andExpect(status().isUnauthorized());
+        for (String token : List.of(studentToken, teacherToken)) {
+            mockMvc.perform(get(activityPath).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get(activityPath).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days.length()").value(30));
+        mockMvc.perform(get(activityPath).param("days", "90").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days.length()").value(90));
+        for (String invalidRange : List.of("8", "week")) {
+            mockMvc.perform(get(activityPath).param("days", invalidRange).header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isBadRequest());
+        }
     }
 
     @Test

@@ -13,16 +13,21 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 public class AdminService {
+
+    private static final ZoneId DASHBOARD_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final UserRepository userRepository;
     private final StudentRepository studentRepository;
@@ -32,6 +37,7 @@ public class AdminService {
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
     private final StudentProfileService studentProfiles;
+    private final JdbcTemplate db;
 
     public AdminService(UserRepository userRepository,
                         StudentRepository studentRepository,
@@ -39,7 +45,7 @@ public class AdminService {
                         ClassroomRepository classroomRepository,
                         AuditEventRepository auditEventRepository,
                         RefreshTokenService refreshTokenService,
-                        PasswordEncoder passwordEncoder, StudentProfileService studentProfiles) {
+                        PasswordEncoder passwordEncoder, StudentProfileService studentProfiles, JdbcTemplate db) {
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
         this.teacherRepository = teacherRepository;
@@ -48,6 +54,7 @@ public class AdminService {
         this.refreshTokenService = refreshTokenService;
         this.passwordEncoder = passwordEncoder;
         this.studentProfiles = studentProfiles;
+        this.db = db;
     }
 
     private void recordAudit(User actor, String eventType, Map<String, Object> metadata) {
@@ -536,25 +543,73 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public AdminDashboardResponse getDashboard() {
-        long totalStudents = userRepository.countByRole("STUDENT");
-        long activeStudents = userRepository.countByRoleAndActive("STUDENT", true);
-        long disabledStudents = totalStudents - activeStudents;
-
-        long totalTeachers = userRepository.countByRole("TEACHER");
-        long activeTeachers = userRepository.countByRoleAndActive("TEACHER", true);
-        long disabledTeachers = totalTeachers - activeTeachers;
+        var counts = userRepository.countAccountStatusesByRole(List.of("STUDENT", "TEACHER"))
+                .stream()
+                .collect(Collectors.toMap(UserRepository.RoleAccountCounts::getRole, countsForRole -> countsForRole));
+        var students = counts.get("STUDENT");
+        var teachers = counts.get("TEACHER");
+        long totalStudents = students == null ? 0 : students.getTotal();
+        long activeStudents = students == null ? 0 : students.getActive();
+        long totalTeachers = teachers == null ? 0 : teachers.getTotal();
+        long activeTeachers = teachers == null ? 0 : teachers.getActive();
 
         long totalClasses = classroomRepository.count();
 
         return AdminDashboardResponse.builder()
                 .totalStudents(totalStudents)
                 .activeStudents(activeStudents)
-                .disabledStudents(disabledStudents)
+                .disabledStudents(totalStudents - activeStudents)
                 .totalTeachers(totalTeachers)
                 .activeTeachers(activeTeachers)
-                .disabledTeachers(disabledTeachers)
+                .disabledTeachers(totalTeachers - activeTeachers)
                 .totalClasses(totalClasses)
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public AdminDashboardActivityResponse getDashboardActivity(String days) {
+        int range = switch (days) {
+            case "7" -> 7;
+            case "30" -> 30;
+            case "90" -> 90;
+            default -> throw new ApiException("INVALID_ACTIVITY_RANGE", "days must be 7, 30, or 90", HttpStatus.BAD_REQUEST);
+        };
+
+        LocalDate end = LocalDate.now(DASHBOARD_ZONE).plusDays(1);
+        LocalDate start = end.minusDays(range);
+        var from = start.atStartOfDay(DASHBOARD_ZONE).toOffsetDateTime();
+        var until = end.atStartOfDay(DASHBOARD_ZONE).toOffsetDateTime();
+        // Extract the calendar fields after conversion so grouping is independent of the database session timezone.
+        var countsByDate = db.query("""
+                select extract(year from local_created_at) as activity_year,
+                       extract(doy from local_created_at) as activity_day,
+                       count(case when kind = 'STUDENT' then 1 end) as students,
+                       count(case when kind = 'TEACHER' then 1 end) as teachers,
+                       count(case when kind = 'CLASS' then 1 end) as classes
+                from (
+                    select created_at at time zone ? as local_created_at, kind
+                    from (
+                        select created_at, role as kind
+                        from users
+                        where role in ('STUDENT', 'TEACHER')
+                          and created_at >= ? and created_at < ?
+                        union all
+                        select created_at, 'CLASS' as kind
+                        from classrooms
+                        where created_at >= ? and created_at < ?
+                    ) as activity
+                ) as local_activity
+                group by activity_year, activity_day
+                """, (rs, row) -> new AdminDashboardActivityResponse.Day(
+                LocalDate.ofYearDay(rs.getInt("activity_year"), rs.getInt("activity_day")), rs.getLong("students"),
+                rs.getLong("teachers"), rs.getLong("classes")),
+                DASHBOARD_ZONE.getId(), from, until, from, until)
+                .stream()
+                .collect(Collectors.toMap(AdminDashboardActivityResponse.Day::date, day -> day));
+
+        return new AdminDashboardActivityResponse(start.datesUntil(end)
+                .map(date -> countsByDate.getOrDefault(date, new AdminDashboardActivityResponse.Day(date, 0, 0, 0)))
+                .toList());
     }
 
     @Transactional(readOnly = true)

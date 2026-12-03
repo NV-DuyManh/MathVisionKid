@@ -132,6 +132,7 @@ a:hover {
   border-radius: var(--admin-panel-radius);
   padding: 24px;
   margin-bottom: 24px;
+  background: linear-gradient(110deg, #fff 47%, #f1f4fe);
 }
 
 .dashboard-hero > :first-child {
@@ -144,10 +145,268 @@ a:hover {
   object-fit: contain;
 }
 
+.dashboard-analysis-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 10px;
+}
+
+.dashboard-analysis-link {
+  --link-color: #6745d0;
+  --link-soft: #eee7fc;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  min-height: 64px;
+  border: 1px solid var(--admin-paper-line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--admin-ink);
+}
+
+.dashboard-analysis-link[data-tone='teal'] { --link-color: #007b83; --link-soft: #e6f7f5; }
+.dashboard-analysis-link[data-tone='amber'] { --link-color: #9b491e; --link-soft: #fff0dd; }
+.dashboard-analysis-link[data-tone='blue'] { --link-color: #3655ae; --link-soft: #e9effd; }
+
+.dashboard-analysis-link:is(:hover, :focus-visible) {
+  background: var(--link-soft);
+  text-decoration: none;
+}
+
+.dashboard-analysis-link:focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
+
+.dashboard-analysis-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--link-soft);
+  color: var(--link-color);
+}
+
+.dashboard-analysis-link strong,
+.dashboard-analysis-link small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-analysis-link small { margin-top: 3px; color: #49556b; font-size: .75rem; }
+.dashboard-analysis-arrow { color: var(--link-color); }
+
 .dashboard-columns {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: 16px;
+}
+
+.account-charts {
+  --account-student: #6745d0;
+  --account-teacher: #00868c;
+  --account-active: #08795c;
+  --account-locked: #a63a61;
+  --account-chart-track: #ede8f8;
+  margin-bottom: 16px;
+}
+
+.account-charts > .MuiCard-root > .MuiCardContent-root {
+  padding: clamp(16px, 2vw, 26px);
+}
+
+.account-charts > .MuiCard-root:first-child { background: linear-gradient(130deg, #f8f4ff, #fff 66%); border-color: #e3daf8; }
+.account-charts > .MuiCard-root:last-child { background: linear-gradient(135deg, #effbf7, #fff 65%); border-color: #d5eee5; }
+
+@media (min-width: 1390px) {
+  .dashboard-metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.account-chart-message {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  min-height: 164px;
+}
+
+.account-composition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px 24px;
+  margin-top: 22px;
+}
+
+.account-ring {
+  position: relative;
+  flex: 0 0 min(100%, 154px);
+  aspect-ratio: 1;
+}
+
+.account-donut {
+  --student-slice: var(--account-student);
+  --teacher-slice: var(--account-teacher);
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--account-chart-track);
+  box-shadow: 0 4px 12px #43388b22;
+}
+
+.account-donut[data-highlight='student'] { --teacher-slice: #bec9dd; }
+.account-donut[data-highlight='teacher'] { --student-slice: #bec9dd; }
+.account-composition:has(li:first-child button:is(:hover, :focus-visible)) .account-donut:not([data-highlight]) { --teacher-slice: #bec9dd; }
+.account-composition:has(li:last-child button:is(:hover, :focus-visible)) .account-donut:not([data-highlight]) { --student-slice: #bec9dd; }
+
+.account-donut::after {
+  content: '';
+  position: absolute;
+  inset: 15%;
+  border-radius: inherit;
+  background: #FFF;
+}
+
+.account-composition-details {
+  display: grid;
+  flex: 1 1 192px;
+  min-width: 0;
+  gap: 12px;
+}
+
+.account-composition-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  overflow-wrap: anywhere;
+}
+
+.account-composition-total strong {
+  color: var(--admin-ink);
+  font-size: 1.5rem;
+  font-weight: 900;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-composition-total span {
+  color: #475569;
+  font-size: 0.75rem;
+}
+
+.account-ring-total {
+  position: absolute;
+  inset: 17%;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.account-ring-total strong {
+  font-size: min(1.5rem, 1.75rem);
+}
+
+.account-ring-total span {
+  font-size: min(.75rem, .92rem);
+}
+
+.account-composition-legend,
+.account-status-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.account-composition-legend button {
+  display: grid;
+  grid-template-columns: 10px minmax(3em, 1.4fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: #F5F7FC;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-composition-legend li:first-child button { background: #f1eafb; }
+.account-composition-legend li:last-child button { background: #e7f6f6; }
+.account-composition-legend button:is(:hover, [aria-pressed='true']) { border-color: #a99bd6; }
+.account-composition-legend button:focus-visible { outline: 2px solid var(--admin-action); outline-offset: 1px; }
+
+.account-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.account-swatch--student { background: var(--account-student); }
+.account-swatch--teacher { background: var(--account-teacher); }
+
+.account-composition-label {
+  font-weight: 700;
+}
+
+.account-composition-share,
+.account-status-share {
+  color: #475569;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-status-list {
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.account-status-heading,
+.account-status-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.account-status-bar {
+  display: flex;
+  height: 18px;
+  margin: 6px 0 4px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--account-chart-track);
+}
+
+.account-status-bar-active {
+  background: linear-gradient(90deg, var(--account-active), #16a077);
+}
+
+.account-status-bar-locked {
+  background: repeating-linear-gradient(135deg, var(--account-locked) 0 4px, #C3657C 4px 6px);
+}
+
+.account-status-counts {
+  color: #475569;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.account-status-counts strong {
+  color: var(--admin-ink);
 }
 
 @media (max-width: 1199px) {
