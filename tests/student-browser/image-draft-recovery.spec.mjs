@@ -847,7 +847,9 @@ test('Home and Lessons discard older OCR and keep the selected photo through a d
     await page.goto(`${sites.portal.origin}/study/lessons`);
     await page.getByRole('button', { name: 'Chương 2: Số thập phân', exact: true }).click();
     await page.getByRole('button', { name: 'Mở bài: Cộng số thập phân', exact: true }).click();
-    await page.getByRole('button', { name: /^Chụp bài làm: / }).first().click();
+    await page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ }).click();
+    await page.getByRole('button', { name: 'Bài 1 · Cộng số thập phân', exact: true }).click();
+    await page.getByRole('button', { name: 'Chụp bài làm: Cộng số thập phân', exact: true }).click();
     await openCrop(page, { mode: null, masks: false, file: await picture(page, 'b.png', 'image/png', 992, 540) });
     await page.getByRole('button', { name: 'Dùng toàn ảnh', exact: true }).click();
     await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
