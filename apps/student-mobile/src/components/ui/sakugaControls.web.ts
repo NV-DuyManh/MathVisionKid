@@ -106,7 +106,8 @@ function textareaCaret(input: HTMLTextAreaElement, style: CSSStyleDeclaration, c
   Object.assign(mirror.style, {
     position: 'fixed', top: '0', left: '0', visibility: 'hidden', pointerEvents: 'none',
     boxSizing: 'border-box', width: `${input.clientWidth}px`, padding: style.padding,
-    font: style.font, lineHeight: style.lineHeight, letterSpacing: style.letterSpacing,
+    fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight,
+    fontStyle: style.fontStyle, lineHeight: style.lineHeight, letterSpacing: style.letterSpacing,
     wordSpacing: style.wordSpacing, tabSize: style.tabSize, textAlign: style.textAlign,
     textIndent: style.textIndent, textTransform: style.textTransform, direction: style.direction,
     whiteSpace: input.wrap === 'off' ? 'pre' : 'pre-wrap', overflowWrap: 'break-word',
@@ -171,7 +172,7 @@ export function playSakugaInput(target: EventTarget | null) {
     textTop = (p.h - fontSize * zoom) / 2;
   }
   const x = p.x + Math.min(p.w - 8, Math.max(8, distance));
-  const y = p.y + textTop - 6 * zoom;
+  const y = p.y + textTop - Math.max(6 * zoom, 8);
   fx.puff(x, y, { size: fx.rnd(3.5, 4.5), n: 2, spread: .55, vy: -18, vx: fx.rnd(-10, 10), life: .4 });
   if (Math.random() < .35) fx.shards(x, y, { n: 2, speed: 65, size: 2, life: .35, arc: 1.2, grav: 0 });
 }

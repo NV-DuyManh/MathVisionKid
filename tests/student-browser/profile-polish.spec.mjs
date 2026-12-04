@@ -282,7 +282,7 @@ test('Sakuga switches keep their size and typing effects stay above the field', 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => page.evaluate(() => window.SakugaFX?.calm)).toBe(true);
   await work.fill('Dòng đầu\n');
-  await work.press('Control+End');
+  await work.evaluate(input => input.setSelectionRange(input.value.length, input.value.length));
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expectTypingAbove(work, 1);
 });
