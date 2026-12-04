@@ -691,8 +691,9 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   } finally {
     review.resolve();
   }
-  const result = page.getByText(needsCorrection ? 'Các phép tính em cần sửa' : 'Em làm đúng rồi!', { exact: true });
+  const result = page.getByText(needsCorrection ? 'Kiểm tra lại phép tính.' : 'Em làm đúng rồi!', { exact: true });
   await expect(result).toBeVisible();
+  await expect(page.getByText('Các phép tính em cần sửa', { exact: true })).toHaveCount(0);
   const photo = page.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame');
   await expect(photo).toBeVisible();
   const save = page.getByRole('button', { name: 'Lưu bài để học tiếp', exact: true });
@@ -703,9 +704,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     const right = page.getByTestId('work-review-result-column');
     await expect(right.getByText(await result.textContent(), { exact: true })).toBeVisible();
     await expect(left.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame')).toBeInViewport({ ratio: 1 });
-    if (needsCorrection) {
-      await expect(right.getByText('Kiểm tra lại phép tính.', { exact: true })).toBeInViewport();
-    } else {
+    if (!needsCorrection) {
       await expect(right.getByRole('button', { name: 'Xem nhận xét chi tiết', exact: true })).toBeInViewport();
       const quiz = right.getByRole('button', { name: 'Ôn lại bài vừa học', exact: true });
       await expect(quiz).toBeInViewport();
@@ -804,7 +803,8 @@ test('Work Review locates only the source-bound correction and keeps both cards 
   expect(requests()[0].body.workText).toBe(work.join('\n'));
   await expect(page.getByTestId('work-evidence-region-1')).toHaveCount(0);
   await expect(unlocated).toContainText('Đáp số: 20 kg.');
-  await expect(unlocated).toContainText('Chưa xác định được vị trí dòng này trên ảnh.');
+  await expect(unlocated).not.toContainText('Chưa xác định được vị trí dòng này trên ảnh.');
+  await expect(page.getByText('Chọn dòng cần xem lại để mở gợi ý.', { exact: true })).toHaveCount(0);
   await located.click();
   await expect(located).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(borderWidth).toBeGreaterThan(3);

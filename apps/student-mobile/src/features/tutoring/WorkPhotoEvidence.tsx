@@ -163,7 +163,7 @@ function WorkPhotoSource({
         const { sourceText, analysis, line } = item;
         if (!visibleIssue(item)) return null;
         const isSelected = selectedLine === index;
-        const missingPosition = hasCurrentPhoto && analysis.status === 'FIX' && !validBox(line.box)
+        const missingPosition = !web && hasCurrentPhoto && analysis.status === 'FIX' && !validBox(line.box)
           ? 'Chưa xác định được vị trí dòng này trên ảnh.' : '';
         const feedback = showFeedback && analysis.status === 'FIX' ? analysis.detailedFeedback : '';
         const details = isSelected ? selectedLineDetails : null;

@@ -294,7 +294,7 @@ function ReviewSession({
           <Text style={styles.body}>Các phép tính đã kiểm tra đều đúng. Mình chưa xác nhận toàn bộ bài làm.</Text>
           <Text style={styles.body}>{result.summary}</Text>
         </View>
-      ) : (
+      ) : web && hasCorrections ? null : (
         <View style={[styles.panel, hasCorrections ? styles.revision : styles.attention, desktopResult && styles.desktopStatus]} accessibilityLiveRegion="polite">
           <Ionicons name={hasCorrections ? 'create-outline' : 'help-circle-outline'} size={25}
             color={hasCorrections ? '#B91C1C' : '#98621F'} accessible={false} />
@@ -328,7 +328,7 @@ function ReviewSession({
       {showDetails ? <>
         {result.status === 'CORRECT' ? <Text style={styles.body}>{result.summary}</Text> : null}
         {result.status !== 'CORRECT' && selected ? <>
-          <Text style={styles.caption}>Chọn dòng cần xem lại để mở gợi ý.</Text>
+          {!web ? <Text style={styles.caption}>Chọn dòng cần xem lại để mở gợi ý.</Text> : null}
           <WorkPhotoEvidence issuesOnly showFeedback={inlineFeedback} presentation="lines" imageUri=""
             hasCurrentPhoto={photoCurrent && !!imageUri}
             selectedLineDetails={web ? hintControls : null}
