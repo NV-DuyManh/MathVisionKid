@@ -178,7 +178,7 @@ export const LandingPage: React.FC = () => {
         <div className="mvk-aur" aria-hidden="true" />
         <div className="mvk-hero-grid" aria-hidden="true" />
 
-        <Container maxWidth="lg" sx={{ position: 'relative', zIndex: 2, px: { xs: 2, sm: 3 } }}>
+        <Container maxWidth={false} sx={{ maxWidth: 1320, mx: 'auto', position: 'relative', zIndex: 2, px: { xs: 2, sm: 4 } }}>
           {/* Badge */}
           <Box
             className="mvk-rise"
@@ -464,11 +464,11 @@ export const LandingPage: React.FC = () => {
             className="mvk-rise mvk-d4"
             sx={{
               position: 'relative',
-              maxWidth: 1080,
+              maxWidth: 1260,
               mx: 'auto',
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: '1fr 415px' },
-              gap: { xs: '28px', md: '44px' },
+              gridTemplateColumns: { xs: '1fr', md: '1.18fr 445px' },
+              gap: { xs: '28px', md: '56px' },
               alignItems: 'center',
               perspective: '1400px',
               pb: { xs: '40px', md: '64px' },
@@ -483,6 +483,7 @@ export const LandingPage: React.FC = () => {
                   py: '6px',
                   borderRadius: '999px',
                   bgcolor: '#EEF2FF',
+                  border: '1px solid #C7D2FE',
                   color: '#4338CA',
                   fontSize: '13.5px',
                   fontWeight: 800,
@@ -494,8 +495,8 @@ export const LandingPage: React.FC = () => {
               <Typography
                 variant="h2"
                 sx={{
-                  fontSize: 'clamp(28px, 3vw, 38px)',
-                  lineHeight: 1.16,
+                  fontSize: 'clamp(30px, 3.2vw, 42px)',
+                  lineHeight: 1.15,
                   fontWeight: 800,
                   letterSpacing: '-0.025em',
                   color: '#0F1B3D',
@@ -503,23 +504,23 @@ export const LandingPage: React.FC = () => {
               >
                 Chỉ ra đúng chỗ nhầm, gợi ý nhẹ để bé tự sửa
               </Typography>
-              <Typography sx={{ fontSize: '17px', lineHeight: 1.55, color: '#4A5573', fontWeight: 600 }}>
+              <Typography sx={{ maxWidth: '580px', fontSize: '17px', lineHeight: 1.6, color: '#4A5573', fontWeight: 600 }}>
                 Thay vì đưa sẵn đáp số, trợ lý AI đọc nét viết tay trên vở ô ly, che thông tin riêng tư và đặt từng câu hỏi ngắn giúp bé tự tìm ra kết quả đúng.
               </Typography>
 
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', mt: '4px' }}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '13px', mt: '4px' }}>
                 {/* Card 1: Nhận diện */}
                 <Box
                   sx={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: '14px',
-                    bgcolor: 'rgba(255,255,255,0.92)',
+                    bgcolor: 'rgba(255,255,255,0.95)',
                     borderRadius: '20px',
-                    p: '14px 18px',
+                    p: '16px 20px',
                     boxShadow: step >= 2
                       ? '0 14px 34px rgba(14,165,164,0.14), inset 0 0 0 1.5px #99F6E4'
-                      : '0 10px 26px rgba(15,27,61,0.08), inset 0 0 0 1px #E6ECF8',
+                      : '0 10px 26px rgba(15,27,61,0.07), inset 0 0 0 1px #E6ECF8',
                     transition: 'box-shadow 400ms ease, transform 400ms ease',
                   }}
                 >
@@ -529,9 +530,9 @@ export const LandingPage: React.FC = () => {
                     sx={{
                       display: 'inline-grid',
                       placeItems: 'center',
-                      width: 40,
-                      height: 40,
-                      borderRadius: '12px',
+                      width: 42,
+                      height: 42,
+                      borderRadius: '13px',
                       flexShrink: 0,
                       bgcolor: '#0EA5A4',
                       color: '#FFFFFF',
@@ -542,7 +543,7 @@ export const LandingPage: React.FC = () => {
                       <circle cx="12" cy="13" r="3" />
                     </svg>
                   </Box>
-                  <Box>
+                  <Box sx={{ flex: 1 }}>
                     <Typography sx={{ fontSize: '16px', fontWeight: 800, color: '#0F1B3D' }}>
                       Đã nhận diện · {totalDigits} chữ số viết tay
                     </Typography>
@@ -558,12 +559,12 @@ export const LandingPage: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '14px',
-                    bgcolor: 'rgba(255,255,255,0.92)',
+                    bgcolor: 'rgba(255,255,255,0.95)',
                     borderRadius: '20px',
-                    p: '14px 18px',
+                    p: '16px 20px',
                     boxShadow: step >= 3
                       ? '0 14px 34px rgba(245,179,1,0.16), inset 0 0 0 1.5px #FDE68A'
-                      : '0 10px 26px rgba(15,27,61,0.08), inset 0 0 0 1px #E6ECF8',
+                      : '0 10px 26px rgba(15,27,61,0.07), inset 0 0 0 1px #E6ECF8',
                     transition: 'box-shadow 400ms ease, transform 400ms ease',
                   }}
                 >
@@ -573,9 +574,9 @@ export const LandingPage: React.FC = () => {
                     sx={{
                       display: 'inline-grid',
                       placeItems: 'center',
-                      width: 40,
-                      height: 40,
-                      borderRadius: '12px',
+                      width: 42,
+                      height: 42,
+                      borderRadius: '13px',
                       flexShrink: 0,
                       bgcolor: '#F5B301',
                       color: '#FFFFFF',
@@ -586,7 +587,7 @@ export const LandingPage: React.FC = () => {
                       <path d="M9 18h6M10 22h4" />
                     </svg>
                   </Box>
-                  <Box>
+                  <Box sx={{ flex: 1 }}>
                     <Typography sx={{ fontSize: '16px', fontWeight: 800, color: '#0F1B3D' }}>
                       Điểm nhầm lẫn · Quên cộng số nhớ ở cột chục
                     </Typography>
@@ -602,12 +603,12 @@ export const LandingPage: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '14px',
-                    bgcolor: 'rgba(255,255,255,0.92)',
+                    bgcolor: 'rgba(255,255,255,0.95)',
                     borderRadius: '20px',
-                    p: '14px 18px',
+                    p: '16px 20px',
                     boxShadow: step >= 2
                       ? '0 14px 34px rgba(37,99,235,0.14), inset 0 0 0 1.5px #BFDBFE'
-                      : '0 10px 26px rgba(15,27,61,0.08), inset 0 0 0 1px #E6ECF8',
+                      : '0 10px 26px rgba(15,27,61,0.07), inset 0 0 0 1px #E6ECF8',
                     transition: 'box-shadow 400ms ease, transform 400ms ease',
                   }}
                 >
@@ -617,9 +618,9 @@ export const LandingPage: React.FC = () => {
                     sx={{
                       display: 'inline-grid',
                       placeItems: 'center',
-                      width: 40,
-                      height: 40,
-                      borderRadius: '12px',
+                      width: 42,
+                      height: 42,
+                      borderRadius: '13px',
                       flexShrink: 0,
                       bgcolor: '#2563EB',
                       color: '#FFFFFF',
@@ -630,7 +631,7 @@ export const LandingPage: React.FC = () => {
                       <path d="m9 12 2 2 4-4" />
                     </svg>
                   </Box>
-                  <Box>
+                  <Box sx={{ flex: 1 }}>
                     <Typography sx={{ fontSize: '16px', fontWeight: 800, color: '#0F1B3D' }}>
                       Riêng tư · Đã che tên và trường
                     </Typography>
@@ -646,7 +647,7 @@ export const LandingPage: React.FC = () => {
             <Box
               aria-label="Minh họa quy trình: chụp ảnh, AI nhận diện, gợi ý, bé tự sửa bài"
               sx={{
-                width: 'min(100%, 415px)',
+                width: 'min(100%, 445px)',
                 mx: 'auto',
                 borderRadius: '34px',
                 bgcolor: '#FFFFFF',
@@ -1000,8 +1001,8 @@ export const LandingPage: React.FC = () => {
       {/* ========================================================================= */}
       {/* 2. PHƯƠNG PHÁP SOCRATIC                                                   */}
       {/* ========================================================================= */}
-      <Box component="section" id="phuong-phap" sx={{ py: { xs: '76px', md: '120px' }, position: 'relative' }}>
-        <Container maxWidth="lg" sx={{ px: { xs: 2.5, sm: 3 } }}>
+      <Box component="section" id="phuong-phap" sx={{ py: { xs: '60px', md: '84px' }, position: 'relative' }}>
+        <Container maxWidth={false} sx={{ maxWidth: 1240, mx: 'auto', px: { xs: 2.5, sm: 4 } }}>
           <Box>
             <Box
               sx={{
@@ -1175,26 +1176,27 @@ export const LandingPage: React.FC = () => {
           {/* Learning Flow Strip (.lf) */}
           <Box
             sx={{
-              mt: '24px',
+              mt: '26px',
               borderRadius: '28px',
-              p: { xs: '24px 20px', md: '30px 36px' },
+              p: { xs: '24px 20px', md: '30px 40px' },
               display: 'flex',
               flexDirection: 'column',
-              gap: '18px',
+              gap: '20px',
               alignItems: 'center',
               textAlign: 'center',
-              background: 'linear-gradient(135deg, #1E1B4B 0%, #2563EB 60%, #0EA5A4 100%)',
-              boxShadow: '0 22px 48px rgba(37,99,235,0.22)',
+              background: 'linear-gradient(135deg, #FFFFFF 0%, #EEF4FF 55%, #ECFEFF 100%)',
+              border: '1px solid #C7D7FE',
+              boxShadow: '0 18px 42px rgba(37,99,235,0.08)',
               fontWeight: 700,
             }}
           >
             <Typography
               component="b"
               sx={{
-                fontSize: '14.5px',
-                letterSpacing: '0.07em',
+                fontSize: '13.5px',
+                letterSpacing: '0.08em',
                 textTransform: 'uppercase',
-                color: '#E0F2FE',
+                color: '#3730A3',
                 width: '100%',
                 fontWeight: 800,
                 textAlign: 'center',
@@ -1204,34 +1206,62 @@ export const LandingPage: React.FC = () => {
             </Typography>
             <Box
               sx={{
+                width: '100%',
                 display: 'flex',
                 flexWrap: 'wrap',
                 justifyContent: 'center',
                 alignItems: 'center',
-                gap: { xs: '10px 12px', md: '14px 18px' },
+                gap: { xs: '10px 12px', md: '14px 20px' },
               }}
             >
-              {['Hiểu đề', 'Chọn cách làm', 'Tự tính', 'Kiểm tra lại'].map((pill, i) => (
-                <React.Fragment key={pill}>
+              {[
+                { label: 'Hiểu đề', num: '1', bg: '#2563EB' },
+                { label: 'Chọn cách làm', num: '2', bg: '#4F46E5' },
+                { label: 'Tự tính', num: '3', bg: '#0EA5A4' },
+                { label: 'Kiểm tra lại', num: '4', bg: '#12A36B' },
+              ].map((pill, i) => (
+                <React.Fragment key={pill.label}>
                   {i > 0 && (
-                    <Box component="i" aria-hidden="true" sx={{ fontStyle: 'normal', color: '#FDE68A', fontWeight: 900, fontSize: '20px' }}>
+                    <Box component="i" aria-hidden="true" sx={{ fontStyle: 'normal', color: '#2563EB', fontWeight: 900, fontSize: '20px' }}>
                       →
                     </Box>
                   )}
                   <Box
                     component="span"
                     sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '10px',
                       bgcolor: '#FFFFFF',
+                      border: '1px solid #DCE5F7',
                       borderRadius: '999px',
-                      px: '22px',
-                      py: '10px',
+                      pl: '10px',
+                      pr: '20px',
+                      py: '8px',
                       fontSize: '16.5px',
                       fontWeight: 800,
                       color: '#0F1B3D',
-                      boxShadow: '0 8px 20px rgba(15,27,61,0.18)',
+                      boxShadow: '0 8px 20px rgba(15,27,61,0.06)',
                     }}
                   >
-                    {pill}
+                    <Box
+                      component="span"
+                      aria-hidden="true"
+                      sx={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '50%',
+                        bgcolor: pill.bg,
+                        color: '#FFFFFF',
+                        fontSize: '13.5px',
+                        fontWeight: 800,
+                        display: 'inline-grid',
+                        placeItems: 'center',
+                      }}
+                    >
+                      {pill.num}
+                    </Box>
+                    {pill.label}
                   </Box>
                 </React.Fragment>
               ))}
@@ -1242,24 +1272,38 @@ export const LandingPage: React.FC = () => {
           <Box
             sx={{
               mt: '18px',
-              borderRadius: '26px',
-              p: '22px 28px',
+              borderRadius: '24px',
+              p: { xs: '18px 20px', md: '20px 28px' },
               display: 'flex',
               gap: '16px',
               alignItems: 'center',
               fontWeight: 700,
-              bgcolor: '#FFF6DB',
-              boxShadow: 'inset 0 0 0 1px #FBE7A6',
+              background: 'linear-gradient(90deg, #FFFBEB 0%, #FEF3C7 100%)',
+              border: '1px solid #FDE68A',
+              boxShadow: '0 8px 22px rgba(217,119,6,0.06)',
               color: '#0F1B3D',
             }}
           >
-            <Box component="span" aria-hidden="true" sx={{ color: '#D98F00', display: 'inline-flex', flexShrink: 0 }}>
-              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <Box
+              component="span"
+              aria-hidden="true"
+              sx={{
+                width: 42,
+                height: 42,
+                borderRadius: '50%',
+                bgcolor: '#FDE68A',
+                color: '#B45309',
+                display: 'inline-grid',
+                placeItems: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
                 <path d="M9 18h6M10 22h4" />
               </svg>
             </Box>
-            <Typography sx={{ fontWeight: 700, fontSize: '18px' }}>
+            <Typography sx={{ fontWeight: 700, fontSize: '17px', color: '#0F1B3D' }}>
               Mẹo khi chụp: giữ máy song song với trang vở, trong phòng có đủ ánh sáng để chữ hiện rõ nét nhất nhé!
             </Typography>
           </Box>
@@ -1273,11 +1317,11 @@ export const LandingPage: React.FC = () => {
         component="section"
         id="so-sanh"
         sx={{
-          py: { xs: '76px', md: '120px' },
+          py: { xs: '60px', md: '84px' },
           background: 'linear-gradient(180deg, #F6F8FD, #EBF0FD 50%, #F6F8FD)',
         }}
       >
-        <Container maxWidth="lg" sx={{ px: { xs: 2.5, sm: 3 } }}>
+        <Container maxWidth={false} sx={{ maxWidth: 1240, mx: 'auto', px: { xs: 2.5, sm: 4 } }}>
           <Box>
             <Box
               sx={{
@@ -1926,19 +1970,19 @@ export const LandingPage: React.FC = () => {
       <Box
         component="footer"
         sx={{
-          bgcolor: '#FFFFFF',
+          background: 'linear-gradient(180deg, #FFFFFF 0%, #F3F7FE 100%)',
           borderTop: '1px solid #E2E8F0',
-          pt: { xs: '40px', md: '56px' },
+          pt: { xs: '48px', md: '64px' },
           pb: { xs: '28px', md: '34px' },
           color: '#475569',
         }}
       >
-        <Container maxWidth="lg" sx={{ px: { xs: 2.5, sm: 3 } }}>
+        <Container maxWidth={false} sx={{ maxWidth: 1180, mx: 'auto', px: { xs: 2.5, sm: 3.5 } }}>
           <Box
             sx={{
               display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: '1.45fr 1fr 1fr' },
-              gap: { xs: '30px', md: '52px' },
+              gridTemplateColumns: { xs: '1fr', md: '1.35fr 1fr 1.15fr' },
+              gap: { xs: '34px', md: '56px' },
               alignItems: 'start',
             }}
           >
@@ -1950,25 +1994,38 @@ export const LandingPage: React.FC = () => {
                 sx={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '10px',
+                  gap: '11px',
                   textDecoration: 'none',
-                  mb: '14px',
+                  mb: '16px',
+                  minHeight: 36,
                 }}
               >
                 <Box
-                  component="img"
-                  src="/ui/robot-mascot.webp"
-                  alt="Robot MathVisionKids"
-                  sx={{ width: 32, height: 32, objectFit: 'contain' }}
-                />
-                <Typography component="b" sx={{ fontSize: '20px', fontWeight: 800, letterSpacing: '-0.02em', color: '#0F1B3D' }}>
+                  sx={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: '10px',
+                    bgcolor: '#F8FAFF',
+                    border: '1px solid #DCE5F7',
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  <Box
+                    component="img"
+                    src="/ui/robot-mascot.webp"
+                    alt="Robot MathVisionKids"
+                    sx={{ width: 26, height: 26, objectFit: 'contain' }}
+                  />
+                </Box>
+                <Typography component="b" sx={{ fontSize: '21px', fontWeight: 800, letterSpacing: '-0.02em', color: '#0F1B3D' }}>
                   MathVision
                   <Box component="span" sx={{ color: '#2563EB' }}>
                     Kids
                   </Box>
                 </Typography>
               </Box>
-              <Typography sx={{ maxWidth: '410px', fontSize: '14.5px', lineHeight: 1.65, fontWeight: 500, color: '#475569', mb: '18px' }}>
+              <Typography sx={{ maxWidth: '390px', fontSize: '14.5px', lineHeight: 1.7, fontWeight: 500, color: '#475569', mb: '20px' }}>
                 Nền tảng học toán số học và gợi mở tư duy trên trang vở ô ly, thiết kế chuyên biệt cho học sinh tiểu học Việt Nam từ Lớp 1 đến Lớp 5, đồng hành cùng thầy cô và phụ huynh.
               </Typography>
               <Box
@@ -1979,15 +2036,16 @@ export const LandingPage: React.FC = () => {
                   px: '14px',
                   py: '7px',
                   borderRadius: '999px',
-                  bgcolor: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  fontSize: '13.5px',
+                  bgcolor: '#FFFFFF',
+                  border: '1px solid #DCE5F7',
+                  boxShadow: '0 2px 8px rgba(15,27,61,0.04)',
+                  fontSize: '13px',
                   fontWeight: 600,
-                  color: '#334155',
+                  color: '#1E293B',
                 }}
               >
                 <Box component="span" aria-hidden="true" sx={{ display: 'inline-flex', color: '#2563EB' }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
                   </svg>
                 </Box>
@@ -2000,14 +2058,19 @@ export const LandingPage: React.FC = () => {
               <Typography
                 component="h3"
                 sx={{
-                  fontSize: '13.5px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  minHeight: 36,
+                  fontSize: '13px',
                   fontWeight: 800,
-                  letterSpacing: '0.04em',
+                  letterSpacing: '0.06em',
                   textTransform: 'uppercase',
                   color: '#0F1B3D',
                   mb: '16px',
                 }}
               >
+                <Box component="span" aria-hidden="true" sx={{ width: 6, height: 14, borderRadius: '999px', bgcolor: '#2563EB' }} />
                 NĂNG LỰC SƯ PHẠM
               </Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -2018,9 +2081,20 @@ export const LandingPage: React.FC = () => {
                   'Chấm bài theo đợt tự động cho giáo viên',
                   'Hàng đợi rà soát sư phạm minh bạch',
                 ].map((item) => (
-                  <Typography key={item} sx={{ fontSize: '14.5px', fontWeight: 500, color: '#475569' }}>
-                    {item}
-                  </Typography>
+                  <Box key={item} sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <Box
+                      component="span"
+                      aria-hidden="true"
+                      sx={{ display: 'inline-flex', color: '#0EA5A4', flexShrink: 0 }}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </Box>
+                    <Typography sx={{ fontSize: '14.5px', fontWeight: 500, color: '#334155', lineHeight: 1.45 }}>
+                      {item}
+                    </Typography>
+                  </Box>
                 ))}
               </Box>
             </Box>
@@ -2030,29 +2104,56 @@ export const LandingPage: React.FC = () => {
               <Typography
                 component="h3"
                 sx={{
-                  fontSize: '13.5px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  minHeight: 36,
+                  fontSize: '13px',
                   fontWeight: 800,
-                  letterSpacing: '0.04em',
+                  letterSpacing: '0.06em',
                   textTransform: 'uppercase',
                   color: '#0F1B3D',
                   mb: '16px',
                 }}
               >
+                <Box component="span" aria-hidden="true" sx={{ width: 6, height: 14, borderRadius: '999px', bgcolor: '#0EA5A4' }} />
                 CAM KẾT GIÁO DỤC
               </Typography>
-              <Typography sx={{ fontSize: '14.5px', lineHeight: 1.65, fontWeight: 500, color: '#475569', mb: '14px' }}>
-                MathVision Kids kiên định nguyên tắc: AI là người bạn đồng hành gợi mở, không giải hộ để bé tự tư duy. Mọi thẩm định sư phạm chính thức luôn thuộc về thầy cô giáo.
-              </Typography>
-              <Typography sx={{ fontSize: '13.5px', fontWeight: 500, color: '#64748B' }}>
-                Hỗ trợ trọn vẹn chương trình Toán Lớp 1 đến Lớp 5.
-              </Typography>
+              <Box
+                sx={{
+                  borderLeft: '2.5px solid #2563EB',
+                  pl: '16px',
+                  mb: '18px',
+                }}
+              >
+                <Typography sx={{ fontSize: '14.5px', lineHeight: 1.7, fontWeight: 500, color: '#334155' }}>
+                  MathVision Kids kiên định nguyên tắc: AI là người bạn đồng hành gợi mở, không giải hộ để bé tự tư duy. Mọi thẩm định sư phạm chính thức luôn thuộc về thầy cô giáo.
+                </Typography>
+              </Box>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  px: '12px',
+                  py: '6px',
+                  borderRadius: '999px',
+                  bgcolor: '#E2F6EE',
+                  color: '#0D7F53',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                }}
+              >
+                <Box component="span" aria-hidden="true" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#0D7F53', flexShrink: 0 }} />
+                <span>Hỗ trợ trọn vẹn chương trình Toán Lớp 1 đến Lớp 5.</span>
+              </Box>
             </Box>
           </Box>
 
           {/* Bottom divider & copyright bar */}
           <Box
             sx={{
-              mt: { xs: '32px', md: '44px' },
+              mt: { xs: '34px', md: '48px' },
               pt: '22px',
               borderTop: '1px solid #E2E8F0',
               display: 'flex',
@@ -2062,10 +2163,10 @@ export const LandingPage: React.FC = () => {
               gap: '10px 24px',
             }}
           >
-            <Typography sx={{ fontSize: '13.5px', fontWeight: 500, color: '#64748B' }}>
+            <Typography sx={{ fontSize: '13.5px', fontWeight: 500, color: '#475569' }}>
               © 2026 MathVision Kids. Tất cả các quyền được bảo lưu.
             </Typography>
-            <Typography sx={{ fontSize: '13.5px', fontWeight: 500, color: '#64748B' }}>
+            <Typography sx={{ fontSize: '13.5px', fontWeight: 500, color: '#475569' }}>
               Nền tảng AI trợ lý toán học tiểu học Việt Nam
             </Typography>
           </Box>
