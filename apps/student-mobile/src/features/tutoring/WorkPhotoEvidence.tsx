@@ -156,7 +156,7 @@ function WorkPhotoSource({
     </View>) : null}
 
     {presentation !== 'lines' && !!imageUri && !failed && !size ? <Text style={styles.body} accessibilityLiveRegion="polite">Đang mở ảnh bài làm…</Text> : null}
-    {presentation !== 'lines' && rows.some(row => (issuesOnly ? isWorkReviewIssue(row) : row.status === 'FIX') && !validBox(lines[row.lineIndex]?.box)) ? <Text style={styles.caption}>Chưa xác định được vị trí một số dòng cần sửa trên ảnh. Em xem nội dung dòng bên dưới nhé.</Text> : null}
+    {!web && presentation !== 'lines' && rows.some(row => (issuesOnly ? isWorkReviewIssue(row) : row.status === 'FIX') && !validBox(lines[row.lineIndex]?.box)) ? <Text style={styles.caption}>Chưa xác định được vị trí một số dòng cần sửa trên ảnh. Em xem nội dung dòng bên dưới nhé.</Text> : null}
 
     {presentation !== 'photo' ? <>
       {evidence.map((item, index) => {

@@ -804,6 +804,7 @@ test('Work Review locates only the source-bound correction and keeps both cards 
   await expect(page.getByTestId('work-evidence-region-1')).toHaveCount(0);
   await expect(unlocated).toContainText('Đáp số: 20 kg.');
   await expect(unlocated).not.toContainText('Chưa xác định được vị trí dòng này trên ảnh.');
+  await expect(page.getByText(/^Chưa xác định được vị trí một số dòng cần sửa trên ảnh\./)).toHaveCount(0);
   await expect(page.getByText('Chọn dòng cần xem lại để mở gợi ý.', { exact: true })).toHaveCount(0);
   await located.click();
   await expect(located).toHaveAttribute('aria-pressed', 'true');
