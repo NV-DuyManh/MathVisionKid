@@ -56,6 +56,58 @@ class MathTutorControllerTest {
     @Autowired ObjectMapper json;
     @MockBean MathTutorService service;
 
+    private static final String EXAMPLE_AUDIO_PATH = "/api/v1/student/tutor/lesson/example/narration";
+    private static final String EXAMPLE_AUDIO_REQUEST = """
+            {"lessonId":"grade-5-review-natural","level":"easy","part":"step-1","voice":"vi-VN-HoaiMyNeural","owner":"other"}
+            """;
+    private static final String EXAMPLE_ASK_PATH = "/api/v1/student/tutor/lesson/example/ask";
+    private static final String EXAMPLE_ASK_REQUEST = """
+            {"lessonId":"grade-5-review-natural","level":"easy","part":"step-1","question":"Vì sao có thừa số chung?"}
+            """;
+
+    @Test @WithMockUser(roles="STUDENT") void studentCanAskAboutPreparedExample() throws Exception {
+        when(service.askExample(any())).thenReturn(new LessonReply("Thừa số xuất hiện ở cả hai tích.", "Em nhìn cả hai tích.", "", false));
+        mvc.perform(post(EXAMPLE_ASK_PATH).contentType(MediaType.APPLICATION_JSON).content(EXAMPLE_ASK_REQUEST))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.answer").value("Thừa số xuất hiện ở cả hai tích."));
+        verify(service).askExample(new ExampleQuestion("grade-5-review-natural", "easy", "step-1", "Vì sao có thừa số chung?"));
+        mvc.perform(post(EXAMPLE_ASK_PATH).contentType(MediaType.APPLICATION_JSON)
+                .content(EXAMPLE_ASK_REQUEST.replace("step-1", "step-3"))).andExpect(status().isBadRequest());
+        verifyNoMoreInteractions(service);
+    }
+
+    @Test void anonymousCannotAskAboutPreparedExample() throws Exception {
+        mvc.perform(post(EXAMPLE_ASK_PATH).contentType(MediaType.APPLICATION_JSON).content(EXAMPLE_ASK_REQUEST))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
+    @Test @WithMockUser(username="real-pupil",roles="STUDENT")
+    void exampleNarrationUsesAuthenticatedOwnerAndRejectsInvalidVoice() throws Exception {
+        when(service.exampleNarration(any(), eq("real-pupil"))).thenReturn(new byte[]{1, 2, 3});
+        mvc.perform(post(EXAMPLE_AUDIO_PATH).contentType(MediaType.APPLICATION_JSON).content(EXAMPLE_AUDIO_REQUEST))
+                .andExpect(status().isOk()).andExpect(content().contentType("audio/wav"))
+                .andExpect(header().string("Cache-Control", "no-store"));
+        verify(service).exampleNarration(new ExampleNarrationRequest(
+                "grade-5-review-natural", "easy", "step-1", "vi-VN-HoaiMyNeural"), "real-pupil");
+        mvc.perform(post(EXAMPLE_AUDIO_PATH).contentType(MediaType.APPLICATION_JSON)
+                .content(EXAMPLE_AUDIO_REQUEST.replace("vi-VN-HoaiMyNeural", "unknown")))
+                .andExpect(status().isBadRequest());
+        verifyNoMoreInteractions(service);
+    }
+
+    @Test void anonymousCannotRequestExampleNarration() throws Exception {
+        mvc.perform(post(EXAMPLE_AUDIO_PATH).contentType(MediaType.APPLICATION_JSON).content(EXAMPLE_AUDIO_REQUEST))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
+    @Test @WithMockUser(roles="TEACHER") void teacherCannotRequestStudentExampleNarration() throws Exception {
+        mvc.perform(post(EXAMPLE_AUDIO_PATH).contentType(MediaType.APPLICATION_JSON).content(EXAMPLE_AUDIO_REQUEST))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
     @Test @WithMockUser(username="real-pupil",roles="STUDENT") void longNarrationPreparationIsPrivateAndReturnsOnlyProgress() throws Exception {
         when(service.prepareNarration(any(),eq("real-pupil"))).thenReturn(Map.of("phase","waiting","mode","online","percent",0,"elapsedMs",0,"completedChunks",0,"totalChunks",0));
         mvc.perform(post("/api/v1/student/tutor/lesson/narration/prepare").contentType(MediaType.APPLICATION_JSON)

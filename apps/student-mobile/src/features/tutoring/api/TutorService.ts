@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import apiClient from '../../../services/api/apiClient';
+import type { ExampleNarrationPart } from '../../../data/primaryMathExampleSteps';
 
 export type TutorStage = 'UNDERSTAND' | 'PLAN' | 'NEXT_STEP' | 'CHECK_WORK';
 export interface TutorReadResult { problemText: string; needsReview: boolean; notes: string }
@@ -45,6 +46,18 @@ export function trimWorkReviewLine(text: string): string {
 export function workReviewLines(text: string): string[] {
   return text.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).map(trimWorkReviewLine).filter(Boolean);
 }
+
+export function unreadReviewProblem(text: string): boolean {
+  return text.includes('[?]') || text.includes('\uFFFD');
+}
+
+export function unreadReviewWorkLines(text: string): number[] {
+  return workReviewLines(text).flatMap((line, index) => {
+    const unfinishedBox = line.includes('□') && (/^(?:đáp số|đáp án|kết quả)\s*[:：]/iu.test(line)
+      || /[=＝≠<>≤≥≈]|\d\s*[+\-−×xX*:/÷⁄∕]\s*[\d(□]|□\s*[+\-−×xX*:/÷⁄∕]\s*\d/u.test(line));
+    return unreadReviewProblem(line) || unfinishedBox ? [index + 1] : [];
+  });
+}
 export interface CoachRequest {
   problemText: string; workText: string; stage: TutorStage; studentAttempt: string;
   focusText: string; hintLevel: number; previousHint: string;
@@ -67,6 +80,13 @@ export interface TutorGuideRequest {
 const STAGES: TutorStage[] = ['UNDERSTAND', 'PLAN', 'NEXT_STEP', 'CHECK_WORK'];
 const TIMEOUT = 45000;
 const INVALID_RESPONSE = 'Chưa đọc được hướng dẫn. Em hãy thử lại nhé.';
+
+function readLessonReply(data: LessonReply): LessonReply {
+  if (!data || typeof data.answer !== 'string' || !data.answer.trim() || data.answer.length > 650
+    || typeof data.spokenExplanation !== 'string' || !data.spokenExplanation.trim() || data.spokenExplanation.length > 1600
+    || typeof data.followUp !== 'string' || data.followUp.length > 200 || typeof data.guarded !== 'boolean') throw new Error(INVALID_RESPONSE);
+  return data;
+}
 
 export type CompletedLessonStep = { kind?: 'MATH' | 'UNDERSTAND'; title: string; expression: string; answer: string; unit: string; explanation: string; solutionSentence?: string; calculationDetails?: string[]; guidance?: string[]; question?: string; choices?: string[] };
 export type LessonStep = { kind?: 'MATH' | 'UNDERSTAND'; title: string; explanation: string; question: string; choices: string[]; expression: string; unit: string; workExcerpt: string; solutionSentence?: string; guidance?: string[]; choiceChecks?: boolean[]; answerFormat?: 'INTEGER' | 'DECIMAL' | 'FRACTION' | null };
@@ -178,10 +198,11 @@ export const TutorService = {
   async askLesson(request: { sessionId: string; revision: number; stepIndex: number; question: string }, signal?: AbortSignal): Promise<LessonReply> {
     if (!request.question.trim() || request.question.length > 500) throw new Error('Em viết một câu hỏi ngắn nhé.');
     const { data } = await apiClient.post<LessonReply>('/student/tutor/lesson/ask', request, { timeout: TIMEOUT, signal });
-    if (!data || typeof data.answer !== 'string' || !data.answer.trim() || data.answer.length > 650
-      || typeof data.spokenExplanation !== 'string' || !data.spokenExplanation.trim() || data.spokenExplanation.length > 1600
-      || typeof data.followUp !== 'string' || data.followUp.length > 200 || typeof data.guarded !== 'boolean') throw new Error(INVALID_RESPONSE);
-    return data;
+    return readLessonReply(data);
+  },
+  async askExample(request: { lessonId: string; level: 'easy' | 'advanced'; part: ExampleNarrationPart; question: string }, signal?: AbortSignal): Promise<LessonReply> {
+    const { data } = await apiClient.post<LessonReply>('/student/tutor/lesson/example/ask', request, { timeout: TIMEOUT, signal });
+    return readLessonReply(data);
   },
   async transcribeQuestion(uri: string, signal?: AbortSignal): Promise<string> {
     const form = new FormData();
@@ -203,7 +224,7 @@ export const TutorService = {
       || !bounded(request.sourceId, 100) || request.sourceId.length < 16
       || !bounded(request.problemText, 4000) || request.problemText.trim().length < 3
       || !bounded(request.workText, 6000) || request.workText.trim().length < 3
-      || request.problemText.includes('[?]') || request.workText.includes('[?]')) throw new Error('Em kiểm tra và xác nhận đề cùng bài làm trước nhé.');
+      || unreadReviewProblem(request.problemText) || unreadReviewWorkLines(request.workText).length) throw new Error('Em kiểm tra và xác nhận đề cùng bài làm trước nhé.');
     const source = workReviewLines(request.workText);
     if (!source.length || source.length > 35 || source.some(row => row.length > 500)) throw new Error('Em chọn một phần bài làm nhỏ hơn nhé.');
     const { data } = await apiClient.post('/student/tutor/work-review', request, { timeout: TIMEOUT, signal });

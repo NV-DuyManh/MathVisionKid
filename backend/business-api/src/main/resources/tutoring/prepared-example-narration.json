@@ -1,0 +1,1922 @@
+{
+  "grade-1-number-10-count:easy": {
+    "problem": "Có ● ● ● ●. Em viết số nào?",
+    "step-1": "Em đếm thế nào để không sót chấm?\nChạm vào từng đồ vật khi đếm. Số em đọc cuối cùng cho biết có tất cả bao nhiêu đồ vật. Không có đồ vật nào thì viết 0.",
+    "step-1-checked": "Em đếm thế nào để không sót chấm?\nChỉ vào từng chấm một lần",
+    "step-2": "Có ● ● ● ●. Em viết số nào?\nỞ bước trước, em đã chọn “Chỉ vào từng chấm một lần”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có ● ● ● ●. Em viết số nào?\n4.",
+    "solution": "4."
+  },
+  "grade-1-number-10-count:advanced": {
+    "problem": "Có 4 nút đỏ và 3 nút xanh. Bỏ 1 nút đỏ. Còn mấy nút, viết số đó?",
+    "step-1": "Bỏ 1 nút đỏ thì còn mấy nút đỏ?\nChạm vào từng đồ vật khi đếm. Số em đọc cuối cùng cho biết có tất cả bao nhiêu đồ vật. Không có đồ vật nào thì viết 0.",
+    "step-1-checked": "Bỏ 1 nút đỏ thì còn mấy nút đỏ?\n3 nút đỏ",
+    "step-2": "Có 4 nút đỏ và 3 nút xanh. Bỏ 1 nút đỏ. Còn mấy nút, viết số đó?\nỞ bước trước, em đã chọn “3 nút đỏ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 4 nút đỏ và 3 nút xanh. Bỏ 1 nút đỏ. Còn mấy nút, viết số đó?\nCòn 3 nút đỏ và 3 nút xanh. Đếm tất cả được 6, viết số 6.",
+    "solution": "Còn 3 nút đỏ và 3 nút xanh. Đếm tất cả được 6, viết số 6."
+  },
+  "grade-1-number-10-compare:easy": {
+    "problem": "Điền dấu vào 3 … 5.",
+    "step-1": "Nhóm nào có nhiều hơn?\nGhép từng đồ vật của hai nhóm thành từng cặp. Nhóm còn thừa có nhiều hơn. Dấu < chỉ bé hơn, dấu > chỉ lớn hơn.",
+    "step-1-checked": "Nhóm nào có nhiều hơn?\nNhóm 5",
+    "step-2": "Điền dấu vào 3 … 5.\nỞ bước trước, em đã chọn “Nhóm 5”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Điền dấu vào 3 … 5.\n3 < 5.",
+    "solution": "3 < 5."
+  },
+  "grade-1-number-10-compare:advanced": {
+    "problem": "Dùng mỗi số 2, 5, 7 đúng một lần. Điền vào □ < □ < □ rồi nêu số ở giữa.",
+    "step-1": "Số nào phải đứng đầu?\nGhép từng đồ vật của hai nhóm thành từng cặp. Nhóm còn thừa có nhiều hơn. Dấu < chỉ bé hơn, dấu > chỉ lớn hơn.",
+    "step-1-checked": "Số nào phải đứng đầu?\n2",
+    "step-2": "Dùng mỗi số 2, 5, 7 đúng một lần. Điền vào □ < □ < □ rồi nêu số ở giữa.\nỞ bước trước, em đã chọn “2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Dùng mỗi số 2, 5, 7 đúng một lần. Điền vào □ < □ < □ rồi nêu số ở giữa.\n2 < 5 < 7, nên số ở giữa là 5.",
+    "solution": "2 < 5 < 7, nên số ở giữa là 5."
+  },
+  "grade-1-number-10-split:easy": {
+    "problem": "Tách 7 que tính thành một nhóm 2 que và một nhóm nữa. Nhóm kia có mấy que?",
+    "step-1": "Dùng phép gì để tìm số que còn lại?\nMột nhóm có thể tách thành hai nhóm nhỏ theo nhiều cách. Gộp lại thì số đồ vật vẫn như lúc đầu.",
+    "step-1-checked": "Dùng phép gì để tìm số que còn lại?\nLấy 7 trừ 2",
+    "step-2": "Tách 7 que tính thành một nhóm 2 que và một nhóm nữa. Nhóm kia có mấy que?\nỞ bước trước, em đã chọn “Lấy 7 trừ 2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tách 7 que tính thành một nhóm 2 que và một nhóm nữa. Nhóm kia có mấy que?\n5 que tính.",
+    "solution": "5 que tính."
+  },
+  "grade-1-number-10-split:advanced": {
+    "problem": "Tách 8 viên bi thành hai nhóm bằng nhau. Nếu chuyển một viên sang nhóm kia, hai nhóm có mấy viên?",
+    "step-1": "Trước khi chuyển, mỗi nhóm có mấy viên?\nMột nhóm có thể tách thành hai nhóm nhỏ theo nhiều cách. Gộp lại thì số đồ vật vẫn như lúc đầu.",
+    "step-1-checked": "Trước khi chuyển, mỗi nhóm có mấy viên?\n4 viên",
+    "step-2": "Tách 8 viên bi thành hai nhóm bằng nhau. Nếu chuyển một viên sang nhóm kia, hai nhóm có mấy viên?\nỞ bước trước, em đã chọn “4 viên”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tách 8 viên bi thành hai nhóm bằng nhau. Nếu chuyển một viên sang nhóm kia, hai nhóm có mấy viên?\nBan đầu mỗi nhóm có 4 viên. Sau khi chuyển, hai nhóm có 3 và 5 viên.",
+    "solution": "Ban đầu mỗi nhóm có 4 viên. Sau khi chuyển, hai nhóm có 3 và 5 viên."
+  },
+  "grade-1-operations-10-add:easy": {
+    "problem": "Em có 4 viên bi, được cho thêm 3 viên. Em có tất cả bao nhiêu viên?",
+    "step-1": "Được thêm 3 viên thì dùng phép tính nào?\nKhi thêm vào hoặc gộp hai nhóm, em dùng phép cộng. Có thể đếm tiếp từ số thứ nhất.",
+    "step-1-checked": "Được thêm 3 viên thì dùng phép tính nào?\n4 + 3",
+    "step-2": "Em có 4 viên bi, được cho thêm 3 viên. Em có tất cả bao nhiêu viên?\nỞ bước trước, em đã chọn “4 + 3”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Em có 4 viên bi, được cho thêm 3 viên. Em có tất cả bao nhiêu viên?\n4 + 3 = 7 viên.",
+    "solution": "4 + 3 = 7 viên."
+  },
+  "grade-1-operations-10-add:advanced": {
+    "problem": "Có 2 bút đỏ, 3 bút xanh và 4 bút vàng. Có tất cả mấy bút?",
+    "step-1": "Gộp bút đỏ và xanh được mấy bút?\nKhi thêm vào hoặc gộp hai nhóm, em dùng phép cộng. Có thể đếm tiếp từ số thứ nhất.",
+    "step-1-checked": "Gộp bút đỏ và xanh được mấy bút?\n5 bút",
+    "step-2": "Có 2 bút đỏ, 3 bút xanh và 4 bút vàng. Có tất cả mấy bút?\nỞ bước trước, em đã chọn “5 bút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 2 bút đỏ, 3 bút xanh và 4 bút vàng. Có tất cả mấy bút?\nGộp 2 và 3 được 5, thêm 4 được 9 bút.",
+    "solution": "Gộp 2 và 3 được 5, thêm 4 được 9 bút."
+  },
+  "grade-1-operations-10-subtract:easy": {
+    "problem": "Có 9 quả mận, ăn 4 quả. Còn mấy quả?",
+    "step-1": "Ăn 4 quả thì dùng phép tính nào?\nKhi bớt đi hoặc tìm phần còn lại, em có thể dùng phép trừ. Có thể đếm lùi hoặc đếm phần còn lại.",
+    "step-1-checked": "Ăn 4 quả thì dùng phép tính nào?\n9 − 4",
+    "step-2": "Có 9 quả mận, ăn 4 quả. Còn mấy quả?\nỞ bước trước, em đã chọn “9 − 4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 9 quả mận, ăn 4 quả. Còn mấy quả?\n9 − 4 = 5 quả.",
+    "solution": "9 − 4 = 5 quả."
+  },
+  "grade-1-operations-10-subtract:advanced": {
+    "problem": "Có 10 quả, ăn 2 rồi cho bạn 3. Còn mấy quả?",
+    "step-1": "Sau khi ăn 2 quả còn mấy quả?\nKhi bớt đi hoặc tìm phần còn lại, em có thể dùng phép trừ. Có thể đếm lùi hoặc đếm phần còn lại.",
+    "step-1-checked": "Sau khi ăn 2 quả còn mấy quả?\n8 quả",
+    "step-2": "Có 10 quả, ăn 2 rồi cho bạn 3. Còn mấy quả?\nỞ bước trước, em đã chọn “8 quả”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 10 quả, ăn 2 rồi cho bạn 3. Còn mấy quả?\nSau khi ăn còn 10 − 2 = 8 quả. Cho bạn xong còn 8 − 3 = 5 quả.",
+    "solution": "Sau khi ăn còn 10 − 2 = 8 quả. Cho bạn xong còn 8 − 3 = 5 quả."
+  },
+  "grade-1-shapes-flat:easy": {
+    "problem": "Mặt của đồng xu giống hình gì?",
+    "step-1": "Viền mặt đồng xu có góc không?\nHình tròn không có góc. Hình tam giác có ba góc. Hình vuông và hình chữ nhật đều có bốn góc.",
+    "step-1-checked": "Viền mặt đồng xu có góc không?\nKhông có góc",
+    "step-2": "Mặt của đồng xu giống hình gì?\nỞ bước trước, em đã chọn “Không có góc”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mặt của đồng xu giống hình gì?\nHình tròn.",
+    "solution": "Hình tròn."
+  },
+  "grade-1-shapes-flat:advanced": {
+    "problem": "Hình A có 3 cạnh. Hình B có 4 cạnh bằng nhau và 4 góc vuông. Hình C không có góc. Gọi tên ba hình.",
+    "step-1": "Hình A có mấy cạnh?\nHình tròn không có góc. Hình tam giác có ba góc. Hình vuông và hình chữ nhật đều có bốn góc.",
+    "step-1-checked": "Hình A có mấy cạnh?\n3 cạnh",
+    "step-2": "Hình A có 3 cạnh. Hình B có 4 cạnh bằng nhau và 4 góc vuông. Hình C không có góc. Gọi tên ba hình.\nỞ bước trước, em đã chọn “3 cạnh”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình A có 3 cạnh. Hình B có 4 cạnh bằng nhau và 4 góc vuông. Hình C không có góc. Gọi tên ba hình.\nA là hình tam giác, B là hình vuông, C là hình tròn.",
+    "solution": "A là hình tam giác, B là hình vuông, C là hình tròn."
+  },
+  "grade-1-shapes-solid:easy": {
+    "problem": "Viên xúc xắc thường có dạng khối gì?",
+    "step-1": "Mặt của viên xúc xắc thường là hình gì?\nQuan sát hộp quà hoặc viên xúc xắc. Khối lập phương có các mặt đều là hình vuông.",
+    "step-1-checked": "Mặt của viên xúc xắc thường là hình gì?\nHình vuông",
+    "step-2": "Viên xúc xắc thường có dạng khối gì?\nỞ bước trước, em đã chọn “Hình vuông”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Viên xúc xắc thường có dạng khối gì?\nKhối lập phương.",
+    "solution": "Khối lập phương."
+  },
+  "grade-1-shapes-solid:advanced": {
+    "problem": "Có một hộp hình khối lập phương và hộp giày hình khối hộp chữ nhật. Hộp nào có mọi mặt đều là hình vuông?",
+    "step-1": "Khối lập phương có bao nhiêu mặt?\nQuan sát hộp quà hoặc viên xúc xắc. Khối lập phương có các mặt đều là hình vuông.",
+    "step-1-checked": "Khối lập phương có bao nhiêu mặt?\n6 mặt",
+    "step-2": "Có một hộp hình khối lập phương và hộp giày hình khối hộp chữ nhật. Hộp nào có mọi mặt đều là hình vuông?\nỞ bước trước, em đã chọn “6 mặt”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có một hộp hình khối lập phương và hộp giày hình khối hộp chữ nhật. Hộp nào có mọi mặt đều là hình vuông?\nHộp hình khối lập phương có sáu mặt đều là hình vuông.",
+    "solution": "Hộp hình khối lập phương có sáu mặt đều là hình vuông."
+  },
+  "grade-1-number-100-place:easy": {
+    "problem": "Có 5 bó, mỗi bó 10 que, và 3 que rời. Có bao nhiêu que?",
+    "step-1": "Năm bó chục có bao nhiêu que?\nMười que rời bó lại thành một chục. Hai chữ số trong 46 lần lượt chỉ 4 chục và 6 đơn vị.",
+    "step-1-checked": "Năm bó chục có bao nhiêu que?\n50 que",
+    "step-2": "Có 5 bó, mỗi bó 10 que, và 3 que rời. Có bao nhiêu que?\nỞ bước trước, em đã chọn “50 que”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 5 bó, mỗi bó 10 que, và 3 que rời. Có bao nhiêu que?\n53 que.",
+    "solution": "53 que."
+  },
+  "grade-1-number-100-place:advanced": {
+    "problem": "Có 4 bó que, mỗi bó 10 que, và 13 que rời. Bó thêm nếu đủ. Viết số que.",
+    "step-1": "Có thể bó thêm bao nhiêu chục từ 13 que?\nMười que rời bó lại thành một chục. Hai chữ số trong 46 lần lượt chỉ 4 chục và 6 đơn vị.",
+    "step-1-checked": "Có thể bó thêm bao nhiêu chục từ 13 que?\n1 chục",
+    "step-2": "Có 4 bó que, mỗi bó 10 que, và 13 que rời. Bó thêm nếu đủ. Viết số que.\nỞ bước trước, em đã chọn “1 chục”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 4 bó que, mỗi bó 10 que, và 13 que rời. Bó thêm nếu đủ. Viết số que.\nBó 10 que rời thành 1 chục, còn 3 que. Có 5 chục và 3 đơn vị, tức 53 que.",
+    "solution": "Bó 10 que rời thành 1 chục, còn 3 que. Có 5 chục và 3 đơn vị, tức 53 que."
+  },
+  "grade-1-number-100-compare-100:easy": {
+    "problem": "36 và 39, số nào lớn hơn?",
+    "step-1": "Cả 36 và 39 có mấy chục?\nSo sánh số chục trước. Nếu số chục bằng nhau, so sánh số đơn vị.",
+    "step-1-checked": "Cả 36 và 39 có mấy chục?\n3 chục",
+    "step-2": "36 và 39, số nào lớn hơn?\nỞ bước trước, em đã chọn “3 chục”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "36 và 39, số nào lớn hơn?\n39, vì cùng 3 chục và 9 đơn vị lớn hơn 6 đơn vị.",
+    "solution": "39, vì cùng 3 chục và 9 đơn vị lớn hơn 6 đơn vị."
+  },
+  "grade-1-number-100-compare-100:advanced": {
+    "problem": "Dùng hai chữ số 2 và 7, mỗi chữ số một lần. Lập hai số có hai chữ số và so sánh.",
+    "step-1": "Chữ số nào đứng hàng chục ở số lớn hơn?\nSo sánh số chục trước. Nếu số chục bằng nhau, so sánh số đơn vị.",
+    "step-1-checked": "Chữ số nào đứng hàng chục ở số lớn hơn?\n7",
+    "step-2": "Dùng hai chữ số 2 và 7, mỗi chữ số một lần. Lập hai số có hai chữ số và so sánh.\nỞ bước trước, em đã chọn “7”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Dùng hai chữ số 2 và 7, mỗi chữ số một lần. Lập hai số có hai chữ số và so sánh.\nLập được 27 và 72. Vì 2 chục bé hơn 7 chục nên 27 < 72.",
+    "solution": "Lập được 27 và 72. Vì 2 chục bé hơn 7 chục nên 27 < 72."
+  },
+  "grade-1-operations-100-tens:easy": {
+    "problem": "40 + 20 bằng bao nhiêu?",
+    "step-1": "40 và 20 là bao nhiêu chục?\nĐổi các số tròn chục thành số bó chục, rồi cộng hoặc trừ số bó.",
+    "step-1-checked": "40 và 20 là bao nhiêu chục?\n4 chục và 2 chục",
+    "step-2": "40 + 20 bằng bao nhiêu?\nỞ bước trước, em đã chọn “4 chục và 2 chục”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "40 + 20 bằng bao nhiêu?\n4 chục + 2 chục = 6 chục, tức 60.",
+    "solution": "4 chục + 2 chục = 6 chục, tức 60."
+  },
+  "grade-1-operations-100-tens:advanced": {
+    "problem": "Có 70 que. Cho đi 20 que rồi nhận thêm 30 que. Có mấy que?",
+    "step-1": "Cho đi 20 que thì còn bao nhiêu chục?\nĐổi các số tròn chục thành số bó chục, rồi cộng hoặc trừ số bó.",
+    "step-1-checked": "Cho đi 20 que thì còn bao nhiêu chục?\n5 chục",
+    "step-2": "Có 70 que. Cho đi 20 que rồi nhận thêm 30 que. Có mấy que?\nỞ bước trước, em đã chọn “5 chục”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 70 que. Cho đi 20 que rồi nhận thêm 30 que. Có mấy que?\n7 chục − 2 chục + 3 chục = 8 chục, tức 80 que.",
+    "solution": "7 chục − 2 chục + 3 chục = 8 chục, tức 80 que."
+  },
+  "grade-1-operations-100-add-100:easy": {
+    "problem": "25 + 13 bằng bao nhiêu?",
+    "step-1": "Cộng hai chữ số hàng đơn vị được mấy?\nĐặt hàng đơn vị thẳng cột với hàng đơn vị. Cộng đơn vị với đơn vị và chục với chục.",
+    "step-1-checked": "Cộng hai chữ số hàng đơn vị được mấy?\n8",
+    "step-2": "25 + 13 bằng bao nhiêu?\nỞ bước trước, em đã chọn “8”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "25 + 13 bằng bao nhiêu?\n5 + 3 = 8 đơn vị, 2 + 1 = 3 chục. Kết quả là 38.",
+    "solution": "5 + 3 = 8 đơn vị, 2 + 1 = 3 chục. Kết quả là 38."
+  },
+  "grade-1-operations-100-add-100:advanced": {
+    "problem": "Lan có 23 nhãn, được thêm 14 nhãn rồi nhận thêm 21 nhãn. Lan có bao nhiêu nhãn?",
+    "step-1": "Lan có bao nhiêu nhãn sau lần nhận đầu?\nĐặt hàng đơn vị thẳng cột với hàng đơn vị. Cộng đơn vị với đơn vị và chục với chục.",
+    "step-1-checked": "Lan có bao nhiêu nhãn sau lần nhận đầu?\n37 nhãn",
+    "step-2": "Lan có 23 nhãn, được thêm 14 nhãn rồi nhận thêm 21 nhãn. Lan có bao nhiêu nhãn?\nỞ bước trước, em đã chọn “37 nhãn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Lan có 23 nhãn, được thêm 14 nhãn rồi nhận thêm 21 nhãn. Lan có bao nhiêu nhãn?\n23 + 14 = 37, rồi 37 + 21 = 58 nhãn.",
+    "solution": "23 + 14 = 37, rồi 37 + 21 = 58 nhãn."
+  },
+  "grade-1-operations-100-subtract-100:easy": {
+    "problem": "58 − 24 bằng bao nhiêu?",
+    "step-1": "Trừ hàng đơn vị trước, 8 − 4 bằng mấy?\nKhi đặt tính, viết các chữ số cùng hàng thẳng cột. Trong bài trừ không nhớ, trừ từng hàng từ phải sang trái.",
+    "step-1-checked": "Trừ hàng đơn vị trước, 8 − 4 bằng mấy?\n4",
+    "step-2": "58 − 24 bằng bao nhiêu?\nỞ bước trước, em đã chọn “4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "58 − 24 bằng bao nhiêu?\n8 − 4 = 4 đơn vị, 5 − 2 = 3 chục. Kết quả là 34.",
+    "solution": "8 − 4 = 4 đơn vị, 5 − 2 = 3 chục. Kết quả là 34."
+  },
+  "grade-1-operations-100-subtract-100:advanced": {
+    "problem": "Có 89 nhãn. Đã dùng 23 nhãn sáng và 14 nhãn chiều. Còn bao nhiêu nhãn?",
+    "step-1": "Sau buổi sáng còn bao nhiêu nhãn?\nKhi đặt tính, viết các chữ số cùng hàng thẳng cột. Trong bài trừ không nhớ, trừ từng hàng từ phải sang trái.",
+    "step-1-checked": "Sau buổi sáng còn bao nhiêu nhãn?\n66 nhãn",
+    "step-2": "Có 89 nhãn. Đã dùng 23 nhãn sáng và 14 nhãn chiều. Còn bao nhiêu nhãn?\nỞ bước trước, em đã chọn “66 nhãn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 89 nhãn. Đã dùng 23 nhãn sáng và 14 nhãn chiều. Còn bao nhiêu nhãn?\n89 − 23 = 66, rồi 66 − 14 = 52 nhãn.",
+    "solution": "89 − 23 = 66, rồi 66 − 14 = 52 nhãn."
+  },
+  "grade-1-measure-length:easy": {
+    "problem": "Vạch 0 ở đầu bút, đầu kia ở vạch 8. Bút dài bao nhiêu?",
+    "step-1": "Đầu bút đặt ở đâu?\nĐặt đầu vật trùng với vạch số 0 trên thước. Số ở vạch ngang đầu kia cho biết độ dài tính bằng cm.",
+    "step-1-checked": "Đầu bút đặt ở đâu?\nVạch 0",
+    "step-2": "Vạch 0 ở đầu bút, đầu kia ở vạch 8. Bút dài bao nhiêu?\nỞ bước trước, em đã chọn “Vạch 0”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Vạch 0 ở đầu bút, đầu kia ở vạch 8. Bút dài bao nhiêu?\n8 cm.",
+    "solution": "8 cm."
+  },
+  "grade-1-measure-length:advanced": {
+    "problem": "Dải giấy bắt đầu ở vạch 2 cm và kết thúc ở vạch 9 cm. Dải giấy dài bao nhiêu?",
+    "step-1": "Lấy hai số ở vạch nào để tính độ dài?\nĐặt đầu vật trùng với vạch số 0 trên thước. Số ở vạch ngang đầu kia cho biết độ dài tính bằng cm.",
+    "step-1-checked": "Lấy hai số ở vạch nào để tính độ dài?\nLấy 9 trừ 2",
+    "step-2": "Dải giấy bắt đầu ở vạch 2 cm và kết thúc ở vạch 9 cm. Dải giấy dài bao nhiêu?\nỞ bước trước, em đã chọn “Lấy 9 trừ 2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Dải giấy bắt đầu ở vạch 2 cm và kết thúc ở vạch 9 cm. Dải giấy dài bao nhiêu?\nLấy số ở đầu phải trừ số ở đầu trái, 9 − 2 = 7 cm.",
+    "solution": "Lấy số ở đầu phải trừ số ở đầu trái, 9 − 2 = 7 cm."
+  },
+  "grade-1-measure-clock:easy": {
+    "problem": "Kim dài chỉ 12 và kim ngắn chỉ 7. Đồng hồ chỉ mấy giờ?",
+    "step-1": "Kim phút chỉ 12 cho em biết điều gì?\nKhi kim phút chỉ số 12, đọc số kim giờ đang chỉ.",
+    "step-1-checked": "Kim phút chỉ 12 cho em biết điều gì?\nĐồng hồ đang chỉ giờ đúng",
+    "step-2": "Kim dài chỉ 12 và kim ngắn chỉ 7. Đồng hồ chỉ mấy giờ?\nỞ bước trước, em đã chọn “Đồng hồ đang chỉ giờ đúng”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Kim dài chỉ 12 và kim ngắn chỉ 7. Đồng hồ chỉ mấy giờ?\n7 giờ đúng.",
+    "solution": "7 giờ đúng."
+  },
+  "grade-1-measure-clock:advanced": {
+    "problem": "Bắt đầu đọc lúc 8 giờ đúng. Đọc 1 giờ rồi nghỉ 1 giờ. Khi nghỉ xong, hai kim chỉ đâu?",
+    "step-1": "Em đọc xong lúc mấy giờ?\nKhi kim phút chỉ số 12, đọc số kim giờ đang chỉ.",
+    "step-1-checked": "Em đọc xong lúc mấy giờ?\n9 giờ",
+    "step-2": "Bắt đầu đọc lúc 8 giờ đúng. Đọc 1 giờ rồi nghỉ 1 giờ. Khi nghỉ xong, hai kim chỉ đâu?\nỞ bước trước, em đã chọn “9 giờ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Bắt đầu đọc lúc 8 giờ đúng. Đọc 1 giờ rồi nghỉ 1 giờ. Khi nghỉ xong, hai kim chỉ đâu?\nĐọc xong lúc 9 giờ, nghỉ xong lúc 10 giờ. Kim phút chỉ 12, kim giờ chỉ 10.",
+    "solution": "Đọc xong lúc 9 giờ, nghỉ xong lúc 10 giờ. Kim phút chỉ 12, kim giờ chỉ 10."
+  },
+  "grade-1-measure-calendar:easy": {
+    "problem": "Hôm nay thứ Năm. Ngày mai là ngày nào?",
+    "step-1": "Ngày mai cách hôm nay mấy ngày?\nMột tuần có bảy ngày. Thứ Hai, thứ Ba, thứ Tư, thứ Năm, thứ Sáu, thứ Bảy rồi đến Chủ nhật.",
+    "step-1-checked": "Ngày mai cách hôm nay mấy ngày?\n1 ngày",
+    "step-2": "Hôm nay thứ Năm. Ngày mai là ngày nào?\nỞ bước trước, em đã chọn “1 ngày”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hôm nay thứ Năm. Ngày mai là ngày nào?\nThứ Sáu.",
+    "solution": "Thứ Sáu."
+  },
+  "grade-1-measure-calendar:advanced": {
+    "problem": "Hôm nay là thứ Sáu. Sau ba ngày là thứ mấy?",
+    "step-1": "Sau thứ Sáu một ngày là ngày nào?\nMột tuần có bảy ngày. Thứ Hai, thứ Ba, thứ Tư, thứ Năm, thứ Sáu, thứ Bảy rồi đến Chủ nhật.",
+    "step-1-checked": "Sau thứ Sáu một ngày là ngày nào?\nThứ Bảy",
+    "step-2": "Hôm nay là thứ Sáu. Sau ba ngày là thứ mấy?\nỞ bước trước, em đã chọn “Thứ Bảy”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hôm nay là thứ Sáu. Sau ba ngày là thứ mấy?\nĐếm thứ Bảy, Chủ nhật, thứ Hai. Sau ba ngày là thứ Hai.",
+    "solution": "Đếm thứ Bảy, Chủ nhật, thứ Hai. Sau ba ngày là thứ Hai."
+  },
+  "grade-2-number-100-add:easy": {
+    "problem": "Tính 46 + 27.",
+    "step-1": "6 đơn vị cộng 7 đơn vị được mấy?\nKhi tổng hàng đơn vị được từ 10 trở lên, đổi 10 đơn vị thành 1 chục rồi cộng vào hàng chục.",
+    "step-1-checked": "6 đơn vị cộng 7 đơn vị được mấy?\n13 đơn vị",
+    "step-2": "Tính 46 + 27.\nỞ bước trước, em đã chọn “13 đơn vị”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 46 + 27.\n6 + 7 = 13, viết 3 nhớ 1 chục. 4 + 2 + 1 = 7. Kết quả 73.",
+    "solution": "6 + 7 = 13, viết 3 nhớ 1 chục. 4 + 2 + 1 = 7. Kết quả 73."
+  },
+  "grade-2-number-100-add:advanced": {
+    "problem": "Lớp có 37 quyển truyện và nhận thêm 28 rồi 16 quyển. Có tất cả bao nhiêu?",
+    "step-1": "Sau khi nhận 28 quyển, lớp có bao nhiêu?\nKhi tổng hàng đơn vị được từ 10 trở lên, đổi 10 đơn vị thành 1 chục rồi cộng vào hàng chục.",
+    "step-1-checked": "Sau khi nhận 28 quyển, lớp có bao nhiêu?\n65 quyển",
+    "step-2": "Lớp có 37 quyển truyện và nhận thêm 28 rồi 16 quyển. Có tất cả bao nhiêu?\nỞ bước trước, em đã chọn “65 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Lớp có 37 quyển truyện và nhận thêm 28 rồi 16 quyển. Có tất cả bao nhiêu?\n37 + 28 = 65. Thêm 16 được 81 quyển.",
+    "solution": "37 + 28 = 65. Thêm 16 được 81 quyển."
+  },
+  "grade-2-number-100-subtract:easy": {
+    "problem": "Tính 52 − 16.",
+    "step-1": "Khi đổi một chục, 2 đơn vị thành mấy đơn vị?\nNếu hàng đơn vị của số bị trừ bé hơn hàng đơn vị của số trừ, đổi một chục thành mười đơn vị.",
+    "step-1-checked": "Khi đổi một chục, 2 đơn vị thành mấy đơn vị?\n12 đơn vị",
+    "step-2": "Tính 52 − 16.\nỞ bước trước, em đã chọn “12 đơn vị”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 52 − 16.\nĐổi 1 chục. 12 − 6 = 6, còn 4 chục; 4 − 1 = 3. Kết quả 36.",
+    "solution": "Đổi 1 chục. 12 − 6 = 6, còn 4 chục; 4 − 1 = 3. Kết quả 36."
+  },
+  "grade-2-number-100-subtract:advanced": {
+    "problem": "Có 83 tờ giấy. Dùng 27 tờ, rồi dùng 19 tờ nữa. Còn bao nhiêu?",
+    "step-1": "Sau lần dùng đầu còn mấy tờ?\nNếu hàng đơn vị của số bị trừ bé hơn hàng đơn vị của số trừ, đổi một chục thành mười đơn vị.",
+    "step-1-checked": "Sau lần dùng đầu còn mấy tờ?\n56 tờ",
+    "step-2": "Có 83 tờ giấy. Dùng 27 tờ, rồi dùng 19 tờ nữa. Còn bao nhiêu?\nỞ bước trước, em đã chọn “56 tờ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 83 tờ giấy. Dùng 27 tờ, rồi dùng 19 tờ nữa. Còn bao nhiêu?\n83 − 27 = 56, rồi 56 − 19 = 37 tờ.",
+    "solution": "83 − 27 = 56, rồi 56 − 19 = 37 tờ."
+  },
+  "grade-2-number-100-more-less:easy": {
+    "problem": "An có 14 nhãn, Bình có ít hơn An 3 nhãn. Bình có bao nhiêu nhãn?",
+    "step-1": "Bình ít hơn An thì em tính gì?\nXác định số đã biết và phần chênh lệch. Muốn tìm số lớn hơn số đã biết thì cộng phần chênh lệch, tìm số bé hơn thì trừ.",
+    "step-1-checked": "Bình ít hơn An thì em tính gì?\n14 − 3",
+    "step-2": "An có 14 nhãn, Bình có ít hơn An 3 nhãn. Bình có bao nhiêu nhãn?\nỞ bước trước, em đã chọn “14 − 3”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "An có 14 nhãn, Bình có ít hơn An 3 nhãn. Bình có bao nhiêu nhãn?\n14 − 3 = 11 nhãn.",
+    "solution": "14 − 3 = 11 nhãn."
+  },
+  "grade-2-number-100-more-less:advanced": {
+    "problem": "Mai có 28 nhãn. Mai ít hơn Hòa 9 nhãn. Cả hai có bao nhiêu?",
+    "step-1": "Hòa có bao nhiêu nhãn?\nXác định số đã biết và phần chênh lệch. Muốn tìm số lớn hơn số đã biết thì cộng phần chênh lệch, tìm số bé hơn thì trừ.",
+    "step-1-checked": "Hòa có bao nhiêu nhãn?\n37 nhãn",
+    "step-2": "Mai có 28 nhãn. Mai ít hơn Hòa 9 nhãn. Cả hai có bao nhiêu?\nỞ bước trước, em đã chọn “37 nhãn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mai có 28 nhãn. Mai ít hơn Hòa 9 nhãn. Cả hai có bao nhiêu?\nHòa có 28 + 9 = 37 nhãn. Cả hai có 28 + 37 = 65 nhãn.",
+    "solution": "Hòa có 28 + 9 = 37 nhãn. Cả hai có 28 + 37 = 65 nhãn."
+  },
+  "grade-2-multiply-divide-multiply-two:easy": {
+    "problem": "Có 4 đôi tất. Có tất cả bao nhiêu chiếc tất?",
+    "step-1": "Mỗi đôi có mấy chiếc tất?\nNhiều nhóm giống nhau, mỗi nhóm có 2 đồ vật, có thể tính bằng cách lấy 2 nhân với số nhóm.",
+    "step-1-checked": "Mỗi đôi có mấy chiếc tất?\n2 chiếc",
+    "step-2": "Có 4 đôi tất. Có tất cả bao nhiêu chiếc tất?\nỞ bước trước, em đã chọn “2 chiếc”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 4 đôi tất. Có tất cả bao nhiêu chiếc tất?\n2 × 4 = 8 chiếc.",
+    "solution": "2 × 4 = 8 chiếc."
+  },
+  "grade-2-multiply-divide-multiply-two:advanced": {
+    "problem": "Có 6 xe đạp, mỗi xe 2 bánh. Thêm 3 xe nữa. Có tất cả bao nhiêu bánh?",
+    "step-1": "Sau khi thêm 3 xe thì có mấy xe?\nNhiều nhóm giống nhau, mỗi nhóm có 2 đồ vật, có thể tính bằng cách lấy 2 nhân với số nhóm.",
+    "step-1-checked": "Sau khi thêm 3 xe thì có mấy xe?\n9 xe",
+    "step-2": "Có 6 xe đạp, mỗi xe 2 bánh. Thêm 3 xe nữa. Có tất cả bao nhiêu bánh?\nỞ bước trước, em đã chọn “9 xe”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 6 xe đạp, mỗi xe 2 bánh. Thêm 3 xe nữa. Có tất cả bao nhiêu bánh?\nCó 9 xe, nên 2 × 9 = 18 bánh.",
+    "solution": "Có 9 xe, nên 2 × 9 = 18 bánh."
+  },
+  "grade-2-multiply-divide-multiply-five:easy": {
+    "problem": "Có 3 bàn tay. Mỗi bàn tay có 5 ngón. Có tất cả mấy ngón?",
+    "step-1": "Có mấy nhóm 5 ngón tay?\nĐếm thêm 5 ở mỗi lượt để lập bảng nhân 5.",
+    "step-1-checked": "Có mấy nhóm 5 ngón tay?\n3 nhóm",
+    "step-2": "Có 3 bàn tay. Mỗi bàn tay có 5 ngón. Có tất cả mấy ngón?\nỞ bước trước, em đã chọn “3 nhóm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 3 bàn tay. Mỗi bàn tay có 5 ngón. Có tất cả mấy ngón?\n5 × 3 = 15 ngón.",
+    "solution": "5 × 3 = 15 ngón."
+  },
+  "grade-2-multiply-divide-multiply-five:advanced": {
+    "problem": "Có 4 túi, mỗi túi 5 viên bi. Thêm 3 túi như thế. Có bao nhiêu viên bi?",
+    "step-1": "Tổng số túi là bao nhiêu?\nĐếm thêm 5 ở mỗi lượt để lập bảng nhân 5.",
+    "step-1-checked": "Tổng số túi là bao nhiêu?\n7 túi",
+    "step-2": "Có 4 túi, mỗi túi 5 viên bi. Thêm 3 túi như thế. Có bao nhiêu viên bi?\nỞ bước trước, em đã chọn “7 túi”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 4 túi, mỗi túi 5 viên bi. Thêm 3 túi như thế. Có bao nhiêu viên bi?\nCó 7 túi, nên 5 × 7 = 35 viên bi.",
+    "solution": "Có 7 túi, nên 5 × 7 = 35 viên bi."
+  },
+  "grade-2-multiply-divide-divide:easy": {
+    "problem": "Chia 20 bút đều vào 5 hộp. Mỗi hộp có mấy bút?",
+    "step-1": "Phép chia nào tìm số bút trong mỗi hộp?\nChia là chia đều hoặc tìm số nhóm bằng nhau. Dùng bảng nhân để kiểm tra phép chia.",
+    "step-1-checked": "Phép chia nào tìm số bút trong mỗi hộp?\n20 : 5",
+    "step-2": "Chia 20 bút đều vào 5 hộp. Mỗi hộp có mấy bút?\nỞ bước trước, em đã chọn “20 : 5”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Chia 20 bút đều vào 5 hộp. Mỗi hộp có mấy bút?\n20 : 5 = 4 bút, vì 5 × 4 = 20.",
+    "solution": "20 : 5 = 4 bút, vì 5 × 4 = 20."
+  },
+  "grade-2-multiply-divide-divide:advanced": {
+    "problem": "Có 30 thẻ. Xếp 5 thẻ một nhóm. Lấy 2 nhóm đi. Còn mấy nhóm?",
+    "step-1": "Trước khi lấy đi, xếp được mấy nhóm?\nChia là chia đều hoặc tìm số nhóm bằng nhau. Dùng bảng nhân để kiểm tra phép chia.",
+    "step-1-checked": "Trước khi lấy đi, xếp được mấy nhóm?\n6 nhóm",
+    "step-2": "Có 30 thẻ. Xếp 5 thẻ một nhóm. Lấy 2 nhóm đi. Còn mấy nhóm?\nỞ bước trước, em đã chọn “6 nhóm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 30 thẻ. Xếp 5 thẻ một nhóm. Lấy 2 nhóm đi. Còn mấy nhóm?\n30 : 5 = 6 nhóm. Lấy 2 nhóm, còn 6 − 2 = 4 nhóm.",
+    "solution": "30 : 5 = 6 nhóm. Lấy 2 nhóm, còn 6 − 2 = 4 nhóm."
+  },
+  "grade-2-number-1000-place:easy": {
+    "problem": "Số nào lớn hơn, 408 hay 480?",
+    "step-1": "Hai số khác nhau ở hàng nào cần xét trước?\n10 chục bằng 1 trăm, 10 trăm bằng 1 nghìn. So sánh số có ba chữ số từ hàng trăm đến hàng đơn vị.",
+    "step-1-checked": "Hai số khác nhau ở hàng nào cần xét trước?\nHàng chục",
+    "step-2": "Số nào lớn hơn, 408 hay 480?\nỞ bước trước, em đã chọn “Hàng chục”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Số nào lớn hơn, 408 hay 480?\n480, vì cùng 4 trăm nhưng 8 chục lớn hơn 0 chục.",
+    "solution": "480, vì cùng 4 trăm nhưng 8 chục lớn hơn 0 chục."
+  },
+  "grade-2-number-1000-place:advanced": {
+    "problem": "Dùng 8, 0, 3 đúng một lần để lập số có ba chữ số lớn nhất và bé nhất.",
+    "step-1": "Số bé nhất phải đặt chữ số nào ở hàng trăm?\n10 chục bằng 1 trăm, 10 trăm bằng 1 nghìn. So sánh số có ba chữ số từ hàng trăm đến hàng đơn vị.",
+    "step-1-checked": "Số bé nhất phải đặt chữ số nào ở hàng trăm?\n3",
+    "step-2": "Dùng 8, 0, 3 đúng một lần để lập số có ba chữ số lớn nhất và bé nhất.\nỞ bước trước, em đã chọn “3”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Dùng 8, 0, 3 đúng một lần để lập số có ba chữ số lớn nhất và bé nhất.\nLớn nhất là 830. Bé nhất là 308 vì hàng trăm không thể là 0.",
+    "solution": "Lớn nhất là 830. Bé nhất là 308 vì hàng trăm không thể là 0."
+  },
+  "grade-2-number-1000-add-1000:easy": {
+    "problem": "Tính 267 + 135.",
+    "step-1": "7 + 5 cho bao nhiêu đơn vị trước khi nhớ?\nĐặt tính thẳng hàng và cộng từ hàng đơn vị. Nếu có nhớ, thêm một vào hàng ngay bên trái.",
+    "step-1-checked": "7 + 5 cho bao nhiêu đơn vị trước khi nhớ?\n12",
+    "step-2": "Tính 267 + 135.\nỞ bước trước, em đã chọn “12”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 267 + 135.\n267 + 135 = 402.",
+    "solution": "267 + 135 = 402."
+  },
+  "grade-2-number-1000-add-1000:advanced": {
+    "problem": "Có 286 sách truyện và 375 sách khoa học. Thêm 129 sách mới. Có bao nhiêu sách?",
+    "step-1": "Hai loại sách ban đầu có tất cả bao nhiêu?\nĐặt tính thẳng hàng và cộng từ hàng đơn vị. Nếu có nhớ, thêm một vào hàng ngay bên trái.",
+    "step-1-checked": "Hai loại sách ban đầu có tất cả bao nhiêu?\n661 quyển",
+    "step-2": "Có 286 sách truyện và 375 sách khoa học. Thêm 129 sách mới. Có bao nhiêu sách?\nỞ bước trước, em đã chọn “661 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 286 sách truyện và 375 sách khoa học. Thêm 129 sách mới. Có bao nhiêu sách?\n286 + 375 = 661. Thêm 129 được 790 quyển.",
+    "solution": "286 + 375 = 661. Thêm 129 được 790 quyển."
+  },
+  "grade-2-number-1000-subtract-1000:easy": {
+    "problem": "Tính 514 − 123.",
+    "step-1": "Để trừ 4 − 3 ở hàng đơn vị, có cần đổi chục không?\nTrừ từ hàng đơn vị. Nếu cần đổi, lấy một đơn vị ở hàng liền bên trái đổi thành mười đơn vị ở hàng hiện tại.",
+    "step-1-checked": "Để trừ 4 − 3 ở hàng đơn vị, có cần đổi chục không?\nKhông cần",
+    "step-2": "Tính 514 − 123.\nỞ bước trước, em đã chọn “Không cần”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 514 − 123.\n514 − 123 = 391.",
+    "solution": "514 − 123 = 391."
+  },
+  "grade-2-number-1000-subtract-1000:advanced": {
+    "problem": "Kho có 800 viên gạch. Lấy 276 viên rồi lấy thêm 158 viên. Còn bao nhiêu?",
+    "step-1": "Sau khi lấy 276 viên còn bao nhiêu?\nTrừ từ hàng đơn vị. Nếu cần đổi, lấy một đơn vị ở hàng liền bên trái đổi thành mười đơn vị ở hàng hiện tại.",
+    "step-1-checked": "Sau khi lấy 276 viên còn bao nhiêu?\n524 viên",
+    "step-2": "Kho có 800 viên gạch. Lấy 276 viên rồi lấy thêm 158 viên. Còn bao nhiêu?\nỞ bước trước, em đã chọn “524 viên”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Kho có 800 viên gạch. Lấy 276 viên rồi lấy thêm 158 viên. Còn bao nhiêu?\n800 − 276 = 524, rồi 524 − 158 = 366 viên.",
+    "solution": "800 − 276 = 524, rồi 524 − 158 = 366 viên."
+  },
+  "grade-2-geometry-line:easy": {
+    "problem": "Hai đoạn liên tiếp dài 7 cm và 5 cm. Đường gấp khúc dài bao nhiêu?",
+    "step-1": "Tính cả đường gấp khúc bằng cách nào?\nĐường gấp khúc gồm các đoạn thẳng nối nhau. Cộng độ dài của từng đoạn để tìm độ dài cả đường.",
+    "step-1-checked": "Tính cả đường gấp khúc bằng cách nào?\nCộng độ dài hai đoạn",
+    "step-2": "Hai đoạn liên tiếp dài 7 cm và 5 cm. Đường gấp khúc dài bao nhiêu?\nỞ bước trước, em đã chọn “Cộng độ dài hai đoạn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai đoạn liên tiếp dài 7 cm và 5 cm. Đường gấp khúc dài bao nhiêu?\n7 + 5 = 12 cm.",
+    "solution": "7 + 5 = 12 cm."
+  },
+  "grade-2-geometry-line:advanced": {
+    "problem": "Đường gấp khúc gồm ba đoạn dài 12 cm, 8 cm và một đoạn chưa biết. Cả đường dài 27 cm. Đoạn còn lại dài bao nhiêu?",
+    "step-1": "Hai đoạn đã biết dài tổng cộng bao nhiêu?\nĐường gấp khúc gồm các đoạn thẳng nối nhau. Cộng độ dài của từng đoạn để tìm độ dài cả đường.",
+    "step-1-checked": "Hai đoạn đã biết dài tổng cộng bao nhiêu?\n20 cm",
+    "step-2": "Đường gấp khúc gồm ba đoạn dài 12 cm, 8 cm và một đoạn chưa biết. Cả đường dài 27 cm. Đoạn còn lại dài bao nhiêu?\nỞ bước trước, em đã chọn “20 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đường gấp khúc gồm ba đoạn dài 12 cm, 8 cm và một đoạn chưa biết. Cả đường dài 27 cm. Đoạn còn lại dài bao nhiêu?\nHai đoạn đã biết dài 20 cm. Đoạn còn lại dài 27 − 20 = 7 cm.",
+    "solution": "Hai đoạn đã biết dài 20 cm. Đoạn còn lại dài 27 − 20 = 7 cm."
+  },
+  "grade-2-geometry-shapes:easy": {
+    "problem": "Vật nào có dạng khối cầu, lon sữa hay quả bóng?",
+    "step-1": "Khối cầu tròn đều và lăn được theo nhiều hướng. Vật nào phù hợp?\nHình tứ giác có bốn cạnh. Lon nước thường có dạng khối trụ, còn quả bóng có dạng khối cầu.",
+    "step-1-checked": "Khối cầu tròn đều và lăn được theo nhiều hướng. Vật nào phù hợp?\nVật tròn đều",
+    "step-2": "Vật nào có dạng khối cầu, lon sữa hay quả bóng?\nỞ bước trước, em đã chọn “Vật tròn đều”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Vật nào có dạng khối cầu, lon sữa hay quả bóng?\nQuả bóng.",
+    "solution": "Quả bóng."
+  },
+  "grade-2-geometry-shapes:advanced": {
+    "problem": "Trên bàn có 2 quả bóng, 3 lon và 1 tấm bìa hình chữ nhật. Có bao nhiêu vật có dạng khối cầu hoặc khối trụ?",
+    "step-1": "Có mấy lon dạng khối trụ?\nHình tứ giác có bốn cạnh. Lon nước thường có dạng khối trụ, còn quả bóng có dạng khối cầu.",
+    "step-1-checked": "Có mấy lon dạng khối trụ?\n3 lon",
+    "step-2": "Trên bàn có 2 quả bóng, 3 lon và 1 tấm bìa hình chữ nhật. Có bao nhiêu vật có dạng khối cầu hoặc khối trụ?\nỞ bước trước, em đã chọn “3 lon”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Trên bàn có 2 quả bóng, 3 lon và 1 tấm bìa hình chữ nhật. Có bao nhiêu vật có dạng khối cầu hoặc khối trụ?\nCó 2 quả bóng dạng khối cầu và 3 lon dạng khối trụ, tức 5 vật.",
+    "solution": "Có 2 quả bóng dạng khối cầu và 3 lon dạng khối trụ, tức 5 vật."
+  },
+  "grade-2-measure-length:easy": {
+    "problem": "Một sợi dây dài 3 dm. Dây dài bao nhiêu xăng-ti-mét?",
+    "step-1": "Một đề-xi-mét bằng bao nhiêu xăng-ti-mét?\nChọn đơn vị vừa với vật cần đo. 1 dm = 10 cm, 1 m = 100 cm, 1 km = 1.000 m.",
+    "step-1-checked": "Một đề-xi-mét bằng bao nhiêu xăng-ti-mét?\n10 cm",
+    "step-2": "Một sợi dây dài 3 dm. Dây dài bao nhiêu xăng-ti-mét?\nỞ bước trước, em đã chọn “10 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một sợi dây dài 3 dm. Dây dài bao nhiêu xăng-ti-mét?\n30 cm.",
+    "solution": "30 cm."
+  },
+  "grade-2-measure-length:advanced": {
+    "problem": "Hai đoạn đường dài 1 km và 250 m. Đi cả hai đoạn được bao nhiêu mét?",
+    "step-1": "Một ki-lô-mét đổi được bao nhiêu mét?\nChọn đơn vị vừa với vật cần đo. 1 dm = 10 cm, 1 m = 100 cm, 1 km = 1.000 m.",
+    "step-1-checked": "Một ki-lô-mét đổi được bao nhiêu mét?\n1.000 m",
+    "step-2": "Hai đoạn đường dài 1 km và 250 m. Đi cả hai đoạn được bao nhiêu mét?\nỞ bước trước, em đã chọn “1.000 m”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai đoạn đường dài 1 km và 250 m. Đi cả hai đoạn được bao nhiêu mét?\n1 km = 1.000 m. Tổng là 1.000 + 250 = 1.250 m.",
+    "solution": "1 km = 1.000 m. Tổng là 1.000 + 250 = 1.250 m."
+  },
+  "grade-2-measure-mass-volume:easy": {
+    "problem": "Một bình có 5 l nước. Rót ra 2 l. Bình còn bao nhiêu lít?",
+    "step-1": "Rót ra làm lượng nước tăng hay giảm?\nDùng cân và đơn vị kg để đo khối lượng. Dùng ca đong và đơn vị l để đo dung tích.",
+    "step-1-checked": "Rót ra làm lượng nước tăng hay giảm?\nGiảm",
+    "step-2": "Một bình có 5 l nước. Rót ra 2 l. Bình còn bao nhiêu lít?\nỞ bước trước, em đã chọn “Giảm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một bình có 5 l nước. Rót ra 2 l. Bình còn bao nhiêu lít?\n5 − 2 = 3 l.",
+    "solution": "5 − 2 = 3 l."
+  },
+  "grade-2-measure-mass-volume:advanced": {
+    "problem": "Can có 18 l nước. Rót 5 l vào mỗi bình trong 2 bình. Can còn bao nhiêu lít?",
+    "step-1": "Hai bình nhận tất cả bao nhiêu lít?\nDùng cân và đơn vị kg để đo khối lượng. Dùng ca đong và đơn vị l để đo dung tích.",
+    "step-1-checked": "Hai bình nhận tất cả bao nhiêu lít?\n10 lít",
+    "step-2": "Can có 18 l nước. Rót 5 l vào mỗi bình trong 2 bình. Can còn bao nhiêu lít?\nỞ bước trước, em đã chọn “10 lít”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Can có 18 l nước. Rót 5 l vào mỗi bình trong 2 bình. Can còn bao nhiêu lít?\nĐã rót 5 × 2 = 10 l. Còn 18 − 10 = 8 l.",
+    "solution": "Đã rót 5 × 2 = 10 l. Còn 18 − 10 = 8 l."
+  },
+  "grade-2-measure-time-money:easy": {
+    "problem": "Em có 10.000 đồng, mua vở giá 7.000 đồng. Em còn bao nhiêu?",
+    "step-1": "Em lấy số tiền nào trừ đi giá vở?\nMột giờ có 60 phút. Dùng lịch để tìm ngày. Khi mua đồ, tiền còn lại bằng tiền đưa trừ tiền phải trả.",
+    "step-1-checked": "Em lấy số tiền nào trừ đi giá vở?\n10.000 đồng",
+    "step-2": "Em có 10.000 đồng, mua vở giá 7.000 đồng. Em còn bao nhiêu?\nỞ bước trước, em đã chọn “10.000 đồng”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Em có 10.000 đồng, mua vở giá 7.000 đồng. Em còn bao nhiêu?\n3.000 đồng.",
+    "solution": "3.000 đồng."
+  },
+  "grade-2-measure-time-money:advanced": {
+    "problem": "Đến hiệu sách lúc 8 giờ 15 phút, ở đó 30 phút. Mua bút 4.000 đồng, đưa 10.000 đồng. Em rời lúc mấy giờ và nhận lại bao nhiêu?",
+    "step-1": "Phút rời hiệu sách là phút thứ mấy của giờ đó?\nMột giờ có 60 phút. Dùng lịch để tìm ngày. Khi mua đồ, tiền còn lại bằng tiền đưa trừ tiền phải trả.",
+    "step-1-checked": "Phút rời hiệu sách là phút thứ mấy của giờ đó?\n45 phút",
+    "step-2": "Đến hiệu sách lúc 8 giờ 15 phút, ở đó 30 phút. Mua bút 4.000 đồng, đưa 10.000 đồng. Em rời lúc mấy giờ và nhận lại bao nhiêu?\nỞ bước trước, em đã chọn “45 phút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đến hiệu sách lúc 8 giờ 15 phút, ở đó 30 phút. Mua bút 4.000 đồng, đưa 10.000 đồng. Em rời lúc mấy giờ và nhận lại bao nhiêu?\nRời lúc 8 giờ 45 phút và nhận lại 10.000 − 4.000 = 6.000 đồng.",
+    "solution": "Rời lúc 8 giờ 45 phút và nhận lại 10.000 − 4.000 = 6.000 đồng."
+  },
+  "grade-2-data-pictures:easy": {
+    "problem": "Mỗi hình quả táo biểu thị 2 quả. Có 3 hình. Biểu đồ chỉ bao nhiêu quả?",
+    "step-1": "Ba hình nghĩa là có mấy nhóm 2 quả?\nPhân loại đồ vật rồi đếm theo từng nhóm. Khi đọc biểu đồ tranh, xem mỗi hình biểu thị bao nhiêu.",
+    "step-1-checked": "Ba hình nghĩa là có mấy nhóm 2 quả?\n3 nhóm",
+    "step-2": "Mỗi hình quả táo biểu thị 2 quả. Có 3 hình. Biểu đồ chỉ bao nhiêu quả?\nỞ bước trước, em đã chọn “3 nhóm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mỗi hình quả táo biểu thị 2 quả. Có 3 hình. Biểu đồ chỉ bao nhiêu quả?\n6 quả.",
+    "solution": "6 quả."
+  },
+  "grade-2-data-pictures:advanced": {
+    "problem": "Mỗi hình ngôi sao biểu thị 2 bạn. Nhóm A có 5 hình, nhóm B có 3 hình. Tổng có bao nhiêu bạn và A hơn B bao nhiêu bạn?",
+    "step-1": "Nhóm A và nhóm B có bao nhiêu bạn?\nPhân loại đồ vật rồi đếm theo từng nhóm. Khi đọc biểu đồ tranh, xem mỗi hình biểu thị bao nhiêu.",
+    "step-1-checked": "Nhóm A và nhóm B có bao nhiêu bạn?\nA có 10, B có 6",
+    "step-2": "Mỗi hình ngôi sao biểu thị 2 bạn. Nhóm A có 5 hình, nhóm B có 3 hình. Tổng có bao nhiêu bạn và A hơn B bao nhiêu bạn?\nỞ bước trước, em đã chọn “A có 10, B có 6”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mỗi hình ngôi sao biểu thị 2 bạn. Nhóm A có 5 hình, nhóm B có 3 hình. Tổng có bao nhiêu bạn và A hơn B bao nhiêu bạn?\nA có 10, B có 6 bạn. Tổng là 16 bạn, A hơn B 4 bạn.",
+    "solution": "A có 10, B có 6 bạn. Tổng là 16 bạn, A hơn B 4 bạn."
+  },
+  "grade-2-data-chance:easy": {
+    "problem": "Hộp chỉ có thẻ đỏ. Rút được thẻ xanh là khả năng nào?",
+    "step-1": "Trong hộp có thẻ màu xanh không?\nXem những kết quả có thể có trước khi rút thẻ hoặc lấy đồ vật từ hộp.",
+    "step-1-checked": "Trong hộp có thẻ màu xanh không?\nKhông có",
+    "step-2": "Hộp chỉ có thẻ đỏ. Rút được thẻ xanh là khả năng nào?\nỞ bước trước, em đã chọn “Không có”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hộp chỉ có thẻ đỏ. Rút được thẻ xanh là khả năng nào?\nKhông thể.",
+    "solution": "Không thể."
+  },
+  "grade-2-data-chance:advanced": {
+    "problem": "Túi có 2 bi xanh và 1 bi vàng. Rút một viên. Xét ba việc: lấy bi đỏ, lấy bi vàng, lấy bi xanh hoặc vàng.",
+    "step-1": "Rút một viên, màu nào không có trong túi?\nXem những kết quả có thể có trước khi rút thẻ hoặc lấy đồ vật từ hộp.",
+    "step-1-checked": "Rút một viên, màu nào không có trong túi?\nMàu đỏ",
+    "step-2": "Túi có 2 bi xanh và 1 bi vàng. Rút một viên. Xét ba việc: lấy bi đỏ, lấy bi vàng, lấy bi xanh hoặc vàng.\nỞ bước trước, em đã chọn “Màu đỏ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Túi có 2 bi xanh và 1 bi vàng. Rút một viên. Xét ba việc: lấy bi đỏ, lấy bi vàng, lấy bi xanh hoặc vàng.\nLấy bi đỏ là không thể, lấy bi vàng là có thể, lấy bi xanh hoặc vàng là chắc chắn.",
+    "solution": "Lấy bi đỏ là không thể, lấy bi vàng là có thể, lấy bi xanh hoặc vàng là chắc chắn."
+  },
+  "grade-3-review-number:easy": {
+    "problem": "Tìm số còn thiếu: 125 + … = 300.",
+    "step-1": "Phép tính nào tìm số hạng còn thiếu?\nPhân tích số thành trăm, chục và đơn vị. Khi tìm số hạng chưa biết, lấy tổng trừ số hạng đã biết.",
+    "step-1-checked": "Phép tính nào tìm số hạng còn thiếu?\n300 − 125",
+    "step-2": "Tìm số còn thiếu: 125 + … = 300.\nỞ bước trước, em đã chọn “300 − 125”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tìm số còn thiếu: 125 + … = 300.\n300 − 125 = 175.",
+    "solution": "300 − 125 = 175."
+  },
+  "grade-3-review-number:advanced": {
+    "problem": "Kho có 625 quyển. Phát 178 rồi nhập thêm 246 quyển. Kho có bao nhiêu quyển?",
+    "step-1": "Sau khi phát sách kho còn bao nhiêu?\nPhân tích số thành trăm, chục và đơn vị. Khi tìm số hạng chưa biết, lấy tổng trừ số hạng đã biết.",
+    "step-1-checked": "Sau khi phát sách kho còn bao nhiêu?\n447 quyển",
+    "step-2": "Kho có 625 quyển. Phát 178 rồi nhập thêm 246 quyển. Kho có bao nhiêu quyển?\nỞ bước trước, em đã chọn “447 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Kho có 625 quyển. Phát 178 rồi nhập thêm 246 quyển. Kho có bao nhiêu quyển?\n625 − 178 = 447 rồi 447 + 246 = 693 quyển.",
+    "solution": "625 − 178 = 447 rồi 447 + 246 = 693 quyển."
+  },
+  "grade-3-review-tables:easy": {
+    "problem": "Có 6 túi, mỗi túi 4 quả. Có tất cả bao nhiêu quả?",
+    "step-1": "Muốn gộp 6 nhóm có 4 quả, em dùng phép tính nào?\nMỗi lần thêm một nhóm, tích tăng thêm đúng số đồ vật của nhóm. Có thể dùng phép nhân để thử lại phép chia.",
+    "step-1-checked": "Muốn gộp 6 nhóm có 4 quả, em dùng phép tính nào?\n4 × 6",
+    "step-2": "Có 6 túi, mỗi túi 4 quả. Có tất cả bao nhiêu quả?\nỞ bước trước, em đã chọn “4 × 6”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 6 túi, mỗi túi 4 quả. Có tất cả bao nhiêu quả?\n4 × 6 = 24 quả.",
+    "solution": "4 × 6 = 24 quả."
+  },
+  "grade-3-review-tables:advanced": {
+    "problem": "Có 4 túi, mỗi túi 5 quả. Xếp lại thành các nhóm 2 quả. Có mấy nhóm?",
+    "step-1": "Trước khi xếp lại, có tất cả bao nhiêu quả?\nMỗi lần thêm một nhóm, tích tăng thêm đúng số đồ vật của nhóm. Có thể dùng phép nhân để thử lại phép chia.",
+    "step-1-checked": "Trước khi xếp lại, có tất cả bao nhiêu quả?\n20 quả",
+    "step-2": "Có 4 túi, mỗi túi 5 quả. Xếp lại thành các nhóm 2 quả. Có mấy nhóm?\nỞ bước trước, em đã chọn “20 quả”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 4 túi, mỗi túi 5 quả. Xếp lại thành các nhóm 2 quả. Có mấy nhóm?\n5 × 4 = 20 quả, rồi 20 : 2 = 10 nhóm.",
+    "solution": "5 × 4 = 20 quả, rồi 20 : 2 = 10 nhóm."
+  },
+  "grade-3-tables-multiply:easy": {
+    "problem": "Biết 7 × 5 = 35, tính 7 × 6.",
+    "step-1": "So với 7 × 5, tích 7 × 6 có thêm bao nhiêu?\nĐếm theo từng nhóm bằng nhau hoặc dùng một tích gần mà em đã nhớ.",
+    "step-1-checked": "So với 7 × 5, tích 7 × 6 có thêm bao nhiêu?\n7",
+    "step-2": "Biết 7 × 5 = 35, tính 7 × 6.\nỞ bước trước, em đã chọn “7”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Biết 7 × 5 = 35, tính 7 × 6.\n35 + 7 = 42.",
+    "solution": "35 + 7 = 42."
+  },
+  "grade-3-tables-multiply:advanced": {
+    "problem": "Có 6 hộp, mỗi hộp 8 bút, và 7 hộp khác, mỗi hộp 6 bút. Tính tổng số bút.",
+    "step-1": "Sáu hộp 8 bút có tất cả bao nhiêu bút?\nĐếm theo từng nhóm bằng nhau hoặc dùng một tích gần mà em đã nhớ.",
+    "step-1-checked": "Sáu hộp 8 bút có tất cả bao nhiêu bút?\n48 bút",
+    "step-2": "Có 6 hộp, mỗi hộp 8 bút, và 7 hộp khác, mỗi hộp 6 bút. Tính tổng số bút.\nỞ bước trước, em đã chọn “48 bút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 6 hộp, mỗi hộp 8 bút, và 7 hộp khác, mỗi hộp 6 bút. Tính tổng số bút.\n8 × 6 = 48 và 6 × 7 = 42. Tổng 90 bút.",
+    "solution": "8 × 6 = 48 và 6 × 7 = 42. Tổng 90 bút."
+  },
+  "grade-3-tables-divide:easy": {
+    "problem": "Tính 56 : 8.",
+    "step-1": "Phép nhân nào giúp tìm thương?\nTìm số nhân với số chia để được số bị chia. Dùng phép nhân tương ứng để kiểm tra kết quả.",
+    "step-1-checked": "Phép nhân nào giúp tìm thương?\n8 × □ = 56",
+    "step-2": "Tính 56 : 8.\nỞ bước trước, em đã chọn “8 × □ = 56”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 56 : 8.\n56 : 8 = 7, vì 8 × 7 = 56.",
+    "solution": "56 : 8 = 7, vì 8 × 7 = 56."
+  },
+  "grade-3-tables-divide:advanced": {
+    "problem": "Có 72 nhãn. Chia đều cho 9 bạn. Mỗi bạn dùng 3 nhãn. Mỗi bạn còn bao nhiêu?",
+    "step-1": "Chia xong, mỗi bạn nhận bao nhiêu nhãn?\nTìm số nhân với số chia để được số bị chia. Dùng phép nhân tương ứng để kiểm tra kết quả.",
+    "step-1-checked": "Chia xong, mỗi bạn nhận bao nhiêu nhãn?\n8 nhãn",
+    "step-2": "Có 72 nhãn. Chia đều cho 9 bạn. Mỗi bạn dùng 3 nhãn. Mỗi bạn còn bao nhiêu?\nỞ bước trước, em đã chọn “8 nhãn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 72 nhãn. Chia đều cho 9 bạn. Mỗi bạn dùng 3 nhãn. Mỗi bạn còn bao nhiêu?\n72 : 9 = 8 rồi 8 − 3 = 5 nhãn.",
+    "solution": "72 : 9 = 8 rồi 8 − 3 = 5 nhãn."
+  },
+  "grade-3-tables-part:easy": {
+    "problem": "Một phần tư của 20 viên bi là mấy viên?",
+    "step-1": "Muốn tìm một phần tư, chia 20 thành mấy phần bằng nhau?\nChia số đã cho thành các phần bằng nhau. Muốn lấy một phần ba, chia số đó cho 3.",
+    "step-1-checked": "Muốn tìm một phần tư, chia 20 thành mấy phần bằng nhau?\n4 phần",
+    "step-2": "Một phần tư của 20 viên bi là mấy viên?\nỞ bước trước, em đã chọn “4 phần”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một phần tư của 20 viên bi là mấy viên?\n20 : 4 = 5 viên.",
+    "solution": "20 : 4 = 5 viên."
+  },
+  "grade-3-tables-part:advanced": {
+    "problem": "An có 36 viên bi. Cho bạn một phần tư số bi, rồi cho em thêm 5 viên. An còn bao nhiêu?",
+    "step-1": "An cho bạn bao nhiêu viên bi ở lần đầu?\nChia số đã cho thành các phần bằng nhau. Muốn lấy một phần ba, chia số đó cho 3.",
+    "step-1-checked": "An cho bạn bao nhiêu viên bi ở lần đầu?\n9 viên",
+    "step-2": "An có 36 viên bi. Cho bạn một phần tư số bi, rồi cho em thêm 5 viên. An còn bao nhiêu?\nỞ bước trước, em đã chọn “9 viên”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "An có 36 viên bi. Cho bạn một phần tư số bi, rồi cho em thêm 5 viên. An còn bao nhiêu?\n36 : 4 = 9. Còn 36 − 9 − 5 = 22 viên.",
+    "solution": "36 : 4 = 9. Còn 36 − 9 − 5 = 22 viên."
+  },
+  "grade-3-shapes-points:easy": {
+    "problem": "M nằm giữa A và B, AM = 3 cm, MB = 3 cm. M là điểm gì?",
+    "step-1": "So sánh độ dài AM và MB.\nTrung điểm nằm giữa hai đầu đoạn thẳng và cách đều hai đầu.",
+    "step-1-checked": "So sánh độ dài AM và MB.\nHai đoạn dài bằng nhau",
+    "step-2": "M nằm giữa A và B, AM = 3 cm, MB = 3 cm. M là điểm gì?\nỞ bước trước, em đã chọn “Hai đoạn dài bằng nhau”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "M nằm giữa A và B, AM = 3 cm, MB = 3 cm. M là điểm gì?\nM là trung điểm của đoạn AB.",
+    "solution": "M là trung điểm của đoạn AB."
+  },
+  "grade-3-shapes-points:advanced": {
+    "problem": "A, M, B thẳng hàng theo thứ tự đó. AB = 18 cm và M là trung điểm AB. Điểm N nằm giữa A và M, AN = 4 cm. Tính MN.",
+    "step-1": "M ở giữa và chia đôi AB. AM dài bao nhiêu?\nTrung điểm nằm giữa hai đầu đoạn thẳng và cách đều hai đầu.",
+    "step-1-checked": "M ở giữa và chia đôi AB. AM dài bao nhiêu?\n9 cm",
+    "step-2": "A, M, B thẳng hàng theo thứ tự đó. AB = 18 cm và M là trung điểm AB. Điểm N nằm giữa A và M, AN = 4 cm. Tính MN.\nỞ bước trước, em đã chọn “9 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "A, M, B thẳng hàng theo thứ tự đó. AB = 18 cm và M là trung điểm AB. Điểm N nằm giữa A và M, AN = 4 cm. Tính MN.\nAM = 18 : 2 = 9 cm. MN = 9 − 4 = 5 cm.",
+    "solution": "AM = 18 : 2 = 9 cm. MN = 9 − 4 = 5 cm."
+  },
+  "grade-3-shapes-circle:easy": {
+    "problem": "Bán kính 4 cm. Đường kính dài bao nhiêu?",
+    "step-1": "Một đường kính dài bằng mấy bán kính?\nBán kính nối tâm với một điểm trên đường tròn. Đường kính đi qua tâm và dài gấp đôi bán kính.",
+    "step-1-checked": "Một đường kính dài bằng mấy bán kính?\nHai bán kính",
+    "step-2": "Bán kính 4 cm. Đường kính dài bao nhiêu?\nỞ bước trước, em đã chọn “Hai bán kính”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Bán kính 4 cm. Đường kính dài bao nhiêu?\n8 cm.",
+    "solution": "8 cm."
+  },
+  "grade-3-shapes-circle:advanced": {
+    "problem": "Đường tròn tâm O có đường kính AB dài 14 cm. C nằm trên đường tròn. Tính tổng OA và OC.",
+    "step-1": "Đường kính là 14 cm. Mỗi bán kính dài bao nhiêu?\nBán kính nối tâm với một điểm trên đường tròn. Đường kính đi qua tâm và dài gấp đôi bán kính.",
+    "step-1-checked": "Đường kính là 14 cm. Mỗi bán kính dài bao nhiêu?\n7 cm",
+    "step-2": "Đường tròn tâm O có đường kính AB dài 14 cm. C nằm trên đường tròn. Tính tổng OA và OC.\nỞ bước trước, em đã chọn “7 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đường tròn tâm O có đường kính AB dài 14 cm. C nằm trên đường tròn. Tính tổng OA và OC.\nCả OA và OC đều là bán kính 14 : 2 = 7 cm. Tổng 14 cm.",
+    "solution": "Cả OA và OC đều là bán kính 14 : 2 = 7 cm. Tổng 14 cm."
+  },
+  "grade-3-shapes-angles:easy": {
+    "problem": "Một hình có bốn góc vuông và bốn cạnh bằng nhau. Đó là hình gì?",
+    "step-1": "Bốn cạnh của hình có đặc điểm gì?\nDùng ê ke để kiểm tra góc vuông. Đếm cạnh để phân biệt tam giác với tứ giác.",
+    "step-1-checked": "Bốn cạnh của hình có đặc điểm gì?\nBằng nhau",
+    "step-2": "Một hình có bốn góc vuông và bốn cạnh bằng nhau. Đó là hình gì?\nỞ bước trước, em đã chọn “Bằng nhau”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một hình có bốn góc vuông và bốn cạnh bằng nhau. Đó là hình gì?\nHình vuông.",
+    "solution": "Hình vuông."
+  },
+  "grade-3-shapes-angles:advanced": {
+    "problem": "Hai hình tam giác có chung nguyên một cạnh. Hai đỉnh còn lại ở hai phía cạnh chung và đường bao có bốn góc. Đường bao là hình gì?",
+    "step-1": "Cạnh chung của hai tam giác nằm ở đâu?\nDùng ê ke để kiểm tra góc vuông. Đếm cạnh để phân biệt tam giác với tứ giác.",
+    "step-1-checked": "Cạnh chung của hai tam giác nằm ở đâu?\nBên trong hình ghép",
+    "step-2": "Hai hình tam giác có chung nguyên một cạnh. Hai đỉnh còn lại ở hai phía cạnh chung và đường bao có bốn góc. Đường bao là hình gì?\nỞ bước trước, em đã chọn “Bên trong hình ghép”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai hình tam giác có chung nguyên một cạnh. Hai đỉnh còn lại ở hai phía cạnh chung và đường bao có bốn góc. Đường bao là hình gì?\nCạnh chung nằm trong hình. Bốn cạnh ngoài tạo thành hình tứ giác.",
+    "solution": "Cạnh chung nằm trong hình. Bốn cạnh ngoài tạo thành hình tứ giác."
+  },
+  "grade-3-shapes-solids:easy": {
+    "problem": "Một hộp có sáu mặt đều là hình vuông. Hộp có dạng khối gì?",
+    "step-1": "Các mặt của hộp đều là hình gì?\nQuan sát các đỉnh, cạnh và mặt. Hai khối này đều có 6 mặt, 12 cạnh và 8 đỉnh.",
+    "step-1-checked": "Các mặt của hộp đều là hình gì?\nHình vuông",
+    "step-2": "Một hộp có sáu mặt đều là hình vuông. Hộp có dạng khối gì?\nỞ bước trước, em đã chọn “Hình vuông”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một hộp có sáu mặt đều là hình vuông. Hộp có dạng khối gì?\nKhối lập phương.",
+    "solution": "Khối lập phương."
+  },
+  "grade-3-shapes-solids:advanced": {
+    "problem": "Hai khối lập phương giống nhau ghép sát theo một mặt. Có bao nhiêu mặt vuông đơn vị còn nhìn thấy khi quan sát từ mọi phía?",
+    "step-1": "Khi ghép, bao nhiêu mặt vuông nằm bên trong?\nQuan sát các đỉnh, cạnh và mặt. Hai khối này đều có 6 mặt, 12 cạnh và 8 đỉnh.",
+    "step-1-checked": "Khi ghép, bao nhiêu mặt vuông nằm bên trong?\n2 mặt",
+    "step-2": "Hai khối lập phương giống nhau ghép sát theo một mặt. Có bao nhiêu mặt vuông đơn vị còn nhìn thấy khi quan sát từ mọi phía?\nỞ bước trước, em đã chọn “2 mặt”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai khối lập phương giống nhau ghép sát theo một mặt. Có bao nhiêu mặt vuông đơn vị còn nhìn thấy khi quan sát từ mọi phía?\nBan đầu hai khối có 12 mặt vuông. Hai mặt ghép bị che, còn 10 mặt vuông đơn vị.",
+    "solution": "Ban đầu hai khối có 12 mặt vuông. Hai mặt ghép bị che, còn 10 mặt vuông đơn vị."
+  },
+  "grade-3-operations-100-multiply:easy": {
+    "problem": "Có 12 bông hoa, gấp lên 3 lần được bao nhiêu bông?",
+    "step-1": "Phép tính nào diễn tả gấp 12 lên 3 lần?\nNhân từng hàng từ phải sang trái. Muốn tìm số gấp lên nhiều lần, lấy số ban đầu nhân với số lần.",
+    "step-1-checked": "Phép tính nào diễn tả gấp 12 lên 3 lần?\n12 × 3",
+    "step-2": "Có 12 bông hoa, gấp lên 3 lần được bao nhiêu bông?\nỞ bước trước, em đã chọn “12 × 3”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 12 bông hoa, gấp lên 3 lần được bao nhiêu bông?\n12 × 3 = 36 bông.",
+    "solution": "12 × 3 = 36 bông."
+  },
+  "grade-3-operations-100-multiply:advanced": {
+    "problem": "Mỗi khay có 18 bánh. Ba khay như nhau và 7 bánh rời có tất cả bao nhiêu?",
+    "step-1": "Ba khay có tất cả bao nhiêu bánh?\nNhân từng hàng từ phải sang trái. Muốn tìm số gấp lên nhiều lần, lấy số ban đầu nhân với số lần.",
+    "step-1-checked": "Ba khay có tất cả bao nhiêu bánh?\n54 bánh",
+    "step-2": "Mỗi khay có 18 bánh. Ba khay như nhau và 7 bánh rời có tất cả bao nhiêu?\nỞ bước trước, em đã chọn “54 bánh”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mỗi khay có 18 bánh. Ba khay như nhau và 7 bánh rời có tất cả bao nhiêu?\n18 × 3 = 54. Thêm 7 bánh được 61 bánh.",
+    "solution": "18 × 3 = 54. Thêm 7 bánh được 61 bánh."
+  },
+  "grade-3-operations-100-divide:easy": {
+    "problem": "Chia 29 chiếc bánh vào các túi, mỗi túi 4 chiếc. Đầy mấy túi, dư mấy chiếc?",
+    "step-1": "Bảy túi đầy chứa được mấy chiếc?\nChia theo từng hàng. Số dư phải nhỏ hơn số chia. Muốn giảm một số đi vài lần thì chia cho số lần đó.",
+    "step-1-checked": "Bảy túi đầy chứa được mấy chiếc?\n28 chiếc",
+    "step-2": "Chia 29 chiếc bánh vào các túi, mỗi túi 4 chiếc. Đầy mấy túi, dư mấy chiếc?\nỞ bước trước, em đã chọn “28 chiếc”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Chia 29 chiếc bánh vào các túi, mỗi túi 4 chiếc. Đầy mấy túi, dư mấy chiếc?\n29 : 4 = 7 dư 1. Có 7 túi đầy, dư 1 chiếc.",
+    "solution": "29 : 4 = 7 dư 1. Có 7 túi đầy, dư 1 chiếc."
+  },
+  "grade-3-operations-100-divide:advanced": {
+    "problem": "Có 67 học sinh. Mỗi hàng đủ có 8 bạn. Xếp được mấy hàng đủ và cần thêm mấy bạn để hàng cuối cũng đủ?",
+    "step-1": "Sau khi xếp 8 hàng đủ, còn mấy bạn?\nChia theo từng hàng. Số dư phải nhỏ hơn số chia. Muốn giảm một số đi vài lần thì chia cho số lần đó.",
+    "step-1-checked": "Sau khi xếp 8 hàng đủ, còn mấy bạn?\n3 bạn",
+    "step-2": "Có 67 học sinh. Mỗi hàng đủ có 8 bạn. Xếp được mấy hàng đủ và cần thêm mấy bạn để hàng cuối cũng đủ?\nỞ bước trước, em đã chọn “3 bạn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 67 học sinh. Mỗi hàng đủ có 8 bạn. Xếp được mấy hàng đủ và cần thêm mấy bạn để hàng cuối cũng đủ?\n67 : 8 = 8 dư 3. Xếp được 8 hàng đủ, hàng cuối thiếu 8 − 3 = 5 bạn.",
+    "solution": "67 : 8 = 8 dư 3. Xếp được 8 hàng đủ, hàng cuối thiếu 8 − 3 = 5 bạn."
+  },
+  "grade-3-operations-100-two-steps:easy": {
+    "problem": "Lan có 9 hạt, Minh có nhiều hơn Lan 4 hạt. Hai bạn có tất cả bao nhiêu?",
+    "step-1": "Minh có bao nhiêu hạt?\nTìm thông tin còn thiếu trước, sau đó lấy kết quả đó để trả lời câu hỏi cuối.",
+    "step-1-checked": "Minh có bao nhiêu hạt?\n13 hạt",
+    "step-2": "Lan có 9 hạt, Minh có nhiều hơn Lan 4 hạt. Hai bạn có tất cả bao nhiêu?\nỞ bước trước, em đã chọn “13 hạt”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Lan có 9 hạt, Minh có nhiều hơn Lan 4 hạt. Hai bạn có tất cả bao nhiêu?\nMinh có 9 + 4 = 13 hạt. Hai bạn có 9 + 13 = 22 hạt.",
+    "solution": "Minh có 9 + 4 = 13 hạt. Hai bạn có 9 + 13 = 22 hạt."
+  },
+  "grade-3-operations-100-two-steps:advanced": {
+    "problem": "Có 5 hộp, mỗi hộp 8 bút. Tặng đi 13 bút. Còn bao nhiêu?",
+    "step-1": "Trước khi tặng, có tất cả bao nhiêu bút?\nTìm thông tin còn thiếu trước, sau đó lấy kết quả đó để trả lời câu hỏi cuối.",
+    "step-1-checked": "Trước khi tặng, có tất cả bao nhiêu bút?\n40 bút",
+    "step-2": "Có 5 hộp, mỗi hộp 8 bút. Tặng đi 13 bút. Còn bao nhiêu?\nỞ bước trước, em đã chọn “40 bút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 5 hộp, mỗi hộp 8 bút. Tặng đi 13 bút. Còn bao nhiêu?\nCó 5 × 8 = 40 bút. Còn 40 − 13 = 27 bút.",
+    "solution": "Có 5 × 8 = 40 bút. Còn 40 − 13 = 27 bút."
+  },
+  "grade-3-measure-length:easy": {
+    "problem": "Đổi 6 cm sang mi-li-mét.",
+    "step-1": "Một xăng-ti-mét bằng mấy mi-li-mét?\nMi-li-mét là một đơn vị đo độ dài. 1 cm = 10 mm, 1 m = 100 cm.",
+    "step-1-checked": "Một xăng-ti-mét bằng mấy mi-li-mét?\n10 mm",
+    "step-2": "Đổi 6 cm sang mi-li-mét.\nỞ bước trước, em đã chọn “10 mm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đổi 6 cm sang mi-li-mét.\n60 mm.",
+    "solution": "60 mm."
+  },
+  "grade-3-measure-length:advanced": {
+    "problem": "Một sợi dây dài 1 m. Cắt 25 cm và 35 mm. Còn bao nhiêu mi-li-mét?",
+    "step-1": "Đoạn 25 cm đổi được bao nhiêu mi-li-mét?\nMi-li-mét là một đơn vị đo độ dài. 1 cm = 10 mm, 1 m = 100 cm.",
+    "step-1-checked": "Đoạn 25 cm đổi được bao nhiêu mi-li-mét?\n250 mm",
+    "step-2": "Một sợi dây dài 1 m. Cắt 25 cm và 35 mm. Còn bao nhiêu mi-li-mét?\nỞ bước trước, em đã chọn “250 mm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một sợi dây dài 1 m. Cắt 25 cm và 35 mm. Còn bao nhiêu mi-li-mét?\n1 m = 1.000 mm, 25 cm = 250 mm. Còn 1.000 − 250 − 35 = 715 mm.",
+    "solution": "1 m = 1.000 mm, 25 cm = 250 mm. Còn 1.000 − 250 − 35 = 715 mm."
+  },
+  "grade-3-measure-units:easy": {
+    "problem": "Hai chai có 250 ml nước mỗi chai. Cả hai chai có bao nhiêu nước?",
+    "step-1": "Hai chai có cùng 250 ml. Có thể dùng phép tính nào?\nDùng g để đọc khối lượng vật nhẹ, ml để đọc lượng chất lỏng và °C để đọc nhiệt độ.",
+    "step-1-checked": "Hai chai có cùng 250 ml. Có thể dùng phép tính nào?\n250 × 2",
+    "step-2": "Hai chai có 250 ml nước mỗi chai. Cả hai chai có bao nhiêu nước?\nỞ bước trước, em đã chọn “250 × 2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai chai có 250 ml nước mỗi chai. Cả hai chai có bao nhiêu nước?\n500 ml.",
+    "solution": "500 ml."
+  },
+  "grade-3-measure-units:advanced": {
+    "problem": "Có 1 l nước. Rót 150 ml vào mỗi cốc trong 4 cốc. Còn bao nhiêu ml?",
+    "step-1": "Đã rót vào bốn cốc bao nhiêu nước?\nDùng g để đọc khối lượng vật nhẹ, ml để đọc lượng chất lỏng và °C để đọc nhiệt độ.",
+    "step-1-checked": "Đã rót vào bốn cốc bao nhiêu nước?\n600 ml",
+    "step-2": "Có 1 l nước. Rót 150 ml vào mỗi cốc trong 4 cốc. Còn bao nhiêu ml?\nỞ bước trước, em đã chọn “600 ml”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 1 l nước. Rót 150 ml vào mỗi cốc trong 4 cốc. Còn bao nhiêu ml?\nĐã rót 150 × 4 = 600 ml. Còn 1.000 − 600 = 400 ml.",
+    "solution": "Đã rót 150 × 4 = 600 ml. Còn 1.000 − 600 = 400 ml."
+  },
+  "grade-3-operations-1000-multiply:easy": {
+    "problem": "Tính 112 × 4.",
+    "step-1": "Nhân từ phải sang trái. Hàng đơn vị được mấy?\nNhân từ đơn vị sang chục rồi đến trăm. Nhớ chuyển phần đủ mười sang hàng tiếp theo.",
+    "step-1-checked": "Nhân từ phải sang trái. Hàng đơn vị được mấy?\n8",
+    "step-2": "Tính 112 × 4.\nỞ bước trước, em đã chọn “8”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 112 × 4.\nNhân lần lượt được 8 đơn vị, 4 chục và 4 trăm. Kết quả là 448.",
+    "solution": "Nhân lần lượt được 8 đơn vị, 4 chục và 4 trăm. Kết quả là 448."
+  },
+  "grade-3-operations-1000-multiply:advanced": {
+    "problem": "Một lớp chuẩn bị 3 thùng, mỗi thùng có 208 tờ giấy, rồi nhận thêm 76 tờ. Có bao nhiêu tờ?",
+    "step-1": "Ba thùng có bao nhiêu tờ giấy?\nNhân từ đơn vị sang chục rồi đến trăm. Nhớ chuyển phần đủ mười sang hàng tiếp theo.",
+    "step-1-checked": "Ba thùng có bao nhiêu tờ giấy?\n624 tờ",
+    "step-2": "Một lớp chuẩn bị 3 thùng, mỗi thùng có 208 tờ giấy, rồi nhận thêm 76 tờ. Có bao nhiêu tờ?\nỞ bước trước, em đã chọn “624 tờ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một lớp chuẩn bị 3 thùng, mỗi thùng có 208 tờ giấy, rồi nhận thêm 76 tờ. Có bao nhiêu tờ?\n208 × 3 = 624. Thêm 76 được 700 tờ.",
+    "solution": "208 × 3 = 624. Thêm 76 được 700 tờ."
+  },
+  "grade-3-operations-1000-divide:easy": {
+    "problem": "Tính 396 : 3.",
+    "step-1": "Chia lần lượt từ trái sang phải. Hàng trăm của thương là mấy?\nChia lần lượt từ trái sang phải. Mỗi lượt thực hiện chia, nhân, trừ rồi hạ chữ số tiếp theo.",
+    "step-1-checked": "Chia lần lượt từ trái sang phải. Hàng trăm của thương là mấy?\n1",
+    "step-2": "Tính 396 : 3.\nỞ bước trước, em đã chọn “1”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 396 : 3.\n396 : 3 = 132.",
+    "solution": "396 : 3 = 132."
+  },
+  "grade-3-operations-1000-divide:advanced": {
+    "problem": "Chia đều 846 bút cho 6 lớp. Một lớp dùng ngay 37 bút. Lớp đó còn bao nhiêu?",
+    "step-1": "Mỗi lớp nhận bao nhiêu bút khi chia đều?\nChia lần lượt từ trái sang phải. Mỗi lượt thực hiện chia, nhân, trừ rồi hạ chữ số tiếp theo.",
+    "step-1-checked": "Mỗi lớp nhận bao nhiêu bút khi chia đều?\n141 bút",
+    "step-2": "Chia đều 846 bút cho 6 lớp. Một lớp dùng ngay 37 bút. Lớp đó còn bao nhiêu?\nỞ bước trước, em đã chọn “141 bút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Chia đều 846 bút cho 6 lớp. Một lớp dùng ngay 37 bút. Lớp đó còn bao nhiêu?\n846 : 6 = 141. Còn 141 − 37 = 104 bút.",
+    "solution": "846 : 6 = 141. Còn 141 − 37 = 104 bút."
+  },
+  "grade-3-operations-1000-expression:easy": {
+    "problem": "Tính 10 + 4 × 5.",
+    "step-1": "Em tính phép nào trước?\nTính trong ngoặc trước. Với biểu thức không có ngoặc, làm nhân chia trước cộng trừ. Các phép cùng mức tính từ trái sang phải.",
+    "step-1-checked": "Em tính phép nào trước?\n4 × 5",
+    "step-2": "Tính 10 + 4 × 5.\nỞ bước trước, em đã chọn “4 × 5”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 10 + 4 × 5.\n4 × 5 = 20, rồi 10 + 20 = 30.",
+    "solution": "4 × 5 = 20, rồi 10 + 20 = 30."
+  },
+  "grade-3-operations-1000-expression:advanced": {
+    "problem": "Tính (72 − 24) : 6 + 3 × 7.",
+    "step-1": "Sau khi tính trong ngoặc, thương đầu tiên bằng mấy?\nTính trong ngoặc trước. Với biểu thức không có ngoặc, làm nhân chia trước cộng trừ. Các phép cùng mức tính từ trái sang phải.",
+    "step-1-checked": "Sau khi tính trong ngoặc, thương đầu tiên bằng mấy?\n8",
+    "step-2": "Tính (72 − 24) : 6 + 3 × 7.\nỞ bước trước, em đã chọn “8”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính (72 − 24) : 6 + 3 × 7.\nTrong ngoặc được 48. Tính 48 : 6 = 8 và 3 × 7 = 21 rồi cộng được 29.",
+    "solution": "Trong ngoặc được 48. Tính 48 : 6 = 8 và 3 × 7 = 21 rồi cộng được 29."
+  },
+  "grade-3-operations-1000-times:easy": {
+    "problem": "24 gấp 6 mấy lần?",
+    "step-1": "Muốn biết 24 gấp 6 mấy lần, em dùng phép gì?\nLấy số lớn chia cho số bé để biết số lớn gấp mấy lần.",
+    "step-1-checked": "Muốn biết 24 gấp 6 mấy lần, em dùng phép gì?\n24 : 6",
+    "step-2": "24 gấp 6 mấy lần?\nỞ bước trước, em đã chọn “24 : 6”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "24 gấp 6 mấy lần?\n24 : 6 = 4 lần.",
+    "solution": "24 : 6 = 4 lần."
+  },
+  "grade-3-operations-1000-times:advanced": {
+    "problem": "Có 72 bút xanh. Số bút đỏ bằng một phần sáu số bút xanh. Sau khi thêm 12 bút đỏ, số bút xanh gấp mấy lần bút đỏ?",
+    "step-1": "Sau khi thêm 12, có bao nhiêu bút đỏ?\nLấy số lớn chia cho số bé để biết số lớn gấp mấy lần.",
+    "step-1-checked": "Sau khi thêm 12, có bao nhiêu bút đỏ?\n24 bút",
+    "step-2": "Có 72 bút xanh. Số bút đỏ bằng một phần sáu số bút xanh. Sau khi thêm 12 bút đỏ, số bút xanh gấp mấy lần bút đỏ?\nỞ bước trước, em đã chọn “24 bút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 72 bút xanh. Số bút đỏ bằng một phần sáu số bút xanh. Sau khi thêm 12 bút đỏ, số bút xanh gấp mấy lần bút đỏ?\nBút đỏ có 72 : 6 + 12 = 24. Số bút xanh gấp 72 : 24 = 3 lần.",
+    "solution": "Bút đỏ có 72 : 6 + 12 = 24. Số bút xanh gấp 72 : 24 = 3 lần."
+  },
+  "grade-3-review-one-mixed:easy": {
+    "problem": "Cộng 2 m với 30 cm, kết quả bằng bao nhiêu xăng-ti-mét?",
+    "step-1": "Đổi 2 m sang xăng-ti-mét được bao nhiêu?\nKhi dùng hai số đo trong cùng một phép tính, đổi về cùng đơn vị trước.",
+    "step-1-checked": "Đổi 2 m sang xăng-ti-mét được bao nhiêu?\n200 cm",
+    "step-2": "Cộng 2 m với 30 cm, kết quả bằng bao nhiêu xăng-ti-mét?\nỞ bước trước, em đã chọn “200 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Cộng 2 m với 30 cm, kết quả bằng bao nhiêu xăng-ti-mét?\n200 + 30 = 230 cm.",
+    "solution": "200 + 30 = 230 cm."
+  },
+  "grade-3-review-one-mixed:advanced": {
+    "problem": "Có 4 đoạn dây, mỗi đoạn dài 1 m 25 cm. Nối các đoạn không chồng lên nhau. Tính tổng độ dài theo cm.",
+    "step-1": "Mỗi đoạn dây dài bao nhiêu xăng-ti-mét?\nKhi dùng hai số đo trong cùng một phép tính, đổi về cùng đơn vị trước.",
+    "step-1-checked": "Mỗi đoạn dây dài bao nhiêu xăng-ti-mét?\n125 cm",
+    "step-2": "Có 4 đoạn dây, mỗi đoạn dài 1 m 25 cm. Nối các đoạn không chồng lên nhau. Tính tổng độ dài theo cm.\nỞ bước trước, em đã chọn “125 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 4 đoạn dây, mỗi đoạn dài 1 m 25 cm. Nối các đoạn không chồng lên nhau. Tính tổng độ dài theo cm.\nMỗi đoạn dài 125 cm. Tổng 125 × 4 = 500 cm.",
+    "solution": "Mỗi đoạn dài 125 cm. Tổng 125 × 4 = 500 cm."
+  },
+  "grade-3-number-10000-place:easy": {
+    "problem": "Sắp xếp 4.520 và 4.502 từ bé đến lớn.",
+    "step-1": "Hàng đầu tiên khác nhau khi so từ trái sang phải là hàng nào?\nXem lần lượt hàng nghìn, trăm, chục rồi đơn vị. Khi so sánh, hàng đầu tiên khác nhau quyết định kết quả.",
+    "step-1-checked": "Hàng đầu tiên khác nhau khi so từ trái sang phải là hàng nào?\nHàng chục",
+    "step-2": "Sắp xếp 4.520 và 4.502 từ bé đến lớn.\nỞ bước trước, em đã chọn “Hàng chục”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Sắp xếp 4.520 và 4.502 từ bé đến lớn.\n4.502 < 4.520.",
+    "solution": "4.502 < 4.520."
+  },
+  "grade-3-number-10000-place:advanced": {
+    "problem": "Dùng 0, 2, 5, 8 đúng một lần. Lập số có bốn chữ số bé nhất lớn hơn 5.000.",
+    "step-1": "Chữ số hàng nghìn nhỏ nhất thỏa đề là mấy?\nXem lần lượt hàng nghìn, trăm, chục rồi đơn vị. Khi so sánh, hàng đầu tiên khác nhau quyết định kết quả.",
+    "step-1-checked": "Chữ số hàng nghìn nhỏ nhất thỏa đề là mấy?\n5",
+    "step-2": "Dùng 0, 2, 5, 8 đúng một lần. Lập số có bốn chữ số bé nhất lớn hơn 5.000.\nỞ bước trước, em đã chọn “5”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Dùng 0, 2, 5, 8 đúng một lần. Lập số có bốn chữ số bé nhất lớn hơn 5.000.\nChọn 5 ở hàng nghìn, rồi xếp 0, 2, 8 tăng dần, được 5.028.",
+    "solution": "Chọn 5 ở hàng nghìn, rồi xếp 0, 2, 8 tăng dần, được 5.028."
+  },
+  "grade-3-number-10000-round:easy": {
+    "problem": "Làm tròn 3.476 đến hàng trăm.",
+    "step-1": "Hàng chục của 3.476 là số mấy?\nĐể làm tròn đến hàng trăm, nhìn hàng chục. Với chữ số La Mã đã học, IV chỉ 4 và IX chỉ 9.",
+    "step-1-checked": "Hàng chục của 3.476 là số mấy?\n7",
+    "step-2": "Làm tròn 3.476 đến hàng trăm.\nỞ bước trước, em đã chọn “7”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Làm tròn 3.476 đến hàng trăm.\n3.500, vì hàng chục là 7.",
+    "solution": "3.500, vì hàng chục là 7."
+  },
+  "grade-3-number-10000-round:advanced": {
+    "problem": "Số 4.965 làm tròn đến hàng trăm bằng bao nhiêu? Viết số 14 bằng chữ số La Mã.",
+    "step-1": "Làm tròn 4.965 đến hàng trăm. Kết quả là bao nhiêu?\nĐể làm tròn đến hàng trăm, nhìn hàng chục. Với chữ số La Mã đã học, IV chỉ 4 và IX chỉ 9.",
+    "step-1-checked": "Làm tròn 4.965 đến hàng trăm. Kết quả là bao nhiêu?\n5.000",
+    "step-2": "Số 4.965 làm tròn đến hàng trăm bằng bao nhiêu? Viết số 14 bằng chữ số La Mã.\nỞ bước trước, em đã chọn “5.000”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Số 4.965 làm tròn đến hàng trăm bằng bao nhiêu? Viết số 14 bằng chữ số La Mã.\nHàng chục là 6 nên làm tròn đến 5.000. Mười là X, bốn là IV, nên được XIV.",
+    "solution": "Hàng chục là 6 nên làm tròn đến 5.000. Mười là X, bốn là IV, nên được XIV."
+  },
+  "grade-3-area-perimeter:easy": {
+    "problem": "Tam giác có ba cạnh dài 4 cm, 5 cm và 6 cm. Chu vi bằng bao nhiêu?",
+    "step-1": "Em tính chu vi tam giác bằng cách nào?\nChu vi là độ dài đường bao quanh hình. Cộng độ dài tất cả các cạnh.",
+    "step-1-checked": "Em tính chu vi tam giác bằng cách nào?\nCộng cả ba cạnh",
+    "step-2": "Tam giác có ba cạnh dài 4 cm, 5 cm và 6 cm. Chu vi bằng bao nhiêu?\nỞ bước trước, em đã chọn “Cộng cả ba cạnh”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tam giác có ba cạnh dài 4 cm, 5 cm và 6 cm. Chu vi bằng bao nhiêu?\n4 + 5 + 6 = 15 cm.",
+    "solution": "4 + 5 + 6 = 15 cm."
+  },
+  "grade-3-area-perimeter:advanced": {
+    "problem": "Một hình chữ nhật dài 12 cm, rộng 7 cm. Một hình vuông cạnh 9 cm. Hình nào có chu vi lớn hơn và hơn bao nhiêu?",
+    "step-1": "Chu vi hình chữ nhật bằng bao nhiêu?\nChu vi là độ dài đường bao quanh hình. Cộng độ dài tất cả các cạnh.",
+    "step-1-checked": "Chu vi hình chữ nhật bằng bao nhiêu?\n38 cm",
+    "step-2": "Một hình chữ nhật dài 12 cm, rộng 7 cm. Một hình vuông cạnh 9 cm. Hình nào có chu vi lớn hơn và hơn bao nhiêu?\nỞ bước trước, em đã chọn “38 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một hình chữ nhật dài 12 cm, rộng 7 cm. Một hình vuông cạnh 9 cm. Hình nào có chu vi lớn hơn và hơn bao nhiêu?\nChu vi hình chữ nhật là 38 cm, hình vuông là 36 cm. Hình chữ nhật hơn 2 cm.",
+    "solution": "Chu vi hình chữ nhật là 38 cm, hình vuông là 36 cm. Hình chữ nhật hơn 2 cm."
+  },
+  "grade-3-area-square-unit:easy": {
+    "problem": "Một hình phủ vừa 9 ô vuông cạnh 1 cm. Diện tích của hình là bao nhiêu?",
+    "step-1": "Mỗi ô vuông cạnh 1 cm có diện tích bao nhiêu?\nDiện tích cho biết phần mặt hình chiếm chỗ. Một ô vuông có cạnh 1 cm có diện tích 1 cm².",
+    "step-1-checked": "Mỗi ô vuông cạnh 1 cm có diện tích bao nhiêu?\n1 cm²",
+    "step-2": "Một hình phủ vừa 9 ô vuông cạnh 1 cm. Diện tích của hình là bao nhiêu?\nỞ bước trước, em đã chọn “1 cm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một hình phủ vừa 9 ô vuông cạnh 1 cm. Diện tích của hình là bao nhiêu?\n9 cm².",
+    "solution": "9 cm²."
+  },
+  "grade-3-area-square-unit:advanced": {
+    "problem": "Một hình phủ 4 hàng, mỗi hàng 5 ô vuông cạnh 1 cm. Bỏ 3 ô. Phần còn lại có diện tích bao nhiêu?",
+    "step-1": "Trước khi bỏ 3 ô, hình phủ bao nhiêu ô?\nDiện tích cho biết phần mặt hình chiếm chỗ. Một ô vuông có cạnh 1 cm có diện tích 1 cm².",
+    "step-1-checked": "Trước khi bỏ 3 ô, hình phủ bao nhiêu ô?\n20 ô",
+    "step-2": "Một hình phủ 4 hàng, mỗi hàng 5 ô vuông cạnh 1 cm. Bỏ 3 ô. Phần còn lại có diện tích bao nhiêu?\nỞ bước trước, em đã chọn “20 ô”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một hình phủ 4 hàng, mỗi hàng 5 ô vuông cạnh 1 cm. Bỏ 3 ô. Phần còn lại có diện tích bao nhiêu?\nBan đầu 4 × 5 = 20 ô. Còn 17 ô cạnh 1 cm, tức 17 cm².",
+    "solution": "Ban đầu 4 × 5 = 20 ô. Còn 17 ô cạnh 1 cm, tức 17 cm²."
+  },
+  "grade-3-area-rectangle:easy": {
+    "problem": "Hình chữ nhật dài 6 cm và rộng 3 cm. Tính diện tích.",
+    "step-1": "Em tính diện tích bằng phép nào?\nHình chữ nhật được xếp thành các hàng ô đều nhau. Lấy chiều dài nhân chiều rộng khi cả hai số đo cùng đơn vị.",
+    "step-1-checked": "Em tính diện tích bằng phép nào?\n6 × 3",
+    "step-2": "Hình chữ nhật dài 6 cm và rộng 3 cm. Tính diện tích.\nỞ bước trước, em đã chọn “6 × 3”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình chữ nhật dài 6 cm và rộng 3 cm. Tính diện tích.\n6 × 3 = 18 cm².",
+    "solution": "6 × 3 = 18 cm²."
+  },
+  "grade-3-area-rectangle:advanced": {
+    "problem": "Tấm bìa hình chữ nhật dài 15 cm, rộng 8 cm. Cắt khỏi tấm bìa một hình vuông cạnh 3 cm. Còn diện tích bao nhiêu?",
+    "step-1": "Phần hình vuông cắt đi có diện tích bao nhiêu?\nHình chữ nhật được xếp thành các hàng ô đều nhau. Lấy chiều dài nhân chiều rộng khi cả hai số đo cùng đơn vị.",
+    "step-1-checked": "Phần hình vuông cắt đi có diện tích bao nhiêu?\n9 cm²",
+    "step-2": "Tấm bìa hình chữ nhật dài 15 cm, rộng 8 cm. Cắt khỏi tấm bìa một hình vuông cạnh 3 cm. Còn diện tích bao nhiêu?\nỞ bước trước, em đã chọn “9 cm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tấm bìa hình chữ nhật dài 15 cm, rộng 8 cm. Cắt khỏi tấm bìa một hình vuông cạnh 3 cm. Còn diện tích bao nhiêu?\nTấm bìa có 15 × 8 = 120 cm². Cắt đi 9 cm² nên còn 111 cm².",
+    "solution": "Tấm bìa có 15 × 8 = 120 cm². Cắt đi 9 cm² nên còn 111 cm²."
+  },
+  "grade-3-area-square:easy": {
+    "problem": "Hình vuông cạnh 4 cm có diện tích bao nhiêu?",
+    "step-1": "Em tính diện tích từ độ dài cạnh bằng phép nào?\nHình vuông có số hàng ô bằng số ô trong mỗi hàng. Lấy độ dài một cạnh nhân với chính nó.",
+    "step-1-checked": "Em tính diện tích từ độ dài cạnh bằng phép nào?\n4 × 4",
+    "step-2": "Hình vuông cạnh 4 cm có diện tích bao nhiêu?\nỞ bước trước, em đã chọn “4 × 4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình vuông cạnh 4 cm có diện tích bao nhiêu?\n4 × 4 = 16 cm².",
+    "solution": "4 × 4 = 16 cm²."
+  },
+  "grade-3-area-square:advanced": {
+    "problem": "Hai tấm bìa vuông cạnh 6 cm và 4 cm ghép không chồng. Tính tổng diện tích và hiệu diện tích của chúng.",
+    "step-1": "Hai hình vuông có diện tích lần lượt là bao nhiêu?\nHình vuông có số hàng ô bằng số ô trong mỗi hàng. Lấy độ dài một cạnh nhân với chính nó.",
+    "step-1-checked": "Hai hình vuông có diện tích lần lượt là bao nhiêu?\n36 cm² và 16 cm²",
+    "step-2": "Hai tấm bìa vuông cạnh 6 cm và 4 cm ghép không chồng. Tính tổng diện tích và hiệu diện tích của chúng.\nỞ bước trước, em đã chọn “36 cm² và 16 cm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai tấm bìa vuông cạnh 6 cm và 4 cm ghép không chồng. Tính tổng diện tích và hiệu diện tích của chúng.\nHai diện tích là 36 cm² và 16 cm². Tổng 52 cm², hiệu 20 cm².",
+    "solution": "Hai diện tích là 36 cm² và 16 cm². Tổng 52 cm², hiệu 20 cm²."
+  },
+  "grade-3-area-apply:easy": {
+    "problem": "Vườn dài 8 m và rộng 3 m. Muốn trồng cỏ kín vườn, em cần tính gì?",
+    "step-1": "Khi phủ cỏ kín vườn, cần đo phần nào?\nMuốn tính hàng rào quanh vườn thì tính chu vi. Muốn biết phần đất trồng chiếm bao nhiêu thì tính diện tích.",
+    "step-1-checked": "Khi phủ cỏ kín vườn, cần đo phần nào?\nPhần mặt vườn",
+    "step-2": "Vườn dài 8 m và rộng 3 m. Muốn trồng cỏ kín vườn, em cần tính gì?\nỞ bước trước, em đã chọn “Phần mặt vườn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Vườn dài 8 m và rộng 3 m. Muốn trồng cỏ kín vườn, em cần tính gì?\nTính diện tích: 8 × 3 = 24 m².",
+    "solution": "Tính diện tích: 8 × 3 = 24 m²."
+  },
+  "grade-3-area-apply:advanced": {
+    "problem": "Vườn dài 10 m, rộng 6 m, chừa cổng rộng 2 m. Cần bao nhiêu mét hàng rào và bao nhiêu mét vuông cỏ để phủ cả vườn?",
+    "step-1": "Trước khi chừa cổng, chu vi vườn là bao nhiêu?\nMuốn tính hàng rào quanh vườn thì tính chu vi. Muốn biết phần đất trồng chiếm bao nhiêu thì tính diện tích.",
+    "step-1-checked": "Trước khi chừa cổng, chu vi vườn là bao nhiêu?\n32 m",
+    "step-2": "Vườn dài 10 m, rộng 6 m, chừa cổng rộng 2 m. Cần bao nhiêu mét hàng rào và bao nhiêu mét vuông cỏ để phủ cả vườn?\nỞ bước trước, em đã chọn “32 m”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Vườn dài 10 m, rộng 6 m, chừa cổng rộng 2 m. Cần bao nhiêu mét hàng rào và bao nhiêu mét vuông cỏ để phủ cả vườn?\nChu vi là 32 m. Rào 32 − 2 = 30 m. Diện tích trồng cỏ là 60 m².",
+    "solution": "Chu vi là 32 m. Rào 32 − 2 = 30 m. Diện tích trồng cỏ là 60 m²."
+  },
+  "grade-3-operations-10000-add-subtract:easy": {
+    "problem": "Tính 2.806 + 1.719.",
+    "step-1": "Ở hàng đơn vị, 6 + 9 cho kết quả nào?\nĐặt các chữ số cùng hàng thẳng cột. Tính từ hàng đơn vị và chuyển nhớ sang hàng liền kề.",
+    "step-1-checked": "Ở hàng đơn vị, 6 + 9 cho kết quả nào?\nViết 5, nhớ 1 chục",
+    "step-2": "Tính 2.806 + 1.719.\nỞ bước trước, em đã chọn “Viết 5, nhớ 1 chục”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 2.806 + 1.719.\n4.525.",
+    "solution": "4.525."
+  },
+  "grade-3-operations-10000-add-subtract:advanced": {
+    "problem": "Kho có 6.840 quyển, nhập 1.275 quyển rồi xuất 2.648 quyển. Còn bao nhiêu?",
+    "step-1": "Sau khi nhập, kho có bao nhiêu quyển?\nĐặt các chữ số cùng hàng thẳng cột. Tính từ hàng đơn vị và chuyển nhớ sang hàng liền kề.",
+    "step-1-checked": "Sau khi nhập, kho có bao nhiêu quyển?\n8.115 quyển",
+    "step-2": "Kho có 6.840 quyển, nhập 1.275 quyển rồi xuất 2.648 quyển. Còn bao nhiêu?\nỞ bước trước, em đã chọn “8.115 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Kho có 6.840 quyển, nhập 1.275 quyển rồi xuất 2.648 quyển. Còn bao nhiêu?\n6.840 + 1.275 = 8.115 rồi 8.115 − 2.648 = 5.467 quyển.",
+    "solution": "6.840 + 1.275 = 8.115 rồi 8.115 − 2.648 = 5.467 quyển."
+  },
+  "grade-3-operations-10000-multiply-divide:easy": {
+    "problem": "Tính 8.484 : 4.",
+    "step-1": "Bắt đầu chia từ trái, 8 nghìn chia 4 bằng mấy nghìn?\nKhi nhân, tính từ phải sang trái. Khi chia, bắt đầu ở bên trái rồi hạ từng chữ số xuống.",
+    "step-1-checked": "Bắt đầu chia từ trái, 8 nghìn chia 4 bằng mấy nghìn?\n2 nghìn",
+    "step-2": "Tính 8.484 : 4.\nỞ bước trước, em đã chọn “2 nghìn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 8.484 : 4.\n2.121.",
+    "solution": "2.121."
+  },
+  "grade-3-operations-10000-multiply-divide:advanced": {
+    "problem": "Có 3 kiện, mỗi kiện 1.260 tờ giấy. Chia đều tổng số giấy vào 5 nhóm. Mỗi nhóm được bao nhiêu?",
+    "step-1": "Tổng ba kiện có bao nhiêu tờ giấy?\nKhi nhân, tính từ phải sang trái. Khi chia, bắt đầu ở bên trái rồi hạ từng chữ số xuống.",
+    "step-1-checked": "Tổng ba kiện có bao nhiêu tờ giấy?\n3.780 tờ",
+    "step-2": "Có 3 kiện, mỗi kiện 1.260 tờ giấy. Chia đều tổng số giấy vào 5 nhóm. Mỗi nhóm được bao nhiêu?\nỞ bước trước, em đã chọn “3.780 tờ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 3 kiện, mỗi kiện 1.260 tờ giấy. Chia đều tổng số giấy vào 5 nhóm. Mỗi nhóm được bao nhiêu?\n1.260 × 3 = 3.780. Mỗi nhóm nhận 3.780 : 5 = 756 tờ.",
+    "solution": "1.260 × 3 = 3.780. Mỗi nhóm nhận 3.780 : 5 = 756 tờ."
+  },
+  "grade-3-number-100000-place:easy": {
+    "problem": "Chữ số 5 trong 54.037 biểu thị bao nhiêu?",
+    "step-1": "Chữ số 5 đứng ở hàng nào?\nDựa vào giá trị từng hàng để đọc, viết và phân tích số.",
+    "step-1-checked": "Chữ số 5 đứng ở hàng nào?\nHàng chục nghìn",
+    "step-2": "Chữ số 5 trong 54.037 biểu thị bao nhiêu?\nỞ bước trước, em đã chọn “Hàng chục nghìn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Chữ số 5 trong 54.037 biểu thị bao nhiêu?\n50.000.",
+    "solution": "50.000."
+  },
+  "grade-3-number-100000-place:advanced": {
+    "problem": "Dùng 0, 2, 4, 6, 8 đúng một lần để lập số lớn nhất và bé nhất có năm chữ số.",
+    "step-1": "Để được số bé nhất, đặt chữ số nào ở đầu?\nDựa vào giá trị từng hàng để đọc, viết và phân tích số.",
+    "step-1-checked": "Để được số bé nhất, đặt chữ số nào ở đầu?\n2",
+    "step-2": "Dùng 0, 2, 4, 6, 8 đúng một lần để lập số lớn nhất và bé nhất có năm chữ số.\nỞ bước trước, em đã chọn “2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Dùng 0, 2, 4, 6, 8 đúng một lần để lập số lớn nhất và bé nhất có năm chữ số.\nLớn nhất là 86.420. Bé nhất là 20.468 vì chữ số đầu không thể là 0.",
+    "solution": "Lớn nhất là 86.420. Bé nhất là 20.468 vì chữ số đầu không thể là 0."
+  },
+  "grade-3-number-100000-round:easy": {
+    "problem": "Làm tròn 26.780 đến hàng nghìn.",
+    "step-1": "Để làm tròn đến hàng nghìn, kiểm tra chữ số nào?\nĐể làm tròn đến hàng nghìn, xem chữ số hàng trăm. Từ 5 trở lên thì tăng hàng nghìn lên một.",
+    "step-1-checked": "Để làm tròn đến hàng nghìn, kiểm tra chữ số nào?\n7 ở hàng trăm",
+    "step-2": "Làm tròn 26.780 đến hàng nghìn.\nỞ bước trước, em đã chọn “7 ở hàng trăm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Làm tròn 26.780 đến hàng nghìn.\n27.000.",
+    "solution": "27.000."
+  },
+  "grade-3-number-100000-round:advanced": {
+    "problem": "Làm tròn 95.481 đến hàng nghìn và đến hàng chục nghìn. Hai kết quả có giống nhau không?",
+    "step-1": "Làm tròn đến hàng nghìn trước. Em được kết quả nào?\nĐể làm tròn đến hàng nghìn, xem chữ số hàng trăm. Từ 5 trở lên thì tăng hàng nghìn lên một.",
+    "step-1-checked": "Làm tròn đến hàng nghìn trước. Em được kết quả nào?\n95.000",
+    "step-2": "Làm tròn 95.481 đến hàng nghìn và đến hàng chục nghìn. Hai kết quả có giống nhau không?\nỞ bước trước, em đã chọn “95.000”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Làm tròn 95.481 đến hàng nghìn và đến hàng chục nghìn. Hai kết quả có giống nhau không?\nHàng trăm là 4 nên được 95.000. Hàng nghìn là 5 nên được 100.000. Hai kết quả khác nhau.",
+    "solution": "Hàng trăm là 4 nên được 95.000. Hàng nghìn là 5 nên được 100.000. Hai kết quả khác nhau."
+  },
+  "grade-3-add-subtract-100000-add:easy": {
+    "problem": "Tính 32.785 + 14.218.",
+    "step-1": "Ở hàng đơn vị, 5 + 8 cho kết quả nào?\nCộng từ hàng đơn vị. Nếu tổng ở một hàng có hai chữ số, viết chữ số đơn vị và nhớ một sang hàng kế tiếp.",
+    "step-1-checked": "Ở hàng đơn vị, 5 + 8 cho kết quả nào?\nViết 3, nhớ 1 chục",
+    "step-2": "Tính 32.785 + 14.218.\nỞ bước trước, em đã chọn “Viết 3, nhớ 1 chục”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 32.785 + 14.218.\n47.003.",
+    "solution": "47.003."
+  },
+  "grade-3-add-subtract-100000-add:advanced": {
+    "problem": "Hai trường có 24.865 và 28.746 quyển sách. Sau đó nhận thêm 13.509 quyển. Tính tổng.",
+    "step-1": "Hai trường ban đầu có tất cả bao nhiêu sách?\nCộng từ hàng đơn vị. Nếu tổng ở một hàng có hai chữ số, viết chữ số đơn vị và nhớ một sang hàng kế tiếp.",
+    "step-1-checked": "Hai trường ban đầu có tất cả bao nhiêu sách?\n53.611 quyển",
+    "step-2": "Hai trường có 24.865 và 28.746 quyển sách. Sau đó nhận thêm 13.509 quyển. Tính tổng.\nỞ bước trước, em đã chọn “53.611 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai trường có 24.865 và 28.746 quyển sách. Sau đó nhận thêm 13.509 quyển. Tính tổng.\n24.865 + 28.746 = 53.611 rồi cộng 13.509 được 67.120 quyển.",
+    "solution": "24.865 + 28.746 = 53.611 rồi cộng 13.509 được 67.120 quyển."
+  },
+  "grade-3-add-subtract-100000-subtract:easy": {
+    "problem": "Tính 46.210 − 12.804.",
+    "step-1": "Hàng đơn vị có cần đổi một chục không?\nTrừ từng hàng từ phải qua trái. Khi đổi một đơn vị của hàng bên trái, hàng hiện tại có thêm mười đơn vị.",
+    "step-1-checked": "Hàng đơn vị có cần đổi một chục không?\nCó, vì 0 bé hơn 4",
+    "step-2": "Tính 46.210 − 12.804.\nỞ bước trước, em đã chọn “Có, vì 0 bé hơn 4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 46.210 − 12.804.\n33.406.",
+    "solution": "33.406."
+  },
+  "grade-3-add-subtract-100000-subtract:advanced": {
+    "problem": "Kho có 90.000 viên gạch. Giao 24.365 viên sáng và 18.478 viên chiều. Còn bao nhiêu?",
+    "step-1": "Tổng số gạch giao trong hai buổi là bao nhiêu?\nTrừ từng hàng từ phải qua trái. Khi đổi một đơn vị của hàng bên trái, hàng hiện tại có thêm mười đơn vị.",
+    "step-1-checked": "Tổng số gạch giao trong hai buổi là bao nhiêu?\n42.843 viên",
+    "step-2": "Kho có 90.000 viên gạch. Giao 24.365 viên sáng và 18.478 viên chiều. Còn bao nhiêu?\nỞ bước trước, em đã chọn “42.843 viên”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Kho có 90.000 viên gạch. Giao 24.365 viên sáng và 18.478 viên chiều. Còn bao nhiêu?\nTổng đã giao là 42.843 viên. Còn 90.000 − 42.843 = 47.157 viên.",
+    "solution": "Tổng đã giao là 42.843 viên. Còn 90.000 − 42.843 = 47.157 viên."
+  },
+  "grade-3-calendar-money-clock:easy": {
+    "problem": "Từ 8 giờ 10 đến 8 giờ 35 là bao nhiêu phút?",
+    "step-1": "Hai mốc đều nằm trong cùng giờ. Em tính thế nào?\nMỗi khoảng giữa hai số trên đồng hồ ứng với 5 phút. Đọc lịch để biết thứ, ngày, tháng và số ngày trong tháng.",
+    "step-1-checked": "Hai mốc đều nằm trong cùng giờ. Em tính thế nào?\n35 − 10",
+    "step-2": "Từ 8 giờ 10 đến 8 giờ 35 là bao nhiêu phút?\nỞ bước trước, em đã chọn “35 − 10”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Từ 8 giờ 10 đến 8 giờ 35 là bao nhiêu phút?\n25 phút.",
+    "solution": "25 phút."
+  },
+  "grade-3-calendar-money-clock:advanced": {
+    "problem": "Một buổi học bắt đầu lúc 8 giờ 45 phút, kéo dài 40 phút, sau đó nghỉ 10 phút. Nghỉ xong lúc mấy giờ?",
+    "step-1": "Buổi học kết thúc lúc mấy giờ?\nMỗi khoảng giữa hai số trên đồng hồ ứng với 5 phút. Đọc lịch để biết thứ, ngày, tháng và số ngày trong tháng.",
+    "step-1-checked": "Buổi học kết thúc lúc mấy giờ?\n9 giờ 25 phút",
+    "step-2": "Một buổi học bắt đầu lúc 8 giờ 45 phút, kéo dài 40 phút, sau đó nghỉ 10 phút. Nghỉ xong lúc mấy giờ?\nỞ bước trước, em đã chọn “9 giờ 25 phút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một buổi học bắt đầu lúc 8 giờ 45 phút, kéo dài 40 phút, sau đó nghỉ 10 phút. Nghỉ xong lúc mấy giờ?\nHọc xong lúc 9 giờ 25 phút. Nghỉ xong lúc 9 giờ 35 phút.",
+    "solution": "Học xong lúc 9 giờ 25 phút. Nghỉ xong lúc 9 giờ 35 phút."
+  },
+  "grade-3-calendar-money-money:easy": {
+    "problem": "Mua đồ hết 11.000 đồng và đưa 20.000 đồng. Nhận lại bao nhiêu?",
+    "step-1": "Em tính tiền thừa thế nào?\nCộng giá các món để tìm tổng tiền. Lấy số tiền đưa trừ tổng tiền để tính tiền trả lại.",
+    "step-1-checked": "Em tính tiền thừa thế nào?\n20.000 − 11.000",
+    "step-2": "Mua đồ hết 11.000 đồng và đưa 20.000 đồng. Nhận lại bao nhiêu?\nỞ bước trước, em đã chọn “20.000 − 11.000”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mua đồ hết 11.000 đồng và đưa 20.000 đồng. Nhận lại bao nhiêu?\n9.000 đồng.",
+    "solution": "9.000 đồng."
+  },
+  "grade-3-calendar-money-money:advanced": {
+    "problem": "Mua 3 quyển vở giá 8.000 đồng mỗi quyển và 1 bút giá 6.000 đồng. Đưa 50.000 đồng. Nhận lại bao nhiêu?",
+    "step-1": "Tổng tiền vở và bút là bao nhiêu?\nCộng giá các món để tìm tổng tiền. Lấy số tiền đưa trừ tổng tiền để tính tiền trả lại.",
+    "step-1-checked": "Tổng tiền vở và bút là bao nhiêu?\n30.000 đồng",
+    "step-2": "Mua 3 quyển vở giá 8.000 đồng mỗi quyển và 1 bút giá 6.000 đồng. Đưa 50.000 đồng. Nhận lại bao nhiêu?\nỞ bước trước, em đã chọn “30.000 đồng”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mua 3 quyển vở giá 8.000 đồng mỗi quyển và 1 bút giá 6.000 đồng. Đưa 50.000 đồng. Nhận lại bao nhiêu?\nTổng giá là 8.000 × 3 + 6.000 = 30.000 đồng. Nhận lại 20.000 đồng.",
+    "solution": "Tổng giá là 8.000 × 3 + 6.000 = 30.000 đồng. Nhận lại 20.000 đồng."
+  },
+  "grade-3-multiply-divide-100000-multiply:easy": {
+    "problem": "Tính 21.305 × 3.",
+    "step-1": "Ở hàng chục, chữ số nào được nhân với 3?\nNhân từng hàng từ phải sang trái. Ước lượng trước để xem kết quả có hợp lý không.",
+    "step-1-checked": "Ở hàng chục, chữ số nào được nhân với 3?\n0",
+    "step-2": "Tính 21.305 × 3.\nỞ bước trước, em đã chọn “0”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 21.305 × 3.\n63.915.",
+    "solution": "63.915."
+  },
+  "grade-3-multiply-divide-100000-multiply:advanced": {
+    "problem": "Một nhà in in 12.403 tờ mỗi ngày trong 4 ngày rồi in thêm 1.250 tờ. Tính tổng số tờ.",
+    "step-1": "Số tờ in trong 4 ngày là bao nhiêu?\nNhân từng hàng từ phải sang trái. Ước lượng trước để xem kết quả có hợp lý không.",
+    "step-1-checked": "Số tờ in trong 4 ngày là bao nhiêu?\n49.612 tờ",
+    "step-2": "Một nhà in in 12.403 tờ mỗi ngày trong 4 ngày rồi in thêm 1.250 tờ. Tính tổng số tờ.\nỞ bước trước, em đã chọn “49.612 tờ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một nhà in in 12.403 tờ mỗi ngày trong 4 ngày rồi in thêm 1.250 tờ. Tính tổng số tờ.\n12.403 × 4 = 49.612. Thêm 1.250 được 50.862 tờ.",
+    "solution": "12.403 × 4 = 49.612. Thêm 1.250 được 50.862 tờ."
+  },
+  "grade-3-multiply-divide-100000-divide:easy": {
+    "problem": "Tính 64.008 : 8.",
+    "step-1": "64 nghìn chia 8 được mấy nghìn?\nChia từ hàng cao nhất. Viết 0 vào thương nếu chữ số vừa hạ xuống chưa đủ chia sau khi thương đã bắt đầu.",
+    "step-1-checked": "64 nghìn chia 8 được mấy nghìn?\n8 nghìn",
+    "step-2": "Tính 64.008 : 8.\nỞ bước trước, em đã chọn “8 nghìn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 64.008 : 8.\n8.001.",
+    "solution": "8.001."
+  },
+  "grade-3-multiply-divide-100000-divide:advanced": {
+    "problem": "Chia đều 72.036 nhãn cho 6 cửa hàng. Mỗi cửa hàng bán 2.500 nhãn. Còn bao nhiêu nhãn mỗi cửa hàng?",
+    "step-1": "Mỗi cửa hàng được chia bao nhiêu nhãn?\nChia từ hàng cao nhất. Viết 0 vào thương nếu chữ số vừa hạ xuống chưa đủ chia sau khi thương đã bắt đầu.",
+    "step-1-checked": "Mỗi cửa hàng được chia bao nhiêu nhãn?\n12.006 nhãn",
+    "step-2": "Chia đều 72.036 nhãn cho 6 cửa hàng. Mỗi cửa hàng bán 2.500 nhãn. Còn bao nhiêu nhãn mỗi cửa hàng?\nỞ bước trước, em đã chọn “12.006 nhãn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Chia đều 72.036 nhãn cho 6 cửa hàng. Mỗi cửa hàng bán 2.500 nhãn. Còn bao nhiêu nhãn mỗi cửa hàng?\nMỗi nơi nhận 72.036 : 6 = 12.006. Còn 9.506 nhãn.",
+    "solution": "Mỗi nơi nhận 72.036 : 6 = 12.006. Còn 9.506 nhãn."
+  },
+  "grade-3-data-table:easy": {
+    "problem": "Thứ Hai đọc 8 trang, thứ Ba đọc 11 trang. Thứ Ba nhiều hơn mấy trang?",
+    "step-1": "Để tìm phần nhiều hơn, em dùng phép nào?\nGhi kết quả đếm theo từng nhóm. Đọc tên hàng và tên cột trước khi lấy số từ bảng.",
+    "step-1-checked": "Để tìm phần nhiều hơn, em dùng phép nào?\n11 − 8",
+    "step-2": "Thứ Hai đọc 8 trang, thứ Ba đọc 11 trang. Thứ Ba nhiều hơn mấy trang?\nỞ bước trước, em đã chọn “11 − 8”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Thứ Hai đọc 8 trang, thứ Ba đọc 11 trang. Thứ Ba nhiều hơn mấy trang?\n11 − 8 = 3 trang.",
+    "solution": "11 − 8 = 3 trang."
+  },
+  "grade-3-data-table:advanced": {
+    "problem": "Bảng ghi tổ A đọc 12 sách, B đọc 9, C đọc 15. Tính tổng và mức chênh giữa tổ đọc nhiều nhất và ít nhất.",
+    "step-1": "Tổ nào đọc nhiều nhất và tổ nào đọc ít nhất?\nGhi kết quả đếm theo từng nhóm. Đọc tên hàng và tên cột trước khi lấy số từ bảng.",
+    "step-1-checked": "Tổ nào đọc nhiều nhất và tổ nào đọc ít nhất?\nC nhiều nhất, B ít nhất",
+    "step-2": "Bảng ghi tổ A đọc 12 sách, B đọc 9, C đọc 15. Tính tổng và mức chênh giữa tổ đọc nhiều nhất và ít nhất.\nỞ bước trước, em đã chọn “C nhiều nhất, B ít nhất”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Bảng ghi tổ A đọc 12 sách, B đọc 9, C đọc 15. Tính tổng và mức chênh giữa tổ đọc nhiều nhất và ít nhất.\nTổng 12 + 9 + 15 = 36 sách. C nhiều nhất, B ít nhất. Chênh 15 − 9 = 6 sách.",
+    "solution": "Tổng 12 + 9 + 15 = 36 sách. C nhiều nhất, B ít nhất. Chênh 15 − 9 = 6 sách."
+  },
+  "grade-3-data-chance:easy": {
+    "problem": "Một hộp có bóng đỏ và bóng xanh. Khi lấy một quả, có thể thấy những màu nào?",
+    "step-1": "Có màu nào ngoài đỏ và xanh trong hộp theo đề?\nLiệt kê các kết quả có thể thấy sau một lần thử, chẳng hạn tung đồng xu hoặc rút bóng.",
+    "step-1-checked": "Có màu nào ngoài đỏ và xanh trong hộp theo đề?\nKhông",
+    "step-2": "Một hộp có bóng đỏ và bóng xanh. Khi lấy một quả, có thể thấy những màu nào?\nỞ bước trước, em đã chọn “Không”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một hộp có bóng đỏ và bóng xanh. Khi lấy một quả, có thể thấy những màu nào?\nĐỏ hoặc xanh.",
+    "solution": "Đỏ hoặc xanh."
+  },
+  "grade-3-data-chance:advanced": {
+    "problem": "Túi có 2 bi đỏ và 1 bi xanh. Lấy hai viên mà không bỏ lại. Có thể lấy hai viên cùng màu nào?",
+    "step-1": "Túi có đủ hai viên xanh để lấy một cặp xanh không?\nLiệt kê các kết quả có thể thấy sau một lần thử, chẳng hạn tung đồng xu hoặc rút bóng.",
+    "step-1-checked": "Túi có đủ hai viên xanh để lấy một cặp xanh không?\nKhông, chỉ có một viên xanh",
+    "step-2": "Túi có 2 bi đỏ và 1 bi xanh. Lấy hai viên mà không bỏ lại. Có thể lấy hai viên cùng màu nào?\nỞ bước trước, em đã chọn “Không, chỉ có một viên xanh”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Túi có 2 bi đỏ và 1 bi xanh. Lấy hai viên mà không bỏ lại. Có thể lấy hai viên cùng màu nào?\nChỉ có thể lấy hai viên đỏ, vì túi chỉ có một viên xanh.",
+    "solution": "Chỉ có thể lấy hai viên đỏ, vì túi chỉ có một viên xanh."
+  },
+  "grade-3-review-year-mixed:easy": {
+    "problem": "Mỗi ngày đọc 12 trang trong 5 ngày. Đã đọc bao nhiêu trang?",
+    "step-1": "Em dùng phép gì để gộp năm ngày có cùng số trang?\nChọn kiến thức theo câu hỏi. Đọc đơn vị, ước lượng trước rồi kiểm tra kết quả cuối cùng.",
+    "step-1-checked": "Em dùng phép gì để gộp năm ngày có cùng số trang?\n12 × 5",
+    "step-2": "Mỗi ngày đọc 12 trang trong 5 ngày. Đã đọc bao nhiêu trang?\nỞ bước trước, em đã chọn “12 × 5”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mỗi ngày đọc 12 trang trong 5 ngày. Đã đọc bao nhiêu trang?\n12 × 5 = 60 trang.",
+    "solution": "12 × 5 = 60 trang."
+  },
+  "grade-3-review-year-mixed:advanced": {
+    "problem": "Lớp có 96 quyển, chia đều lên 4 giá. Mượn 7 quyển ở mỗi giá. Còn bao nhiêu quyển trên cả 4 giá?",
+    "step-1": "Sau khi mượn, mỗi giá còn bao nhiêu quyển?\nChọn kiến thức theo câu hỏi. Đọc đơn vị, ước lượng trước rồi kiểm tra kết quả cuối cùng.",
+    "step-1-checked": "Sau khi mượn, mỗi giá còn bao nhiêu quyển?\n17 quyển",
+    "step-2": "Lớp có 96 quyển, chia đều lên 4 giá. Mượn 7 quyển ở mỗi giá. Còn bao nhiêu quyển trên cả 4 giá?\nỞ bước trước, em đã chọn “17 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Lớp có 96 quyển, chia đều lên 4 giá. Mượn 7 quyển ở mỗi giá. Còn bao nhiêu quyển trên cả 4 giá?\nMỗi giá còn 96 : 4 − 7 = 17 quyển. Cả bốn giá còn 68 quyển.",
+    "solution": "Mỗi giá còn 96 : 4 − 7 = 17 quyển. Cả bốn giá còn 68 quyển."
+  },
+  "grade-4-numbers-place:easy": {
+    "problem": "Chữ số 7 trong 7.452.019 có giá trị bao nhiêu?",
+    "step-1": "Chữ số 7 đứng ở hàng nào?\nChia số thành từng lớp ba chữ số, từ phải qua trái. Các lớp lần lượt là đơn vị, nghìn và triệu.",
+    "step-1-checked": "Chữ số 7 đứng ở hàng nào?\nHàng triệu",
+    "step-2": "Chữ số 7 trong 7.452.019 có giá trị bao nhiêu?\nỞ bước trước, em đã chọn “Hàng triệu”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Chữ số 7 trong 7.452.019 có giá trị bao nhiêu?\n7.000.000.",
+    "solution": "7.000.000."
+  },
+  "grade-4-numbers-place:advanced": {
+    "problem": "Dùng các chữ số 0, 1, 2, 3, 4, 5, 6 đúng một lần. Lập số có bảy chữ số bé nhất, rồi nêu lớp nghìn.",
+    "step-1": "Chữ số nhỏ nhất có thể đứng đầu là gì?\nChia số thành từng lớp ba chữ số, từ phải qua trái. Các lớp lần lượt là đơn vị, nghìn và triệu.",
+    "step-1-checked": "Chữ số nhỏ nhất có thể đứng đầu là gì?\n1",
+    "step-2": "Dùng các chữ số 0, 1, 2, 3, 4, 5, 6 đúng một lần. Lập số có bảy chữ số bé nhất, rồi nêu lớp nghìn.\nỞ bước trước, em đã chọn “1”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Dùng các chữ số 0, 1, 2, 3, 4, 5, 6 đúng một lần. Lập số có bảy chữ số bé nhất, rồi nêu lớp nghìn.\nChọn 1 ở đầu, tiếp theo xếp 0, 2, 3, 4, 5, 6. Được 1.023.456, lớp nghìn là 023.",
+    "solution": "Chọn 1 ở đầu, tiếp theo xếp 0, 2, 3, 4, 5, 6. Được 1.023.456, lớp nghìn là 023."
+  },
+  "grade-4-numbers-round:easy": {
+    "problem": "Làm tròn 37.680 đến hàng nghìn.",
+    "step-1": "Để làm tròn đến hàng nghìn, xét chữ số nào?\nXem hàng ngay bên phải hàng cần làm tròn. Số chẵn có chữ số hàng đơn vị là 0, 2, 4, 6 hoặc 8.",
+    "step-1-checked": "Để làm tròn đến hàng nghìn, xét chữ số nào?\n6 ở hàng trăm",
+    "step-2": "Làm tròn 37.680 đến hàng nghìn.\nỞ bước trước, em đã chọn “6 ở hàng trăm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Làm tròn 37.680 đến hàng nghìn.\n38.000.",
+    "solution": "38.000."
+  },
+  "grade-4-numbers-round:advanced": {
+    "problem": "Số lẻ nhỏ nhất làm tròn đến hàng nghìn được 36.000 là số nào?",
+    "step-1": "Số nhỏ nhất làm tròn đến 36.000 là số nào?\nXem hàng ngay bên phải hàng cần làm tròn. Số chẵn có chữ số hàng đơn vị là 0, 2, 4, 6 hoặc 8.",
+    "step-1-checked": "Số nhỏ nhất làm tròn đến 36.000 là số nào?\n35.500",
+    "step-2": "Số lẻ nhỏ nhất làm tròn đến hàng nghìn được 36.000 là số nào?\nỞ bước trước, em đã chọn “35.500”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Số lẻ nhỏ nhất làm tròn đến hàng nghìn được 36.000 là số nào?\n35.500 là số nhỏ nhất làm tròn lên 36.000 nhưng là số chẵn. Số lẻ nhỏ nhất là 35.501.",
+    "solution": "35.500 là số nhỏ nhất làm tròn lên 36.000 nhưng là số chẵn. Số lẻ nhỏ nhất là 35.501."
+  },
+  "grade-4-operations-add:easy": {
+    "problem": "Tính 125 + 43 + 75.",
+    "step-1": "Cặp nào cộng lại thành số tròn trăm?\nĐặt các chữ số cùng hàng thẳng cột. Có thể đổi chỗ và nhóm các số hạng để tính thuận tiện.",
+    "step-1-checked": "Cặp nào cộng lại thành số tròn trăm?\n125 và 75",
+    "step-2": "Tính 125 + 43 + 75.\nỞ bước trước, em đã chọn “125 và 75”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 125 + 43 + 75.\n(125 + 75) + 43 = 243.",
+    "solution": "(125 + 75) + 43 = 243."
+  },
+  "grade-4-operations-add:advanced": {
+    "problem": "Tính 28.754 + 13.092 + 1.246 bằng cách nhóm thuận tiện.",
+    "step-1": "Nhóm 28.754 với 1.246 được bao nhiêu?\nĐặt các chữ số cùng hàng thẳng cột. Có thể đổi chỗ và nhóm các số hạng để tính thuận tiện.",
+    "step-1-checked": "Nhóm 28.754 với 1.246 được bao nhiêu?\n30.000",
+    "step-2": "Tính 28.754 + 13.092 + 1.246 bằng cách nhóm thuận tiện.\nỞ bước trước, em đã chọn “30.000”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 28.754 + 13.092 + 1.246 bằng cách nhóm thuận tiện.\n28.754 + 1.246 = 30.000. Tổng là 43.092.",
+    "solution": "28.754 + 1.246 = 30.000. Tổng là 43.092."
+  },
+  "grade-4-operations-subtract:easy": {
+    "problem": "Tính 52.410 − 8.345.",
+    "step-1": "Ở hàng đơn vị, làm sao trừ 0 cho 5?\nTrừ lần lượt từ hàng đơn vị. Cộng hiệu với số trừ để thử lại.",
+    "step-1-checked": "Ở hàng đơn vị, làm sao trừ 0 cho 5?\nĐổi 1 chục thành 10 đơn vị",
+    "step-2": "Tính 52.410 − 8.345.\nỞ bước trước, em đã chọn “Đổi 1 chục thành 10 đơn vị”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 52.410 − 8.345.\n44.065.",
+    "solution": "44.065."
+  },
+  "grade-4-operations-subtract:advanced": {
+    "problem": "Kho có 205.000 thùng. Xuất 67.824 thùng rồi xuất thêm 38.679 thùng. Còn bao nhiêu?",
+    "step-1": "Tổng hai lần xuất là bao nhiêu thùng?\nTrừ lần lượt từ hàng đơn vị. Cộng hiệu với số trừ để thử lại.",
+    "step-1-checked": "Tổng hai lần xuất là bao nhiêu thùng?\n106.503 thùng",
+    "step-2": "Kho có 205.000 thùng. Xuất 67.824 thùng rồi xuất thêm 38.679 thùng. Còn bao nhiêu?\nỞ bước trước, em đã chọn “106.503 thùng”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Kho có 205.000 thùng. Xuất 67.824 thùng rồi xuất thêm 38.679 thùng. Còn bao nhiêu?\nTổng xuất 106.503 thùng. Còn 205.000 − 106.503 = 98.497 thùng.",
+    "solution": "Tổng xuất 106.503 thùng. Còn 205.000 − 106.503 = 98.497 thùng."
+  },
+  "grade-4-operations-multiply:easy": {
+    "problem": "Tính 132 × 24.",
+    "step-1": "Tách 24 sao cho thuận tiện.\nKhi nhân với số có hai chữ số, tính tích với hàng đơn vị và hàng chục, rồi cộng hai tích theo đúng cột.",
+    "step-1-checked": "Tách 24 sao cho thuận tiện.\n20 + 4",
+    "step-2": "Tính 132 × 24.\nỞ bước trước, em đã chọn “20 + 4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 132 × 24.\n132 × 4 + 132 × 20 = 528 + 2.640 = 3.168.",
+    "solution": "132 × 4 + 132 × 20 = 528 + 2.640 = 3.168."
+  },
+  "grade-4-operations-multiply:advanced": {
+    "problem": "Mỗi ngày có 248 hộp được đóng gói. Sau 36 ngày, giao đi 392 hộp. Còn bao nhiêu?",
+    "step-1": "Sau 36 ngày đóng gói được bao nhiêu hộp?\nKhi nhân với số có hai chữ số, tính tích với hàng đơn vị và hàng chục, rồi cộng hai tích theo đúng cột.",
+    "step-1-checked": "Sau 36 ngày đóng gói được bao nhiêu hộp?\n8.928 hộp",
+    "step-2": "Mỗi ngày có 248 hộp được đóng gói. Sau 36 ngày, giao đi 392 hộp. Còn bao nhiêu?\nỞ bước trước, em đã chọn “8.928 hộp”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mỗi ngày có 248 hộp được đóng gói. Sau 36 ngày, giao đi 392 hộp. Còn bao nhiêu?\n248 × 36 = 8.928 hộp. Còn 8.928 − 392 = 8.536 hộp.",
+    "solution": "248 × 36 = 8.928 hộp. Còn 8.928 − 392 = 8.536 hộp."
+  },
+  "grade-4-operations-divide:easy": {
+    "problem": "Tính 420 : 21.",
+    "step-1": "42 chia 21 được chữ số nào trước?\nƯớc lượng chữ số thương ở mỗi lượt rồi thử bằng phép nhân. Số còn lại phải nhỏ hơn số chia.",
+    "step-1-checked": "42 chia 21 được chữ số nào trước?\n2",
+    "step-2": "Tính 420 : 21.\nỞ bước trước, em đã chọn “2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 420 : 21.\n42 : 21 = 2. Hạ 0, được chữ số 0 ở hàng đơn vị của thương. Kết quả là 20.",
+    "solution": "42 : 21 = 2. Hạ 0, được chữ số 0 ở hàng đơn vị của thương. Kết quả là 20."
+  },
+  "grade-4-operations-divide:advanced": {
+    "problem": "Có 1.575 thẻ. Mỗi hộp chứa 24 thẻ. Cần ít nhất bao nhiêu hộp để đựng hết?",
+    "step-1": "Sau khi chất đầy 65 hộp, còn mấy thẻ?\nƯớc lượng chữ số thương ở mỗi lượt rồi thử bằng phép nhân. Số còn lại phải nhỏ hơn số chia.",
+    "step-1-checked": "Sau khi chất đầy 65 hộp, còn mấy thẻ?\n15 thẻ",
+    "step-2": "Có 1.575 thẻ. Mỗi hộp chứa 24 thẻ. Cần ít nhất bao nhiêu hộp để đựng hết?\nỞ bước trước, em đã chọn “15 thẻ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 1.575 thẻ. Mỗi hộp chứa 24 thẻ. Cần ít nhất bao nhiêu hộp để đựng hết?\n1.575 : 24 = 65 dư 15. Cần hộp thứ 66 để đựng 15 thẻ còn lại.",
+    "solution": "1.575 : 24 = 65 dư 15. Cần hộp thứ 66 để đựng 15 thẻ còn lại."
+  },
+  "grade-4-operations-expression:easy": {
+    "problem": "Tính a + 3 × b với a = 5 và b = 4.",
+    "step-1": "Thay a và b bằng số nào để được biểu thức đúng?\nThay chữ bằng số đã cho, rồi tính giá trị biểu thức theo thứ tự phép tính.",
+    "step-1-checked": "Thay a và b bằng số nào để được biểu thức đúng?\n5 + 3 × 4",
+    "step-2": "Tính a + 3 × b với a = 5 và b = 4.\nỞ bước trước, em đã chọn “5 + 3 × 4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính a + 3 × b với a = 5 và b = 4.\n5 + 3 × 4 = 17.",
+    "solution": "5 + 3 × 4 = 17."
+  },
+  "grade-4-operations-expression:advanced": {
+    "problem": "Tính 3 × (a + b) − c với a = 8, b = 4 và c = 5.",
+    "step-1": "Sau khi thay số, phần trong ngoặc bằng bao nhiêu?\nThay chữ bằng số đã cho, rồi tính giá trị biểu thức theo thứ tự phép tính.",
+    "step-1-checked": "Sau khi thay số, phần trong ngoặc bằng bao nhiêu?\n12",
+    "step-2": "Tính 3 × (a + b) − c với a = 8, b = 4 và c = 5.\nỞ bước trước, em đã chọn “12”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 3 × (a + b) − c với a = 8, b = 4 và c = 5.\nThay số: 3 × (8 + 4) − 5 = 36 − 5 = 31.",
+    "solution": "Thay số: 3 × (8 + 4) − 5 = 36 − 5 = 31."
+  },
+  "grade-4-problems-average:easy": {
+    "problem": "Ba ngày đọc 8, 10, 12 trang. Trung bình mỗi ngày đọc bao nhiêu?",
+    "step-1": "Tổng số trang ba ngày là bao nhiêu?\nCộng các số rồi chia tổng cho số lượng các số.",
+    "step-1-checked": "Tổng số trang ba ngày là bao nhiêu?\n30 trang",
+    "step-2": "Ba ngày đọc 8, 10, 12 trang. Trung bình mỗi ngày đọc bao nhiêu?\nỞ bước trước, em đã chọn “30 trang”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Ba ngày đọc 8, 10, 12 trang. Trung bình mỗi ngày đọc bao nhiêu?\n(8 + 10 + 12) : 3 = 10 trang.",
+    "solution": "(8 + 10 + 12) : 3 = 10 trang."
+  },
+  "grade-4-problems-average:advanced": {
+    "problem": "Ba ngày bán lần lượt 24, 32 và một số quyển sách. Trung bình bán 30 quyển mỗi ngày. Ngày thứ ba bán bao nhiêu?",
+    "step-1": "Cả ba ngày bán được bao nhiêu quyển?\nCộng các số rồi chia tổng cho số lượng các số.",
+    "step-1-checked": "Cả ba ngày bán được bao nhiêu quyển?\n90 quyển",
+    "step-2": "Ba ngày bán lần lượt 24, 32 và một số quyển sách. Trung bình bán 30 quyển mỗi ngày. Ngày thứ ba bán bao nhiêu?\nỞ bước trước, em đã chọn “90 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Ba ngày bán lần lượt 24, 32 và một số quyển sách. Trung bình bán 30 quyển mỗi ngày. Ngày thứ ba bán bao nhiêu?\nBa ngày bán 30 × 3 = 90 quyển. Ngày thứ ba bán 90 − 24 − 32 = 34 quyển.",
+    "solution": "Ba ngày bán 30 × 3 = 90 quyển. Ngày thứ ba bán 90 − 24 − 32 = 34 quyển."
+  },
+  "grade-4-problems-sum-difference:easy": {
+    "problem": "Hai số có tổng 64 và hiệu 12. Tìm hai số.",
+    "step-1": "Lấy tổng trừ hiệu được hai lần số nào?\nLấy tổng trừ hiệu rồi chia 2 để được số bé. Cộng số bé với hiệu để được số lớn.",
+    "step-1-checked": "Lấy tổng trừ hiệu được hai lần số nào?\nSố bé",
+    "step-2": "Hai số có tổng 64 và hiệu 12. Tìm hai số.\nỞ bước trước, em đã chọn “Số bé”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai số có tổng 64 và hiệu 12. Tìm hai số.\nSố bé là 26. Số lớn là 38.",
+    "solution": "Số bé là 26. Số lớn là 38."
+  },
+  "grade-4-problems-sum-difference:advanced": {
+    "problem": "Hai ngăn có 74 quyển. Chuyển 6 quyển từ ngăn nhiều sang ngăn ít thì hai ngăn bằng nhau. Ban đầu mỗi ngăn có bao nhiêu?",
+    "step-1": "Chuyển 6 quyển làm hiệu ban đầu giảm bao nhiêu?\nLấy tổng trừ hiệu rồi chia 2 để được số bé. Cộng số bé với hiệu để được số lớn.",
+    "step-1-checked": "Chuyển 6 quyển làm hiệu ban đầu giảm bao nhiêu?\n12 quyển",
+    "step-2": "Hai ngăn có 74 quyển. Chuyển 6 quyển từ ngăn nhiều sang ngăn ít thì hai ngăn bằng nhau. Ban đầu mỗi ngăn có bao nhiêu?\nỞ bước trước, em đã chọn “12 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai ngăn có 74 quyển. Chuyển 6 quyển từ ngăn nhiều sang ngăn ít thì hai ngăn bằng nhau. Ban đầu mỗi ngăn có bao nhiêu?\nHiệu ban đầu là 12 quyển. Ngăn ít có (74 − 12) : 2 = 31, ngăn nhiều có 43 quyển.",
+    "solution": "Hiệu ban đầu là 12 quyển. Ngăn ít có (74 − 12) : 2 = 31, ngăn nhiều có 43 quyển."
+  },
+  "grade-4-problems-one-unit:easy": {
+    "problem": "4 túi có 28 quả cam như nhau. 6 túi có bao nhiêu quả?",
+    "step-1": "Mỗi túi có bao nhiêu quả?\nTìm lượng của một nhóm rồi dùng kết quả để tính cho số nhóm được hỏi.",
+    "step-1-checked": "Mỗi túi có bao nhiêu quả?\n7 quả",
+    "step-2": "4 túi có 28 quả cam như nhau. 6 túi có bao nhiêu quả?\nỞ bước trước, em đã chọn “7 quả”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "4 túi có 28 quả cam như nhau. 6 túi có bao nhiêu quả?\n28 : 4 = 7 quả mỗi túi. 7 × 6 = 42 quả.",
+    "solution": "28 : 4 = 7 quả mỗi túi. 7 × 6 = 42 quả."
+  },
+  "grade-4-problems-one-unit:advanced": {
+    "problem": "Mua 6 quyển cùng giá hết 54.000 đồng. Với 100.000 đồng, mua 9 quyển như thế còn thừa bao nhiêu?",
+    "step-1": "Chín quyển vở giá bao nhiêu?\nTìm lượng của một nhóm rồi dùng kết quả để tính cho số nhóm được hỏi.",
+    "step-1-checked": "Chín quyển vở giá bao nhiêu?\n81.000 đồng",
+    "step-2": "Mua 6 quyển cùng giá hết 54.000 đồng. Với 100.000 đồng, mua 9 quyển như thế còn thừa bao nhiêu?\nỞ bước trước, em đã chọn “81.000 đồng”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Mua 6 quyển cùng giá hết 54.000 đồng. Với 100.000 đồng, mua 9 quyển như thế còn thừa bao nhiêu?\nMỗi quyển giá 9.000 đồng. Chín quyển giá 81.000 đồng. Còn 19.000 đồng.",
+    "solution": "Mỗi quyển giá 9.000 đồng. Chín quyển giá 81.000 đồng. Còn 19.000 đồng."
+  },
+  "grade-4-shapes-angle:easy": {
+    "problem": "Góc 120° là góc gì?",
+    "step-1": "120° nằm giữa hai mốc nào?\nĐặt tâm thước trùng đỉnh góc, vạch 0 trùng một cạnh. Đọc số đo ở cạnh còn lại.",
+    "step-1-checked": "120° nằm giữa hai mốc nào?\n90° và 180°",
+    "step-2": "Góc 120° là góc gì?\nỞ bước trước, em đã chọn “90° và 180°”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Góc 120° là góc gì?\nGóc tù, lớn hơn 90° và nhỏ hơn 180°.",
+    "solution": "Góc tù, lớn hơn 90° và nhỏ hơn 180°."
+  },
+  "grade-4-shapes-angle:advanced": {
+    "problem": "Hai góc kề nhau ghép thành góc bẹt. Một góc bằng 65°. Tìm số đo và loại của góc kia.",
+    "step-1": "Góc còn lại có số đo bao nhiêu?\nĐặt tâm thước trùng đỉnh góc, vạch 0 trùng một cạnh. Đọc số đo ở cạnh còn lại.",
+    "step-1-checked": "Góc còn lại có số đo bao nhiêu?\n115°",
+    "step-2": "Hai góc kề nhau ghép thành góc bẹt. Một góc bằng 65°. Tìm số đo và loại của góc kia.\nỞ bước trước, em đã chọn “115°”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai góc kề nhau ghép thành góc bẹt. Một góc bằng 65°. Tìm số đo và loại của góc kia.\nGóc kia bằng 180° − 65° = 115°. Đó là góc tù.",
+    "solution": "Góc kia bằng 180° − 65° = 115°. Đó là góc tù."
+  },
+  "grade-4-shapes-lines:easy": {
+    "problem": "Hai cạnh kề trong một hình chữ nhật có quan hệ gì?",
+    "step-1": "Hai cạnh kề tạo góc bao nhiêu độ?\nHai đường vuông góc tạo thành góc vuông. Hai đường thẳng song song trong cùng một mặt phẳng không cắt nhau.",
+    "step-1-checked": "Hai cạnh kề tạo góc bao nhiêu độ?\n90°",
+    "step-2": "Hai cạnh kề trong một hình chữ nhật có quan hệ gì?\nỞ bước trước, em đã chọn “90°”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai cạnh kề trong một hình chữ nhật có quan hệ gì?\nVuông góc.",
+    "solution": "Vuông góc."
+  },
+  "grade-4-shapes-lines:advanced": {
+    "problem": "Trong hình chữ nhật ABCD có các đỉnh theo thứ tự, tìm một cạnh vừa song song với AB vừa vuông góc với AD.",
+    "step-1": "Cạnh nào nằm đối diện AB?\nHai đường vuông góc tạo thành góc vuông. Hai đường thẳng song song trong cùng một mặt phẳng không cắt nhau.",
+    "step-1-checked": "Cạnh nào nằm đối diện AB?\nCD",
+    "step-2": "Trong hình chữ nhật ABCD có các đỉnh theo thứ tự, tìm một cạnh vừa song song với AB vừa vuông góc với AD.\nỞ bước trước, em đã chọn “CD”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Trong hình chữ nhật ABCD có các đỉnh theo thứ tự, tìm một cạnh vừa song song với AB vừa vuông góc với AD.\nCD song song AB và vuông góc AD.",
+    "solution": "CD song song AB và vuông góc AD."
+  },
+  "grade-4-shapes-parallelogram:easy": {
+    "problem": "Hình bình hành có đáy 9 cm và chiều cao 4 cm. Tính diện tích.",
+    "step-1": "Chọn phép tính diện tích phù hợp.\nHình bình hành có hai cặp cạnh đối song song. Hình thoi có bốn cạnh bằng nhau. Có thể cắt ghép hình bình hành thành hình chữ nhật để hiểu cách tính diện tích.",
+    "step-1-checked": "Chọn phép tính diện tích phù hợp.\n9 × 4",
+    "step-2": "Hình bình hành có đáy 9 cm và chiều cao 4 cm. Tính diện tích.\nỞ bước trước, em đã chọn “9 × 4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình bình hành có đáy 9 cm và chiều cao 4 cm. Tính diện tích.\n9 × 4 = 36 cm².",
+    "solution": "9 × 4 = 36 cm²."
+  },
+  "grade-4-shapes-parallelogram:advanced": {
+    "problem": "Hình bình hành có đáy 14 cm và cao 5 cm. Hình thoi có hai đường chéo 10 cm và 12 cm. Hình nào có diện tích lớn hơn và hơn bao nhiêu?",
+    "step-1": "Diện tích hình thoi bằng bao nhiêu?\nHình bình hành có hai cặp cạnh đối song song. Hình thoi có bốn cạnh bằng nhau. Có thể cắt ghép hình bình hành thành hình chữ nhật để hiểu cách tính diện tích.",
+    "step-1-checked": "Diện tích hình thoi bằng bao nhiêu?\n60 cm²",
+    "step-2": "Hình bình hành có đáy 14 cm và cao 5 cm. Hình thoi có hai đường chéo 10 cm và 12 cm. Hình nào có diện tích lớn hơn và hơn bao nhiêu?\nỞ bước trước, em đã chọn “60 cm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình bình hành có đáy 14 cm và cao 5 cm. Hình thoi có hai đường chéo 10 cm và 12 cm. Hình nào có diện tích lớn hơn và hơn bao nhiêu?\nDiện tích lần lượt là 70 cm² và 60 cm². Hình bình hành lớn hơn 10 cm².",
+    "solution": "Diện tích lần lượt là 70 cm² và 60 cm². Hình bình hành lớn hơn 10 cm²."
+  },
+  "grade-4-shapes-perimeter-area:easy": {
+    "problem": "Hình chữ nhật 8 cm và 5 cm có chu vi và diện tích bao nhiêu?",
+    "step-1": "Tích 8 × 5 cho biết đại lượng nào?\nChu vi đo đường viền, diện tích đo phần mặt hình. Đổi số đo các cạnh về cùng một đơn vị trước khi tính.",
+    "step-1-checked": "Tích 8 × 5 cho biết đại lượng nào?\nDiện tích",
+    "step-2": "Hình chữ nhật 8 cm và 5 cm có chu vi và diện tích bao nhiêu?\nỞ bước trước, em đã chọn “Diện tích”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình chữ nhật 8 cm và 5 cm có chu vi và diện tích bao nhiêu?\nChu vi 26 cm. Diện tích 40 cm².",
+    "solution": "Chu vi 26 cm. Diện tích 40 cm²."
+  },
+  "grade-4-shapes-perimeter-area:advanced": {
+    "problem": "Sân dài 18 m, rộng 12 m. Rào quanh sân nhưng chừa cổng 3 m. Một nửa sân được lát gạch. Tính độ dài rào và diện tích lát.",
+    "step-1": "Trước khi trừ phần cổng, chu vi sân là bao nhiêu?\nChu vi đo đường viền, diện tích đo phần mặt hình. Đổi số đo các cạnh về cùng một đơn vị trước khi tính.",
+    "step-1-checked": "Trước khi trừ phần cổng, chu vi sân là bao nhiêu?\n60 m",
+    "step-2": "Sân dài 18 m, rộng 12 m. Rào quanh sân nhưng chừa cổng 3 m. Một nửa sân được lát gạch. Tính độ dài rào và diện tích lát.\nỞ bước trước, em đã chọn “60 m”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Sân dài 18 m, rộng 12 m. Rào quanh sân nhưng chừa cổng 3 m. Một nửa sân được lát gạch. Tính độ dài rào và diện tích lát.\nChu vi 60 m, rào 57 m. Diện tích lát là 18 × 12 : 2 = 108 m².",
+    "solution": "Chu vi 60 m, rào 57 m. Diện tích lát là 18 × 12 : 2 = 108 m²."
+  },
+  "grade-4-measure-mass:easy": {
+    "problem": "Đổi 3 tạ 5 kg sang ki-lô-gam.",
+    "step-1": "Một tạ bằng bao nhiêu ki-lô-gam?\n1 yến = 10 kg, 1 tạ = 100 kg, 1 tấn = 1.000 kg.",
+    "step-1-checked": "Một tạ bằng bao nhiêu ki-lô-gam?\n100 kg",
+    "step-2": "Đổi 3 tạ 5 kg sang ki-lô-gam.\nỞ bước trước, em đã chọn “100 kg”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đổi 3 tạ 5 kg sang ki-lô-gam.\n305 kg.",
+    "solution": "305 kg."
+  },
+  "grade-4-measure-mass:advanced": {
+    "problem": "Xe chở 1 tấn 2 tạ hàng, dỡ 35 yến. Xe còn bao nhiêu ki-lô-gam hàng?",
+    "step-1": "Dỡ 35 yến nghĩa là dỡ bao nhiêu ki-lô-gam?\n1 yến = 10 kg, 1 tạ = 100 kg, 1 tấn = 1.000 kg.",
+    "step-1-checked": "Dỡ 35 yến nghĩa là dỡ bao nhiêu ki-lô-gam?\n350 kg",
+    "step-2": "Xe chở 1 tấn 2 tạ hàng, dỡ 35 yến. Xe còn bao nhiêu ki-lô-gam hàng?\nỞ bước trước, em đã chọn “350 kg”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Xe chở 1 tấn 2 tạ hàng, dỡ 35 yến. Xe còn bao nhiêu ki-lô-gam hàng?\nCó 1.200 kg, dỡ 350 kg nên còn 850 kg.",
+    "solution": "Có 1.200 kg, dỡ 350 kg nên còn 850 kg."
+  },
+  "grade-4-measure-time-area:easy": {
+    "problem": "Đổi 3 dm² sang xăng-ti-mét vuông.",
+    "step-1": "Một đề-xi-mét vuông bằng bao nhiêu xăng-ti-mét vuông?\nMột phút có 60 giây, một thế kỉ có 100 năm. Hai đơn vị diện tích liền nhau trong dãy mm², cm², dm², m² hơn kém nhau 100 lần.",
+    "step-1-checked": "Một đề-xi-mét vuông bằng bao nhiêu xăng-ti-mét vuông?\n100 cm²",
+    "step-2": "Đổi 3 dm² sang xăng-ti-mét vuông.\nỞ bước trước, em đã chọn “100 cm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đổi 3 dm² sang xăng-ti-mét vuông.\n300 cm².",
+    "solution": "300 cm²."
+  },
+  "grade-4-measure-time-area:advanced": {
+    "problem": "Một máy thêu được 2 dm² trong mỗi phút. Sau 3 phút 30 giây, với tốc độ không đổi, máy thêu được bao nhiêu cm²?",
+    "step-1": "Trong 30 giây máy thêu được bao nhiêu?\nMột phút có 60 giây, một thế kỉ có 100 năm. Hai đơn vị diện tích liền nhau trong dãy mm², cm², dm², m² hơn kém nhau 100 lần.",
+    "step-1-checked": "Trong 30 giây máy thêu được bao nhiêu?\n1 dm²",
+    "step-2": "Một máy thêu được 2 dm² trong mỗi phút. Sau 3 phút 30 giây, với tốc độ không đổi, máy thêu được bao nhiêu cm²?\nỞ bước trước, em đã chọn “1 dm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một máy thêu được 2 dm² trong mỗi phút. Sau 3 phút 30 giây, với tốc độ không đổi, máy thêu được bao nhiêu cm²?\nBa phút được 6 dm². Ba mươi giây được 1 dm². Tổng 7 dm² = 700 cm².",
+    "solution": "Ba phút được 6 dm². Ba mươi giây được 1 dm². Tổng 7 dm² = 700 cm²."
+  },
+  "grade-4-fractions-compare:easy": {
+    "problem": "Rút gọn 6/8.",
+    "step-1": "Chia cả tử và mẫu cho số nào lớn hơn 1?\nNhân hoặc chia cả tử và mẫu cho cùng một số khác 0 để được phân số bằng phân số đã cho. Có thể quy đồng mẫu rồi so sánh tử.",
+    "step-1-checked": "Chia cả tử và mẫu cho số nào lớn hơn 1?\n2",
+    "step-2": "Rút gọn 6/8.\nỞ bước trước, em đã chọn “2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Rút gọn 6/8.\nChia cả tử và mẫu cho 2, được 3/4.",
+    "solution": "Chia cả tử và mẫu cho 2, được 3/4."
+  },
+  "grade-4-fractions-compare:advanced": {
+    "problem": "Xếp 3/4, 5/6 và 2/3 từ bé đến lớn. Nêu các phân số sau khi quy đồng.",
+    "step-1": "Chọn mẫu số chung phù hợp cho cả ba phân số.\nNhân hoặc chia cả tử và mẫu cho cùng một số khác 0 để được phân số bằng phân số đã cho. Có thể quy đồng mẫu rồi so sánh tử.",
+    "step-1-checked": "Chọn mẫu số chung phù hợp cho cả ba phân số.\n12",
+    "step-2": "Xếp 3/4, 5/6 và 2/3 từ bé đến lớn. Nêu các phân số sau khi quy đồng.\nỞ bước trước, em đã chọn “12”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Xếp 3/4, 5/6 và 2/3 từ bé đến lớn. Nêu các phân số sau khi quy đồng.\nCùng mẫu 12, các tử lần lượt là 9, 10 và 8. Thứ tự là 2/3 < 3/4 < 5/6.",
+    "solution": "Cùng mẫu 12, các tử lần lượt là 9, 10 và 8. Thứ tự là 2/3 < 3/4 < 5/6."
+  },
+  "grade-4-fractions-add-subtract:easy": {
+    "problem": "Tính 1/2 + 1/4.",
+    "step-1": "Đổi 1/2 thành phân số có mẫu 4.\nQuy đồng mẫu nếu hai mẫu khác nhau. Cộng hoặc trừ các tử rồi giữ nguyên mẫu chung.",
+    "step-1-checked": "Đổi 1/2 thành phân số có mẫu 4.\n2/4",
+    "step-2": "Tính 1/2 + 1/4.\nỞ bước trước, em đã chọn “2/4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 1/2 + 1/4.\n2/4 + 1/4 = 3/4.",
+    "solution": "2/4 + 1/4 = 3/4."
+  },
+  "grade-4-fractions-add-subtract:advanced": {
+    "problem": "Một bình có 5/6 l nước. Rót ra 1/4 l rồi thêm 1/3 l. Hỏi còn bao nhiêu?",
+    "step-1": "Dùng mẫu số chung 12, ba tử lần lượt là gì?\nQuy đồng mẫu nếu hai mẫu khác nhau. Cộng hoặc trừ các tử rồi giữ nguyên mẫu chung.",
+    "step-1-checked": "Dùng mẫu số chung 12, ba tử lần lượt là gì?\n10, 3 và 4",
+    "step-2": "Một bình có 5/6 l nước. Rót ra 1/4 l rồi thêm 1/3 l. Hỏi còn bao nhiêu?\nỞ bước trước, em đã chọn “10, 3 và 4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một bình có 5/6 l nước. Rót ra 1/4 l rồi thêm 1/3 l. Hỏi còn bao nhiêu?\n5/6 − 1/4 + 1/3 = 10/12 − 3/12 + 4/12 = 11/12 l.",
+    "solution": "5/6 − 1/4 + 1/3 = 10/12 − 3/12 + 4/12 = 11/12 l."
+  },
+  "grade-4-fractions-multiply-divide:easy": {
+    "problem": "Tính 2/3 : 4/5.",
+    "step-1": "Phân số nghịch đảo của 4/5 là gì?\nNhân tử với tử, mẫu với mẫu. Muốn chia cho một phân số khác 0, nhân với phân số đảo ngược của nó.",
+    "step-1-checked": "Phân số nghịch đảo của 4/5 là gì?\n5/4",
+    "step-2": "Tính 2/3 : 4/5.\nỞ bước trước, em đã chọn “5/4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 2/3 : 4/5.\n2/3 × 5/4 = 5/6.",
+    "solution": "2/3 × 5/4 = 5/6."
+  },
+  "grade-4-fractions-multiply-divide:advanced": {
+    "problem": "Một đoạn dây dài 3/4 m. Cắt các đoạn dài 1/8 m rồi dùng 2/3 số đoạn đã cắt. Đã dùng mấy đoạn?",
+    "step-1": "Chia sợi dây thành các phần 1/8 m thì được mấy đoạn?\nNhân tử với tử, mẫu với mẫu. Muốn chia cho một phân số khác 0, nhân với phân số đảo ngược của nó.",
+    "step-1-checked": "Chia sợi dây thành các phần 1/8 m thì được mấy đoạn?\n6 đoạn",
+    "step-2": "Một đoạn dây dài 3/4 m. Cắt các đoạn dài 1/8 m rồi dùng 2/3 số đoạn đã cắt. Đã dùng mấy đoạn?\nỞ bước trước, em đã chọn “6 đoạn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một đoạn dây dài 3/4 m. Cắt các đoạn dài 1/8 m rồi dùng 2/3 số đoạn đã cắt. Đã dùng mấy đoạn?\nCắt được 3/4 : 1/8 = 6 đoạn. Dùng 2/3 × 6 = 4 đoạn.",
+    "solution": "Cắt được 3/4 : 1/8 = 6 đoạn. Dùng 2/3 × 6 = 4 đoạn."
+  },
+  "grade-4-fractions-part:easy": {
+    "problem": "Tìm 3/4 của 28.",
+    "step-1": "Một phần tư của 28 là bao nhiêu?\nLấy số đã cho nhân với phân số. Có thể chia cho mẫu trước nếu chia hết, rồi nhân với tử.",
+    "step-1-checked": "Một phần tư của 28 là bao nhiêu?\n7",
+    "step-2": "Tìm 3/4 của 28.\nỞ bước trước, em đã chọn “7”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tìm 3/4 của 28.\n28 : 4 × 3 = 21.",
+    "solution": "28 : 4 × 3 = 21."
+  },
+  "grade-4-fractions-part:advanced": {
+    "problem": "Một vườn có 84 cây. Có 3/7 số cây là cây cam và 1/4 là cây xoài. Còn bao nhiêu cây loại khác?",
+    "step-1": "Vườn có bao nhiêu cây cam và cây xoài?\nLấy số đã cho nhân với phân số. Có thể chia cho mẫu trước nếu chia hết, rồi nhân với tử.",
+    "step-1-checked": "Vườn có bao nhiêu cây cam và cây xoài?\n36 cam và 21 xoài",
+    "step-2": "Một vườn có 84 cây. Có 3/7 số cây là cây cam và 1/4 là cây xoài. Còn bao nhiêu cây loại khác?\nỞ bước trước, em đã chọn “36 cam và 21 xoài”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một vườn có 84 cây. Có 3/7 số cây là cây cam và 1/4 là cây xoài. Còn bao nhiêu cây loại khác?\nCó 36 cây cam và 21 cây xoài. Còn 84 − 36 − 21 = 27 cây.",
+    "solution": "Có 36 cây cam và 21 cây xoài. Còn 84 − 36 − 21 = 27 cây."
+  },
+  "grade-4-data-columns:easy": {
+    "problem": "Hai cột chỉ 8 và 12 quyển sách. Cột cao hơn biểu thị nhiều hơn mấy quyển?",
+    "step-1": "Cột nào biểu thị nhiều hơn?\nĐọc tên trục, đơn vị và vạch chia trước khi so sánh độ cao các cột.",
+    "step-1-checked": "Cột nào biểu thị nhiều hơn?\nCột 12 quyển",
+    "step-2": "Hai cột chỉ 8 và 12 quyển sách. Cột cao hơn biểu thị nhiều hơn mấy quyển?\nỞ bước trước, em đã chọn “Cột 12 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai cột chỉ 8 và 12 quyển sách. Cột cao hơn biểu thị nhiều hơn mấy quyển?\n4 quyển.",
+    "solution": "4 quyển."
+  },
+  "grade-4-data-columns:advanced": {
+    "problem": "Biểu đồ cột có mỗi vạch là 5 quyển. Cột A cao 4 vạch, cột B cao 6 vạch và cột C cao 3 vạch. Tính tổng và chênh lệch lớn nhất.",
+    "step-1": "Cột cao nhất và thấp nhất biểu thị bao nhiêu?\nĐọc tên trục, đơn vị và vạch chia trước khi so sánh độ cao các cột.",
+    "step-1-checked": "Cột cao nhất và thấp nhất biểu thị bao nhiêu?\n30 và 15 quyển",
+    "step-2": "Biểu đồ cột có mỗi vạch là 5 quyển. Cột A cao 4 vạch, cột B cao 6 vạch và cột C cao 3 vạch. Tính tổng và chênh lệch lớn nhất.\nỞ bước trước, em đã chọn “30 và 15 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Biểu đồ cột có mỗi vạch là 5 quyển. Cột A cao 4 vạch, cột B cao 6 vạch và cột C cao 3 vạch. Tính tổng và chênh lệch lớn nhất.\nA có 20, B có 30, C có 15 quyển. Tổng là 65, chênh lệch lớn nhất là 15 quyển.",
+    "solution": "A có 20, B có 30, C có 15 quyển. Tổng là 65, chênh lệch lớn nhất là 15 quyển."
+  },
+  "grade-4-data-chance:easy": {
+    "problem": "Tung đồng xu 10 lần, có 6 lần mặt ngửa. Có mấy lần mặt sấp?",
+    "step-1": "Muốn tìm số mặt sấp, dùng phép tính nào?\nMỗi lần thử, ghi một dấu vào nhóm kết quả tương ứng. Đối chiếu tổng các nhóm với số lượt đã thử.",
+    "step-1-checked": "Muốn tìm số mặt sấp, dùng phép tính nào?\n10 − 6",
+    "step-2": "Tung đồng xu 10 lần, có 6 lần mặt ngửa. Có mấy lần mặt sấp?\nỞ bước trước, em đã chọn “10 − 6”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tung đồng xu 10 lần, có 6 lần mặt ngửa. Có mấy lần mặt sấp?\n4 lần.",
+    "solution": "4 lần."
+  },
+  "grade-4-data-chance:advanced": {
+    "problem": "Gieo hai đợt, lần lượt 12 và 18 lượt. Mặt 6 xuất hiện 3 lần đợt đầu, 4 lần đợt sau. Tính tổng số lượt có và không có mặt 6.",
+    "step-1": "Có bao nhiêu lượt gieo trong hai đợt?\nMỗi lần thử, ghi một dấu vào nhóm kết quả tương ứng. Đối chiếu tổng các nhóm với số lượt đã thử.",
+    "step-1-checked": "Có bao nhiêu lượt gieo trong hai đợt?\n30 lượt",
+    "step-2": "Gieo hai đợt, lần lượt 12 và 18 lượt. Mặt 6 xuất hiện 3 lần đợt đầu, 4 lần đợt sau. Tính tổng số lượt có và không có mặt 6.\nỞ bước trước, em đã chọn “30 lượt”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Gieo hai đợt, lần lượt 12 và 18 lượt. Mặt 6 xuất hiện 3 lần đợt đầu, 4 lần đợt sau. Tính tổng số lượt có và không có mặt 6.\nCó 3 + 4 = 7 lượt mặt 6. Có 30 − 7 = 23 lượt các mặt khác.",
+    "solution": "Có 3 + 4 = 7 lượt mặt 6. Có 30 − 7 = 23 lượt các mặt khác."
+  },
+  "grade-5-review-natural:easy": {
+    "problem": "Tính nhẩm 48 × 13 + 48 × 7.",
+    "step-1": "Hai tích cùng có thừa số nào để đưa ra ngoài ngoặc?\nDùng tính chất phân phối để nhóm phép tính và kiểm tra kết quả bằng ước lượng. Đặt 48 ra ngoài ngoặc và gộp 13 với 7 thành tổng 13 + 7 trong ngoặc.",
+    "step-1-checked": "Hai tích cùng có thừa số nào để đưa ra ngoài ngoặc?\n48",
+    "step-2": "Tính nhẩm 48 × (13 + 7).\nTính 13 + 7 trước rồi nhân tổng với 48.",
+    "step-2-checked": "Tính nhẩm 48 × (13 + 7).\n48 × (13 + 7) = 960.",
+    "solution": "48 × (13 + 7) = 960."
+  },
+  "grade-5-review-natural:advanced": {
+    "problem": "Tính nhanh 75 × 28 + 75 × 12 − 480 : 6.",
+    "step-1": "Gộp hai tích có chung thừa số 75 được biểu thức nào?\nDùng tính chất phân phối để nhóm phép tính và kiểm tra kết quả bằng ước lượng. Đặt 75 ra ngoài ngoặc, gộp 28 và 12 trong ngoặc rồi tính riêng 480 : 6.",
+    "step-1-checked": "Gộp hai tích có chung thừa số 75 được biểu thức nào?\n75 × (28 + 12)",
+    "step-2": "Tính nhanh 75 × (28 + 12) − 480 : 6.\nTính tổng trong ngoặc, nhân với 75 rồi trừ thương của 480 và 6.",
+    "step-2-checked": "Tính nhanh 75 × (28 + 12) − 480 : 6.\nNhóm hai tích thành 75 × 40 = 3.000. Trừ 80 được 2.920.",
+    "solution": "Nhóm hai tích thành 75 × 40 = 3.000. Trừ 80 được 2.920."
+  },
+  "grade-5-review-fraction:easy": {
+    "problem": "Đổi hỗn số 2 và 1/3 sang phân số.",
+    "step-1": "Đổi hai phần nguyên thành các phần ba, rồi cộng một phần ba. Tử số là bao nhiêu?\nHỗn số gồm phần nguyên và phần phân số bé hơn 1. Khi cộng các phân số khác mẫu, quy đồng trước.",
+    "step-1-checked": "Đổi hai phần nguyên thành các phần ba, rồi cộng một phần ba. Tử số là bao nhiêu?\n7",
+    "step-2": "Đổi hỗn số 2 và 1/3 sang phân số.\nỞ bước trước, em đã chọn “7”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đổi hỗn số 2 và 1/3 sang phân số.\n(2 × 3 + 1)/3 = 7/3.",
+    "solution": "(2 × 3 + 1)/3 = 7/3."
+  },
+  "grade-5-review-fraction:advanced": {
+    "problem": "Tính 2 và 3/4 − 1 và 5/8.",
+    "step-1": "Đổi cả hai hỗn số thành phân số có mẫu 8. Em được cặp nào?\nHỗn số gồm phần nguyên và phần phân số bé hơn 1. Khi cộng các phân số khác mẫu, quy đồng trước.",
+    "step-1-checked": "Đổi cả hai hỗn số thành phân số có mẫu 8. Em được cặp nào?\n22/8 và 13/8",
+    "step-2": "Tính 2 và 3/4 − 1 và 5/8.\nỞ bước trước, em đã chọn “22/8 và 13/8”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 2 và 3/4 − 1 và 5/8.\nĐổi thành 22/8 − 13/8 = 9/8, tức 1 và 1/8.",
+    "solution": "Đổi thành 22/8 − 13/8 = 9/8, tức 1 và 1/8."
+  },
+  "grade-5-decimals-read:easy": {
+    "problem": "Số nào lớn hơn, 3,5 hay 3,48?",
+    "step-1": "Viết 3,5 với hai chữ số sau dấu phẩy bằng cách nào?\nSo sánh phần nguyên trước, rồi so sánh phần thập phân từ hàng phần mười. Có thể viết thêm số 0 ở cuối phần thập phân.",
+    "step-1-checked": "Viết 3,5 với hai chữ số sau dấu phẩy bằng cách nào?\n3,50",
+    "step-2": "Số nào lớn hơn, 3,5 hay 3,48?\nỞ bước trước, em đã chọn “3,50”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Số nào lớn hơn, 3,5 hay 3,48?\n3,5 lớn hơn, vì 3,50 > 3,48.",
+    "solution": "3,5 lớn hơn, vì 3,50 > 3,48."
+  },
+  "grade-5-decimals-read:advanced": {
+    "problem": "Dùng 0, 3, 7 đúng một lần, chữ số hàng đơn vị là 0. Lập hai số có hai chữ số thập phân rồi xếp từ bé đến lớn.",
+    "step-1": "Sau dấu phẩy có thể xếp 3 và 7 theo các thứ tự nào?\nSo sánh phần nguyên trước, rồi so sánh phần thập phân từ hàng phần mười. Có thể viết thêm số 0 ở cuối phần thập phân.",
+    "step-1-checked": "Sau dấu phẩy có thể xếp 3 và 7 theo các thứ tự nào?\n37 hoặc 73",
+    "step-2": "Dùng 0, 3, 7 đúng một lần, chữ số hàng đơn vị là 0. Lập hai số có hai chữ số thập phân rồi xếp từ bé đến lớn.\nỞ bước trước, em đã chọn “37 hoặc 73”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Dùng 0, 3, 7 đúng một lần, chữ số hàng đơn vị là 0. Lập hai số có hai chữ số thập phân rồi xếp từ bé đến lớn.\nLập được 0,37 và 0,73. So sánh hàng phần mười, ta có 0,37 < 0,73.",
+    "solution": "Lập được 0,37 và 0,73. So sánh hàng phần mười, ta có 0,37 < 0,73."
+  },
+  "grade-5-decimals-round:easy": {
+    "problem": "Làm tròn 8,276 đến hàng phần trăm.",
+    "step-1": "Để làm tròn đến phần trăm, cần nhìn chữ số nào?\nGiữ các chữ số đến hàng cần làm tròn. Nếu chữ số liền sau từ 5 trở lên, tăng chữ số ở hàng làm tròn thêm một.",
+    "step-1-checked": "Để làm tròn đến phần trăm, cần nhìn chữ số nào?\n6 ở hàng phần nghìn",
+    "step-2": "Làm tròn 8,276 đến hàng phần trăm.\nỞ bước trước, em đã chọn “6 ở hàng phần nghìn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Làm tròn 8,276 đến hàng phần trăm.\n8,28.",
+    "solution": "8,28."
+  },
+  "grade-5-decimals-round:advanced": {
+    "problem": "Làm tròn 9,995 đến hàng phần trăm và hàng phần mười. Vì sao phần nguyên thay đổi?",
+    "step-1": "Khi làm tròn đến phần trăm, 5 ở hàng phần nghìn yêu cầu điều gì?\nGiữ các chữ số đến hàng cần làm tròn. Nếu chữ số liền sau từ 5 trở lên, tăng chữ số ở hàng làm tròn thêm một.",
+    "step-1-checked": "Khi làm tròn đến phần trăm, 5 ở hàng phần nghìn yêu cầu điều gì?\nTăng hàng phần trăm lên một đơn vị",
+    "step-2": "Làm tròn 9,995 đến hàng phần trăm và hàng phần mười. Vì sao phần nguyên thay đổi?\nỞ bước trước, em đã chọn “Tăng hàng phần trăm lên một đơn vị”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Làm tròn 9,995 đến hàng phần trăm và hàng phần mười. Vì sao phần nguyên thay đổi?\nHàng cần tăng đều đã là 9, nên nhớ qua các hàng liền trước. Kết quả 10,00 và 10,0.",
+    "solution": "Hàng cần tăng đều đã là 9, nên nhớ qua các hàng liền trước. Kết quả 10,00 và 10,0."
+  },
+  "grade-5-decimals-add:easy": {
+    "problem": "Tính 4,8 + 2,35.",
+    "step-1": "Để hai số có cùng số chữ số thập phân, viết 4,8 thành gì?\nKhi đặt tính, viết các dấu phẩy thẳng cột. Cộng từng hàng rồi viết dấu phẩy ở hàng thẳng với các dấu phẩy phía trên.",
+    "step-1-checked": "Để hai số có cùng số chữ số thập phân, viết 4,8 thành gì?\n4,80",
+    "step-2": "Tính 4,8 + 2,35.\nỞ bước trước, em đã chọn “4,80”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 4,8 + 2,35.\n4,80 + 2,35 = 7,15.",
+    "solution": "4,80 + 2,35 = 7,15."
+  },
+  "grade-5-decimals-add:advanced": {
+    "problem": "Một người đi 2,75 km buổi sáng, 3,6 km buổi chiều và 1,085 km buổi tối. Tính tổng quãng đường.",
+    "step-1": "Tổng quãng đường buổi sáng và buổi chiều là bao nhiêu?\nKhi đặt tính, viết các dấu phẩy thẳng cột. Cộng từng hàng rồi viết dấu phẩy ở hàng thẳng với các dấu phẩy phía trên.",
+    "step-1-checked": "Tổng quãng đường buổi sáng và buổi chiều là bao nhiêu?\n6,350 km",
+    "step-2": "Một người đi 2,75 km buổi sáng, 3,6 km buổi chiều và 1,085 km buổi tối. Tính tổng quãng đường.\nỞ bước trước, em đã chọn “6,350 km”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một người đi 2,75 km buổi sáng, 3,6 km buổi chiều và 1,085 km buổi tối. Tính tổng quãng đường.\n2,750 + 3,600 = 6,350. Cộng 1,085 được 7,435 km.",
+    "solution": "2,750 + 3,600 = 6,350. Cộng 1,085 được 7,435 km."
+  },
+  "grade-5-decimals-subtract:easy": {
+    "problem": "Tính 8,2 − 3,47.",
+    "step-1": "Khi viết đủ hai chữ số sau dấu phẩy, 8,2 viết thành gì?\nĐặt thẳng dấu phẩy. Viết thêm số 0 ở cuối phần thập phân khi cần để hai số có cùng số chữ số sau dấu phẩy.",
+    "step-1-checked": "Khi viết đủ hai chữ số sau dấu phẩy, 8,2 viết thành gì?\n8,20",
+    "step-2": "Tính 8,2 − 3,47.\nỞ bước trước, em đã chọn “8,20”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 8,2 − 3,47.\n8,20 − 3,47 = 4,73.",
+    "solution": "8,20 − 3,47 = 4,73."
+  },
+  "grade-5-decimals-subtract:advanced": {
+    "problem": "Một cuộn dây dài 25,4 m. Cắt lần lượt 8,75 m và 3,685 m. Hỏi còn lại bao nhiêu mét?",
+    "step-1": "Cắt 8,75 m lần đầu thì còn bao nhiêu?\nĐặt thẳng dấu phẩy. Viết thêm số 0 ở cuối phần thập phân khi cần để hai số có cùng số chữ số sau dấu phẩy.",
+    "step-1-checked": "Cắt 8,75 m lần đầu thì còn bao nhiêu?\n16,650 m",
+    "step-2": "Một cuộn dây dài 25,4 m. Cắt lần lượt 8,75 m và 3,685 m. Hỏi còn lại bao nhiêu mét?\nỞ bước trước, em đã chọn “16,650 m”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một cuộn dây dài 25,4 m. Cắt lần lượt 8,75 m và 3,685 m. Hỏi còn lại bao nhiêu mét?\nViết cùng số chữ số thập phân. Cắt lần đầu còn 25,400 − 8,750 = 16,650 m. Cắt tiếp còn 16,650 − 3,685 = 12,965 m.",
+    "solution": "Viết cùng số chữ số thập phân. Cắt lần đầu còn 25,400 − 8,750 = 16,650 m. Cắt tiếp còn 16,650 − 3,685 = 12,965 m."
+  },
+  "grade-5-decimals-multiply:easy": {
+    "problem": "Tính 1,2 × 0,3.",
+    "step-1": "Hai thừa số có tổng cộng mấy chữ số sau dấu phẩy?\nNhân như với số tự nhiên. Đếm tổng số chữ số sau dấu phẩy của hai thừa số để đặt dấu phẩy trong tích.",
+    "step-1-checked": "Hai thừa số có tổng cộng mấy chữ số sau dấu phẩy?\n2 chữ số",
+    "step-2": "Tính 1,2 × 0,3.\nỞ bước trước, em đã chọn “2 chữ số”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 1,2 × 0,3.\n12 × 3 = 36. Dịch dấu phẩy hai hàng từ phải qua trái, được 0,36.",
+    "solution": "12 × 3 = 36. Dịch dấu phẩy hai hàng từ phải qua trái, được 0,36."
+  },
+  "grade-5-decimals-multiply:advanced": {
+    "problem": "Cắt 4 tấm vải, mỗi tấm dài 1,25 m. Giá mỗi mét là 38.500 đồng. Hỏi tổng tiền?",
+    "step-1": "Bốn tấm vải cần tổng cộng bao nhiêu mét?\nNhân như với số tự nhiên. Đếm tổng số chữ số sau dấu phẩy của hai thừa số để đặt dấu phẩy trong tích.",
+    "step-1-checked": "Bốn tấm vải cần tổng cộng bao nhiêu mét?\n5 m",
+    "step-2": "Cắt 4 tấm vải, mỗi tấm dài 1,25 m. Giá mỗi mét là 38.500 đồng. Hỏi tổng tiền?\nỞ bước trước, em đã chọn “5 m”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Cắt 4 tấm vải, mỗi tấm dài 1,25 m. Giá mỗi mét là 38.500 đồng. Hỏi tổng tiền?\nCần 1,25 × 4 = 5 m. Tiền phải trả 38.500 × 5 = 192.500 đồng.",
+    "solution": "Cần 1,25 × 4 = 5 m. Tiền phải trả 38.500 × 5 = 192.500 đồng."
+  },
+  "grade-5-decimals-divide:easy": {
+    "problem": "Tính 4,8 : 0,6.",
+    "step-1": "Nhân cả số bị chia và số chia với 10 được phép chia nào?\nNếu số chia có dấu phẩy, nhân cả hai số với cùng một lũy thừa của 10 để số chia thành số tự nhiên.",
+    "step-1-checked": "Nhân cả số bị chia và số chia với 10 được phép chia nào?\n48 : 6",
+    "step-2": "Tính 4,8 : 0,6.\nỞ bước trước, em đã chọn “48 : 6”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tính 4,8 : 0,6.\n48 : 6 = 8.",
+    "solution": "48 : 6 = 8."
+  },
+  "grade-5-decimals-divide:advanced": {
+    "problem": "Có 12,6 l nước, rót vào chai dung tích 0,45 l. Rót đầy 16 chai trước. Còn đủ để rót đầy thêm bao nhiêu chai?",
+    "step-1": "Nếu dùng hết nước thì rót đầy được tất cả mấy chai?\nNếu số chia có dấu phẩy, nhân cả hai số với cùng một lũy thừa của 10 để số chia thành số tự nhiên.",
+    "step-1-checked": "Nếu dùng hết nước thì rót đầy được tất cả mấy chai?\n28 chai",
+    "step-2": "Có 12,6 l nước, rót vào chai dung tích 0,45 l. Rót đầy 16 chai trước. Còn đủ để rót đầy thêm bao nhiêu chai?\nỞ bước trước, em đã chọn “28 chai”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 12,6 l nước, rót vào chai dung tích 0,45 l. Rót đầy 16 chai trước. Còn đủ để rót đầy thêm bao nhiêu chai?\nRót được tất cả 12,6 : 0,45 = 1.260 : 45 = 28 chai. Còn rót thêm được 12 chai.",
+    "solution": "Rót được tất cả 12,6 : 0,45 = 1.260 : 45 = 28 chai. Còn rót thêm được 12 chai."
+  },
+  "grade-5-ratios-ratio:easy": {
+    "problem": "Trên bản đồ tỉ lệ 1 : 1.000, đoạn dài 4 cm. Thực tế dài bao nhiêu mét?",
+    "step-1": "Một xăng-ti-mét trên bản đồ ứng với bao nhiêu xăng-ti-mét thực tế?\nTỉ số so sánh hai lượng bằng phép chia. Tỉ lệ 1 : 1.000 nghĩa là một đơn vị trên bản đồ ứng với 1.000 đơn vị ngoài thực tế.",
+    "step-1-checked": "Một xăng-ti-mét trên bản đồ ứng với bao nhiêu xăng-ti-mét thực tế?\n1.000 cm",
+    "step-2": "Trên bản đồ tỉ lệ 1 : 1.000, đoạn dài 4 cm. Thực tế dài bao nhiêu mét?\nỞ bước trước, em đã chọn “1.000 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Trên bản đồ tỉ lệ 1 : 1.000, đoạn dài 4 cm. Thực tế dài bao nhiêu mét?\n4.000 cm = 40 m.",
+    "solution": "4.000 cm = 40 m."
+  },
+  "grade-5-ratios-ratio:advanced": {
+    "problem": "Trên bản đồ tỉ lệ 1 : 2.500, hai đoạn nối tiếp dài 3,6 cm và 2,4 cm. Tính tổng độ dài thực tế theo mét.",
+    "step-1": "Trên bản đồ, hai đoạn dài tổng cộng bao nhiêu?\nTỉ số so sánh hai lượng bằng phép chia. Tỉ lệ 1 : 1.000 nghĩa là một đơn vị trên bản đồ ứng với 1.000 đơn vị ngoài thực tế.",
+    "step-1-checked": "Trên bản đồ, hai đoạn dài tổng cộng bao nhiêu?\n6 cm",
+    "step-2": "Trên bản đồ tỉ lệ 1 : 2.500, hai đoạn nối tiếp dài 3,6 cm và 2,4 cm. Tính tổng độ dài thực tế theo mét.\nỞ bước trước, em đã chọn “6 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Trên bản đồ tỉ lệ 1 : 2.500, hai đoạn nối tiếp dài 3,6 cm và 2,4 cm. Tính tổng độ dài thực tế theo mét.\nTrên bản đồ dài 6 cm. Thực tế 6 × 2.500 = 15.000 cm, tức 150 m.",
+    "solution": "Trên bản đồ dài 6 cm. Thực tế 6 × 2.500 = 15.000 cm, tức 150 m."
+  },
+  "grade-5-ratios-percent:easy": {
+    "problem": "Có 12 bạn đi bộ trong lớp 30 bạn. Tỉ lệ là bao nhiêu phần trăm?",
+    "step-1": "Phép chia nào cho biết phần lớp đi bộ?\nChia lượng cần so sánh cho tổng, rồi viết thương dưới dạng phần trăm.",
+    "step-1-checked": "Phép chia nào cho biết phần lớp đi bộ?\n12 : 30",
+    "step-2": "Có 12 bạn đi bộ trong lớp 30 bạn. Tỉ lệ là bao nhiêu phần trăm?\nỞ bước trước, em đã chọn “12 : 30”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Có 12 bạn đi bộ trong lớp 30 bạn. Tỉ lệ là bao nhiêu phần trăm?\n12 : 30 = 0,4 = 40%.",
+    "solution": "12 : 30 = 0,4 = 40%."
+  },
+  "grade-5-ratios-percent:advanced": {
+    "problem": "Lớp có 40 bạn. Có 22 bạn chọn bóng đá, 9 bạn chọn bơi, còn lại chọn cầu lông. Mỗi bạn chọn một môn. Tính phần trăm chọn cầu lông.",
+    "step-1": "Có bao nhiêu bạn chọn cầu lông?\nChia lượng cần so sánh cho tổng, rồi viết thương dưới dạng phần trăm.",
+    "step-1-checked": "Có bao nhiêu bạn chọn cầu lông?\n9 bạn",
+    "step-2": "Lớp có 40 bạn. Có 22 bạn chọn bóng đá, 9 bạn chọn bơi, còn lại chọn cầu lông. Mỗi bạn chọn một môn. Tính phần trăm chọn cầu lông.\nỞ bước trước, em đã chọn “9 bạn”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Lớp có 40 bạn. Có 22 bạn chọn bóng đá, 9 bạn chọn bơi, còn lại chọn cầu lông. Mỗi bạn chọn một môn. Tính phần trăm chọn cầu lông.\nCó 40 − 22 − 9 = 9 bạn chọn cầu lông. Tỉ lệ là 9 : 40 = 0,225 = 22,5%.",
+    "solution": "Có 40 − 22 − 9 = 9 bạn chọn cầu lông. Tỉ lệ là 9 : 40 = 0,225 = 22,5%."
+  },
+  "grade-5-ratios-percentage-of:easy": {
+    "problem": "Tìm 15% của 200.",
+    "step-1": "15% viết thành số thập phân nào?\nNhân số đó với tỉ lệ đã đổi thành phân số hoặc số thập phân.",
+    "step-1-checked": "15% viết thành số thập phân nào?\n0,15",
+    "step-2": "Tìm 15% của 200.\nỞ bước trước, em đã chọn “0,15”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tìm 15% của 200.\n200 × 0,15 = 30.",
+    "solution": "200 × 0,15 = 30."
+  },
+  "grade-5-ratios-percentage-of:advanced": {
+    "problem": "Thư viện có 360 sách. Truyện chiếm 35%. Một nửa số truyện là truyện khoa học. Có bao nhiêu truyện khoa học?",
+    "step-1": "Thư viện có bao nhiêu truyện?\nNhân số đó với tỉ lệ đã đổi thành phân số hoặc số thập phân.",
+    "step-1-checked": "Thư viện có bao nhiêu truyện?\n126 quyển",
+    "step-2": "Thư viện có 360 sách. Truyện chiếm 35%. Một nửa số truyện là truyện khoa học. Có bao nhiêu truyện khoa học?\nỞ bước trước, em đã chọn “126 quyển”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Thư viện có 360 sách. Truyện chiếm 35%. Một nửa số truyện là truyện khoa học. Có bao nhiêu truyện khoa học?\nSố truyện là 360 × 35% = 126. Truyện khoa học có 126 : 2 = 63 quyển.",
+    "solution": "Số truyện là 360 × 35% = 126. Truyện khoa học có 126 : 2 = 63 quyển."
+  },
+  "grade-5-ratios-application:easy": {
+    "problem": "Một quyển sách giá 80.000 đồng, giảm 10%. Giá mới là bao nhiêu?",
+    "step-1": "Sách được giảm bao nhiêu tiền?\nTính phần tăng hoặc giảm theo giá ban đầu. Sau đó cộng hoặc trừ phần đó để tìm giá mới.",
+    "step-1-checked": "Sách được giảm bao nhiêu tiền?\n8.000 đồng",
+    "step-2": "Một quyển sách giá 80.000 đồng, giảm 10%. Giá mới là bao nhiêu?\nỞ bước trước, em đã chọn “8.000 đồng”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một quyển sách giá 80.000 đồng, giảm 10%. Giá mới là bao nhiêu?\nGiảm 8.000 đồng. Giá mới 72.000 đồng.",
+    "solution": "Giảm 8.000 đồng. Giá mới 72.000 đồng."
+  },
+  "grade-5-ratios-application:advanced": {
+    "problem": "Một món hàng giá 200.000 đồng, giảm 20% rồi tăng 10% trên giá đã giảm. Giá cuối là bao nhiêu?",
+    "step-1": "Sau khi giảm 20%, giá còn bao nhiêu?\nTính phần tăng hoặc giảm theo giá ban đầu. Sau đó cộng hoặc trừ phần đó để tìm giá mới.",
+    "step-1-checked": "Sau khi giảm 20%, giá còn bao nhiêu?\n160.000 đồng",
+    "step-2": "Một món hàng giá 200.000 đồng, giảm 20% rồi tăng 10% trên giá đã giảm. Giá cuối là bao nhiêu?\nỞ bước trước, em đã chọn “160.000 đồng”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một món hàng giá 200.000 đồng, giảm 20% rồi tăng 10% trên giá đã giảm. Giá cuối là bao nhiêu?\nSau giảm còn 160.000 đồng. Tăng 16.000 đồng, được 176.000 đồng.",
+    "solution": "Sau giảm còn 160.000 đồng. Tăng 16.000 đồng, được 176.000 đồng."
+  },
+  "grade-5-plane-geometry-area-unit:easy": {
+    "problem": "2 ha bằng bao nhiêu mét vuông?",
+    "step-1": "Một héc-ta bằng bao nhiêu mét vuông?\n1 ha = 10.000 m² và 1 km² = 1.000.000 m². Đổi các số đo về cùng đơn vị trước khi tính.",
+    "step-1-checked": "Một héc-ta bằng bao nhiêu mét vuông?\n10.000 m²",
+    "step-2": "2 ha bằng bao nhiêu mét vuông?\nỞ bước trước, em đã chọn “10.000 m²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "2 ha bằng bao nhiêu mét vuông?\n20.000 m².",
+    "solution": "20.000 m²."
+  },
+  "grade-5-plane-geometry-area-unit:advanced": {
+    "problem": "Một khu đất 2,4 ha có 3.500 m² làm đường. Tính diện tích còn lại theo mét vuông.",
+    "step-1": "Đổi diện tích cả khu đất sang mét vuông.\n1 ha = 10.000 m² và 1 km² = 1.000.000 m². Đổi các số đo về cùng đơn vị trước khi tính.",
+    "step-1-checked": "Đổi diện tích cả khu đất sang mét vuông.\n24.000 m²",
+    "step-2": "Một khu đất 2,4 ha có 3.500 m² làm đường. Tính diện tích còn lại theo mét vuông.\nỞ bước trước, em đã chọn “24.000 m²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một khu đất 2,4 ha có 3.500 m² làm đường. Tính diện tích còn lại theo mét vuông.\n2,4 ha = 24.000 m². Còn 20.500 m².",
+    "solution": "2,4 ha = 24.000 m². Còn 20.500 m²."
+  },
+  "grade-5-plane-geometry-triangle:easy": {
+    "problem": "Đáy 8 cm, chiều cao 5 cm. Tính diện tích.",
+    "step-1": "Diện tích tam giác được tính bằng phép nào?\nLấy đáy nhân chiều cao vuông góc với đáy, rồi chia 2. Hai số đo phải cùng đơn vị.",
+    "step-1-checked": "Diện tích tam giác được tính bằng phép nào?\nLấy tích đáy và chiều cao chia 2",
+    "step-2": "Đáy 8 cm, chiều cao 5 cm. Tính diện tích.\nỞ bước trước, em đã chọn “Lấy tích đáy và chiều cao chia 2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đáy 8 cm, chiều cao 5 cm. Tính diện tích.\n8 × 5 : 2 = 20 cm².",
+    "solution": "8 × 5 : 2 = 20 cm²."
+  },
+  "grade-5-plane-geometry-triangle:advanced": {
+    "problem": "Tấm biển tam giác có đáy 1,2 m, cao 75 cm. Tính diện tích theo mét vuông.",
+    "step-1": "Đổi chiều cao của tấm biển sang mét.\nLấy đáy nhân chiều cao vuông góc với đáy, rồi chia 2. Hai số đo phải cùng đơn vị.",
+    "step-1-checked": "Đổi chiều cao của tấm biển sang mét.\n0,75 m",
+    "step-2": "Tấm biển tam giác có đáy 1,2 m, cao 75 cm. Tính diện tích theo mét vuông.\nỞ bước trước, em đã chọn “0,75 m”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Tấm biển tam giác có đáy 1,2 m, cao 75 cm. Tính diện tích theo mét vuông.\n75 cm = 0,75 m. Diện tích 1,2 × 0,75 : 2 = 0,45 m².",
+    "solution": "75 cm = 0,75 m. Diện tích 1,2 × 0,75 : 2 = 0,45 m²."
+  },
+  "grade-5-plane-geometry-trapezoid:easy": {
+    "problem": "Hai đáy dài 6 cm và 10 cm, cao 4 cm. Tính diện tích.",
+    "step-1": "Tổng độ dài hai đáy là bao nhiêu?\nCộng độ dài hai đáy song song, nhân với chiều cao rồi chia cho 2.",
+    "step-1-checked": "Tổng độ dài hai đáy là bao nhiêu?\n16 cm",
+    "step-2": "Hai đáy dài 6 cm và 10 cm, cao 4 cm. Tính diện tích.\nỞ bước trước, em đã chọn “16 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hai đáy dài 6 cm và 10 cm, cao 4 cm. Tính diện tích.\n(6 + 10) × 4 : 2 = 32 cm².",
+    "solution": "(6 + 10) × 4 : 2 = 32 cm²."
+  },
+  "grade-5-plane-geometry-trapezoid:advanced": {
+    "problem": "Hình thang có đáy lớn 20 m, đáy nhỏ bằng 3/5 đáy lớn và chiều cao 7,5 m. Tính diện tích.",
+    "step-1": "Đáy nhỏ bằng 3/5 của 20 m. Đáy nhỏ dài bao nhiêu?\nCộng độ dài hai đáy song song, nhân với chiều cao rồi chia cho 2.",
+    "step-1-checked": "Đáy nhỏ bằng 3/5 của 20 m. Đáy nhỏ dài bao nhiêu?\n12 m",
+    "step-2": "Hình thang có đáy lớn 20 m, đáy nhỏ bằng 3/5 đáy lớn và chiều cao 7,5 m. Tính diện tích.\nỞ bước trước, em đã chọn “12 m”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình thang có đáy lớn 20 m, đáy nhỏ bằng 3/5 đáy lớn và chiều cao 7,5 m. Tính diện tích.\nĐáy nhỏ là 12 m. Diện tích (20 + 12) × 7,5 : 2 = 120 m².",
+    "solution": "Đáy nhỏ là 12 m. Diện tích (20 + 12) × 7,5 : 2 = 120 m²."
+  },
+  "grade-5-plane-geometry-circle-perimeter:easy": {
+    "problem": "Hình tròn bán kính 5 cm có chu vi bao nhiêu?",
+    "step-1": "Đường kính ứng với bán kính 5 cm là bao nhiêu?\nNhân đường kính với 3,14. Nếu biết bán kính, nhân bán kính với 2 để tìm đường kính.",
+    "step-1-checked": "Đường kính ứng với bán kính 5 cm là bao nhiêu?\n10 cm",
+    "step-2": "Hình tròn bán kính 5 cm có chu vi bao nhiêu?\nỞ bước trước, em đã chọn “10 cm”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình tròn bán kính 5 cm có chu vi bao nhiêu?\n5 × 2 × 3,14 = 31,4 cm.",
+    "solution": "5 × 2 × 3,14 = 31,4 cm."
+  },
+  "grade-5-plane-geometry-circle-perimeter:advanced": {
+    "problem": "Bánh xe đường kính 0,7 m lăn đủ 12 vòng, không trượt. Tính quãng đường, lấy 3,14.",
+    "step-1": "Bánh xe lăn một vòng đi được bao xa?\nNhân đường kính với 3,14. Nếu biết bán kính, nhân bán kính với 2 để tìm đường kính.",
+    "step-1-checked": "Bánh xe lăn một vòng đi được bao xa?\n2,198 m",
+    "step-2": "Bánh xe đường kính 0,7 m lăn đủ 12 vòng, không trượt. Tính quãng đường, lấy 3,14.\nỞ bước trước, em đã chọn “2,198 m”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Bánh xe đường kính 0,7 m lăn đủ 12 vòng, không trượt. Tính quãng đường, lấy 3,14.\nMỗi vòng đi 0,7 × 3,14 = 2,198 m. Mười hai vòng đi 26,376 m.",
+    "solution": "Mỗi vòng đi 0,7 × 3,14 = 2,198 m. Mười hai vòng đi 26,376 m."
+  },
+  "grade-5-plane-geometry-circle-area:easy": {
+    "problem": "Hình tròn bán kính 3 cm có diện tích bao nhiêu?",
+    "step-1": "Để tính diện tích, nhân 3,14 với số nào?\nNhân bán kính với bán kính rồi nhân với 3,14.",
+    "step-1-checked": "Để tính diện tích, nhân 3,14 với số nào?\nTích 3 × 3",
+    "step-2": "Hình tròn bán kính 3 cm có diện tích bao nhiêu?\nỞ bước trước, em đã chọn “Tích 3 × 3”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hình tròn bán kính 3 cm có diện tích bao nhiêu?\n3 × 3 × 3,14 = 28,26 cm².",
+    "solution": "3 × 3 × 3,14 = 28,26 cm²."
+  },
+  "grade-5-plane-geometry-circle-area:advanced": {
+    "problem": "Một tấm tròn bán kính 6 cm khoét lỗ tròn đồng tâm bán kính 2 cm. Tính diện tích còn lại, lấy 3,14.",
+    "step-1": "Hiệu hai bình phương bán kính là bao nhiêu?\nNhân bán kính với bán kính rồi nhân với 3,14.",
+    "step-1-checked": "Hiệu hai bình phương bán kính là bao nhiêu?\n32 cm²",
+    "step-2": "Một tấm tròn bán kính 6 cm khoét lỗ tròn đồng tâm bán kính 2 cm. Tính diện tích còn lại, lấy 3,14.\nỞ bước trước, em đã chọn “32 cm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một tấm tròn bán kính 6 cm khoét lỗ tròn đồng tâm bán kính 2 cm. Tính diện tích còn lại, lấy 3,14.\nDiện tích vành là (6 × 6 − 2 × 2) × 3,14 = 100,48 cm².",
+    "solution": "Diện tích vành là (6 × 6 − 2 × 2) × 3,14 = 100,48 cm²."
+  },
+  "grade-5-solids-surface:easy": {
+    "problem": "Khối lập phương cạnh 2 cm có diện tích toàn phần bao nhiêu?",
+    "step-1": "Khối lập phương có bao nhiêu mặt vuông?\nTrải các mặt của khối thành hình phẳng. Cộng diện tích các mặt cần phủ để tìm diện tích bề mặt.",
+    "step-1-checked": "Khối lập phương có bao nhiêu mặt vuông?\n6 mặt",
+    "step-2": "Khối lập phương cạnh 2 cm có diện tích toàn phần bao nhiêu?\nỞ bước trước, em đã chọn “6 mặt”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Khối lập phương cạnh 2 cm có diện tích toàn phần bao nhiêu?\n6 × 2 × 2 = 24 cm².",
+    "solution": "6 × 2 × 2 = 24 cm²."
+  },
+  "grade-5-solids-surface:advanced": {
+    "problem": "Một hộp không nắp dài 8 cm, rộng 5 cm, cao 3 cm. Tính diện tích vật liệu làm hộp, bỏ qua mép dán.",
+    "step-1": "Diện tích đáy hộp là bao nhiêu?\nTrải các mặt của khối thành hình phẳng. Cộng diện tích các mặt cần phủ để tìm diện tích bề mặt.",
+    "step-1-checked": "Diện tích đáy hộp là bao nhiêu?\n40 cm²",
+    "step-2": "Một hộp không nắp dài 8 cm, rộng 5 cm, cao 3 cm. Tính diện tích vật liệu làm hộp, bỏ qua mép dán.\nỞ bước trước, em đã chọn “40 cm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một hộp không nắp dài 8 cm, rộng 5 cm, cao 3 cm. Tính diện tích vật liệu làm hộp, bỏ qua mép dán.\nĐáy 8 × 5 = 40 cm². Bốn mặt bên có diện tích (8 + 5) × 2 × 3 = 78 cm². Tổng 118 cm².",
+    "solution": "Đáy 8 × 5 = 40 cm². Bốn mặt bên có diện tích (8 + 5) × 2 × 3 = 78 cm². Tổng 118 cm²."
+  },
+  "grade-5-solids-volume-units:easy": {
+    "problem": "1 dm³ bằng bao nhiêu xăng-ti-mét khối?",
+    "step-1": "Mỗi cạnh 1 dm bằng 10 cm. Có mấy khối 1 cm³ trong một lớp đáy?\nThể tích đo phần không gian khối chiếm chỗ. Một khối kích thước 1 cm × 1 cm × 1 cm có thể tích 1 cm³.",
+    "step-1-checked": "Mỗi cạnh 1 dm bằng 10 cm. Có mấy khối 1 cm³ trong một lớp đáy?\n100 khối",
+    "step-2": "1 dm³ bằng bao nhiêu xăng-ti-mét khối?\nỞ bước trước, em đã chọn “100 khối”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "1 dm³ bằng bao nhiêu xăng-ti-mét khối?\n1.000 cm³.",
+    "solution": "1.000 cm³."
+  },
+  "grade-5-solids-volume-units:advanced": {
+    "problem": "Bồn chứa 1,25 m³ nước. Lấy ra 340 dm³. Còn bao nhiêu đề-xi-mét khối?",
+    "step-1": "Đổi 1,25 m³ sang đề-xi-mét khối.\nThể tích đo phần không gian khối chiếm chỗ. Một khối kích thước 1 cm × 1 cm × 1 cm có thể tích 1 cm³.",
+    "step-1-checked": "Đổi 1,25 m³ sang đề-xi-mét khối.\n1.250 dm³",
+    "step-2": "Bồn chứa 1,25 m³ nước. Lấy ra 340 dm³. Còn bao nhiêu đề-xi-mét khối?\nỞ bước trước, em đã chọn “1.250 dm³”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Bồn chứa 1,25 m³ nước. Lấy ra 340 dm³. Còn bao nhiêu đề-xi-mét khối?\n1,25 m³ = 1.250 dm³. Còn 910 dm³.",
+    "solution": "1,25 m³ = 1.250 dm³. Còn 910 dm³."
+  },
+  "grade-5-solids-box-volume:easy": {
+    "problem": "Hộp dài 7 cm, rộng 4 cm và cao 3 cm. Tính thể tích.",
+    "step-1": "Diện tích đáy hộp bằng bao nhiêu?\nNhân chiều dài với chiều rộng để tìm số khối trong một lớp. Nhân tiếp với chiều cao để tìm thể tích.",
+    "step-1-checked": "Diện tích đáy hộp bằng bao nhiêu?\n28 cm²",
+    "step-2": "Hộp dài 7 cm, rộng 4 cm và cao 3 cm. Tính thể tích.\nỞ bước trước, em đã chọn “28 cm²”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Hộp dài 7 cm, rộng 4 cm và cao 3 cm. Tính thể tích.\n7 × 4 × 3 = 84 cm³.",
+    "solution": "7 × 4 × 3 = 84 cm³."
+  },
+  "grade-5-solids-box-volume:advanced": {
+    "problem": "Bể chữ nhật dài 0,9 m, rộng 6 dm, cao 5 dm. Bể chứa nước đến 2/3 chiều cao. Tính thể tích nước theo dm³.",
+    "step-1": "Bể chứa đầy có thể tích bao nhiêu?\nNhân chiều dài với chiều rộng để tìm số khối trong một lớp. Nhân tiếp với chiều cao để tìm thể tích.",
+    "step-1-checked": "Bể chứa đầy có thể tích bao nhiêu?\n270 dm³",
+    "step-2": "Bể chữ nhật dài 0,9 m, rộng 6 dm, cao 5 dm. Bể chứa nước đến 2/3 chiều cao. Tính thể tích nước theo dm³.\nỞ bước trước, em đã chọn “270 dm³”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Bể chữ nhật dài 0,9 m, rộng 6 dm, cao 5 dm. Bể chứa nước đến 2/3 chiều cao. Tính thể tích nước theo dm³.\nĐổi 0,9 m = 9 dm. Dung tích đầy là 270 dm³. Lượng nước là 270 × 2/3 = 180 dm³.",
+    "solution": "Đổi 0,9 m = 9 dm. Dung tích đầy là 270 dm³. Lượng nước là 270 × 2/3 = 180 dm³."
+  },
+  "grade-5-solids-cube-volume:easy": {
+    "problem": "Khối lập phương cạnh 5 cm có thể tích bao nhiêu?",
+    "step-1": "Em cần nhân cạnh 5 cm với chính nó mấy thừa số 5?\nBa kích thước của khối lập phương bằng nhau. Nhân độ dài cạnh ba lần để tìm thể tích.",
+    "step-1-checked": "Em cần nhân cạnh 5 cm với chính nó mấy thừa số 5?\nBa thừa số 5",
+    "step-2": "Khối lập phương cạnh 5 cm có thể tích bao nhiêu?\nỞ bước trước, em đã chọn “Ba thừa số 5”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Khối lập phương cạnh 5 cm có thể tích bao nhiêu?\n5 × 5 × 5 = 125 cm³.",
+    "solution": "5 × 5 × 5 = 125 cm³."
+  },
+  "grade-5-solids-cube-volume:advanced": {
+    "problem": "Từ một khối lập phương cạnh 6 cm, cắt bỏ một khối lập phương cạnh 2 cm. Tính thể tích phần còn lại.",
+    "step-1": "Khối lập phương nhỏ cắt đi có thể tích bao nhiêu?\nBa kích thước của khối lập phương bằng nhau. Nhân độ dài cạnh ba lần để tìm thể tích.",
+    "step-1-checked": "Khối lập phương nhỏ cắt đi có thể tích bao nhiêu?\n8 cm³",
+    "step-2": "Từ một khối lập phương cạnh 6 cm, cắt bỏ một khối lập phương cạnh 2 cm. Tính thể tích phần còn lại.\nỞ bước trước, em đã chọn “8 cm³”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Từ một khối lập phương cạnh 6 cm, cắt bỏ một khối lập phương cạnh 2 cm. Tính thể tích phần còn lại.\nHai thể tích là 216 cm³ và 8 cm³. Phần còn lại là 208 cm³.",
+    "solution": "Hai thể tích là 216 cm³ và 8 cm³. Phần còn lại là 208 cm³."
+  },
+  "grade-5-motion-time-units:easy": {
+    "problem": "1 giờ 30 phút bằng bao nhiêu giờ?",
+    "step-1": "30 phút bằng phần nào của một giờ?\nĐổi thời gian về cùng một đơn vị trước khi tính. 1 giờ = 60 phút và 1 phút = 60 giây.",
+    "step-1-checked": "30 phút bằng phần nào của một giờ?\nMột nửa giờ",
+    "step-2": "1 giờ 30 phút bằng bao nhiêu giờ?\nỞ bước trước, em đã chọn “Một nửa giờ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "1 giờ 30 phút bằng bao nhiêu giờ?\n1,5 giờ.",
+    "solution": "1,5 giờ."
+  },
+  "grade-5-motion-time-units:advanced": {
+    "problem": "Chuyến xe khởi hành lúc 7 giờ 50 phút, chạy 1 giờ 35 phút, nghỉ 20 phút rồi chạy thêm 45 phút. Đến lúc mấy giờ?",
+    "step-1": "Tổng thời gian chạy và nghỉ là bao nhiêu?\nĐổi thời gian về cùng một đơn vị trước khi tính. 1 giờ = 60 phút và 1 phút = 60 giây.",
+    "step-1-checked": "Tổng thời gian chạy và nghỉ là bao nhiêu?\n2 giờ 40 phút",
+    "step-2": "Chuyến xe khởi hành lúc 7 giờ 50 phút, chạy 1 giờ 35 phút, nghỉ 20 phút rồi chạy thêm 45 phút. Đến lúc mấy giờ?\nỞ bước trước, em đã chọn “2 giờ 40 phút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Chuyến xe khởi hành lúc 7 giờ 50 phút, chạy 1 giờ 35 phút, nghỉ 20 phút rồi chạy thêm 45 phút. Đến lúc mấy giờ?\nTổng thời gian là 2 giờ 40 phút. Xe đến lúc 10 giờ 30 phút.",
+    "solution": "Tổng thời gian là 2 giờ 40 phút. Xe đến lúc 10 giờ 30 phút."
+  },
+  "grade-5-motion-speed:easy": {
+    "problem": "Đi 90 km trong 2 giờ. Vận tốc là bao nhiêu?",
+    "step-1": "Dùng phép tính nào để tìm quãng đường đi trong mỗi giờ?\nLấy quãng đường chia cho thời gian. Ghi đơn vị tương ứng, chẳng hạn km/giờ.",
+    "step-1-checked": "Dùng phép tính nào để tìm quãng đường đi trong mỗi giờ?\n90 : 2",
+    "step-2": "Đi 90 km trong 2 giờ. Vận tốc là bao nhiêu?\nỞ bước trước, em đã chọn “90 : 2”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đi 90 km trong 2 giờ. Vận tốc là bao nhiêu?\n90 : 2 = 45 km/giờ.",
+    "solution": "90 : 2 = 45 km/giờ."
+  },
+  "grade-5-motion-speed:advanced": {
+    "problem": "Xe đi 36 km trong 45 phút. Tính vận tốc trung bình theo km/giờ.",
+    "step-1": "Đổi 45 phút thành bao nhiêu giờ?\nLấy quãng đường chia cho thời gian. Ghi đơn vị tương ứng, chẳng hạn km/giờ.",
+    "step-1-checked": "Đổi 45 phút thành bao nhiêu giờ?\n0,75 giờ",
+    "step-2": "Xe đi 36 km trong 45 phút. Tính vận tốc trung bình theo km/giờ.\nỞ bước trước, em đã chọn “0,75 giờ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Xe đi 36 km trong 45 phút. Tính vận tốc trung bình theo km/giờ.\nĐổi 45 phút = 0,75 giờ. Vận tốc 36 : 0,75 = 48 km/giờ.",
+    "solution": "Đổi 45 phút = 0,75 giờ. Vận tốc 36 : 0,75 = 48 km/giờ."
+  },
+  "grade-5-motion-distance:easy": {
+    "problem": "Đi với vận tốc 36 km/giờ trong 30 phút. Đi được bao xa?",
+    "step-1": "Đổi 30 phút thành bao nhiêu giờ?\nNhân vận tốc với thời gian. Nếu vận tốc tính theo km/giờ thì đổi thời gian sang giờ.",
+    "step-1-checked": "Đổi 30 phút thành bao nhiêu giờ?\n0,5 giờ",
+    "step-2": "Đi với vận tốc 36 km/giờ trong 30 phút. Đi được bao xa?\nỞ bước trước, em đã chọn “0,5 giờ”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đi với vận tốc 36 km/giờ trong 30 phút. Đi được bao xa?\n36 × 0,5 = 18 km.",
+    "solution": "36 × 0,5 = 18 km."
+  },
+  "grade-5-motion-distance:advanced": {
+    "problem": "Xe đi 40 phút với 54 km/giờ, sau đó đi 20 phút với 36 km/giờ. Tính tổng quãng đường.",
+    "step-1": "Chặng đầu đi được bao nhiêu ki-lô-mét?\nNhân vận tốc với thời gian. Nếu vận tốc tính theo km/giờ thì đổi thời gian sang giờ.",
+    "step-1-checked": "Chặng đầu đi được bao nhiêu ki-lô-mét?\n36 km",
+    "step-2": "Xe đi 40 phút với 54 km/giờ, sau đó đi 20 phút với 36 km/giờ. Tính tổng quãng đường.\nỞ bước trước, em đã chọn “36 km”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Xe đi 40 phút với 54 km/giờ, sau đó đi 20 phút với 36 km/giờ. Tính tổng quãng đường.\nChặng đầu đi 54 × 40/60 = 36 km. Chặng sau 36 × 20/60 = 12 km. Tổng 48 km.",
+    "solution": "Chặng đầu đi 54 × 40/60 = 36 km. Chặng sau 36 × 20/60 = 12 km. Tổng 48 km."
+  },
+  "grade-5-motion-duration:easy": {
+    "problem": "Đi 45 km với vận tốc 30 km/giờ. Hết bao lâu?",
+    "step-1": "Phép tính nào cho biết thời gian đi?\nLấy quãng đường chia cho vận tốc, rồi đổi sang đơn vị giờ hoặc phút theo yêu cầu.",
+    "step-1-checked": "Phép tính nào cho biết thời gian đi?\n45 : 30",
+    "step-2": "Đi 45 km với vận tốc 30 km/giờ. Hết bao lâu?\nỞ bước trước, em đã chọn “45 : 30”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đi 45 km với vận tốc 30 km/giờ. Hết bao lâu?\n1,5 giờ, tức 1 giờ 30 phút.",
+    "solution": "1,5 giờ, tức 1 giờ 30 phút."
+  },
+  "grade-5-motion-duration:advanced": {
+    "problem": "Đi 72 km với vận tốc 48 km/giờ, nghỉ 15 phút rồi đi 36 km với vận tốc 36 km/giờ. Tổng thời gian bao lâu?",
+    "step-1": "Chặng 72 km đầu mất bao nhiêu thời gian?\nLấy quãng đường chia cho vận tốc, rồi đổi sang đơn vị giờ hoặc phút theo yêu cầu.",
+    "step-1-checked": "Chặng 72 km đầu mất bao nhiêu thời gian?\n1 giờ 30 phút",
+    "step-2": "Đi 72 km với vận tốc 48 km/giờ, nghỉ 15 phút rồi đi 36 km với vận tốc 36 km/giờ. Tổng thời gian bao lâu?\nỞ bước trước, em đã chọn “1 giờ 30 phút”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Đi 72 km với vận tốc 48 km/giờ, nghỉ 15 phút rồi đi 36 km với vận tốc 36 km/giờ. Tổng thời gian bao lâu?\nThời gian chạy là 72 : 48 = 1,5 giờ và 36 : 36 = 1 giờ. Cộng cả lúc nghỉ được 2 giờ 45 phút.",
+    "solution": "Thời gian chạy là 72 : 48 = 1,5 giờ và 36 : 36 = 1 giờ. Cộng cả lúc nghỉ được 2 giờ 45 phút."
+  },
+  "grade-5-data-data:easy": {
+    "problem": "Trong 40 bạn, nhóm thích bóng đá chiếm 25%. Có bao nhiêu bạn trong nhóm?",
+    "step-1": "25% bằng phần nào của cả lớp?\nMỗi phần hình quạt biểu thị một nhóm. Cả hình tròn ứng với 100% số liệu.",
+    "step-1-checked": "25% bằng phần nào của cả lớp?\nMột phần tư",
+    "step-2": "Trong 40 bạn, nhóm thích bóng đá chiếm 25%. Có bao nhiêu bạn trong nhóm?\nỞ bước trước, em đã chọn “Một phần tư”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Trong 40 bạn, nhóm thích bóng đá chiếm 25%. Có bao nhiêu bạn trong nhóm?\n40 × 0,25 = 10 bạn.",
+    "solution": "40 × 0,25 = 10 bạn."
+  },
+  "grade-5-data-data:advanced": {
+    "problem": "Biểu đồ quạt tròn về 200 sách mượn cho thấy truyện chiếm 45%, khoa học 30%, còn lại là sách khác. Truyện nhiều hơn sách khác bao nhiêu quyển?",
+    "step-1": "Sách khác chiếm bao nhiêu phần trăm?\nMỗi phần hình quạt biểu thị một nhóm. Cả hình tròn ứng với 100% số liệu.",
+    "step-1-checked": "Sách khác chiếm bao nhiêu phần trăm?\n25%",
+    "step-2": "Biểu đồ quạt tròn về 200 sách mượn cho thấy truyện chiếm 45%, khoa học 30%, còn lại là sách khác. Truyện nhiều hơn sách khác bao nhiêu quyển?\nỞ bước trước, em đã chọn “25%”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Biểu đồ quạt tròn về 200 sách mượn cho thấy truyện chiếm 45%, khoa học 30%, còn lại là sách khác. Truyện nhiều hơn sách khác bao nhiêu quyển?\nSách khác chiếm 25%. Chênh lệch 20% của 200, tức 40 quyển.",
+    "solution": "Sách khác chiếm 25%. Chênh lệch 20% của 200, tức 40 quyển."
+  },
+  "grade-5-data-chance:easy": {
+    "problem": "Rút thẻ 20 lần, có 7 lần rút được đỏ. Viết tỉ số số lần rút được đỏ trên tổng số lần thử.",
+    "step-1": "Trong tỉ số cần lập, mẫu số là số nào?\nGhi số lần một kết quả xảy ra và tổng số lần thử. Lập tỉ số giữa hai số đó.",
+    "step-1-checked": "Trong tỉ số cần lập, mẫu số là số nào?\n20, tổng số lần thử",
+    "step-2": "Rút thẻ 20 lần, có 7 lần rút được đỏ. Viết tỉ số số lần rút được đỏ trên tổng số lần thử.\nỞ bước trước, em đã chọn “20, tổng số lần thử”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Rút thẻ 20 lần, có 7 lần rút được đỏ. Viết tỉ số số lần rút được đỏ trên tổng số lần thử.\n7/20.",
+    "solution": "7/20."
+  },
+  "grade-5-data-chance:advanced": {
+    "problem": "Lần đầu tung xu 20 lần, có 11 lần ngửa. Lần sau tung 30 lần, có 19 lần ngửa. Tính tỉ số số lần ngửa trên tổng số lần tung của cả hai đợt.",
+    "step-1": "Cả hai đợt có bao nhiêu lần ngửa và bao nhiêu lần tung?\nGhi số lần một kết quả xảy ra và tổng số lần thử. Lập tỉ số giữa hai số đó.",
+    "step-1-checked": "Cả hai đợt có bao nhiêu lần ngửa và bao nhiêu lần tung?\n30 lần ngửa trên 50 lần tung",
+    "step-2": "Lần đầu tung xu 20 lần, có 11 lần ngửa. Lần sau tung 30 lần, có 19 lần ngửa. Tính tỉ số số lần ngửa trên tổng số lần tung của cả hai đợt.\nỞ bước trước, em đã chọn “30 lần ngửa trên 50 lần tung”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Lần đầu tung xu 20 lần, có 11 lần ngửa. Lần sau tung 30 lần, có 19 lần ngửa. Tính tỉ số số lần ngửa trên tổng số lần tung của cả hai đợt.\nCó 11 + 19 = 30 lần ngửa trong 20 + 30 = 50 lần tung. Tỉ số là 30/50 = 3/5.",
+    "solution": "Có 11 + 19 = 30 lần ngửa trong 20 + 30 = 50 lần tung. Tỉ số là 30/50 = 3/5."
+  },
+  "grade-5-review-year-mixed:easy": {
+    "problem": "Một phòng có diện tích 24 m². Trải thảm lên 25% diện tích. Tính diện tích thảm.",
+    "step-1": "25% bằng phân số nào?\nTách bài toán thành các câu hỏi nhỏ. Kiểm tra số đo và dùng ước lượng để so sánh với kết quả tính.",
+    "step-1-checked": "25% bằng phân số nào?\n1/4",
+    "step-2": "Một phòng có diện tích 24 m². Trải thảm lên 25% diện tích. Tính diện tích thảm.\nỞ bước trước, em đã chọn “1/4”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một phòng có diện tích 24 m². Trải thảm lên 25% diện tích. Tính diện tích thảm.\n24 × 0,25 = 6 m².",
+    "solution": "24 × 0,25 = 6 m²."
+  },
+  "grade-5-review-year-mixed:advanced": {
+    "problem": "Một xe đi 48 km trong 45 phút. Nếu giữ vận tốc đó và đi thêm 30% quãng đường đã đi thì mất thêm bao lâu?",
+    "step-1": "Quãng đường đi thêm bằng bao nhiêu?\nTách bài toán thành các câu hỏi nhỏ. Kiểm tra số đo và dùng ước lượng để so sánh với kết quả tính.",
+    "step-1-checked": "Quãng đường đi thêm bằng bao nhiêu?\n14,4 km",
+    "step-2": "Một xe đi 48 km trong 45 phút. Nếu giữ vận tốc đó và đi thêm 30% quãng đường đã đi thì mất thêm bao lâu?\nỞ bước trước, em đã chọn “14,4 km”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
+    "step-2-checked": "Một xe đi 48 km trong 45 phút. Nếu giữ vận tốc đó và đi thêm 30% quãng đường đã đi thì mất thêm bao lâu?\nQuãng đường thêm là 14,4 km. Vận tốc 48 : 0,75 = 64 km/giờ. Thời gian thêm 0,225 giờ, tức 13 phút 30 giây.",
+    "solution": "Quãng đường thêm là 14,4 km. Vận tốc 48 : 0,75 = 64 km/giờ. Thời gian thêm 0,225 giờ, tức 13 phút 30 giây."
+  }
+}

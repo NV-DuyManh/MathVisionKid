@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { TextInputInstance, ViewStyle } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,13 +7,16 @@ import { AppButton } from '../../components/ui/AppButton';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { MathText } from '../../components/domain/MathText';
 import { COLORS, FONTS, SHADOWS } from '../../constants/theme';
-import { NotebookLine, TutorService, WorkReview, trimWorkReviewLine, workReviewLines } from './api/TutorService';
+import { NotebookLine, TutorService, WorkReview, trimWorkReviewLine, workReviewLines, unreadReviewWorkLines } from './api/TutorService';
 import { WorkPhotoEvidence } from './WorkPhotoEvidence';
 import { TaskProgress } from '../../components/ui/TaskProgress';
+import { RecognitionProgress } from '../recognition/components/RecognitionProgress';
 import { QuizAfterLearningButton } from '../quiz/QuizInvitation';
 import { analyzeRowPresentation, checkIncompleteWork, isWorkReviewIssue } from './workReviewAnalysis';
 import { CorrectAnswerFeedback } from './CorrectAnswerFeedback';
 import { WorkLineInput } from './WorkLineInput';
+
+const REVIEW_STEPS = ['Bài làm đã xác nhận', 'Kiểm tra phép tính', 'Mở nhận xét'];
 
 export type WorkReviewCheckpoint = {
   result: WorkReview | null;
@@ -72,6 +75,7 @@ function ReviewSession({
   onReviewReady,
 }: Props) {
   const router = useRouter();
+  const web = Platform.OS === 'web';
   const { height } = useWindowDimensions();
   const [result, setResult] = useState<WorkReview | null>(checkpoint?.result ?? null);
   const [busy, setBusy] = useState(false);
@@ -173,13 +177,25 @@ function ReviewSession({
     return () => { current = false; };
   }, [autoStart, sessionFocused, disabledNow, review]);
 
+  if (desktop && busy) return <View testID="student-work-review" accessibilityLiveRegion="polite">
+    <RecognitionProgress desktop inline
+      title="Mình đang kiểm tra bài của em"
+      description="Mình sẽ xem lại các phép tính em đã viết."
+      imageUri={photoCurrent ? imageUri : undefined}
+      imageLabel="Ảnh bài em đã làm"
+      steps={REVIEW_STEPS} activeStep={1}
+      onCancel={stop} cancelLabel="Dừng chờ, giữ bài làm" cancelHint="Bài làm của em vẫn được giữ." />
+  </View>;
+
   const selected = result?.rows.find(row => row.lineIndex === selectedLine);
   const editRows = result?.rows.filter(isWorkReviewIssue) ?? [];
   const hasCorrections = editRows.length > 0;
   const multipleEdits = editRows.length > 1;
+  const inlineFeedback = web || multipleEdits;
   const sourceLines = workReviewLines(workText);
   const revisedWork = rewrite && sourceLines.map((line, index) => index in rewrite ? trimWorkReviewLine(rewrite[index]) : line).join('\n');
-  const canSave = !!(revisedWork && revisedWork.length <= 6000 && editRows.every(row => {
+  const unreadRevision = revisedWork ? unreadReviewWorkLines(revisedWork) : [];
+  const canSave = !!(revisedWork && revisedWork.length <= 6000 && !unreadRevision.length && editRows.every(row => {
     const value = rewrite?.[row.lineIndex] ?? '';
     const trimmed = trimWorkReviewLine(value);
     return trimmed && trimmed !== row.sourceText && value.length <= 500 && !value.includes('[?]')
@@ -258,8 +274,9 @@ function ReviewSession({
           </View>
         </View>
       ) : arithmeticOnly ? (
-        <View style={[styles.panel, styles.arithmeticSuccess]} accessibilityLiveRegion="polite">
-          <Text style={styles.label}>Các phép tính em viết đều đúng</Text>
+        <View style={[styles.panel, styles.attention]} accessibilityLiveRegion="polite">
+          <Text style={styles.label}>Mình mới kiểm tra phần tính toán</Text>
+          <Text style={styles.body}>Các phép tính đã kiểm tra đều đúng. Mình chưa xác nhận toàn bộ bài làm.</Text>
           <Text style={styles.body}>{result.summary}</Text>
         </View>
       ) : (
@@ -269,6 +286,8 @@ function ReviewSession({
           <View style={styles.resultCopy}>
             <Text style={styles.label}>{hasCorrections ? 'Các phép tính em cần sửa'
               : hasVerifiedCalculation ? 'Đã kiểm tra một phần bài làm' : 'Chưa kiểm tra được phép tính'}</Text>
+            {!hasCorrections && hasVerifiedCalculation
+              ? <Text style={styles.body}>Mình chưa xác nhận toàn bộ bài làm.</Text> : null}
             <Text style={styles.body}>{hasCorrections ? 'Em xem các dòng được đánh dấu bên dưới nhé.' : result.summary}</Text>
           </View>
         </View>
@@ -295,11 +314,12 @@ function ReviewSession({
         {result.status === 'CORRECT' ? <Text style={styles.body}>{result.summary}</Text> : null}
         {result.status !== 'CORRECT' && selected ? <>
           <Text style={styles.caption}>Chọn dòng cần xem lại để mở gợi ý.</Text>
-          <WorkPhotoEvidence issuesOnly showFeedback={multipleEdits} presentation="lines" imageUri=""
+          <WorkPhotoEvidence issuesOnly showFeedback={inlineFeedback} presentation="lines" imageUri=""
+            hasCurrentPhoto={photoCurrent && !!imageUri}
             lines={lines} rows={result.rows} selectedLine={selectedLine} onSelectLine={choose} problemText={problemText} />
         </> : null}
 
-        {selected && (!multipleEdits || selected.hints.length) ? (() => {
+        {selected && (!inlineFeedback || selected.hints.length) ? (() => {
           const analysis = analyzeRowPresentation(
             selected.sourceText,
             problemText,
@@ -321,7 +341,7 @@ function ReviewSession({
               ]}
               accessibilityLiveRegion="polite"
             >
-              {multipleEdits ? <Text style={styles.label}>{`Gợi ý cho dòng ${selected.lineIndex + 1}`}</Text> : <>
+              {inlineFeedback ? <Text style={styles.label}>{`Gợi ý cho dòng ${selected.lineIndex + 1}`}</Text> : <>
               <View style={styles.selectedRowHeader}>
                 <View style={[styles.selectedTag, { backgroundColor: analysis.badgeColor }]}>
                   <Text style={styles.selectedTagText}>{analysis.label}</Text>
@@ -378,6 +398,7 @@ function ReviewSession({
                   onChange={value => setRewrite(current => current && { ...current, [row.lineIndex]: value })} />
               </View>;
             })}
+            {unreadRevision.length ? <Text accessibilityRole="alert" style={styles.notice}>{`Dòng bài làm cần chỉnh: ${unreadRevision.join(', ')}. Em kiểm tra ký hiệu hoặc ô trống nhé.`}</Text> : null}
             <AppButton title="Nhận xét lại bài" disabled={disabledNow || !canSave}
               onPress={applyRewrite} />
           </View> : null}
@@ -414,7 +435,7 @@ function ReviewSession({
     {!result && !error && !busy ? <AppButton title="Nhận xét bài em làm" disabled={disabledNow} onPress={() => void review()} /> : null}
 
     {busy ? <View accessibilityLiveRegion="polite" style={styles.panel}>
-      <TaskProgress steps={['Bài làm đã xác nhận', 'Kiểm tra phép tính', 'Mở nhận xét']} activeStep={1} />
+      <TaskProgress steps={REVIEW_STEPS} activeStep={1} />
       <AppButton title="Dừng chờ, giữ bài làm" variant="secondary" onPress={stop} />
     </View> : null}
 
@@ -457,7 +478,6 @@ const styles = StyleSheet.create({
   source: { fontSize: 18, lineHeight: 28, color: COLORS.textPrimary, fontFamily: FONTS.bold },
   panel: { borderRadius: 16, padding: 16, gap: 10, backgroundColor: COLORS.surfaceSubdued },
   revision: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FCA5A5' },
-  arithmeticSuccess: { backgroundColor: '#ECF8F0', borderWidth: 1, borderColor: '#D0EBD9' },
   attention: { backgroundColor: '#FFF8E9', borderWidth: 1, borderColor: '#FDE68A' },
   incompleteContainer: { gap: 10 },
   incompleteBanner: {

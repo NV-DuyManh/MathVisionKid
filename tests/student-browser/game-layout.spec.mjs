@@ -51,6 +51,10 @@ test('terrain answers, loss, replay, five stages, pause, resize and exit preserv
   const wrong = page.locator('[data-testid^="supercar-answer-"]').filter({ hasNot: page.getByText(`${correct} m/s`, { exact: true }) }).first();
   await wrong.click();
   await expect(page.getByTestId('supercar-loss')).toBeVisible({ timeout: 15000 });
+  const road = page.locator('[data-testid^="supercar-state-"] > div:nth-child(2)');
+  const roadBox = await road.boundingBox();
+  const resultBox = await page.getByTestId('supercar-loss').boundingBox();
+  expect(roadBox.x + roadBox.width).toBeLessThan(resultBox.x);
   await inside(page, page.getByTestId('supercar-replay'));
   await capture(page, info, 'terrain-loss');
   await page.getByTestId('supercar-replay').click();
@@ -67,13 +71,12 @@ test('terrain answers, loss, replay, five stages, pause, resize and exit preserv
       expect(hero).not.toBeNull();
       expect(pausedHero).not.toBeNull();
       for (const key of ['x', 'y', 'width', 'height']) expect(Math.abs(hero[key] - pausedHero[key])).toBeLessThan(0.5);
-      const player = page.getByTestId('training-player-terrain-racing');
-      for (const width of [1001, 1000, 999, 990, 1280]) {
+      for (const width of [1101, 1100, 1099, 990, 1280]) {
         await page.setViewportSize({ width, height: 720 });
         await expect.poll(async () => {
-          const box = await player.boundingBox();
+          const box = await road.boundingBox();
           return box ? box.width / box.height : Number.POSITIVE_INFINITY;
-        }).toBeLessThan(.8);
+        }).toBeLessThan(.9);
         await inside(page, page.getByTestId('supercar-resume'));
       }
       await page.getByTestId('supercar-resume').click();
@@ -324,8 +327,8 @@ for (const [width, height] of [...desktopSizes, ...zoomReflowSizes, ...mobileSiz
     await inside(page, page.getByTestId('supercar-pause'));
     for (const answer of await page.locator('[data-testid^="supercar-answer-"]').all()) await inside(page, answer);
     await capture(page, info, 'terrain-question');
-    const player = await page.getByTestId('training-player-terrain-racing').boundingBox();
-    if (!isMobile) expect.soft(player.width / player.height, 'Portrait world must not stretch across desktop').toBeLessThan(.8);
+    const road = await page.locator('[data-testid^="supercar-state-"] > div:nth-child(2)').boundingBox();
+    if (!isMobile) expect.soft(road.width / road.height, 'Road keeps a vertical frame').toBeLessThan(.9);
     await page.getByTestId('supercar-pause').click();
     await inside(page, page.getByTestId('supercar-resume'));
     await page.getByTestId('supercar-resume').click();

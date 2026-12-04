@@ -360,10 +360,6 @@ export default function CustomGalleryScreen() {
 
       {/* Sticky Bottom Action Bar */}
       {!loading && !isPermissionDenied && assets.length > 0 && (<View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-          <TouchableOpacity style={styles.cancelBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Hủy" activeOpacity={0.82}>
-            <Text style={styles.cancelBtnText}>Hủy</Text>
-          </TouchableOpacity>
-
           <TouchableOpacity style={[
                 styles.confirmBtn,
                 !selectedAsset && styles.confirmBtnDisabled,
@@ -582,23 +578,9 @@ const styles = StyleSheet.create({
         borderTopWidth: 1,
         borderTopColor: '#F1F5F9',
     },
-    cancelBtn: {
-        minHeight: 48,
-        paddingHorizontal: 20,
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderRadius: 24,
-        backgroundColor: '#F1F5F9',
-    },
-    cancelBtnText: {
-        fontSize: 15,
-        fontFamily: FONTS.semiBold,
-        color: COLORS.textSecondary,
-    },
     confirmBtn: {
         flex: 1,
         minHeight: 48,
-        marginLeft: 12,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',

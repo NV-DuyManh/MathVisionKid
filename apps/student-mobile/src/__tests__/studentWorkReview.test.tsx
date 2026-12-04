@@ -1,5 +1,6 @@
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
+import { Platform } from 'react-native';
 import { StudentWorkReview } from '../features/tutoring/StudentWorkReview';
 import { TutorService } from '../features/tutoring/api/TutorService';
 
@@ -55,7 +56,7 @@ it('offers retry without inventing a missing part when completion evidence is un
     praise: '', alternative: '', summary: 'Chưa xác định chắc chắn phần nào còn thiếu.' }));
   await act(async () => { view = TestRenderer.create(<StudentWorkReview {...props} autoStart />); });
   expect(text()).not.toContain('Bài làm thiếu · Chưa làm xong');
-  expect(text()).toContain('Các phép tính em viết đều đúng');
+  expect(text()).toContain('Mình mới kiểm tra phần tính toán');
   expect(button('Thử lại nhận xét')).toBeDefined();
   expect(props.onCaptureWork).not.toHaveBeenCalled();
 });
@@ -119,6 +120,27 @@ it('offers a retry when every row is unverified without asking the pupil to rewr
   expect(text()).not.toContain('Bài giải:');
 });
 
+it.each([
+  ['web', true], ['web', false], ['android', true], ['android', false], ['ios', true], ['ios', false],
+] as const)('separates partial arithmetic checks on %s (arithmeticVerified = %s)', async (os, arithmeticVerified) => {
+  const platform = jest.replaceProperty(Platform, 'OS', os);
+  try {
+    (TutorService.reviewWork as jest.Mock).mockImplementation(async ({ sourceId }) => {
+      const result = makeResult(sourceId, 'CORRECT');
+      return { ...result, status: 'NEEDS_REVIEW', arithmeticVerified, praise: '', alternative: '',
+        summary: 'Chưa kiểm tra được đơn vị.', rows: result.rows.map((row, index) => index === 1
+          ? { ...row, rowKind: 'CALCULATION', arithmeticCorrect: true } : row) };
+    });
+    await act(async () => { view = TestRenderer.create(<StudentWorkReview {...props} autoStart />); });
+    expect(text()).toContain(arithmeticVerified ? 'Mình mới kiểm tra phần tính toán' : 'Đã kiểm tra một phần bài làm');
+    expect(text()).toContain('Mình chưa xác nhận toàn bộ bài làm.');
+    expect(text()).toContain('Chưa kiểm tra được đơn vị.');
+    expect(text()).not.toContain('Các phép tính em viết đều đúng');
+    expect(button('Thử lại nhận xét')).toBeDefined();
+    expect(view.root.findAllByProps({ testID: 'correct-answer-feedback' })).toHaveLength(0);
+  } finally { platform.restore(); }
+});
+
 it('reports verified calculations without showing unverified prose as an error or celebrating the whole solution', async () => {
   const workText = 'Bài giải:\nSố bút là:\n12 + 5 = 17';
   (TutorService.reviewWork as jest.Mock).mockImplementation(async ({ sourceId }) => ({ ...makeResult(sourceId, 'NEEDS_REVIEW'),
@@ -126,7 +148,7 @@ it('reports verified calculations without showing unverified prose as an error o
       status: 'UNSURE', feedback: 'Cần đối chiếu.', hints: [] })),
   }));
   await act(async () => { view = TestRenderer.create(<StudentWorkReview {...props} workText={workText} autoStart />); });
-  expect(text()).toContain('Các phép tính em viết đều đúng');
+  expect(text()).toContain('Mình mới kiểm tra phần tính toán');
   expect(text()).not.toContain('Cần đối chiếu');
   expect(button('Em nhập dòng vừa sửa')).toBeUndefined();
   expect(view.root.findAllByProps({ testID: 'correct-answer-feedback' })).toHaveLength(0);

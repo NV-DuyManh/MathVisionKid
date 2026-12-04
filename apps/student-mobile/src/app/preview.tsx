@@ -207,12 +207,10 @@ export default function PreviewScreen() {
             onPress={handleContinue}
             variant="primary"
           />
-          <View style={{ height: SIZES.small }} />
-          {Platform.OS === 'web' ? <DraftImagePicker title="Chọn ảnh khác" mode="ARITHMETIC" disabled={rotating} /> : <AppButton
-            title="Chụp lại ảnh khác"
-            variant="secondary"
-            onPress={() => router.back()}
-          />}
+          {Platform.OS === 'web' && <>
+            <View style={{ height: SIZES.small }} />
+            <DraftImagePicker title="Chọn ảnh khác" mode="ARITHMETIC" disabled={rotating} />
+          </>}
         </View>
         </View>
       </ScrollView>

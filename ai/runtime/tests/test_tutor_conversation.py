@@ -91,6 +91,25 @@ async def test_generated_computed_answer_or_debug_text_is_not_exposed(session, m
 
 
 @pytest.mark.asyncio
+async def test_prepared_example_question_explains_the_selected_step_without_revealing_a_new_result(monkeypatch):
+    generate = AsyncMock(return_value={
+        'answer': 'Số 48 là thừa số chung.',
+        'spokenExplanation': 'Cả hai tích đều có thừa số 48.',
+        'followUp': 'Trong ngoặc còn những số nào?',
+    })
+    monkeypatch.setattr(conversation, '_generate', generate)
+    request = conversation.ExampleAskRequest(problem='Tính nhẩm 48 × 13 + 48 × 7.',
+        part='Hai tích có thừa số nào giống nhau?', question='Vì sao đặt 48 ra ngoài ngoặc?')
+    response = await conversation.ask_example(request)
+    assert not response.guarded and response.answer == 'Số 48 là thừa số chung.'
+    assert json.loads(generate.call_args.args[1]) == {
+        'problem': request.problem, 'step': request.part, 'question': request.question,
+    }
+    generate.return_value['answer'] = 'Đáp số là 960.'
+    assert (await conversation.ask_example(request)).guarded
+
+
+@pytest.mark.asyncio
 async def test_late_question_response_is_rejected_when_lesson_changes(session, monkeypatch):
     async def generated(*args, **kwargs):
         session.revision += 1

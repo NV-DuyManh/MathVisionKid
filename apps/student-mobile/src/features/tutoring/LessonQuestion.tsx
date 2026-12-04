@@ -10,17 +10,24 @@ import { MathText } from '../../components/domain/MathText';
 import { COLORS, FONTS } from '../../constants/theme';
 import { LessonReply, TutorService } from './api/TutorService';
 import { LessonNarration } from './LessonNarration';
+import { DeviceNarration } from './DeviceNarration';
 import { useQuestionRecorder } from './useQuestionRecorder';
 import { QuestionRecording } from './QuestionRecording';
 import { TaskProgress } from '../../components/ui/TaskProgress';
 import { useNarrationPreparation } from './NarrationPreparation';
 import { mediaTime } from './MediaTimeline';
 
-type Props = { sessionId: string; revision: number; stepIndex: number; scope: string; onReturn?: () => void; initialQuestion?:string; onDraftChange?:(value:string)=>void };
+type Props = { scope: string; onReturn?: () => void; initialQuestion?: string; onDraftChange?: (value: string) => void } & (
+  { sessionId: string; revision: number; stepIndex: number } |
+  { askExample: (question: string, signal: AbortSignal) => Promise<LessonReply> }
+);
 export function LessonQuestion(props: Props) {
-  return <QuestionSession key={JSON.stringify([props.scope, props.sessionId, props.revision, props.stepIndex])} {...props} />;
+  const key = 'sessionId' in props ? JSON.stringify([props.scope, props.sessionId, props.revision, props.stepIndex]) : props.scope;
+  return <QuestionSession key={key} {...props} />;
 }
-function QuestionSession({ sessionId, revision, stepIndex, scope, onReturn,initialQuestion='',onDraftChange }: Props) {
+function QuestionSession(props: Props) {
+  const { scope, onReturn, initialQuestion = '', onDraftChange } = props;
+  const source = 'sessionId' in props ? { sessionId: props.sessionId, revision: props.revision } : null;
   const { recorder, durationMillis } = useQuestionRecorder();
   const [question, setQuestion] = useState(initialQuestion), [reply, setReply] = useState<LessonReply | null>(null);
   useEffect(()=>{onDraftChange?.(question);},[question,onDraftChange]);
@@ -32,7 +39,7 @@ function QuestionSession({ sessionId, revision, stepIndex, scope, onReturn,initi
   const [replayQuestion, setReplayQuestion] = useState(false), [inputFocused, setInputFocused] = useState(false);
   const questionInput = useRef<TextInputInstance>(null);
   const helperId = useId(), noticeId = useId(), replayId = useId();
-  useNarrationPreparation(reply ? { sessionId, revision } : null, reply ? [reply.spokenExplanation, reply.followUp] : [], { wholeLesson: false });
+  useNarrationPreparation(reply ? source : null, reply ? [reply.spokenExplanation, reply.followUp] : [], { wholeLesson: false });
   const recordingUri = useRef<string | null>(null);
   const recordedDuration = useRef(durationMillis);
   useEffect(() => { recordedDuration.current = durationMillis; }, [durationMillis]);
@@ -126,7 +133,9 @@ function QuestionSession({ sessionId, revision, stepIndex, scope, onReturn,initi
     busy.current = true; const id = ++generation.current, controller = new AbortController(); pending.current = controller;
     setPhase('asking'); setNoticeError(null); setNotice(''); setReply(null);
     try {
-      const answer = await TutorService.askLesson({ sessionId, revision, stepIndex, question: question.trim() }, controller.signal);
+      const text = question.trim();
+      const answer = 'askExample' in props ? await props.askExample(text, controller.signal)
+        : await TutorService.askLesson({ sessionId: props.sessionId, revision: props.revision, stepIndex: props.stepIndex, question: text }, controller.signal);
       if (active.current && id === generation.current) setReply(answer);
     } catch {
       if (active.current && id === generation.current) { setNoticeError('reply'); setNotice('Chưa trả lời được lúc này. Câu hỏi vẫn được giữ; em thử lại nhé.'); }
@@ -175,7 +184,8 @@ function QuestionSession({ sessionId, revision, stepIndex, scope, onReturn,initi
     {reply ? <View style={styles.reply} accessibilityLiveRegion="polite">
       <View style={styles.answerHeading}><Ionicons name="sparkles-outline" size={19} color="#8C68D1" accessible={false}/><Text style={styles.answerTitle}>Mình cùng tìm hiểu</Text></View><MathText style={styles.body}>{reply.answer}</MathText>
       {reply.followUp ? <View style={styles.followUp}><Text style={styles.smallLabel}>EM THỬ NGHĨ NHÉ</Text><MathText style={styles.body}>{reply.followUp}</MathText></View> : null}
-      <LessonNarration compact scope={`${scope}:reply:${reply.answer}`} source={{ sessionId, revision }} paragraphs={[reply.spokenExplanation, reply.followUp]} />
+      {source ? <LessonNarration compact scope={`${scope}:reply:${reply.answer}`} source={source} paragraphs={[reply.spokenExplanation, reply.followUp]} />
+        : <DeviceNarration compact paragraphs={[reply.spokenExplanation, reply.followUp]} />}
       {onReturn ? <AppButton title="Em đã hiểu" variant="secondary" onPress={onReturn} /> : null}
       <AppButton title="Hỏi thêm chỗ này" variant="ghost" onPress={() => { setReply(null); setQuestion(''); setNotice(''); setReplayQuestion(false); clean(recordingUri.current); recordingUri.current = null; setRecording(null); }} />
     </View> : null}
