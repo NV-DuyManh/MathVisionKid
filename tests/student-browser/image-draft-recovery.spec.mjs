@@ -691,8 +691,9 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   } finally {
     review.resolve();
   }
-  const result = page.getByText(needsCorrection ? 'Các phép tính em cần sửa' : 'Em làm đúng rồi!', { exact: true });
+  const result = page.getByText(needsCorrection ? 'Kiểm tra lại phép tính.' : 'Em làm đúng rồi!', { exact: true });
   await expect(result).toBeVisible();
+  await expect(page.getByText('Các phép tính em cần sửa', { exact: true })).toHaveCount(0);
   const photo = page.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame');
   await expect(photo).toBeVisible();
   const save = page.getByRole('button', { name: 'Lưu bài để học tiếp', exact: true });
@@ -703,9 +704,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     const right = page.getByTestId('work-review-result-column');
     await expect(right.getByText(await result.textContent(), { exact: true })).toBeVisible();
     await expect(left.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame')).toBeInViewport({ ratio: 1 });
-    if (needsCorrection) {
-      await expect(right.getByText('Kiểm tra lại phép tính.', { exact: true })).toBeInViewport();
-    } else {
+    if (!needsCorrection) {
       await expect(right.getByRole('button', { name: 'Xem nhận xét chi tiết', exact: true })).toBeInViewport();
       const quiz = right.getByRole('button', { name: 'Ôn lại bài vừa học', exact: true });
       await expect(quiz).toBeInViewport();
@@ -777,6 +776,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
 test('Work Review locates only the source-bound correction and keeps both cards keyboard operable', async ({ page, app }) => {
   const problemText = 'Một giỏ có 30 kg táo, đã bán 15 kg. Hỏi còn lại bao nhiêu kg táo?';
   const work = ['30 - 15 = 20 (kg)', 'Đáp số: 20 kg.'];
+  const hints = ['Em tính lại phép trừ 30 − 15.', 'Em đối chiếu đáp số với phép trừ vừa sửa.'];
   app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
   app.responses.set('POST /student/tutor/inspect', ({ json }) => json({ kind: 'MIXED', problemText,
     needsProblem: false, problemNeedsReview: false,
@@ -786,7 +786,7 @@ test('Work Review locates only the source-bound correction and keeps both cards 
     complete: true, completionVersion: 2, missingParts: [], arithmeticVerified: false,
     rows: work.map((sourceText, lineIndex) => ({ lineIndex, sourceText, status: 'FIX',
       errorKind: lineIndex === 0 ? 'CALCULATION' : 'DEPENDENT', rowKind: lineIndex === 0 ? 'CALCULATION' : 'ANSWER',
-      arithmeticCorrect: lineIndex === 0 ? false : null, feedback: 'Em đối chiếu dòng này.', hints: [] })) }));
+      arithmeticCorrect: lineIndex === 0 ? false : null, feedback: 'Em đối chiếu dòng này.', hints: [hints[lineIndex]] })) }));
   await start(page);
   await openCrop(page, { masks: false, mode: 'MATH_TUTOR' });
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
@@ -803,14 +803,29 @@ test('Work Review locates only the source-bound correction and keeps both cards 
   expect(requests()[0].body.workText).toBe(work.join('\n'));
   await expect(page.getByTestId('work-evidence-region-1')).toHaveCount(0);
   await expect(unlocated).toContainText('Đáp số: 20 kg.');
-  await expect(unlocated).toContainText('Chưa xác định được vị trí dòng này trên ảnh.');
+  await expect(unlocated).not.toContainText('Chưa xác định được vị trí dòng này trên ảnh.');
+  await expect(page.getByText('Chọn dòng cần xem lại để mở gợi ý.', { exact: true })).toHaveCount(0);
   await located.click();
   await expect(located).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(borderWidth).toBeGreaterThan(3);
+  const firstCard = page.getByTestId('work-evidence-card-0');
+  const secondCard = page.getByTestId('work-evidence-card-1');
+  const firstHint = firstCard.getByRole('button', { name: 'Gợi ý sửa dòng này', exact: true });
+  await page.keyboard.press('Tab');
+  await expect(firstHint).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(firstCard.getByText(hints[0], { exact: true })).toBeVisible();
+  await expect(secondCard.getByText(hints[0], { exact: true })).toHaveCount(0);
+  await located.focus();
   await page.keyboard.press('Tab');
   await expect(unlocated).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(unlocated).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(hints[0], { exact: true })).toHaveCount(0);
+  const secondHint = secondCard.getByRole('button', { name: 'Gợi ý sửa dòng này', exact: true });
+  await expect(firstCard.getByRole('button', { name: 'Gợi ý sửa dòng này', exact: true })).toHaveCount(0);
+  await secondHint.click();
+  await expect(secondCard.getByText(hints[1], { exact: true })).toBeVisible();
   await expect.poll(borderWidth).toBeLessThan(3);
   await expect(page.getByTestId('work-evidence-region-1')).toHaveCount(0);
 });
