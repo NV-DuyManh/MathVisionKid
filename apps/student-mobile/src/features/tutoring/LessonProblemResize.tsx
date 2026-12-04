@@ -65,8 +65,8 @@ export function useLessonProblemResize({ enabled, source, dockId, panel, body, i
   };
 }
 
-export function LessonProblemHandle({ contentId, height, min, max, resize }: {
-  contentId: string; height: number; min: number; max: number; resize: (height: number) => void;
+export function LessonProblemHandle({ contentId, height, min, max, resize, label = 'Đổi chiều cao khung đề' }: {
+  contentId: string; height: number; min: number; max: number; resize: (height: number) => void; label?: string;
 }) {
   const drag = useRef<{ id: number; y: number; height: number; zoom: number } | null>(null);
   const suppressedClick = useRef(false);
@@ -87,7 +87,7 @@ export function LessonProblemHandle({ contentId, height, min, max, resize }: {
 
   const adjustable = max > min;
   const toggle = () => { if (adjustable) resize(height >= max ? min : max); };
-  return <div role="separator" aria-orientation="horizontal" aria-label="Đổi chiều cao khung đề"
+  return <div role="separator" aria-orientation="horizontal" aria-label={label}
     aria-controls={contentId} aria-valuemin={min} aria-valuemax={max} aria-valuenow={Math.round(height)}
     tabIndex={adjustable ? 0 : -1} aria-disabled={!adjustable}
     style={styles.handle}

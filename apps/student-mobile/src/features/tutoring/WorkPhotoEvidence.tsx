@@ -19,8 +19,10 @@ type Props = {
   showFeedback?: boolean;
   problemText?: string;
   incompleteInfo?: IncompleteCheckResult | null;
-  maxPhotoHeight?: number;
+  maxPhotoHeight?: number | null;
   hasCurrentPhoto?: boolean;
+  selectedLineDetails?: React.ReactNode;
+  photoLabel?: string;
 };
 
 function validBox(box: NotebookLine['box']): box is [number, number, number, number] {
@@ -48,6 +50,8 @@ function WorkPhotoSource({
   incompleteInfo,
   maxPhotoHeight,
   hasCurrentPhoto = !!imageUri,
+  selectedLineDetails,
+  photoLabel = 'Ảnh bài em đã làm',
 }: Props & { onReload: () => void }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -98,6 +102,8 @@ function WorkPhotoSource({
   });
 
   const ratio = size ? size.width / size.height : 1;
+  const photoMaxWidth = maxPhotoHeight === null ? size?.width : size || maxPhotoHeight != null
+    ? Math.min(640, (maxPhotoHeight ?? 480) * ratio) : 640;
   const visibleIssue = ({ sourceText, analysis, rowKind }: (typeof evidence)[number]) =>
     !issuesOnly || isWorkReviewIssue({ sourceText, status: analysis.status, errorKind: analysis.errorKind, rowKind });
 
@@ -113,11 +119,11 @@ function WorkPhotoSource({
     </> : null}
 
     {presentation !== 'lines' ? (imageUri && !failed ? <View testID="work-evidence-photo-frame"
-      style={[styles.photoFrame, { aspectRatio: ratio, maxWidth: size || maxPhotoHeight != null ? Math.min(640, (maxPhotoHeight ?? 480) * ratio) : 640 }]}>
+      style={[styles.photoFrame, { aspectRatio: ratio, maxWidth: photoMaxWidth }]}>
       <Image source={{ uri: imageUri }} testID="work-evidence-photo" resizeMode="contain" style={StyleSheet.absoluteFill}
         accessible accessibilityLabel={!size || !hasVisibleRegion
-          ? 'Ảnh bài em đã làm'
-          : 'Ảnh bài em đã làm, các vùng được đánh số theo dòng bên dưới'}
+          ? photoLabel
+          : `${photoLabel}, các vùng được đánh số theo dòng bên dưới`}
         onError={failImage} />
       {size ? evidence.map((item, index) => {
         const { line, analysis } = item;
@@ -154,26 +160,29 @@ function WorkPhotoSource({
     </View>) : null}
 
     {presentation !== 'lines' && !!imageUri && !failed && !size ? <Text style={styles.body} accessibilityLiveRegion="polite">Đang mở ảnh bài làm…</Text> : null}
-    {presentation !== 'lines' && rows.some(row => (issuesOnly ? isWorkReviewIssue(row) : row.status === 'FIX') && !validBox(lines[row.lineIndex]?.box)) ? <Text style={styles.caption}>Chưa xác định được vị trí một số dòng cần sửa trên ảnh. Em xem nội dung dòng bên dưới nhé.</Text> : null}
+    {!web && presentation !== 'lines' && rows.some(row => (issuesOnly ? isWorkReviewIssue(row) : row.status === 'FIX') && !validBox(lines[row.lineIndex]?.box)) ? <Text style={styles.caption}>Chưa xác định được vị trí một số dòng cần sửa trên ảnh. Em xem nội dung dòng bên dưới nhé.</Text> : null}
 
     {presentation !== 'photo' ? <>
       {evidence.map((item, index) => {
         const { sourceText, analysis, line } = item;
         if (!visibleIssue(item)) return null;
         const isSelected = selectedLine === index;
-        const missingPosition = hasCurrentPhoto && analysis.status === 'FIX' && !validBox(line.box)
+        const missingPosition = !web && hasCurrentPhoto && analysis.status === 'FIX' && !validBox(line.box)
           ? 'Chưa xác định được vị trí dòng này trên ảnh.' : '';
         const feedback = showFeedback && analysis.status === 'FIX' ? analysis.detailedFeedback : '';
-        return <View key={index} style={styles.lineContent}>
+        const details = isSelected ? selectedLineDetails : null;
+        const frameStyle = [styles.line,
+          { borderColor: isSelected ? analysis.badgeColor : analysis.badgeBorder, backgroundColor: isSelected ? analysis.badgeBg : COLORS.surface },
+          isSelected && { borderWidth: 2.5 },
+        ];
+        return <View key={index} testID={`work-evidence-card-${index}`} style={details ? [frameStyle, styles.lineContent] : styles.lineContent}>
           <Pressable testID={`work-evidence-line-${index}`} accessibilityRole="button" focusable
             accessibilityLabel={`Dòng ${index + 1}: ${sourceText}. ${analysis.label}.${feedback ? ` ${feedback}` : ''}${missingPosition ? ` ${missingPosition}` : ''}`}
             accessibilityHint="Chọn để xem nhận xét cho dòng này" aria-pressed={isSelected}
             accessibilityState={web ? undefined : { selected: isSelected }}
             onPress={() => onSelectLine(index)} onFocus={() => setFocused(index)} onBlur={() => setFocused(null)}
             style={({ pressed }) => [
-              styles.line,
-              { borderColor: isSelected ? analysis.badgeColor : analysis.badgeBorder, backgroundColor: isSelected ? analysis.badgeBg : COLORS.surface },
-              isSelected && { borderWidth: 2.5 },
+              details ? styles.lineWithDetails : frameStyle,
               focused === index && styles.focused,
               pressed && styles.pressed,
             ]}>
@@ -189,6 +198,7 @@ function WorkPhotoSource({
               {missingPosition ? <Text style={styles.caption}>{missingPosition}</Text> : null}
             </View>
           </Pressable>
+          {details ? <View style={styles.lineContent} accessibilityLiveRegion="polite">{details}</View> : null}
         </View>;
       })}
 
@@ -224,6 +234,7 @@ const styles = StyleSheet.create({
   statusTagText: { fontFamily: FONTS.bold, fontSize: 13, lineHeight: 18 },
   line: { minHeight: SIZES.minTouchTarget, width: '100%', borderWidth: 1.5, borderColor: COLORS.border,
     backgroundColor: COLORS.surface, borderRadius: 12, padding: 12, justifyContent: 'center' },
+  lineWithDetails: { minHeight: SIZES.minTouchTarget, borderWidth: 1, borderColor: 'transparent', borderRadius: 6, justifyContent: 'center' },
   focused: { borderColor: COLORS.textPrimary, borderStyle: 'dashed' },
   pressed: { opacity: 0.7 },
   notice: { gap: 8 },
