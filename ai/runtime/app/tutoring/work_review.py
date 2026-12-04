@@ -335,7 +335,7 @@ def _written_comparison_rows(rows: list[str], problem_text: str) -> list[str]:
     result = []
     previous_grouped_value = None
     for row in rows:
-        row = row.translate(_DOT_GLYPHS)
+        row = row.translate(_DOT_GLYPHS).replace('–', '−')
         if part := _PART.match(row):
             row = row[part.end():]
         if label := _ANSWER_LABEL.match(row):
@@ -406,13 +406,22 @@ def _verified_short_work(request: WorkReviewRequest, rows: list[str], local: Wor
     if not expression or step.get('unit') or step.get('choices'):
         return None
     work = rows[1:] if _WORK_HEADING.fullmatch(_fold(rows[0])) else rows
-    if (len(work) != 1 or local.rows[-1].status == 'UNSURE'
-            or (written := checked_written_calculation(work[0])) is None):
+    if len(work) not in (1, 2) or local.rows[-1].status == 'UNSURE':
         return None
-    sides = written_calculation_sides(work[0])
+    calculation = work[0].replace('–', '−')
+    if (written := checked_written_calculation(calculation)) is None:
+        return None
+    sides = written_calculation_sides(calculation)
     left = sides[0].translate(str.maketrans('×−', '*-'))
-    if ''.join(left.split()) != ''.join(expression.split()) or not re.fullmatch(r'[\d.,\s+\-:*×÷/()−=xX]+', work[0]):
+    if ''.join(left.split()) != ''.join(expression.split()) or not re.fullmatch(r'[\d.,\s+\-:*×÷/()−=xX]+', calculation):
         return None
+    if len(work) == 2:
+        label = _ANSWER_LABEL.match(work[1])
+        value = work[1][label.end():].strip() if label else ''
+        if (not written[0] or not all(row.status == 'OK' for row in local.rows)
+                or not re.fullmatch(fr'{_NUMBER}\s*[.。．]?', value)
+                or _exact_number(value.rstrip('.。．')) != calculate_exact(expression)):
+            return None
     if not written[0]:
         return local.model_copy(update={'complete': True})
     return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True,

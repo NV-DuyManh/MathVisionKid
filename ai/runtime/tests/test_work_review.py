@@ -400,6 +400,22 @@ async def test_review_reuses_the_lesson_solver_for_an_exact_expression(monkeypat
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(('answer', 'correct'), [
+    ('71.', True), ('70.', False), ('71 kg.', False), ('71 hoặc 70.', False),
+])
+async def test_photographed_short_expression_checks_explicit_answer_without_changing_ocr(monkeypatch, answer, correct):
+    model = AsyncMock(side_effect=review.TutorUnavailable('rate_limit'))
+    monkeypatch.setattr(review, '_generate', model)
+    work = f'Bài giải:\n456 – 385 = 71\nĐáp số: {answer}'
+    result = await review.review_work(request(problemText='456 – 385 = ?', workText=work))
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+    assert (result.status == 'CORRECT') is correct
+    if correct:
+        assert result.complete is True and result.arithmeticVerified
+        model.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('unavailable', [False, True])
 async def test_false_written_equality_is_highlighted_even_when_cloud_review_is_unusable(monkeypatch, unavailable):
     source = request(problemText='Mảnh đất dài 15 m, rộng 3/5 chiều dài. Dùng 1/6 diện tích trồng hoa. Tính diện tích trồng hoa.',
