@@ -1053,8 +1053,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const WorkColumn = problemColumns ? View : React.Fragment;
   const revealAnswerInput = problemColumns ? undefined : () => scroll.current?.scrollToEnd({ animated: true });
   const raisedReading = desktop && photoWorkspace && preparing === 'read';
-  const workReviewBack = reviewFocused && !lesson ? <Pressable accessibilityRole="button" accessibilityLabel="Xem lại đề và bài làm"
-    style={[styles.reviewBack, desktop && styles.desktopReviewBack]} onPress={() => setReviewFocused(false)}>
+  const reviewBackAction = reviewFocused && !lesson ? {
+    accessibilityLabel: 'Xem lại đề và bài làm', onPress: () => setReviewFocused(false),
+  } : undefined;
+  const nativeWorkReviewBack = !web && reviewBackAction ? <Pressable accessibilityRole="button"
+    accessibilityLabel={reviewBackAction.accessibilityLabel} style={styles.reviewBack} onPress={reviewBackAction.onPress}>
     <Ionicons name="chevron-back" size={18} color={COLORS.primaryDark} accessible={false} /><Text style={styles.link}>Xem lại đề và bài làm</Text>
   </Pressable> : null;
   if (preparing) return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -1093,11 +1096,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   </SafeAreaView>;
 
   return <SafeAreaView style={[styles.screen, photoWorkspace && styles.workspaceInsets]} edges={['top', 'bottom']}>
-    <View style={[styles.header, spacious && styles.headerWide, photoWorkspace && styles.workspaceHeader]}><AppHeader title={reviewFocused ? 'Bài làm của em' : lesson ? 'Bài học' : division ? 'Kiểm tra phép chia' : work ? 'Cùng xem bài làm' : 'Cùng em tìm cách giải'} showBack={!workReviewBack} inWebWorkspace={photoWorkspace}
+    <View style={[styles.header, spacious && styles.headerWide, photoWorkspace && styles.workspaceHeader]}><AppHeader title={reviewFocused ? 'Bài làm của em' : lesson ? 'Bài học' : division ? 'Kiểm tra phép chia' : work ? 'Cùng xem bài làm' : 'Cùng em tìm cách giải'} showBack={!nativeWorkReviewBack} inWebWorkspace={photoWorkspace}
+      backAction={web ? reviewBackAction : undefined}
       backFallback={Platform.OS === 'web' && supplied ? '/(tabs)/lessons' : undefined}
       rightIcon={useTopbarCalculator ? undefined : 'calculator-outline'}
       rightAccessibilityLabel="Mở máy tính bỏ túi" onRightPress={() => setCalculatorOpen(true)} />
-      {desktop && workReviewBack}
     </View>
     {!useTopbarCalculator && <PocketCalculator visible={calculatorOpen} onClose={() => setCalculatorOpen(false)} />}
     <View style={[styles.learningBody, spacious && styles.learningBodyWide, photoWorkspace && styles.workspaceBody]}>
@@ -1123,7 +1126,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         <WorkColumn {...(problemColumns ? { testID: 'lesson-working-area', style: [...guideContentStyle, styles.desktopWorkColumn] } : {})}>
         {inlineReference && problemReference}
         {restoring?<Text accessibilityLiveRegion="polite" style={styles.caption}>Đang kiểm tra bài đang học…</Text>:progressNotice?<Text accessibilityLiveRegion="polite" style={styles.caption}>{progressNotice}</Text>:null}
-        {!desktop && workReviewBack}
+        {nativeWorkReviewBack}
         {!lesson && !reviewFocused && !reviewStarted && !(web && problem && work && !division) ? <LinearGradient colors={['#EEE7FF', '#F5F0FF']} style={[styles.hero, desktop && styles.desktopHero]}>
           <View style={styles.flex}><Text style={styles.eyebrow}>HỌC CÙNG MATHVISIONKID</Text>
             <Text style={styles.title}>{division ? 'Cùng kiểm tra phép chia' : !problem && work ? 'Thêm đề, hiểu trọn bài' : work ? 'Cùng nhìn lại bài em làm' : 'Hiểu cách làm, tự tìm lời giải'}</Text>
@@ -1568,7 +1571,6 @@ const styles = StyleSheet.create({
   card: { backgroundColor: COLORS.surface, borderRadius: 18, padding: 14, gap: 12, borderWidth: 1, borderColor: '#EAE2F7', ...SHADOWS.small },
   activeStep: { gap: 10 }, stepNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 13, backgroundColor: '#FFF9ED', padding: 10 },
   reviewBack: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  desktopReviewBack: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   stepNoteText: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 20, color: '#79698C' }, stepButton: { minHeight: 48, paddingVertical: 11, borderRadius: 16 },
   error: { color: '#963E22', fontSize: 15, lineHeight: 22, fontFamily: FONTS.semiBold },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },

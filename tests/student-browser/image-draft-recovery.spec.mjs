@@ -667,14 +667,21 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
       await expect(preparation.getByRole('img')).toHaveCount(1);
     }
   }
+  const headerBack = page.getByRole('button', { name: 'Quay lại', exact: true });
+  const backStyle = button => button.evaluate(element => {
+    const { width, height, borderRadius, backgroundColor } = getComputedStyle(element);
+    return { width, height, borderRadius, backgroundColor };
+  });
+  const expectedBackStyle = await backStyle(headerBack);
   await page.getByRole('button', { name: 'Bài đã làm', exact: true }).click();
   const reviewBack = page.getByRole('button', { name: 'Xem lại đề và bài làm', exact: true });
-  const headerBack = page.getByRole('button', { name: 'Quay lại', exact: true });
   try {
     const pendingReview = page.getByTestId('student-work-review');
     await expect(pendingReview.getByText('Kiểm tra phép tính', { exact: true }).first()).toBeVisible();
     await expect(pendingReview.getByRole('button', { name: 'Dừng chờ, giữ bài làm' })).toBeVisible();
     await expect(reviewBack).toBeVisible();
+    await expect(reviewBack).not.toContainText('Xem lại đề và bài làm');
+    expect(await backStyle(reviewBack)).toEqual(expectedBackStyle);
     await expect(headerBack).toHaveCount(0);
     if (!isMobile) {
       const scene = pendingReview.getByTestId('recognition-progress-preview');
@@ -768,7 +775,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     await expect(page.getByRole('button', { name: 'Đã lưu bài của em', exact: true })).toBeDisabled();
   }
   await expect(headerBack).toHaveCount(0);
-  await reviewBack.click();
+  await reviewBack.press('Enter');
   await expect(preparation).toBeVisible();
   await expect(headerBack).toBeVisible();
 });
