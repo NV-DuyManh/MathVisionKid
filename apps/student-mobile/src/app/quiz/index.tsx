@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import { isCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import type { ScrollViewInstance, ViewInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -43,6 +44,9 @@ function Library() {
   const [totalStars, setTotalStars] = useState<number | null>(null);
   const [unfinishedCount, setUnfinishedCount] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const list = useRef<ViewInstance>(null);
+  const [listMinHeight, setListMinHeight] = useState(0);
   const controller = useRef<AbortController | null>(null), active = useRef(false);
   const chooseInitialGroup = useRef(true);
   const loadedGroup = useRef<QuizGroup | null>(null);
@@ -90,7 +94,16 @@ function Library() {
   };
   const selectGroup = (next: QuizGroup) => {
     chooseInitialGroup.current = false;
-    if (next !== group) setResult(null);
+    if (next === group) return;
+    if (IS_STUDENT_WEB) {
+      const viewport: unknown = scroll.current?.getScrollableNode();
+      // Keep the visible list area in place when its contents shrink during a tab change.
+      if (viewport instanceof HTMLElement && list.current) {
+        const height = viewport.getBoundingClientRect().bottom - list.current.getBoundingClientRect().top;
+        setListMinHeight(viewport.scrollTop > 0 ? Math.max(0, Math.ceil(height)) : 0);
+      }
+    }
+    setResult(null);
     setGroup(next);
   };
   const statusLabel = (quiz: Quiz) => {
@@ -108,12 +121,15 @@ function Library() {
   const grade = Number(auth?.user?.gradeLevel);
   const topics = IS_STUDENT_WEB && Number.isInteger(grade) && grade >= 1 && grade <= 5
     ? [...new Set(getProblemsByGrade(grade as 1 | 2 | 3 | 4 | 5).map(problem => problem.section))].slice(0, 3) : [];
+  const renderResults = (children: React.ReactNode) => IS_STUDENT_WEB
+    ? <View ref={list} style={[l.webResults, { minHeight: listMinHeight }]}>{children}</View>
+    : children;
   return <SafeAreaView style={s.screen} edges={['top', 'bottom']}
     onLayout={showWorkspace ? event => setPageWidth(event.nativeEvent.layout.width) : undefined}>
     <ChallengeWebStyles />
     {!showWorkspace && <AppHeader title="Câu đố của em" showBack rightIcon="help-circle-outline" onRightPress={() => setShowHelp(value => !value)}
       rightAccessibilityLabel="Câu đố hoạt động thế nào?" rightAccessibilityState={{ expanded: showHelp }} />}
-    <ScrollView testID="student-page-scroll" style={s.scroll} contentContainerStyle={[l.content, showWorkspace && l.webContent]} {...(IS_STUDENT_WEB ? { dataSet: { challenge: 'true' } } : {})}>
+    <ScrollView ref={scroll} testID="student-page-scroll" style={s.scroll} contentContainerStyle={[l.content, showWorkspace && l.webContent]} {...(IS_STUDENT_WEB ? { dataSet: { challenge: 'true' } } : {})}>
       <Columns {...(showWorkspace ? { style: desktop ? l.webLayout : undefined } : {})}>
       <Columns {...(showWorkspace ? { style: [l.column, desktop && l.webMain] } : {})}>
       {showHelp ? <View style={l.help}><Text accessibilityRole="header" style={l.topic}>Luyện thêm từ bài em đã học</Text>
@@ -150,6 +166,7 @@ function Library() {
           <Text style={[l.groupText, group === item.id && (showWorkspace ? l.webSelectedText : l.selectedText)]}>{item.title}{showWorkspace && group === item.id && result ? ` (${result.totalElements})` : ''}</Text>
         </Pressable>)}</View>
       {showWorkspace && <View style={l.listHeading}><Ionicons name="list-outline" color={STUDENT_WEB.primary} size={21} accessible={false} /><Text accessibilityRole="header" style={l.topic}>Danh sách câu đố</Text></View>}
+      {renderResults(<>
       {busy && !result ? <View style={l.loading} accessibilityRole="progressbar" accessibilityLabel="Đang tải câu đố" accessibilityState={{ busy: true }}>
         <ActivityIndicator color={COLORS.primaryDark} /><Text style={l.body}>Đang tải câu đố…</Text></View> : null}
       {error ? IS_STUDENT_WEB ? <RecoveryNotice dialog
@@ -173,6 +190,7 @@ function Library() {
           <Text style={l.actionText}>{quiz.status === 'COMPLETED' ? 'Xem lại' : quiz.status === 'IN_PROGRESS' ? 'Tiếp tục' : 'Bắt đầu'}</Text><Ionicons name="arrow-forward" size={15} color={COLORS.primaryDark} accessible={false} /></View></View>
       </Pressable>)}
       {result && result.page + 1 < result.totalPages ? <AppButton title="Xem thêm câu đố" loadingTitle="Đang tải thêm câu đố…" variant="secondary" disabled={busy} loading={busy} onPress={() => void more()} /> : null}
+      </>)}
       </Columns>
       {showWorkspace && <View style={[l.column, desktop && l.webAside]}>
         <View style={l.dashboardCard}>
@@ -211,6 +229,7 @@ const l = StyleSheet.create({
   webLayout: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
   column: { minWidth: 0, gap: 16, marginBottom: 16 },
   webMain: { flex: 1, minWidth: 0 },
+  webResults: { gap: 16 },
   webAside: { width: 292, flexShrink: 0 },
   webHero: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 176, borderRadius: 24, padding: 22, overflow: 'hidden', backgroundColor: C.ink },
   heroMascot: { width: '30%', maxWidth: 180, height: 134 },

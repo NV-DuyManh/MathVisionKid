@@ -104,6 +104,12 @@ public class MathTutorController {
         return service.ask(request, authentication.getName());
     }
 
+    @PostMapping(value = "/lesson/example/ask", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<LessonReply> askExample(@Valid @RequestBody ExampleQuestion request) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(service.askExample(request));
+    }
+
 
 
     @PostMapping(value="/lesson/media/prepare", consumes=MediaType.APPLICATION_JSON_VALUE)
@@ -121,6 +127,12 @@ public class MathTutorController {
     public ResponseEntity<java.util.Map<String,Object>> narrationStatus(@Valid @RequestBody NarrationRequest request, Authentication authentication) {
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
                 .body(service.narrationStatus(request, authentication.getName()));
+    }
+
+    @PostMapping(value="/lesson/example/narration", consumes=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<byte[]> exampleNarration(@Valid @RequestBody ExampleNarrationRequest request, Authentication authentication) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/wav"))
+                .cacheControl(org.springframework.http.CacheControl.noStore()).body(service.exampleNarration(request, authentication.getName()));
     }
 
     @PostMapping(value="/lesson/narration/prepare", consumes=MediaType.APPLICATION_JSON_VALUE)

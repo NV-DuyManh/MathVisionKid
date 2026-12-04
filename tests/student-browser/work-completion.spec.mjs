@@ -93,6 +93,9 @@ test('Unverified completion preserves correct calculations and offers retry with
   await login(page, 'STUDENT');
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
   await openReview(page);
+  await expect(page.getByText('Mình mới kiểm tra phần tính toán', { exact: true })).toBeVisible();
+  await expect(page.getByText('Các phép tính đã kiểm tra đều đúng. Mình chưa xác nhận toàn bộ bài làm.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Em làm đúng rồi!', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Thử lại nhận xét', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Thử nhận xét lại', exact: true })).toHaveCount(0);
   await expect(page.getByText('Em đang thiếu phần này:', { exact: true })).toHaveCount(0);
@@ -110,4 +113,38 @@ test('Unverified completion preserves correct calculations and offers retry with
   }
   await retry.click();
   await expect.poll(() => app.requests.filter(request => request.path === '/student/tutor/work-review').length).toBe(2);
+});
+
+test('Area in centimetres only gets a unit correction after full review', async ({ page, app }) => {
+  const question = 'Tính diện tích hình chữ nhật dài 8 cm, rộng 5 cm.';
+  const work = '8 × 5 = 40 (cm).\nĐáp số: 40 cm.';
+  const unitFeedback = 'Em dùng đơn vị xăng-ti-mét vuông cho diện tích.';
+  let callCount = 0;
+  app.realStudent = true;
+  app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
+  app.responses.set('POST /student/tutor/work-review', ({ body, json }) => {
+    expect(body).toMatchObject({ problemText: question, workText: work });
+    const full = ++callCount > 1;
+    return json({ sourceId: body.sourceId, completionVersion: 2, status: full ? 'NEEDS_REVISION' : 'NEEDS_REVIEW',
+      complete: full ? true : null, arithmeticVerified: true, missingParts: [], missingPart: '',
+      summary: full ? unitFeedback : 'Chưa đối chiếu đơn vị với đề.', praise: '', nextAction: 'Em kiểm tra đơn vị nhé.', alternative: '',
+      rows: work.split('\n').map((sourceText, lineIndex) => ({ sourceText, lineIndex,
+        rowKind: lineIndex === 0 ? 'CALCULATION' : 'ANSWER', status: full ? 'FIX' : 'OK',
+        errorKind: full ? 'UNIT' : 'NONE', arithmeticCorrect: lineIndex === 0 ? true : null,
+        feedback: full ? unitFeedback : 'Phép tính đúng.', hints: [] })) });
+  });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await openReview(page, work, question);
+  await expect(page.getByText('Mình mới kiểm tra phần tính toán', { exact: true })).toBeVisible();
+  await expect(page.getByText('Chưa đối chiếu đơn vị với đề.', { exact: true })).toBeVisible();
+  const unit = page.getByTestId('work-evidence-line-0').getByText('Dòng 1 · Cần sửa đơn vị', { exact: true });
+  const approval = page.getByText('Em làm đúng rồi!', { exact: true });
+  await expect(unit).toHaveCount(0);
+  await expect(approval).toHaveCount(0);
+  await page.getByRole('button', { name: 'Thử lại nhận xét', exact: true }).click();
+  await expect(unit.first()).toBeVisible();
+  await expect(page.getByText(unitFeedback, { exact: true }).first()).toBeVisible();
+  await expect(approval).toHaveCount(0);
+  expect(callCount).toBe(2);
 });

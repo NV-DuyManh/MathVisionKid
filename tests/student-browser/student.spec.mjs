@@ -332,6 +332,8 @@ test('Portal login enters the real Student bundle, navigates and survives a deep
   await expect(page.getByRole('button', { name: /^Mở bài:/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Chương 2: Số thập phân', exact: true }).click();
   await page.getByRole('button', { name: 'Mở bài: Cộng số thập phân', exact: true }).click();
+  await page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ }).click();
+  await page.getByRole('button', { name: 'Bài 1 · Cộng số thập phân', exact: true }).click();
   await page.getByRole('textbox', { name: 'Đáp án: Bài 1', exact: true }).fill('0');
   await page.getByRole('button', { name: 'Kiểm tra đáp án: Bài 1', exact: true }).click();
   await expect(page.getByText('Gợi ý cách giải', { exact: true })).toBeVisible();

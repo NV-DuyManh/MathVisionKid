@@ -50,7 +50,11 @@ function TokenConfirmationRequest({ currentId }: { currentId?: string }) {
     return () => { request.abort(); controller.current?.abort(); };
   }, [currentId, validId, reload, router]);
 
-  const cancel = () => { controller.current?.abort(); router.back(); };
+  const cancel = () => {
+    controller.current?.abort();
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
   const reopen = () => {
     if (!validId) return;
     controller.current?.abort();
@@ -79,7 +83,7 @@ function TokenConfirmationRequest({ currentId }: { currentId?: string }) {
   };
 
   return <View style={styles.container}>
-    <AppHeader title="Xác nhận ký hiệu" showBack />
+    <AppHeader title="Xác nhận ký hiệu" showBack={!loading} />
     {loading ? <RecognitionProgress title={result ? 'Đang kiểm tra lại bài' : 'Đang mở bài làm'} description={result ? 'Cập nhật ký hiệu em vừa xác nhận.' : 'Tìm các ký hiệu cần em xem lại.'} imageUri={matchingDraft?.uri} onCancel={cancel}
       steps={result ? ['Ký hiệu đã chọn', 'Kiểm tra lại bài', 'Mở kết quả'] : ['Tải bài làm', 'Hiện ký hiệu cần xem lại']} activeStep={result ? 1 : 0} />
       : <ScrollView contentContainerStyle={styles.content}>

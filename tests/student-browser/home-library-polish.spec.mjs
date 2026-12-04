@@ -211,6 +211,7 @@ for (const width of widths) {
     await expect(savedSection).toHaveAttribute('aria-expanded', 'false');
     await savedSection.click();
     await page.getByRole('button', { name: 'Mở bài: Diện tích hình tam giác', exact: true }).click();
+    await page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ }).click();
     await expect(page.getByText('Đã lưu bài làm', { exact: true })).toBeVisible();
     await savedSection.click();
     await expect(page.getByRole('button', { name: /^Chọn Lớp / })).toHaveCount(0);
@@ -236,6 +237,8 @@ for (const width of widths) {
 
     const problem = gradeFive.find(item => item.title === 'Cộng số thập phân');
     await page.getByRole('button', { name: `Mở bài: ${problem.title}`, exact: true }).click();
+    await page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ }).click();
+    await page.getByRole('button', { name: `Bài 1 · ${problem.title}`, exact: true }).click();
     await page.getByRole('textbox', { name: 'Đáp án: Bài 1', exact: true }).fill('0');
     await page.getByRole('button', { name: 'Kiểm tra đáp án: Bài 1', exact: true }).click();
     await expect(page.getByText(problem.guidance, { exact: true })).toBeVisible();
@@ -304,6 +307,8 @@ test('library remains usable by keyboard in landscape with reduced motion and en
   await lesson.focus();
   await page.keyboard.press('Enter');
   await expect(lesson).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ }).press('Enter');
+  await page.getByRole('button', { name: 'Bài 1 · Cộng số thập phân', exact: true }).press('Enter');
   await expect(page.getByRole('button', { name: 'Học từng bước: Cộng số thập phân', exact: true })).toBeVisible();
   await noPageOverflow(page);
   await testInfo.attach('library-landscape-keyboard-150-percent', { body: await page.screenshot(), contentType: 'image/png' });

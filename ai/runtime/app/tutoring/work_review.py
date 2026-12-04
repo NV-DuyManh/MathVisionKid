@@ -4,7 +4,8 @@ import json
 import re
 import unicodedata
 from fractions import Fraction
-from typing import Annotated, Literal
+from itertools import combinations
+from typing import Annotated, Literal, NamedTuple
 
 from pydantic import Field, StrictBool, StringConstraints, ValidationError, field_validator, model_validator
 
@@ -297,7 +298,99 @@ def _safe_review_text(text: str):
 
 
 _NUMBER = r'[+−-]?\d+(?:[.,]\d+)?(?:\s*[/⁄∕]\s*\d+)?'
-_ANSWER_LINE = re.compile(fr'^\s*(?:đáp số|đáp án|kết quả)\s*[:：]\s*({_NUMBER})(?=\s|\(|[^\W\d_]|\.?$)', re.I)
+_ANSWER_LINE = re.compile(fr'^\s*(?:đáp số|đáp án|kết quả)\s*[:：]\s*({_NUMBER}(?:\s*[%％])?)(?=\s|\(|[^\W\d_]|[.。．]?$)', re.I)
+_ANSWER_LABEL = re.compile(r'^(?:đáp số|đáp án|kết quả)\s*[:：]', re.I)
+_EMPTY_ANSWER = re.compile(_ANSWER_LABEL.pattern + r'\s*[.。．]?\s*$', re.I)
+_PERCENT_WORDS = re.compile(r'^\s*phần\s+trăm\b', re.I)
+_DOTTED_GROUP = re.compile(r'(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(,\d+)?(?!\d|[.,]\d)')
+_SPACED_GROUP = re.compile(r'(?<![\d.,])[1-9]\d{0,2}(?:[ \u00a0\u202f\u2009]+\d{3})+(?:[.,]\d+)?(?!\d|[.,]\d|\s*/)')
+_PLAIN_INTEGER = re.compile(r'(?<![\d.,])[1-9]\d{3,}(?!\d|[.,]\d)')
+_COMMA_DECIMAL = re.compile(r'(?<![\d.,])\d+,\d+(?!\d|[.,]\d)')
+_UNFINISHED_EQUALITY = re.compile(r'\d[^\n]*[=＝]\s*[.。．]?\s*$')
+_PART = re.compile(
+    r'(?<!\w)(?:(?:câu|bài)\s+(?:\d{1,2}|[a-h])|[a-h])[).:）．：]\s*'
+    r'(?:tính\s*[:：]?\s*)?(?=[\d(−+-])', re.I)
+_DOT_GLYPHS = str.maketrans('．，；／', '.,;/')
+_DOT_CLARIFICATION = 'Em viết lại số có dấu chấm để mình phân biệt hàng nghìn với phần thập phân nhé.'
+
+
+def _written_comparison_rows(rows: list[str], problem_text: str) -> list[str]:
+    """Normalize only the arithmetic view, not the confirmed row transcript."""
+    from app.tutoring.choice_source import numeric_notation
+
+    def fold_spacing(text):
+        return _SPACED_GROUP.sub(lambda match: re.sub(r'\s', '', match[0]), text)
+
+    problem_text = problem_text.translate(_DOT_GLYPHS)
+    givens = set(_PLAIN_INTEGER.findall(fold_spacing(numeric_notation(problem_text))))
+    decimals = {value.replace(',', '.') for value in _COMMA_DECIMAL.findall(problem_text)}
+    # A single dot with three following digits can be a decimal. Retain a
+    # dotted given verbatim when the problem does not corroborate it as an integer.
+    decimals.update(match[1] for match in _DOTTED_GROUP.finditer(problem_text)
+                    if match[2] is None and match[1].count('.') == 1 and match[1].replace('.', '') not in givens)
+
+    def grounded_group(match):
+        return match[1] not in decimals and match[1].replace('.', '') in givens
+
+    result = []
+    previous_grouped_value = None
+    for row in rows:
+        row = row.translate(_DOT_GLYPHS).replace('–', '−')
+        if part := _PART.match(row):
+            row = row[part.end():]
+        if label := _ANSWER_LABEL.match(row):
+            value = row[label.end():].strip(' .。．')
+            if value.startswith('(') and value.endswith(')') and '(' not in value[1:] and ')' not in value[:-1]:
+                row = f'{label[0]} {value[1:-1].strip()}'
+        groups = list(_DOTTED_GROUP.finditer(row))
+        anchored = bool(_SPACED_GROUP.search(row)) or any(
+            grounded_group(match) or match[2] or match[1].count('.') > 1 for match in groups)
+        # Keep a locale decision local to the equality or its immediately
+        # following answer; do not impose it on another calculation in the notebook.
+        def replace_group(match, operand=False, inferred=False):
+            grouped, fraction = match.groups()
+            if (fraction or grouped.count('.') > 1 or (operand and grounded_group(match))
+                    or (inferred and grouped not in decimals)):
+                return grouped.replace('.', '') + (fraction or '')
+            return grouped
+
+        left, equal, right = (re.split(r'([=＝])', row, maxsplit=1) if '=' in row or '＝' in row
+                              else ('', '', row))
+        comparison = numeric_notation(fold_spacing(
+            _DOTTED_GROUP.sub(lambda match: replace_group(match, operand=True), left) + equal
+            + _DOTTED_GROUP.sub(replace_group, right)))
+        if _ANSWER_LABEL.match(row):
+            if previous_grouped_value is not None:
+                grouped = numeric_notation(fold_spacing(_DOTTED_GROUP.sub(lambda match: replace_group(match, inferred=True), row)))
+                answer = _ANSWER_LINE.match(grouped)
+                original = _ANSWER_LINE.match(comparison)
+                if (answer and _exact_number(answer[1]) == previous_grouped_value
+                        and (not original or _exact_number(original[1]) != previous_grouped_value)):
+                    comparison = grouped
+            previous_grouped_value = None
+        elif anchored and equal:
+            check = _unit_calculation(comparison) or checked_written_calculation(comparison)
+            if not check or not check[0]:
+                # A known grouped operand can corroborate the dotted result.
+                # Other ungrounded operands keep their original decimal reading.
+                grouped = numeric_notation(fold_spacing(
+                    _DOTTED_GROUP.sub(lambda match: replace_group(match, operand=True), left) + equal
+                    + _DOTTED_GROUP.sub(lambda match: replace_group(match, inferred=True), right)))
+                grouped_check = _unit_calculation(grouped) or checked_written_calculation(grouped)
+                if grouped_check and grouped_check[0]:
+                    comparison, check = grouped, grouped_check
+                else:
+                    # A given integer does not prove every identical dotted
+                    # token is grouped. Keep a valid decimal reading intact.
+                    decimal = numeric_notation(fold_spacing(_DOTTED_GROUP.sub(replace_group, row)))
+                    decimal_check = _unit_calculation(decimal) or checked_written_calculation(decimal)
+                    if decimal_check and decimal_check[0]:
+                        comparison, check = decimal, decimal_check
+            previous_grouped_value = check[1] if check and check[0] else None
+        else:
+            previous_grouped_value = None
+        result.append(comparison)
+    return result
 _WORK_HEADING = re.compile(r'(?:bai lam|bai giai|loi giai)\s*[:：.]?')
 _REVISION_ACTION = 'Em sửa bước sai trước, tính lại các dòng dùng kết quả đó, rồi kiểm tra và gửi lại bài cùng lúc nhé.'
 
@@ -313,12 +406,22 @@ def _verified_short_work(request: WorkReviewRequest, rows: list[str], local: Wor
     if not expression or step.get('unit') or step.get('choices'):
         return None
     work = rows[1:] if _WORK_HEADING.fullmatch(_fold(rows[0])) else rows
-    if len(work) != 1 or (written := checked_written_calculation(work[0])) is None:
+    if len(work) not in (1, 2) or local.rows[-1].status == 'UNSURE':
         return None
-    sides = written_calculation_sides(work[0])
+    calculation = work[0].replace('–', '−')
+    if (written := checked_written_calculation(calculation)) is None:
+        return None
+    sides = written_calculation_sides(calculation)
     left = sides[0].translate(str.maketrans('×−', '*-'))
-    if ''.join(left.split()) != ''.join(expression.split()) or not re.fullmatch(r'[\d.,\s+\-:*×÷/()−=xX]+', work[0]):
+    if ''.join(left.split()) != ''.join(expression.split()) or not re.fullmatch(r'[\d.,\s+\-:*×÷/()−=xX]+', calculation):
         return None
+    if len(work) == 2:
+        label = _ANSWER_LABEL.match(work[1])
+        value = work[1][label.end():].strip() if label else ''
+        if (not written[0] or not all(row.status == 'OK' for row in local.rows)
+                or not re.fullmatch(fr'{_NUMBER}\s*[.。．]?', value)
+                or _exact_number(value.rstrip('.。．')) != calculate_exact(expression)):
+            return None
     if not written[0]:
         return local.model_copy(update={'complete': True})
     return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True,
@@ -329,36 +432,56 @@ def _verified_short_work(request: WorkReviewRequest, rows: list[str], local: Wor
 
 def _exact_number(text: str) -> Fraction | None:
     try:
-        return calculate_exact(re.sub(r'\s', '', text).translate(str.maketrans(',⁄∕', './/')))
+        text = re.sub(r'\s', '', text).translate(str.maketrans(',⁄∕％', './/%'))
+        if text.endswith('%'):
+            return calculate_exact(text[:-1]) / 100
+        return calculate_exact(text)
     except (SyntaxError, ValueError, ArithmeticError):
         return None
 
 
-def _unit_calculation(text: str) -> tuple[bool, Fraction] | None:
+class _WrittenAmount(NamedTuple):
+    scalar: Fraction
+    quantity: tuple[str, Fraction] | None = None
+
+    def matches(self, other: '_WrittenAmount') -> bool:
+        if self.quantity is not None and other.quantity is not None:
+            return self.quantity == other.quantity
+        # A pupil may omit the unit when carrying a result into plain arithmetic.
+        return self.scalar == other.scalar
+
+
+_UNIT_TOKEN = r'[^\W\d_]+(?:[²³])?'
+
+
+def _written_quantity(text: str) -> _WrittenAmount | None:
     # Fold fullwidth ASCII without turning superscripts or subscripts into digits.
     text = normalized_units(re.sub(r'[！-～]', lambda match: unicodedata.normalize('NFKC', match[0]), text))
     text = re.sub(r'^\s*doi(?:\s+don\s+vi)?(?:\s*[:：]\s*|\s+)(?=[+−-]?\d)', '', text)
-    sides = re.split('[=＝]', text.rstrip(' .。．'))
+    text = text.strip().rstrip(' .。．')
+    text = re.sub(fr'\(\s*({_UNIT_TOKEN})\s*\)$', r'\1', text)
+    match = re.fullmatch(fr'\s*({_NUMBER})\s*({_UNIT_TOKEN})(?:\s+(\d+(?:[.,]\d+)?)\s*({_UNIT_TOKEN}))?', text)
+    if not match or (unit := quantity_unit(match[2])) is None or (value := _exact_number(match[1])) is None:
+        return None
+    dimension, scale = unit
+    amount = value * scale
+    if match[3] is not None:
+        other = quantity_unit(match[4])
+        tail = _exact_number(match[3])
+        if value < 0 or tail is None or other is None or other[0] != dimension or scale <= other[1]:
+            return None
+        amount += tail * other[1]
+    return _WrittenAmount(amount / scale, (dimension, amount))
+
+
+def _unit_calculation(text: str) -> tuple[bool, Fraction] | None:
+    sides = re.split(r'[=＝]', text)
     if len(sides) < 2:
         return None
-    values = []
-    for side in sides:
-        unit_text = r'[^\W\d_][^\W\d_]*(?:[²³])?'
-        match = re.fullmatch(fr'\s*({_NUMBER})\s*({unit_text})(?:\s+(\d+(?:[.,]\d+)?)\s*({unit_text}))?\s*', side)
-        if not match or (unit := quantity_unit(match[2])) is None or (value := _exact_number(match[1])) is None:
-            return None
-        dimension, scale = unit
-        amount = value * scale
-        if match[3] is not None:
-            other = quantity_unit(match[4])
-            tail = _exact_number(match[3])
-            if value < 0 or tail is None or other is None or other[0] != dimension or scale <= other[1]:
-                return None
-            amount += tail * other[1]
-        values.append((dimension, amount))
-    if any(dimension != values[0][0] for dimension, _ in values):
-        return False, value
-    return all(amount == values[0][1] for _, amount in values), amount / scale
+    amounts = [_written_quantity(side) for side in sides]
+    if any(amount is None for amount in amounts):
+        return None
+    return all(amount.matches(amounts[0]) for amount in amounts[1:]), amounts[-1].scalar
 
 
 def _dependent_correction(row: ReviewedRow) -> ReviewedRow:
@@ -367,55 +490,364 @@ def _dependent_correction(row: ReviewedRow) -> ReviewedRow:
         'hints': ['Em sửa phép tính sai ở trên, rồi kiểm tra lại các số đã dùng và kết quả của dòng này.']})
 
 
-def _dependent_rows(rows: list[ReviewedRow]) -> list[ReviewedRow]:
-    # Review the remainder of this solution together after an earlier error.
-    # A later equality can be arithmetically true and still need recalculation.
-    has_cause = False
-    for index, row in enumerate(rows):
-        calculation = row.rowKind in {'CALCULATION', 'ANSWER'} or (
-            row.rowKind == 'UNVERIFIABLE' and bool(_MATH_MARK.search(row.sourceText)))
-        if has_cause and calculation and row.errorKind in {'NONE', 'DEPENDENT'}:
+def _equation_key(expression: str) -> str:
+    expression = re.sub(r'^\s*tính\s*:?\s*', '', expression, flags=re.I)
+    sides = written_calculation_sides(expression.strip(' \t.;?') + ' = 0')
+    return re.sub(r'\s+', '', sides[0].translate(str.maketrans('×−÷', '*-:'))) if sides else ''
+
+
+def _independent_expressions(problem_text: str) -> set[str]:
+    parts = _PART.split(problem_text)
+    if len(parts) >= 3:
+        expressions = parts[1:]
+    else:
+        directive = re.match(r'\s*(?:(?:hãy|em)\s+)?tính\s+(?:riêng\s+)?', problem_text, re.I)
+        expressions = re.split(r'\s+và\s+|[;\n]+', problem_text[directive.end():], flags=re.I) if directive else []
+    keys = [_equation_key(expression) for expression in expressions]
+    return set(keys) if len(keys) >= 2 and all(keys) else set()
+
+
+def _source_operands(expression: str) -> set[_WrittenAmount]:
+    # A whole fraction or a compound measurement is one operand, not its digits.
+    if quantity := _written_quantity(expression):
+        return {quantity}
+    expression = normalized_units(expression)
+    result = set()
+    for match in re.finditer(fr'(?<![\d.,]){_NUMBER}(?:\s*[%％])?(?![\d.,])', expression):
+        literal = match[0]
+        before = expression[:match.start()].rstrip()
+        if before and literal[0] in '+−-' and (before[-1].isalnum() or before[-1] in ')%'):
+            literal = literal[1:]  # binary subtraction/addition, not a sign
+        value = _exact_number(literal)
+        if value is None:
+            continue
+        suffix = re.match(fr'\s*(\(\s*{_UNIT_TOKEN}\s*\)|{_UNIT_TOKEN})(?![\w²³])', expression[match.end():])
+        quantity = _written_quantity(literal + ' ' + suffix[1]) if suffix else None
+        result.add(quantity or _WrittenAmount(value))
+    return result
+
+
+_COUNTED_OBJECT = re.compile(
+    fr'\s*({_NUMBER})\s*(?:\(\s*)?(bút|quả|cái|chiếc|quyển|viên|con|bạn|học\s+sinh|'
+    r'người|bông|tờ|trang|cuốn|vé|hộp|chai|gói)\b', re.I)
+
+
+def _measured_or_counted_amount(text: str) -> _WrittenAmount | None:
+    if measured := _written_quantity(text):
+        return measured
+    match = _COUNTED_OBJECT.match(text)
+    if match is None or re.search(r'[\d=＝×÷+*/%％]', text[match.end():]):
+        return None
+    value = _exact_number(match[1])
+    # The classifier may be shortened in the calculation (bút / bút chì).
+    return _WrittenAmount(value, ('count', value)) if value is not None else None
+
+
+def _calculated_amount(comparison: str, scalar: Fraction) -> _WrittenAmount:
+    rhs = re.split(r'[=＝]', comparison)[-1]
+    return _measured_or_counted_amount(rhs) or _WrittenAmount(scalar)
+
+
+def _answer_amount(comparison: str, answer: re.Match) -> _WrittenAmount | None:
+    value = _exact_number(answer[1])
+    if value is None:
+        return None
+    amount = _measured_or_counted_amount(comparison[answer.start(1):])
+    if amount is not None:
+        return amount
+    # A recognized numeric prefix is not the value of a second calculation
+    # or a list of alternative answers.
+    if re.search(r'[\d=＝≠≈<>≤≥+−×÷*/⁄∕%％٪‰‱]', comparison[answer.end():]):
+        return None
+    return _WrittenAmount(value / 100 if _PERCENT_WORDS.match(comparison[answer.end():]) else value)
+
+
+_ANSWER_CONFLICT = 'Đáp số chưa khớp với phép tính hoặc có nhiều kết quả khác nhau. Em đối chiếu lại với câu hỏi nhé.'
+_SOURCE_MATH_CONFLICT = 'Phép tính này có hai vế bằng nhau. Em đối chiếu lại các số và phép tính với yêu cầu của đề nhé.'
+_ANSWER_OPTION_SPLIT = re.compile(r'\s+(?:hoặc|hay|và)\s+(?=[+−-]?\d)|;\s*(?=[+−-]?\d)|,\s+(?=[+−-]?\d)|(?<=\d)\.{2,}(?=\d)', re.I)
+
+
+def _written_answer_option(text: str) -> _WrittenAmount | None:
+    text = text.strip(' .。．')
+    if amount := _measured_or_counted_amount(text):
+        return amount
+    if re.fullmatch(fr'{_NUMBER}(?:\s*[%％])?', text) and (value := _exact_number(text)) is not None:
+        return _WrittenAmount(value)
+    return None
+
+
+def _proved_scalar_answer(problem_text: str) -> Fraction | None:
+    from app.tutoring.short_math import verified_plan
+
+    # Dot grouping must be decided from the source, not the proof parser.
+    if _unresolved_dots(problem_text, '', problem_text):
+        return None
+    plan = verified_plan(problem_text)
+    if plan and len(plan['steps']) == 1:
+        step = plan['steps'][0]
+        if step['expression'] and not step.get('unit') and not step.get('choices'):
+            return calculate_exact(step['expression'])
+    total = re.fullmatch(fr'tính tổng của\s+({_NUMBER})\s+và\s+({_NUMBER})[.]?', problem_text.strip(), re.I)
+    if total and (left := _exact_number(total[1])) is not None and (right := _exact_number(total[2])) is not None:
+        return left + right
+    return None
+
+
+# Generic classifiers (cái, chiếc, con, ...) can legitimately qualify an item.
+_DISTINCT_COUNTERS = {'bút', 'quả', 'trang', 'vé', 'hộp', 'chai', 'gói', 'bông', 'tờ'}
+
+
+def _single_goal_conflicts(problem_text: str, rows: list[ReviewedRow]) -> set[int]:
+    goals = requirements(problem_text)
+    if len(goals) != 1:
+        return set()
+    folded_goal = _fold(goals[0])
+    if (re.search(r'\b(?:hoac|hay|kha nang|truong hop|lan luot|cac gia tri|cac nghiem|cac cap)\b', folded_goal)
+            or re.search(r'\d\s+(?:hoac|hay)\s+\d', _fold(problem_text))):
+        return set()
+    # Area as the requested quantity is distinct from an area used as a given.
+    area_requested = re.match(r'(?:(?:hay|em|hoi|tinh|tim)\s+)*dien tich\b', folded_goal) is not None
+    counted_goal = re.search(r'\bbao nhiêu\s+(.+)', goals[0], re.I)
+    counter = _COUNTED_OBJECT.match(f'1 {counted_goal[1]}') if counted_goal else None
+    count_requested = counter is not None
+    requested_item = _fold(counted_goal[1]) if counter else ''
+    exact_percent = (re.search(r'\b(?:bao nhieu|ti (?:le|so)) phan tram\b', folded_goal) is not None
+                     and not re.search(r'\b(?:lam tron|uoc luong|xap xi)\b', _fold(problem_text)))
+    proof = None if exact_percent or count_requested or area_requested else _proved_scalar_answer(problem_text)
+    comparisons = _written_comparison_rows([row.sourceText for row in rows], problem_text)
+    conflicts = set()
+    calculated_amounts = []
+    calculation_indices = []
+    calculation = previous_answer = None
+    for row, comparison in zip(rows, comparisons):
+        if row.rowKind in {'CALCULATION', 'UNVERIFIABLE'}:
+            parsed = _unit_calculation(comparison) or checked_written_calculation(comparison)
+            calculation = _calculated_amount(comparison, parsed[1]) if parsed and row.arithmeticCorrect else None
+            if calculation:
+                rhs = re.split(r'[=＝]', comparison)[-1]
+                written_item = _COUNTED_OBJECT.match(rhs)
+                counted_result = _fold(rhs[written_item.start(2):]).rstrip(' .)') if written_item else ''
+                if count_requested and counted_result == requested_item:
+                    operands, _ = _written_dependency_values(comparison)
+                    # A count carried into a new count is an intermediate,
+                    # unless the new step only restates the same quantity.
+                    calculated_amounts = [value for value in calculated_amounts
+                        if not (value.quantity and value.quantity[0] == 'count'
+                                and not value.matches(calculation)
+                                and any(operand.matches(value) for operand in operands))]
+                calculated_amounts.append(calculation)
+                calculation_indices.append(row.lineIndex)
+        elif row.rowKind == 'ANSWER' and (label := _ANSWER_LABEL.match(comparison)):
+            written = comparison[label.end():].strip(' .。．')
+            parts = _ANSWER_OPTION_SPLIT.split(written)
+            if len(parts) > 1:
+                options = [amount for part in parts if (amount := _written_answer_option(part)) is not None]
+                if (any(not first.matches(second) for first, second in combinations(options, 2))
+                        or proof is not None and any(option.scalar != proof for option in options)
+                        or count_requested and options and (
+                            any(option.quantity and option.quantity[0] != 'count' for option in options)
+                            or calculation and all(not option.matches(value)
+                                for option in options for value in calculated_amounts))):
+                    conflicts.add(row.lineIndex)
+                continue
+            answer = _ANSWER_LINE.match(comparison)
+            amount = _written_answer_option(written) or (_answer_amount(comparison, answer) if answer else None)
+            percent_answer = answer and (answer[1].endswith(('%', '％')) or _PERCENT_WORDS.match(comparison[answer.end():]))
+            if amount is None and exact_percent and not _malformed_answer_percent(written):
+                literal = _PERCENT_IN_PROSE.search(written)
+                if literal and not re.search(r'\d', written[:literal.start()] + written[literal.end():]):
+                    value = _exact_number(literal[1])
+                    if value is not None:
+                        amount, percent_answer = _WrittenAmount(value / 100), True
+            if amount is not None:
+                dimension = amount.quantity[0] if amount.quantity else None
+                bare_percent = exact_percent and re.fullmatch(_NUMBER, written) is not None
+                compare_scalar = count_requested or exact_percent and (percent_answer or bare_percent)
+                matching_amount = any(amount.matches(value) or bare_percent and amount.scalar / 100 == value.scalar
+                                      for value in calculated_amounts if compare_scalar or value.quantity is not None)
+                written_counter = _COUNTED_OBJECT.match(written) if count_requested else None
+                distinct_items = (counter and written_counter and counter[2].lower() != written_counter[2].lower()
+                                  and {counter[2].lower(), written_counter[2].lower()} <= _DISTINCT_COUNTERS)
+                if (proof is not None and amount.scalar != proof
+                        or area_requested and dimension == 'length'
+                        or count_requested and dimension not in {None, 'count'}
+                        or distinct_items
+                        or calculation and (compare_scalar or calculation.quantity and amount.quantity)
+                        and not matching_amount
+                        or previous_answer and not amount.matches(previous_answer)):
+                    conflicts.add(row.lineIndex)
+                previous_answer = amount
+                continue
+            if (proof is not None or calculation) and (parsed := checked_written_calculation(written)):
+                if (not parsed[0] or (proof is not None and parsed[1] != proof)
+                        or (proof is None and not _calculated_amount(written, parsed[1]).matches(calculation))):
+                    conflicts.add(row.lineIndex)
+    if (proof is not None and len(calculation_indices) == 1 and calculated_amounts[0].scalar != proof
+            and all(row.rowKind in {'CALCULATION', 'ANSWER', 'HEADING'} for row in rows)):
+        conflicts.add(calculation_indices[0])
+    return conflicts
+
+
+def _written_dependency_values(comparison: str) -> tuple[set[_WrittenAmount], _WrittenAmount | None]:
+    calculation = _unit_calculation(comparison) or checked_written_calculation(comparison)
+    left, *right = re.split(r'[=＝]', comparison, maxsplit=1)
+    if right and (sides := written_calculation_sides(comparison)):
+        # Use the raw side if it carries visible units; otherwise use the
+        # arithmetic parser's version, which strips the prose label.
+        operands = _source_operands(left)
+        if not any(operand.quantity for operand in operands):
+            operands = _source_operands(sides[0])
+        return operands, _calculated_amount(comparison, calculation[1]) if calculation else None
+    # "x = 14 + 2" or "14 × 2" can still reuse a result without a complete equality.
+    expression = right[0] if right and not re.search(r'\d', left) else left
+    scalar = _exact_number(expression) if not right or expression == right[0] else None
+    output = _calculated_amount(comparison, calculation[1]) if calculation else (
+        _WrittenAmount(scalar) if scalar is not None else None)
+    return _source_operands(expression), output
+
+
+def _dependent_rows(rows: list[ReviewedRow], problem_text: str = '') -> list[ReviewedRow]:
+    goals = _independent_expressions(problem_text)
+    tainted: set[_WrittenAmount] = set()
+    last_output = None
+    section = None
+    comparisons = _written_comparison_rows([row.sourceText for row in rows], problem_text)
+    for index, (row, comparison) in enumerate(zip(rows, comparisons)):
+        if goals:
+            expression = _equation_key(re.split(r'[=＝]', comparison, maxsplit=1)[0])
+        else:
+            expression = ''
+        if expression in goals and expression != section:
+            section = expression
+            tainted.clear()
+            last_output = None
+        if (_UNFINISHED_EQUALITY.search(comparison)
+                or row.feedback in {_DOT_CLARIFICATION, _SOURCE_CLARIFICATION}):
+            last_output = None
+            continue
+        if row.rowKind == 'ANSWER':
+            answer = _ANSWER_LINE.match(comparison)
+            output = _answer_amount(comparison, answer) if answer else None
+            proven = (output is not None and last_output is not None and output.matches(last_output)
+                      and any(output.matches(value) for value in tainted))
+        elif row.rowKind in {'CALCULATION', 'UNVERIFIABLE'}:
+            operands, output = _written_dependency_values(comparison)
+            proven = any(operand.matches(value) for operand in operands for value in tainted)
+            last_output = output
+        else:
+            continue
+        if proven and row.errorKind in {'NONE', 'DEPENDENT'}:
             row = rows[index] = _dependent_correction(row)
         elif row.errorKind == 'DEPENDENT':
-            row = rows[index] = row.model_copy(update={'status': 'UNSURE', 'errorKind': 'NONE',
-                'feedback': 'Cần đối chiếu kết quả đã dùng ở bước này.', 'hints': []})
-        has_cause |= row.status == 'FIX' and (
-            row.errorKind in {'CALCULATION', 'OPERAND', 'DEPENDENT', 'UNIT'}
-            or bool(re.search(r'\d', row.sourceText))
-        )
+            rows[index] = row = row.model_copy(update={
+                'status': 'OK' if row.arithmeticCorrect is True else 'UNSURE', 'errorKind': 'NONE',
+                'feedback': 'Các vế bằng nhau theo các số em viết.' if row.arithmeticCorrect is True
+                else 'Cần đối chiếu kết quả đã dùng ở bước này.', 'hints': []})
+        if output is not None:
+            if row.status == 'FIX':
+                tainted.add(output)
+            elif row.status == 'OK' and row.rowKind == 'CALCULATION':
+                tainted = {value for value in tainted if not output.matches(value)}
     return rows
 
-
 _MATH_MARK = re.compile(r'[=＝≠<>≤≥≈]|\d\s*[+\-−×xX*:/÷⁄∕]\s*[\d(]')
-_ANSWER_LABEL = re.compile(r'^(?:đáp số|đáp án|kết quả)\s*[:：]', re.I)
 
 
-def _local_rows(rows: list[str]) -> list[ReviewedRow]:
+_SOURCE_CLARIFICATION = 'Có ký hiệu chưa đọc rõ. Em đối chiếu chỗ này với ảnh và chỉnh lại trước khi nhận xét nhé.'
+
+
+def _unread_work_symbol(text: str) -> bool:
+    # U+FFFD is data loss, not punctuation. An empty box inside a written
+    # calculation or answer is also unresolved, but may be intended in the prompt.
+    return '\ufffd' in text or ('□' in text and (
+        _ANSWER_LABEL.match(text) is not None or _MATH_MARK.search(text) is not None
+        or re.search(r'\d\s*[+\-−×xX*:/÷⁄∕]\s*□|□\s*[+\-−×xX*:/÷⁄∕]\s*\d', text) is not None))
+
+
+def _unresolved_dots(text: str, problem_text: str, source_text: str) -> set[str]:
+    explicit = (problem_text + '\n' + source_text).translate(_DOT_GLYPHS)
+    decimals = {value.replace(',', '.') for value in _COMMA_DECIMAL.findall(explicit)}
+    return {match[1] for match in _DOTTED_GROUP.finditer(text)
+            if match[2] is None and match[1].count('.') == 1 and match[1] not in decimals}
+
+
+def _ambiguous_written_grouping(text: str, problem_text: str, source_text: str, valid: bool) -> bool:
+    candidates = sorted(_unresolved_dots(text, problem_text, source_text))
+    if not candidates:
+        return False
+    if not valid or len(candidates) > 5:
+        return True
+    # A balanced equality does not resolve the locale if a different choice
+    # of grouping also balances it. Bound the search for long handwritten rows.
+    for count in range(1, len(candidates) + 1):
+        for grouped in combinations(candidates, count):
+            alternative = _DOTTED_GROUP.sub(
+                lambda m: m[1].replace('.', '') if m[2] is None and m[1] in grouped else m[0], text)
+            checked = _unit_calculation(alternative) or checked_written_calculation(alternative)
+            if checked and checked[0]:
+                return True
+    return False
+
+_PERCENT_MARK = re.compile(r'[%％٪‰‱]')
+_PERCENT_NUMBER = r'(?<![\w.,/⁄∕])([+−-]?\d+(?:[.,]\d+)?)'
+_PERCENT_LITERAL = re.compile(fr'{_PERCENT_NUMBER}\s*[%％]')
+_PERCENT_IN_PROSE = re.compile(fr'{_PERCENT_NUMBER}(?:\s*[%％]|\s+phần\s+trăm\b)', re.I)
+
+
+def _malformed_answer_percent(text: str) -> bool:
+    marks = list(_PERCENT_MARK.finditer(text))
+    if not marks:
+        return False
+    # An answer can legitimately contain several percentages. Each mark must
+    # belong to a complete decimal literal, never to a slash fraction or %%.
+    literals = [match for match in _PERCENT_LITERAL.finditer(text)
+                if not re.search(r'\d\s*[/⁄∕]\s*$', text[:match.start()])]
+    return len(marks) != len(literals)
+
+
+def _local_rows(rows: list[str], problem_text: str = '') -> list[ReviewedRow]:
     """Classify the transcript before considering any provider claims."""
     checked = []
     last_result = None
-    for index, text in enumerate(rows):
+    for index, (text, comparison) in enumerate(zip(rows, _written_comparison_rows(rows, problem_text))):
         fields = dict(lineIndex=index, sourceText=text)
-        unit_calculation = _unit_calculation(text)
-        if _WORK_HEADING.fullmatch(_fold(text)):
+        unit_calculation = _unit_calculation(comparison)
+        if _unread_work_symbol(text):
+            last_result = None
+            row = ReviewedRow(**fields, rowKind='ANSWER' if _ANSWER_LABEL.match(text) else 'UNVERIFIABLE',
+                status='UNSURE', feedback=_SOURCE_CLARIFICATION)
+        elif _WORK_HEADING.fullmatch(_fold(text)):
             row = ReviewedRow(**fields, rowKind='HEADING', status='OK', feedback='Đây là tiêu đề bài giải.')
-        elif calculation := unit_calculation or checked_written_calculation(text):
-            valid, last_result = calculation
-            row = ReviewedRow(**fields, rowKind='CALCULATION', arithmeticCorrect=valid,
-                status='OK' if valid else 'FIX', errorKind='NONE' if valid else 'CALCULATION',
-                feedback=('Hai vế có giá trị bằng nhau sau khi đổi đơn vị.' if valid else
-                          'Hai vế chưa tương đương. Em kiểm tra loại đại lượng và hệ số đổi đơn vị nhé.') if unit_calculation else
-                         'Các vế bằng nhau theo các số em viết.' if valid else
-                         'Hai vế phép tính em viết chưa bằng nhau. Em kiểm tra lại cách tính nhé.',
-                hints=[] if valid else ['Em đối chiếu loại đại lượng và hệ số đổi giữa các đơn vị.'] if unit_calculation else
-                      ['Em thực hiện lại phép tính rồi đối chiếu từng dấu bằng.'])
         elif _ANSWER_LABEL.match(text):
-            answer = _ANSWER_LINE.match(text)
-            matches = bool(answer and last_result is not None and last_result == _exact_number(answer[1])
-                           and not re.search(r'\d', text[answer.end():]))
+            answer = _ANSWER_LINE.match(comparison)
+            amount = _answer_amount(comparison, answer) if answer else None
+            matches = bool(amount is not None and last_result is not None and amount.matches(last_result)
+                           and not _malformed_answer_percent(comparison))
             row = ReviewedRow(**fields, rowKind='ANSWER', status='OK' if matches else 'UNSURE',
                 feedback='Đáp số khớp với kết quả vừa viết.' if matches else
-                         'Chưa xác nhận được đáp số từ phép tính đã viết. Em kiểm tra số và đơn vị ở đáp số nhé.')
+                         'Em điền đáp số sau dấu hai chấm rồi đối chiếu với câu hỏi nhé.' if _EMPTY_ANSWER.match(comparison)
+                         else _DOT_CLARIFICATION if _unresolved_dots(comparison, problem_text, text)
+                         else 'Chưa xác nhận được đáp số từ phép tính đã viết. Em kiểm tra số và đơn vị ở đáp số nhé.')
+        elif _UNFINISHED_EQUALITY.search(text):
+            last_result = None
+            row = ReviewedRow(**fields, rowKind='UNVERIFIABLE', status='UNSURE',
+                feedback='Phép tính còn thiếu kết quả ở vế phải. Em điền kết quả sau dấu bằng rồi kiểm tra lại nhé.')
+        elif calculation := unit_calculation or checked_written_calculation(comparison):
+            valid, scalar = calculation
+            last_result = _calculated_amount(comparison, scalar)
+            if _ambiguous_written_grouping(comparison, problem_text, text, valid):
+                last_result = None
+                row = ReviewedRow(**fields, rowKind='UNVERIFIABLE', status='UNSURE',
+                    feedback=_DOT_CLARIFICATION)
+            else:
+                row = ReviewedRow(**fields, rowKind='CALCULATION', arithmeticCorrect=valid,
+                    status='OK' if valid else 'FIX', errorKind='NONE' if valid else 'CALCULATION',
+                    feedback=('Hai vế có giá trị bằng nhau sau khi đổi đơn vị.' if valid else
+                              'Hai vế chưa tương đương. Em kiểm tra loại đại lượng và hệ số đổi đơn vị nhé.') if unit_calculation else
+                             'Các vế bằng nhau theo các số em viết.' if valid else
+                             'Hai vế phép tính em viết chưa bằng nhau. Em kiểm tra lại cách tính nhé.',
+                    hints=[] if valid else ['Em đối chiếu loại đại lượng và hệ số đổi giữa các đơn vị.'] if unit_calculation else
+                          ['Em thực hiện lại phép tính rồi đối chiếu từng dấu bằng.'])
         elif _MATH_MARK.search(text) or re.match(r'^[\d(+−-]', text):
             last_result = None
             row = ReviewedRow(**fields, rowKind='UNVERIFIABLE', status='UNSURE',
@@ -429,7 +861,7 @@ def _local_rows(rows: list[str]) -> list[ReviewedRow]:
 
 
 def _fallback(request: WorkReviewRequest, rows: list[ReviewedRow], summary: str | None = None) -> WorkReviewResponse:
-    checked = _dependent_rows(rows.copy())
+    checked = _dependent_rows(rows.copy(), request.problemText)
     revision = any(row.status == 'FIX' for row in checked)
     return WorkReviewResponse(sourceId=request.sourceId, status='NEEDS_REVISION' if revision else 'NEEDS_REVIEW',
         summary=summary or ('Em sửa các phép tính được đánh đỏ, rồi gửi lại các dòng đã sửa trong cùng một lượt nhé.' if revision else
@@ -484,7 +916,15 @@ def _completion_text(text: str, problem: str):
 
 async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
     rows = source_rows(request.workText)
-    checked = _local_rows(rows)
+    checked = _local_rows(rows, request.problemText)
+    if '\ufffd' in request.problemText or any(row.feedback == _SOURCE_CLARIFICATION for row in checked):
+        # Do not let agreement between reviewers fill source text that neither saw.
+        return _fallback(request, checked, _SOURCE_CLARIFICATION).model_copy(update={'nextAction': _SOURCE_CLARIFICATION})
+    if any(row.feedback == _DOT_CLARIFICATION for row in checked):
+        result = _fallback(request, checked, _DOT_CLARIFICATION)
+        if result.status == 'NEEDS_REVIEW':
+            return result.model_copy(update={'nextAction': _DOT_CLARIFICATION})
+        return result
     arithmetic_verified = any(row.arithmeticCorrect is True for row in checked) and all(row.status == 'OK' for row in checked)
     goals = requirements(request.problemText)
     initial = missing_parts(request.problemText, checked, goals,
@@ -504,6 +944,13 @@ async def _review_work(request: WorkReviewRequest, rows: list[str], local_rows: 
     verified = _verified_short_work(request, rows, local)
     if verified is not None:
         return verified
+    source_conflicts = _single_goal_conflicts(request.problemText, local_rows)
+    if source_conflicts:
+        local_rows = [row.model_copy(update={'status': 'UNSURE',
+                                           'feedback': _ANSWER_CONFLICT if row.rowKind == 'ANSWER' else _SOURCE_MATH_CONFLICT})
+                      if row.lineIndex in source_conflicts else row for row in local_rows]
+        # Keep the arithmetic-only fallback and its original feedback when the
+        # service is unavailable. The conflict controls acceptance below.
     # Echo the source in both checks, but teaching is needed only for corrections.
     # The verifier returns judgments alone and uses a smaller reservation.
     source_tokens = len(request.workText) // 2
@@ -623,7 +1070,7 @@ async def _review_work(request: WorkReviewRequest, rows: list[str], local_rows: 
                 _safe_assessment(item, rows)
         except (ValidationError, TypeError, ValueError):
             return completion_only_fallback()
-        return completion_only_fallback(_fallback(request, _merge_rows(local_rows, candidates[0], candidates[1]),
+        return completion_only_fallback(_fallback(request, _merge_rows(local_rows, candidates[0], candidates[1], problem_text=request.problemText),
             'Hai lượt kiểm tra chưa thống nhất cách làm, dữ kiện, đơn vị hoặc phần bài còn thiếu.'))
     if not safe:
         if judgment(assessments[0]) != judgment(assessments[1]):
@@ -640,7 +1087,8 @@ async def _review_work(request: WorkReviewRequest, rows: list[str], local_rows: 
             return disputed_fallback()
         other = assessments[0] if safe[0] is assessments[1] else assessments[1]
         assessments = [safe[0], other]
-    checked = _dependent_rows(_merge_rows(local_rows, *assessments))
+    checked = _dependent_rows(_merge_rows(local_rows, *assessments, problem_text=request.problemText),
+                              request.problemText)
     context_agrees = all(first.status == second.status == 'OK'
         for row, first, second in zip(checked, assessments[0].rows, assessments[1].rows) if row.rowKind != 'HEADING')
     has_solution = any(row.rowKind in {'CALCULATION', 'ANSWER'} for row in checked)
@@ -651,6 +1099,8 @@ async def _review_work(request: WorkReviewRequest, rows: list[str], local_rows: 
         return local
     status = 'CORRECT' if correct else 'NEEDS_REVISION' if any(row.status == 'FIX' for row in checked) else 'NEEDS_REVIEW'
     complete = assessments[0].complete if assessments[0].complete == assessments[1].complete else None
+    if complete is True and (source_conflicts or any(row.status == 'UNSURE' for row in checked)):
+        complete = None
     result = WorkReviewResponse(sourceId=request.sourceId, status=status, rows=checked,
         summary=assessments[0].summary if correct else
             'Các bước em đã viết phù hợp, nhưng bài chưa hoàn tất yêu cầu của đề. Mình cùng làm tiếp nhé.' if unfinished else
@@ -683,13 +1133,17 @@ async def _review_work(request: WorkReviewRequest, rows: list[str], local_rows: 
     return result
 
 
-def _merge_rows(local_rows: list[ReviewedRow], first: _Assessment, second: _Assessment) -> list[ReviewedRow]:
+def _merge_rows(local_rows: list[ReviewedRow], first: _Assessment, second: _Assessment,
+                *, problem_text: str = '') -> list[ReviewedRow]:
     merged = []
-    for row, teaching, verifier in zip(local_rows, first.rows, second.rows):
+    comparison_rows = _written_comparison_rows([row.sourceText for row in local_rows], problem_text)
+    for row, teaching, verifier, comparison in zip(local_rows, first.rows, second.rows, comparison_rows):
         agreed = (teaching.status, teaching.errorKind) == (verifier.status, verifier.errorKind)
         contextual_error = any(candidate.errorKind in {'OPERAND', 'UNIT', 'EXPLANATION', 'DEPENDENT'}
                                for candidate in (teaching, verifier))
-        if row.rowKind == 'HEADING':
+        if (row.rowKind == 'HEADING' or _UNFINISHED_EQUALITY.search(row.sourceText)
+                or row.feedback == _DOT_CLARIFICATION
+                or (row.rowKind == 'ANSWER' and (_EMPTY_ANSWER.match(comparison) or _malformed_answer_percent(comparison)))):
             merged.append(row)
         elif agreed and teaching.status == 'FIX' and (
                 teaching.errorKind in {'OPERAND', 'UNIT'}
@@ -698,11 +1152,11 @@ def _merge_rows(local_rows: list[ReviewedRow], first: _Assessment, second: _Asse
         elif row.arithmeticCorrect is False:
             merged.append(row.model_copy(update={'feedback': teaching.feedback, 'hints': teaching.hints})
                           if agreed and teaching.status == 'FIX' and teaching.errorKind in {'CALCULATION', 'NONE'} else row)
-        elif agreed and teaching.status == 'OK' and (row.status == 'OK' or row.rowKind == 'ANSWER'):
+        elif agreed and teaching.status == 'OK' and (row.status == 'OK' or row.rowKind == 'ANSWER' and row.feedback != _ANSWER_CONFLICT):
             merged.append(row.model_copy(update=teaching.model_dump()))
         elif (row.arithmeticCorrect is True and not contextual_error
                 and (teaching.status == 'UNSURE' or verifier.status == 'UNSURE')
-                and _unit_calculation(row.sourceText) is not None):
+                and _unit_calculation(comparison) is not None):
             # Provider uncertainty cannot erase a deterministic equality. Context
             # and completion still require independent agreement for the whole work.
             merged.append(row)

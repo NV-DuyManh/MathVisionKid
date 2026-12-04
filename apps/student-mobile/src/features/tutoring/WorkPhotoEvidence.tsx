@@ -20,6 +20,7 @@ type Props = {
   problemText?: string;
   incompleteInfo?: IncompleteCheckResult | null;
   maxPhotoHeight?: number;
+  hasCurrentPhoto?: boolean;
 };
 
 function validBox(box: NotebookLine['box']): box is [number, number, number, number] {
@@ -46,6 +47,7 @@ function WorkPhotoSource({
   problemText = '',
   incompleteInfo,
   maxPhotoHeight,
+  hasCurrentPhoto = !!imageUri,
 }: Props & { onReload: () => void }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -99,6 +101,9 @@ function WorkPhotoSource({
   const visibleIssue = ({ sourceText, analysis, rowKind }: (typeof evidence)[number]) =>
     !issuesOnly || isWorkReviewIssue({ sourceText, status: analysis.status, errorKind: analysis.errorKind, rowKind });
 
+  const web = Platform.OS === 'web';
+  const hasVisibleRegion = evidence.some(item => validBox(item.line.box) && visibleIssue(item));
+
   return <View style={styles.content}>
     {presentation === 'full' ? <>
       <Text style={styles.title}>Nhìn lại bài em đã viết</Text>
@@ -110,7 +115,9 @@ function WorkPhotoSource({
     {presentation !== 'lines' ? (imageUri && !failed ? <View testID="work-evidence-photo-frame"
       style={[styles.photoFrame, { aspectRatio: ratio, maxWidth: size || maxPhotoHeight != null ? Math.min(640, (maxPhotoHeight ?? 480) * ratio) : 640 }]}>
       <Image source={{ uri: imageUri }} testID="work-evidence-photo" resizeMode="contain" style={StyleSheet.absoluteFill}
-        accessible accessibilityLabel="Ảnh bài em đã làm, các vùng được đánh số theo dòng bên dưới"
+        accessible accessibilityLabel={!size || !hasVisibleRegion
+          ? 'Ảnh bài em đã làm'
+          : 'Ảnh bài em đã làm, các vùng được đánh số theo dòng bên dưới'}
         onError={failImage} />
       {size ? evidence.map((item, index) => {
         const { line, analysis } = item;
@@ -151,15 +158,17 @@ function WorkPhotoSource({
 
     {presentation !== 'photo' ? <>
       {evidence.map((item, index) => {
-        const { sourceText, analysis } = item;
+        const { sourceText, analysis, line } = item;
         if (!visibleIssue(item)) return null;
         const isSelected = selectedLine === index;
+        const missingPosition = hasCurrentPhoto && analysis.status === 'FIX' && !validBox(line.box)
+          ? 'Chưa xác định được vị trí dòng này trên ảnh.' : '';
         const feedback = showFeedback && analysis.status === 'FIX' ? analysis.detailedFeedback : '';
         return <View key={index} style={styles.lineContent}>
           <Pressable testID={`work-evidence-line-${index}`} accessibilityRole="button" focusable
-            accessibilityLabel={`Dòng ${index + 1}: ${sourceText}. ${analysis.label}.${feedback ? ` ${feedback}` : ''}`}
+            accessibilityLabel={`Dòng ${index + 1}: ${sourceText}. ${analysis.label}.${feedback ? ` ${feedback}` : ''}${missingPosition ? ` ${missingPosition}` : ''}`}
             accessibilityHint="Chọn để xem nhận xét cho dòng này" aria-pressed={isSelected}
-            accessibilityState={Platform.OS === 'web' ? undefined : { selected: isSelected }}
+            accessibilityState={web ? undefined : { selected: isSelected }}
             onPress={() => onSelectLine(index)} onFocus={() => setFocused(index)} onBlur={() => setFocused(null)}
             style={({ pressed }) => [
               styles.line,
@@ -177,6 +186,7 @@ function WorkPhotoSource({
               </View>
               <MathText style={styles.body}>{sourceText}</MathText>
               {feedback ? <Text style={styles.body}>{feedback}</Text> : null}
+              {missingPosition ? <Text style={styles.caption}>{missingPosition}</Text> : null}
             </View>
           </Pressable>
         </View>;

@@ -517,6 +517,11 @@ export function getPrimaryMathExample(lessonId: unknown, level: unknown): Primar
   const [problem, solution] = lesson.examples[position];
   const [firstQuestion, firstAnswer, firstDistractor, result, resultDistractor] = script;
   const naturalReview = lessonId === 'grade-5-review-natural';
+  const firstHint = naturalReview
+    ? level === 'easy'
+      ? `${lesson.explanation} Đặt 48 ra ngoài ngoặc và gộp 13 với 7 thành tổng 13 + 7 trong ngoặc.`
+      : `${lesson.explanation} Đặt 75 ra ngoài ngoặc, gộp 28 và 12 trong ngoặc rồi tính riêng 480 : 6.`
+    : lesson.explanation;
   const resultQuestion = naturalReview
     ? level === 'easy' ? 'Tính nhẩm 48 × (13 + 7).' : 'Tính nhanh 75 × (28 + 12) − 480 : 6.'
     : problem;
@@ -532,7 +537,7 @@ export function getPrimaryMathExample(lessonId: unknown, level: unknown): Primar
         question: firstQuestion,
         correct: firstAnswer,
         choices: reverse ? [firstDistractor, firstAnswer] : [firstAnswer, firstDistractor],
-        hint: lesson.explanation,
+        hint: firstHint,
         feedback: firstAnswer,
       },
       {
@@ -545,4 +550,13 @@ export function getPrimaryMathExample(lessonId: unknown, level: unknown): Primar
       },
     ],
   };
+}
+
+export const EXAMPLE_NARRATION_PARTS = ['step-1', 'step-1-checked', 'step-2', 'step-2-checked', 'solution'] as const;
+export type ExampleNarrationPart = typeof EXAMPLE_NARRATION_PARTS[number];
+
+export function exampleNarrationParagraphs(example: PrimaryMathExample, part: ExampleNarrationPart): string[] {
+  if (part === 'solution') return [example.solution];
+  const step = example.steps[part.startsWith('step-1') ? 0 : 1];
+  return [step.question, part.endsWith('-checked') ? step.feedback : step.hint];
 }

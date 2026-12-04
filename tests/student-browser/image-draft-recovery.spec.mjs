@@ -14,7 +14,7 @@ async function picture(page, name = 'synthetic.png', mimeType = 'image/png', wid
 }
 
 async function openPrivacy(page, file, mode = 'ARITHMETIC') {
-  await page.goto(`${sites.portal.origin}/study/camera?mode=${mode}`);
+  if (mode) await page.goto(`${sites.portal.origin}/study/camera?mode=${mode}`);
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Chọn ảnh từ thư viện', exact: true }).click();
   await (await chooser).setFiles(file || await picture(page));
@@ -573,11 +573,15 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     return json({ kind: 'MIXED', problemText, needsProblem: false, problemNeedsReview: needsCorrection,
       lines: [{ text: work, uncertain: false, box: null }] });
   });
-  app.responses.set('POST /student/tutor/work-review', ({ body, json }) => json({ sourceId: body.sourceId,
+  const review = Promise.withResolvers();
+  app.responses.set('POST /student/tutor/work-review', async ({ body, json }) => {
+    await review.promise;
+    return json({ sourceId: body.sourceId,
     status: needsCorrection ? 'NEEDS_REVISION' : 'CORRECT', summary: 'Em đã trả lời câu hỏi.', praise: needsCorrection ? '' : 'Em đã đổi đơn vị đo chính xác và thực hiện các bước tính toán rất tốt.', nextAction: needsCorrection ? 'Em sửa phép trừ nhé.' : 'Em giữ cách làm này nhé.', alternative: '',
     complete: true, completionVersion: 2, missingParts: [], arithmeticVerified: !needsCorrection,
     rows: [{ lineIndex: 0, sourceText: work, status: needsCorrection ? 'FIX' : 'OK', errorKind: needsCorrection ? 'CALCULATION' : 'NONE', rowKind: 'CALCULATION', arithmeticCorrect: !needsCorrection,
-      feedback: 'Kiểm tra lại phép tính.', hints: [] }] }));
+      feedback: 'Kiểm tra lại phép tính.', hints: [] }] });
+  });
   app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
   app.responses.set('POST /student/quizzes/from-learning', ({ json }) => json({ offered: true,
     quiz: { quizId: 'work-review-practice', status: 'READY', topicCode: 'CHECKED_SOURCE_REVIEW' } }));
@@ -637,6 +641,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   }
   const preparation = page.getByTestId('work-review-preparation');
   await expect(preparation).toBeVisible();
+  await expect(page.getByText('Cùng nhìn lại bài em làm', { exact: true })).toHaveCount(0);
   const caption = preparation.getByText(/^Bấm tiếp nghĩa là/);
   await expect(caption).toHaveCount(isMobile ? 1 : 0);
   if (needsCorrection) {
@@ -645,15 +650,47 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   if (!isMobile) {
     const leftPhoto = page.getByTestId('guide-source-panel').getByRole('img');
     await expect(leftPhoto).toHaveCount(1);
-    expect((await leftPhoto.boundingBox()).height).toBeGreaterThanOrEqual(300);
     await expect(leftPhoto).toBeInViewport({ ratio: 1 });
+    const [photoBounds, preparationBounds] = await Promise.all([leftPhoto.boundingBox(), preparation.boundingBox()]);
+    expect(photoBounds.height).toBeGreaterThanOrEqual(300);
+    expect(photoBounds.x + photoBounds.width).toBeLessThan(preparationBounds.x);
     for (const tab of ['Đối chiếu đề bài', 'Đối chiếu bài làm']) {
       await preparation.getByRole('button', { name: tab }).click();
       await expect(preparation.getByRole('img')).toHaveCount(0);
       await expect(leftPhoto).toBeVisible();
     }
-  } else await expect(preparation.getByRole('img')).toHaveCount(1);
+  } else {
+    await expect(page.getByTestId('guide-source-photos')).toHaveCount(0);
+    for (const [tab, label] of [['Đối chiếu đề bài', 'Ảnh đề bài'], ['Đối chiếu bài làm', 'Ảnh bài em đã làm']]) {
+      await preparation.getByRole('button', { name: tab }).click();
+      await expect(preparation.getByRole('img', { name: label, exact: true })).toBeVisible();
+      await expect(preparation.getByRole('img')).toHaveCount(1);
+    }
+  }
   await page.getByRole('button', { name: 'Bài đã làm', exact: true }).click();
+  const reviewBack = page.getByRole('button', { name: 'Xem lại đề và bài làm', exact: true });
+  const headerBack = page.getByRole('button', { name: 'Quay lại', exact: true });
+  try {
+    const pendingReview = page.getByTestId('student-work-review');
+    await expect(pendingReview.getByText('Kiểm tra phép tính', { exact: true }).first()).toBeVisible();
+    await expect(pendingReview.getByRole('button', { name: 'Dừng chờ, giữ bài làm' })).toBeVisible();
+    await expect(reviewBack).toBeVisible();
+    await expect(headerBack).toHaveCount(0);
+    if (!isMobile) {
+      const scene = pendingReview.getByTestId('recognition-progress-preview');
+      const panel = pendingReview.getByTestId('recognition-progress-details');
+      await expect(scene.getByRole('img', { name: 'Ảnh bài em đã làm' })).toBeVisible();
+      await expect(panel.locator('sakuga-progress')).toBeVisible();
+      const [left, right] = await Promise.all([scene.boundingBox(), panel.boundingBox()]);
+      expect(right.x).toBeGreaterThan(left.x + left.width);
+      expect(left.y).toBeCloseTo(right.y, 0);
+      await page.screenshot({ path: info.outputPath('work-review-progress.png') });
+    } else {
+      await expect(pendingReview.getByTestId('work-review-photo-frame')).toBeVisible();
+    }
+  } finally {
+    review.resolve();
+  }
   const result = page.getByText(needsCorrection ? 'Các phép tính em cần sửa' : 'Em làm đúng rồi!', { exact: true });
   await expect(result).toBeVisible();
   const photo = page.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame');
@@ -731,6 +768,103 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     await save.click();
     await expect(page.getByRole('button', { name: 'Đã lưu bài của em', exact: true })).toBeDisabled();
   }
+  await expect(headerBack).toHaveCount(0);
+  await reviewBack.click();
+  await expect(preparation).toBeVisible();
+  await expect(headerBack).toBeVisible();
+});
+
+test('Work Review locates only the source-bound correction and keeps both cards keyboard operable', async ({ page, app }) => {
+  const problemText = 'Một giỏ có 30 kg táo, đã bán 15 kg. Hỏi còn lại bao nhiêu kg táo?';
+  const work = ['30 - 15 = 20 (kg)', 'Đáp số: 20 kg.'];
+  app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
+  app.responses.set('POST /student/tutor/inspect', ({ json }) => json({ kind: 'MIXED', problemText,
+    needsProblem: false, problemNeedsReview: false,
+    lines: work.map((text, index) => ({ text, uncertain: index === 1, box: index === 0 ? [100, 200, 800, 290] : null })) }));
+  app.responses.set('POST /student/tutor/work-review', ({ body, json }) => json({ sourceId: body.sourceId,
+    status: 'NEEDS_REVISION', summary: 'Em kiểm tra lại bài.', praise: '', nextAction: 'Em sửa cùng lúc nhé.', alternative: '',
+    complete: true, completionVersion: 2, missingParts: [], arithmeticVerified: false,
+    rows: work.map((sourceText, lineIndex) => ({ lineIndex, sourceText, status: 'FIX',
+      errorKind: lineIndex === 0 ? 'CALCULATION' : 'DEPENDENT', rowKind: lineIndex === 0 ? 'CALCULATION' : 'ANSWER',
+      arithmeticCorrect: lineIndex === 0 ? false : null, feedback: 'Em đối chiếu dòng này.', hints: [] })) }));
+  await start(page);
+  await openCrop(page, { masks: false, mode: 'MATH_TUTOR' });
+  await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
+  await expect(page.getByText('Em đối chiếu với ảnh các dòng cần xác nhận: 2.', { exact: true })).toBeVisible();
+  const requests = () => app.requests.filter(request => request.path === '/student/tutor/work-review');
+  expect(requests()).toHaveLength(0);
+  await page.getByRole('button', { name: 'Em đã đối chiếu · Xem nhận xét', exact: true }).click();
+  const located = page.getByTestId('work-evidence-line-0');
+  const unlocated = page.getByTestId('work-evidence-line-1');
+  const region = page.getByTestId('work-evidence-region-0');
+  const borderWidth = () => region.evaluate(element => parseFloat(getComputedStyle(element).borderTopWidth));
+  await expect(region).toBeVisible();
+  expect(requests()).toHaveLength(1);
+  expect(requests()[0].body.workText).toBe(work.join('\n'));
+  await expect(page.getByTestId('work-evidence-region-1')).toHaveCount(0);
+  await expect(unlocated).toContainText('Đáp số: 20 kg.');
+  await expect(unlocated).toContainText('Chưa xác định được vị trí dòng này trên ảnh.');
+  await located.click();
+  await expect(located).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(borderWidth).toBeGreaterThan(3);
+  await page.keyboard.press('Tab');
+  await expect(unlocated).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(unlocated).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(borderWidth).toBeLessThan(3);
+  await expect(page.getByTestId('work-evidence-region-1')).toHaveCount(0);
+});
+
+test('Home and Lessons discard older OCR and keep the selected photo through a double review click', async ({ page, app }) => {
+  test.setTimeout(90000);
+  const delayed = Promise.withResolvers();
+  const completed = Promise.withResolvers();
+  const oldWork = 'Đáp số: 999 kg.';
+  const currentWork = '2,8 + 1,2 = 4';
+  let reads = 0;
+  app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
+  app.responses.set('POST /student/tutor/inspect', async ({ json }) => {
+    const first = ++reads === 1;
+    if (first) await delayed.promise;
+    try {
+      return await json({ kind: 'MIXED', problemText: 'Tính tổng các số đã cho.', needsProblem: false,
+        lines: [{ text: first ? oldWork : currentWork, uncertain: false, box: null }] });
+    } finally { if (first) completed.resolve(); }
+  });
+  app.responses.set('POST /student/tutor/work-review', ({ body, json }) => {
+    expect(body.workText).toBe(currentWork);
+    return json({ sourceId: body.sourceId, status: 'NEEDS_REVIEW', complete: null, completionVersion: 2,
+      arithmeticVerified: true, summary: 'Chưa đối chiếu toàn bài.', praise: '', nextAction: 'Em giữ bài để thử lại nhé.', alternative: '',
+      rows: [{ sourceText: currentWork, lineIndex: 0, status: 'OK', rowKind: 'CALCULATION',
+        arithmeticCorrect: true, errorKind: 'NONE', feedback: 'Dòng đã kiểm tra.', hints: [] }] });
+  });
+  await start(page);
+  try {
+    await page.getByRole('button', { name: 'Chụp bài toán', exact: true }).click();
+    await openCrop(page, { mode: null, masks: false, file: await picture(page, 'a.png') });
+    await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
+    await expect.poll(() => reads).toBe(1);
+    await page.goto(`${sites.portal.origin}/study/lessons`);
+    await page.getByRole('button', { name: 'Chương 2: Số thập phân', exact: true }).click();
+    await page.getByRole('button', { name: 'Mở bài: Cộng số thập phân', exact: true }).click();
+    await page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ }).click();
+    await page.getByRole('button', { name: 'Bài 1 · Cộng số thập phân', exact: true }).click();
+    await page.getByRole('button', { name: 'Chụp bài làm: Cộng số thập phân', exact: true }).click();
+    await openCrop(page, { mode: null, masks: false, file: await picture(page, 'b.png', 'image/png', 992, 540) });
+    await page.getByRole('button', { name: 'Dùng toàn ảnh', exact: true }).click();
+    await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
+    await expect(page.getByText(currentWork, { exact: true })).toBeVisible();
+    delayed.resolve();
+    await completed.promise;
+    await expect(page.getByText(oldWork, { exact: true })).toHaveCount(0);
+    const review = page.getByRole('button', { name: 'Bài đã làm', exact: true });
+    await review.evaluate(button => { button.click(); button.click(); });
+    await expect(page.getByText('Chưa đối chiếu toàn bài.', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText('Chưa đối chiếu toàn bài.', { exact: true })).toBeVisible();
+    expect(app.requests.filter(request => request.path === '/student/tutor/work-review')).toHaveLength(1);
+    expect(reads).toBe(2);
+  } finally { delayed.resolve(); }
 });
 
 test('A known submission resumes by GET after reload without uploading again', async ({ page, app }) => {

@@ -440,12 +440,6 @@ server response: status=${err?.response?.status || 'No response'}, error=${err?.
                 {'Thử kết nối lại'}
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.emptyBtn, styles.emptyBtnOutline]} onPress={() => router.back()} accessibilityRole="button">
-              <Ionicons name="arrow-back" size={18} color={COLORS.textSecondary}/>
-              <Text style={[styles.emptyBtnText, { color: COLORS.textSecondary }]}>
-                {'Quay lại'}
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>) : boxes.length === 0 ? (<View style={styles.emptyCard}>
           <Ionicons name="alert-circle-outline" size={36} color={COLORS.textSecondary} style={{ marginBottom: 8 }}/>
@@ -470,12 +464,6 @@ server response: status=${err?.response?.status || 'No response'}, error=${err?.
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={[styles.emptyBtn, styles.emptyBtnOutline]} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={'Chụp hoặc chọn ảnh khác'}>
-              <Ionicons name="camera-outline" size={18} color={COLORS.textSecondary}/>
-              <Text style={[styles.emptyBtnText, { color: COLORS.textSecondary }]}>
-                {'Chụp/chọn ảnh khác'}
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>) : selectedBox ? (<View style={[styles.controlCard, SHADOWS.small]}>
           {/* Card Header: Selected Line Tag & Delete Button */}

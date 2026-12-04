@@ -228,39 +228,63 @@ test('Sakuga switches keep their size and typing effects stay above the field', 
   expect(reducedMotion.slice(1).every(frame => frame.thumbRight && !frame.lettering)).toBe(true);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
+  const expectTypingAbove = async (field, lineIndex = 0) => {
+    await expect(field).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.SakugaFX?.calm)).toBe(false);
+    await field.evaluate((input, lineIndex) => {
+      window.sakugaTypingPixels = new Promise(resolve => {
+        input.addEventListener('input', () => {
+          const started = performance.now();
+          const r = input.getBoundingClientRect();
+          const style = getComputedStyle(input);
+          const zoom = input.currentCSSZoom || 1;
+          const fontSize = parseFloat(style.fontSize);
+          const lineHeight = parseFloat(style.lineHeight) || fontSize * 1.2;
+          const textTop = input instanceof HTMLTextAreaElement
+            ? r.top + (input.clientTop + parseFloat(style.paddingTop) + lineHeight * lineIndex - input.scrollTop) * zoom
+            : r.top + (r.height - fontSize * zoom) / 2;
+          let above = false, inside = false;
+          const sample = now => {
+            const canvas = document.querySelector('canvas.sakuga-fx');
+            if (canvas) {
+              const scale = canvas.width / innerWidth;
+              const painted = (top, height) => canvas.getContext('2d')
+                .getImageData(r.left * scale, top * scale, Math.min(r.width, 150) * scale, height * scale)
+                .data.some((value, index) => index % 4 === 3 && value > 100);
+              above ||= painted(textTop - 12 * zoom, 12 * zoom);
+              inside ||= painted(textTop + 2 * zoom, fontSize * zoom);
+            }
+            if (now - started < 420) requestAnimationFrame(sample);
+            else resolve({ above, inside });
+          };
+          requestAnimationFrame(sample);
+        }, { once: true });
+      });
+    }, lineIndex);
+    await field.press('P');
+    await expect(field).toHaveValue(/P$/);
+    expect(await page.evaluate(() => window.sakugaTypingPixels)).toEqual({ above: true, inside: false });
+  };
+
   await page.goto(`${sites.portal.origin}/study/lessons`);
-  const field = isMobile
-    ? page.getByRole('textbox', { name: 'Tìm bài học trong lớp' })
-    : page.getByRole('searchbox', { name: 'Tìm bài học, chủ đề' });
-  await expect(field).toBeVisible();
-  await expect.poll(() => page.evaluate(() => Boolean(window.SakugaFX))).toBe(true);
-  await field.evaluate(input => {
-    window.sakugaTypingPixels = new Promise(resolve => {
-      input.addEventListener('input', () => {
-        const started = performance.now();
-        let above = false, inside = false;
-        const sample = now => {
-          const canvas = document.querySelector('canvas.sakuga-fx');
-          if (canvas) {
-            const r = input.getBoundingClientRect();
-            const scale = canvas.width / innerWidth;
-            const painted = (top, height) => height > 0 && canvas.getContext('2d')
-              .getImageData(r.left * scale, top * scale, Math.min(r.width, 150) * scale, height * scale)
-              .data.some((value, index) => index % 4 === 3 && value > 100);
-            const aboveTop = Math.max(0, r.top - 32);
-            above ||= painted(aboveTop, r.top - aboveTop);
-            inside ||= painted(r.top + 1, r.height - 2);
-          }
-          if (now - started < 420) requestAnimationFrame(sample);
-          else resolve({ above, inside });
-        };
-        requestAnimationFrame(sample);
-      }, { once: true });
-    });
-  });
-  await field.press('P');
-  await expect(field).toHaveValue('P');
-  expect(await page.evaluate(() => window.sakugaTypingPixels)).toEqual({ above: true, inside: false });
+  if (!isMobile) {
+    await expectTypingAbove(page.getByRole('searchbox', { name: 'Tìm bài học, chủ đề' }));
+    await page.goto(`${sites.portal.origin}/study/lessons`);
+  }
+  await expectTypingAbove(page.getByRole('textbox', { name: 'Tìm bài học trong lớp' }));
+
+  app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'ready' }));
+  const params = new URLSearchParams({ problemText: 'Tính 48 × 13 + 48 × 7.' });
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?${params}`);
+  await page.getByRole('button', { name: 'Bài đã làm', exact: true }).click();
+  await page.getByRole('button', { name: 'Nhập bài làm bằng chữ', exact: true }).click();
+  const work = page.getByRole('textbox', { name: 'Nội dung bài làm', exact: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => page.evaluate(() => window.SakugaFX?.calm)).toBe(true);
+  await work.fill('Dòng đầu\n');
+  await work.evaluate(input => input.setSelectionRange(input.value.length, input.value.length));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expectTypingAbove(work, 1);
 });
 
 test('saving a name preserves privacy settings refreshed while the account editor is open', async ({ page, app }) => {
