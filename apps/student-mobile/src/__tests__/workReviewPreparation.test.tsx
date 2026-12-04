@@ -33,3 +33,18 @@ it.each(['problem', 'work'] as const)('blocks grading until an unread symbol in 
   expect(button('Nội dung đã đúng · Xem nhận xét').props.disabled).toBe(true);
   expect(confirm).not.toHaveBeenCalled();
 });
+
+it.each([
+  { problem: 'Có � bút. Hỏi có bao nhiêu bút?', work: props.work, notice: 'Trong đề có ký hiệu chưa đọc rõ' },
+  { problem: props.problem, work: '12 + 5 = 17\nĐáp số: 1� bút.', notice: 'Dòng bài làm cần chỉnh: 2.' },
+  { problem: props.problem, work: '12 + 5 = □', notice: 'Dòng bài làm cần chỉnh: 1.' },
+])('blocks the source with unread glyphs and identifies the affected field', ({ problem, work, notice }) => {
+  act(() => { view = TestRenderer.create(<WorkReviewPreparation {...props} problem={problem} work={work} />); });
+  expect(button('Nội dung đã đúng · Xem nhận xét').props.disabled).toBe(true);
+  expect(text()).toContain(notice);
+});
+
+it('accepts a fill-in square in the question after the pupil supplies a result', () => {
+  act(() => { view = TestRenderer.create(<WorkReviewPreparation {...props} problem="Điền vào ô: 12 + 5 = □." work="12 + 5 = 17" />); });
+  expect(button('Nội dung đã đúng · Xem nhận xét').props.disabled).toBe(false);
+});

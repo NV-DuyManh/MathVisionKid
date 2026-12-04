@@ -16,7 +16,7 @@ import { COLORS, FONTS, SHADOWS } from '../../constants/theme';
 import { ImageDraft, recognitionDraftStore } from '../../features/recognition/state/recognitionDraftStore';
 import { imageDraftPersistence } from '../../features/recognition/state/imageDraftPersistence';
 import { RecognitionProgress } from '../../features/recognition/components/RecognitionProgress';
-import { divisionText, savedDivision, CompletedLessonStep, LessonResponse, NotebookLine, NotebookRead, TutorService, trimWorkReviewLine, workReviewLines } from '../../features/tutoring/api/TutorService';
+import { divisionText, savedDivision, CompletedLessonStep, LessonResponse, NotebookLine, NotebookRead, TutorService, trimWorkReviewLine, workReviewLines, unreadReviewProblem, unreadReviewWorkLines } from '../../features/tutoring/api/TutorService';
 import { DivisionReview } from '../../features/tutoring/DivisionReview';
 import { AuthContext } from '../../context/AuthContext';
 import { saveLesson } from '../../features/tutoring/learningHistory';
@@ -462,6 +462,10 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const calculationPosition = useRef(0);
   const lessonPosition = useRef(0);
   const invalidPhoto = reading && ['MULTIPLE', 'UNREADABLE'].includes(reading.kind);
+  const unreadablePhotoTitle = reading?.needsCrop ? 'Ảnh cần chọn vùng nhỏ hơn'
+    : reading?.kind === 'MULTIPLE' ? 'Ảnh có nhiều bài toán' : 'Chưa đọc được đề từ ảnh này';
+  const unreadablePhotoMessage = reading?.needsCrop ? 'Em chọn từng bài để mình đọc đủ đề và hình vẽ.'
+    : 'Em chọn ảnh có trọn đề bài hoặc nhập đề bằng chữ nhé.';
   const preparationWork = workConfirmed && !work.includes('[?]') ? work : '';
   useEffect(() => {
     if (!owner || restoring || lesson || initialStart || editing || busy || invalidPhoto || work || worksheet || needsSourceClarification || (sourceNeedsReview && !problemConfirmed) || problem.trim().length < 3 || problem.includes('[?]')) return;
@@ -860,7 +864,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }));
   };
   const onHasSolution = () => {
-    if (busy || expired || restoring || problem.includes('[?]') || work.includes('[?]') || sourceClarification(problem)) return;
+    if (busy || expired || restoring || unreadReviewProblem(problem) || unreadReviewWorkLines(work).length || sourceClarification(problem)) return;
     if (work && work.trim()) {
       setWorkReviewCheckpoint(null);
       setAutoStartReview(true);
@@ -938,6 +942,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   // The pupil has explicitly checked these readable symbols; keep the original OCR flags in workLines.
   const evidenceLines = workConfirmed && !work.includes('[?]') ? boundLines.map(line => ({ ...line, uncertain: false })) : boundLines;
   const workReviewMode = !!work && !division && !lesson;
+  const showWorkReviewPreparation = workReviewMode && !!problem && !editing && !reviewFocused && !invalidPhoto;
 
   const openHint = () => {
     if (hintCount) { setHintOpen(true); return; }
@@ -1095,7 +1100,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         {restoring?<Text accessibilityLiveRegion="polite" style={styles.caption}>Đang kiểm tra bài đang học…</Text>:progressNotice?<Text accessibilityLiveRegion="polite" style={styles.caption}>{progressNotice}</Text>:null}
         {reviewFocused && !lesson ? <Pressable accessibilityRole="button" accessibilityLabel="Xem lại đề và bài làm" style={styles.reviewBack} onPress={() => setReviewFocused(false)}>
           <Ionicons name="chevron-back" size={18} color={COLORS.primaryDark} /><Text style={styles.link}>Xem lại đề và bài làm</Text></Pressable> : null}
-        {!lesson && !reviewFocused && !reviewStarted ? <LinearGradient colors={['#EEE7FF', '#F5F0FF']} style={[styles.hero, desktop && styles.desktopHero]}>
+        {!lesson && !reviewFocused && !reviewStarted && !(web && problem && work && !division) ? <LinearGradient colors={['#EEE7FF', '#F5F0FF']} style={[styles.hero, desktop && styles.desktopHero]}>
           <View style={styles.flex}><Text style={styles.eyebrow}>HỌC CÙNG MATHVISIONKID</Text>
             <Text style={styles.title}>{division ? 'Cùng kiểm tra phép chia' : !problem && work ? 'Thêm đề, hiểu trọn bài' : work ? 'Cùng nhìn lại bài em làm' : 'Hiểu cách làm, tự tìm lời giải'}</Text>
             <Text style={styles.body}>{division ? 'Đối chiếu với ảnh → kiểm tra → tự sửa chỗ chưa đúng.' : !problem && work ? 'Mình giữ bài em đã viết. Có đề gốc, mình mới đối chiếu được cách làm.' : work ? 'Đọc đúng đề và bài làm → nhận xét từng dòng → em tự sửa và kiểm tra lại.' : 'Hiểu đề → chọn cách làm → tự tính → kiểm tra lại.'}</Text></View>
@@ -1122,19 +1127,18 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
             scroll.current?.scrollTo({ y: 0, animated: false });
           }}/>
         </View> : invalidPhoto ? web ? !editing && !error && <RecoveryNotice dialog
-          title={reading?.needsCrop ? 'Ảnh cần chọn vùng nhỏ hơn' : reading?.kind === 'MULTIPLE' ? 'Ảnh có nhiều bài toán' : 'Ảnh chưa đủ rõ'}
-          message={reading?.needsCrop ? 'Em chọn từng bài để mình đọc đủ đề và hình vẽ.' : 'Em chọn trọn một bài, gồm lời văn, số và hình vẽ nếu có.'}
+          title={unreadablePhotoTitle} message={unreadablePhotoMessage}
           actions={[
             { label: 'Chọn lại vùng bài toán', onPress: () => router.dismissTo('/crop' as any) },
             { label: 'Nhập đề bằng chữ', onPress: () => edit('problem') },
           ]} /> : <View style={styles.card}>
-          <Text style={styles.heading}>{reading?.needsCrop ? 'Chọn một vùng nhỏ hơn nhé' : reading?.kind === 'MULTIPLE' ? 'Mỗi lần một bài nhé' : 'Mình chưa đọc rõ bài toán'}</Text>
-          <Text style={styles.body}>{reading?.needsCrop ? 'Ảnh có nhiều nội dung. Em chia thành từng phần để mình đọc đủ, rồi cùng xem từng bài nhé.' : 'Em chọn trọn một bài, gồm lời văn, số và hình vẽ nếu có.'}</Text>
+          <Text accessibilityRole="header" style={styles.heading}>{unreadablePhotoTitle}</Text>
+          <Text style={styles.body}>{unreadablePhotoMessage}</Text>
           <AppButton title="Chọn lại vùng bài toán" onPress={() => router.push('/crop' as any)} />
-          <Pressable style={styles.linkButton} accessibilityRole="button" onPress={() => edit('problem')}><Text style={styles.link}>Em muốn nhập đề bằng chữ</Text></Pressable>
+          <Pressable style={styles.linkButton} accessibilityRole="button" accessibilityLabel="Nhập đề bằng chữ" onPress={() => edit('problem')}><Text style={styles.link}>Nhập đề bằng chữ</Text></Pressable>
         </View> : null}
 
-        {!desktop ? sourcePhotos : null}
+        {!desktop && !(web && showWorkReviewPreparation) ? sourcePhotos : null}
 
         {division && !editing && !lesson ? <DivisionReview division={division} imageUri={workImage || imageUri}
           uncertain={divisionLine?.uncertain ?? false} onChange={value => {
@@ -1167,11 +1171,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           }} />
         </View> : null}
 
-        {workReviewMode && problem && !editing && !reviewFocused && !invalidPhoto ? <WorkReviewPreparation
+        {showWorkReviewPreparation ? <WorkReviewPreparation
           problem={problem} work={work} problemImage={problemImage} workImage={workImage} photoCurrent={workImageCurrent}
           desktopWeb={isDesktopStudentWeb(width)}
           showPhoto={!desktop || !sourcePhotos}
           problemNeedsReview={sourceNeedsReview && !problemConfirmed}
+          workReviewLineNumbers={!workConfirmed ? boundLines.flatMap((line, index) => line.uncertain ? [index + 1] : []) : []}
           confirmLabel="Bài đã làm" disabled={!!busy || expired || restoring || !!sourceIssue}
           onEdit={edit} onConfirm={onHasSolution} /> : null}
 
@@ -1246,7 +1251,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
 
         {problem && work && !editing && !division && !invalidPhoto && !lesson && reviewStarted ? <View style={!reviewFocused ? styles.hidden : undefined}><StudentWorkReview
           problemText={problem} workText={work} imageUri={workImage} photoCurrent={workImageCurrent} lines={evidenceLines}
-          enabled={problemConfirmed && workConfirmed && !problem.includes('[?]') && !work.includes('[?]')}
+          enabled={problemConfirmed && workConfirmed && !unreadReviewProblem(problem) && !unreadReviewWorkLines(work).length}
           autoStart={autoStartReview} desktop={desktop}
           checkpoint={workReviewCheckpoint} onCheckpoint={checkpointScope ? setWorkReviewCheckpoint : undefined}
           disabled={!!busy || expired} onCaptureWork={() => capture('ADD_WORK')}

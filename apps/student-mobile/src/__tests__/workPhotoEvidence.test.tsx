@@ -48,6 +48,22 @@ it('focuses correction regions and rows while never inventing a position for an 
   expect(byId('work-evidence-line-1')).toBeUndefined();
   expect(byId('work-evidence-line-0')).toBeDefined();
 });
+it.each(['web', 'android', 'ios'] as const)('keeps an unlocated correction next to the source row on %s', os => {
+  jest.replaceProperty(Platform, 'OS', os);
+  const unlocated = rows.map(row => row.lineIndex === 1 ? { ...row, status: 'FIX' as const } : row);
+  render({ rows: unlocated, issuesOnly: true });
+  load();
+  expect(region(0)).toBeDefined();
+  expect(region(1)).toBeUndefined();
+  expect(byId('work-evidence-line-1')!.props.accessibilityLabel).toContain('Chưa xác định được vị trí dòng này trên ảnh.');
+  expect(byId('work-evidence-line-0')!.props.accessibilityLabel).not.toContain('Chưa xác định');
+  expect(image().props.accessibilityLabel).toContain('các vùng được đánh số');
+  update({ rows: unlocated, issuesOnly: true, presentation: 'lines', imageUri: '', hasCurrentPhoto: true });
+  expect(byId('work-evidence-line-1')!.props.accessibilityLabel).toContain('Chưa xác định được vị trí dòng này trên ảnh.');
+  update({ rows: unlocated, issuesOnly: true, presentation: 'lines', imageUri: '', hasCurrentPhoto: false });
+  expect(byId('work-evidence-line-1')!.props.accessibilityLabel).not.toContain('Chưa xác định');
+});
+
 beforeEach(() => {
   jest.clearAllMocks(); loads.length = 0;
   jest.spyOn(Image, 'getSize').mockImplementation((uri, success, fail) => {

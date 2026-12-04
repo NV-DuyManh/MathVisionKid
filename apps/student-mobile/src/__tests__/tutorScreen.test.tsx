@@ -922,11 +922,27 @@ it('lets pupils add missing rows, blocks unread digits, and restores saved divis
   expect(TutorService.inspect).not.toHaveBeenCalled();
 });
 
+it.each(['web', 'android', 'ios'] as const)('offers recovery on %s without claiming an unreadable image is blurred', async os => {
+  const platform = jest.replaceProperty(Platform, 'OS', os);
+  try {
+    photo();
+    (TutorService.inspect as jest.Mock).mockResolvedValue({ kind: 'UNREADABLE', problemText: '', lines: [], needsProblem: false });
+    await render();
+    expect(readText()).toContain('Chưa đọc được đề từ ảnh này');
+    expect(readText()).not.toContain('Ảnh chưa đủ rõ');
+    expect(button('Chọn lại vùng bài toán')).toBeDefined();
+    expect(button('Nhập đề bằng chữ')).toBeDefined();
+    act(() => button('Nhập đề bằng chữ').props.onPress());
+    expect(input('Nội dung đề bài')).toBeDefined();
+    expect(TutorService.startLesson).not.toHaveBeenCalled();
+  } finally { platform.restore(); }
+});
+
 it('asks for a smaller crop without starting a lesson from an incomplete page', async () => {
   photo();
   (TutorService.inspect as jest.Mock).mockResolvedValue({ kind: 'UNREADABLE', problemText: '', lines: [], needsProblem: false, needsCrop: true });
   await render();
-  expect(readText()).toContain('Chọn một vùng nhỏ hơn nhé');
+  expect(readText()).toContain('Ảnh cần chọn vùng nhỏ hơn');
   expect(button('Bắt đầu từng bước')).toBeUndefined();
   act(() => button('Chọn lại vùng bài toán').props.onPress());
   expect((useRouter as jest.Mock).mock.results.at(-1)!.value.push).toHaveBeenCalledWith('/crop');
@@ -1465,7 +1481,7 @@ it('allows a manually supplied original question without losing work', async () 
 it('offers recropping for several exercises', async () => {
   (TutorService.inspect as jest.Mock).mockResolvedValue({ kind: 'MULTIPLE', problemText: '', lines: [], needsProblem: false });
   photo(); await render();
-  expect(readText()).toContain('Mỗi lần một bài nhé');
+  expect(readText()).toContain('Ảnh có nhiều bài toán');
   act(() => button('Chọn lại vùng bài toán').props.onPress());
   expect((useRouter as jest.Mock).mock.results.at(-1)!.value.push).toHaveBeenCalledWith('/crop');
 });
@@ -1478,15 +1494,24 @@ it('shows a retry without exposing service errors', async () => {
   expect(button('Đọc lại ảnh')).toBeDefined();
 });
 
-it('does not use uncertain work as a basis for comparing a method', async () => {
-  photo();
-  (TutorService.inspect as jest.Mock).mockResolvedValue({ ...WORK, kind: 'MIXED', problemText: PROBLEM,
-    lines: WORK.lines.map(row => ({ ...row, uncertain: true })) });
-  await render();
-  expect(TutorService.reviewWork).not.toHaveBeenCalled();
-  expect(TutorService.startLesson).not.toHaveBeenCalled();
-  await act(async () => button('Bài đã làm').props.onPress());
-  expect(TutorService.reviewWork).toHaveBeenCalledWith(expect.objectContaining({ problemConfirmed: true, workConfirmed: true }), expect.any(AbortSignal));
+it.each(['web', 'android', 'ios'] as const)('identifies the uncertain answer and waits for confirmation on %s', async os => {
+  const platform = jest.replaceProperty(Platform, 'OS', os);
+  try {
+    photo();
+    const lines = [{ text: '38 + 47 = 85', box: [100, 200, 800, 300], uncertain: false },
+      { text: 'Đáp số: 86 bút.', box: [100, 350, 800, 450], uncertain: true }];
+    (TutorService.inspect as jest.Mock).mockResolvedValue({ ...WORK, kind: 'MIXED',
+      problemText: 'Mai có 38 bút rồi được thêm 47 bút. Hỏi Mai có tất cả bao nhiêu bút?', lines });
+    await render();
+    expect(readText()).toContain('Em đối chiếu với ảnh các dòng cần xác nhận: 2.');
+    expect(readText()).toContain('Đáp số: 86 bút.');
+    expect(TutorService.reviewWork).not.toHaveBeenCalled();
+    expect(TutorService.startLesson).not.toHaveBeenCalled();
+    await act(async () => button('Em đã đối chiếu · Xem nhận xét').props.onPress());
+    expect(TutorService.reviewWork).toHaveBeenCalledTimes(1);
+    expect(TutorService.reviewWork).toHaveBeenCalledWith(expect.objectContaining({ problemConfirmed: true, workConfirmed: true,
+      workText: lines.map(line => line.text).join('\n') }), expect.any(AbortSignal));
+  } finally { platform.restore(); }
 });
 
 it('blocks even confident photo text until the pupil confirms and invalidates confirmation on editing', async () => {

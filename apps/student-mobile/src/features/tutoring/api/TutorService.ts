@@ -45,6 +45,18 @@ export function trimWorkReviewLine(text: string): string {
 export function workReviewLines(text: string): string[] {
   return text.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).map(trimWorkReviewLine).filter(Boolean);
 }
+
+export function unreadReviewProblem(text: string): boolean {
+  return text.includes('[?]') || text.includes('\uFFFD');
+}
+
+export function unreadReviewWorkLines(text: string): number[] {
+  return workReviewLines(text).flatMap((line, index) => {
+    const unfinishedBox = line.includes('□') && (/^(?:đáp số|đáp án|kết quả)\s*[:：]/iu.test(line)
+      || /[=＝≠<>≤≥≈]|\d\s*[+\-−×xX*:/÷⁄∕]\s*[\d(□]|□\s*[+\-−×xX*:/÷⁄∕]\s*\d/u.test(line));
+    return unreadReviewProblem(line) || unfinishedBox ? [index + 1] : [];
+  });
+}
 export interface CoachRequest {
   problemText: string; workText: string; stage: TutorStage; studentAttempt: string;
   focusText: string; hintLevel: number; previousHint: string;
@@ -203,7 +215,7 @@ export const TutorService = {
       || !bounded(request.sourceId, 100) || request.sourceId.length < 16
       || !bounded(request.problemText, 4000) || request.problemText.trim().length < 3
       || !bounded(request.workText, 6000) || request.workText.trim().length < 3
-      || request.problemText.includes('[?]') || request.workText.includes('[?]')) throw new Error('Em kiểm tra và xác nhận đề cùng bài làm trước nhé.');
+      || unreadReviewProblem(request.problemText) || unreadReviewWorkLines(request.workText).length) throw new Error('Em kiểm tra và xác nhận đề cùng bài làm trước nhé.');
     const source = workReviewLines(request.workText);
     if (!source.length || source.length > 35 || source.some(row => row.length > 500)) throw new Error('Em chọn một phần bài làm nhỏ hơn nhé.');
     const { data } = await apiClient.post('/student/tutor/work-review', request, { timeout: TIMEOUT, signal });

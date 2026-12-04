@@ -323,7 +323,14 @@ def written_calculation_sides(row: str) -> list[str] | None:
     row = re.sub(r'(?<=[\d)])\s*[xX]\s*(?=[\d(])', '×', row)
     row = re.sub(r'(?<![\d)])\(\s*([+−-]?\d+)\s*\)\s*/\s*\(\s*(\d+)\s*\)', r'(\1/\2)', row)
     from app.tutoring.choice_source import numeric_notation
-    row = numeric_notation(row)
+    row = numeric_notation(row).replace('％', '%')
+    # A written percent is a numeric literal divided by 100, never modulo.
+    row = re.sub(r'(?<=[\d%)])\s*[.。．]\s*$', '', row)
+    # An unparenthesized slash/colon before percent may be a fraction percent
+    # or division by a percentage; do not silently choose an interpretation.
+    if re.search(r'[/÷:]\s*\d+(?:[.,]\d+)?\s*%', row):
+        return None
+    row = re.sub(r'(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%', r'(\1/100)', row)
     if '=' not in row or not re.fullmatch(r"[0-9.,\s+\-:*×÷/()−=]+", row):
         return None
     return [part.strip().replace(',', '.') for part in row.split('=')]

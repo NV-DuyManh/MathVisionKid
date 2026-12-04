@@ -4,14 +4,14 @@ import { test, expect, sites, login } from '../browser/fixtures.mjs';
 const sample = fileURLToPath(new URL('../../backend/business-api/src/test/resources/fixtures/worksheet-addition.jpg', import.meta.url));
 const photoRoute = 'POST /student/tutor/inspect';
 
-async function scanPhoto(page, app) {
+async function scanPhoto(page, app, file = sample) {
   app.realStudent = true;
   await login(page, 'STUDENT');
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
   await page.goto(`${sites.portal.origin}/study/camera?mode=MATH_TUTOR`);
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Chọn ảnh từ thư viện', exact: true }).click();
-  await (await chooser).setFiles(sample);
+  await (await chooser).setFiles(file);
   await page.getByRole('checkbox', { name: 'Tôi đã kiểm tra và che thông tin riêng tư trong ảnh' }).click();
   await page.getByRole('button', { name: 'Tiếp tục xem lại', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
@@ -42,10 +42,26 @@ test('scan failure opens a keyboard-accessible dialog and still offers recovery 
 
 test('unreadable photo offers cropping instead of sending the same image again', async ({ page, app }) => {
   app.responses.set(photoRoute, ({ json }) => json({ kind: 'UNREADABLE', problemText: '', lines: [], needsProblem: true }));
-  await scanPhoto(page, app);
-  const dialog = page.getByRole('alertdialog', { name: 'Ảnh chưa đủ rõ' });
+  const clearNonMath = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 500;
+    const context = canvas.getContext('2d');
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = 'black';
+    context.font = 'bold 54px sans-serif';
+    context.fillText('VƯỜN HOA', 180, 245);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await scanPhoto(page, app, { name: 'clear-non-math.png', mimeType: 'image/png', buffer: Buffer.from(clearNonMath, 'base64') });
+  const dialog = page.getByRole('alertdialog', { name: 'Chưa đọc được đề từ ảnh này' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText(/ảnh (?:bị )?mờ/i);
+  await expect(dialog.getByRole('button', { name: 'Nhập đề bằng chữ' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Chọn lại vùng bài toán' }).click();
   await expect(page).toHaveURL(/\/study\/crop/);
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel('Ảnh bài tập đang căn chỉnh').filter({ visible: true })).toBeVisible();
   expect(app.requests.filter(request => request.path === '/student/tutor/inspect')).toHaveLength(1);
 });
