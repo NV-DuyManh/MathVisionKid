@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, Image, PanResponder, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, Image, PanResponder, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -199,11 +199,6 @@ export default function LineCropScreen() {
         <AppButton title={cropRect
             ? ("CẮT & NHẬN DIỆN DÒNG NÀY")
             : ("KÉO KHUNG ĐỂ CHỌN DÒNG")} onPress={handlePerformCrop} disabled={!cropRect || isProcessing} variant="primary"/>
-        <TouchableOpacity style={styles.secondaryButton} onPress={() => router.back()}>
-          <Text style={styles.secondaryButtonText}>
-            {'Chụp lại / Chọn ảnh khác'}
-          </Text>
-        </TouchableOpacity>
       </View>
     </SafeAreaView>);
 }
@@ -318,16 +313,6 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.surface,
         borderTopWidth: 1,
         borderColor: COLORS.border,
-    },
-    secondaryButton: {
-        alignItems: 'center',
-        paddingVertical: 10,
-        marginTop: SIZES.small,
-    },
-    secondaryButtonText: {
-        color: COLORS.textMuted,
-        fontSize: 14,
-        fontWeight: '600',
     },
     emptyContainer: {
         flex: 1,

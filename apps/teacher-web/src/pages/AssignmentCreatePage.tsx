@@ -121,6 +121,7 @@ export default function AssignmentCreatePage() {
         variant="text"
         startIcon={<ArrowBack />}
         onClick={() => navigate('/assignments')}
+        disabled={submitting}
         sx={{ mb: 2 }}
       >
         Quay lại danh sách bài tập
@@ -222,15 +223,6 @@ export default function AssignmentCreatePage() {
 
               <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' },
                 justifyContent: 'flex-end', gap: 1 }}>
-                <Button
-                  type="button"
-                  variant="outlined"
-                  color="inherit"
-                  onClick={() => navigate('/assignments')}
-                  disabled={submitting}
-                >
-                  Hủy
-                </Button>
                 <Button
                   variant="contained"
                   size="large"

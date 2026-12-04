@@ -6,6 +6,7 @@ import re
 import io
 import asyncio
 import time
+from collections import Counter
 from difflib import SequenceMatcher
 from typing import Annotated, Literal
 
@@ -72,7 +73,7 @@ class NotebookLine(TutorModel):
             self.layout = "FRACTION"
         if self.layout != "ROW":
             self.role = "EQUATION"
-        self.uncertain = self.uncertain or "[?]" in self.text
+        self.uncertain = self.uncertain or "[?]" in self.text or "\ufffd" in self.text
         if self.box:
             x1, y1, x2, y2 = self.box
             if not (0 <= x1 < x2 <= 1000 and 0 <= y1 < y2 <= 1000):
@@ -353,6 +354,28 @@ def _flatten_band_review(payload, count):
     return {**{key: value for key, value in payload.items() if key != "bands"}, "lines": rows}, aligned
 
 
+def _visible_answer_tail(result: NotebookRead, second: NotebookRead, alternatives: list[NotebookLine]) -> NotebookLine | None:
+    """Return only a new, explicitly written answer after an unmodified prefix."""
+    if (not result.lines or result.kind not in ("WORK", "MIXED") or second.kind != result.kind
+            or result.problemNeedsReview or second.problemNeedsReview
+            or _question_signature(result.problemText) != _question_signature(second.problemText)
+            or len(alternatives) != len(result.lines) + 1):
+        return None
+    if any(first.role != other.role or first.layout != other.layout or other.uncertain
+            or "[?]" in first.text or first.text.split() != other.text.split()
+            for first, other in zip(result.lines, alternatives)):
+        return None
+    answer = alternatives[-1]
+    marker = r"dap (?:so|an)\s*[:：]\s*(?:\(\s*)?[-+−]?\d"
+    if (answer.layout != "ROW" or answer.uncertain or "[?]" in answer.text
+            or not re.match(marker, _fold(answer.text.strip()))
+            or any(re.match(marker, _fold(line.text.strip())) for line in result.lines)
+            or len("\n".join(line.text for line in alternatives)) > 6000):
+        return None
+    # The band shows where an answer was read, not that its value is correct.
+    return answer.model_copy(update={"uncertain": True, "box": None})
+
+
 def _mark_unread_division_digits(payload):
     """Keep a glyph read as a letter explicitly unknown, never infer its digit.
 
@@ -574,6 +597,7 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
             result.problemText = question.problemText
         return result  # Printed questions do not need worked-row geometry.
     physical = handwriting_rows(pixels)
+    direct_physical_count = len(physical)
     if not physical and len(handwriting_rows(pixels, max_lines=200)) > 35:
         # Classify first: a dense question sheet has its own bounded question
         # list. A worked section must still never return only its first rows.
@@ -621,6 +645,7 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
         # reading. Disagreement becomes a targeted clarification, not a repair.
         remaining = min(10.0, 33.0 - (time.monotonic() - started))
         if remaining > .5:
+            grouped_review = False
             try:
                 if panels:
                     parsed_division = await asyncio.wait_for(_generate(READ_DIVISION,
@@ -660,6 +685,7 @@ All other fields and line schemas remain the same. Never solve or correct."""
                     "Independently verify this handwritten page. First count independent exercises across the WHOLE page, including separate long-division setups and numbered groups; return MULTIPLE with empty content if there is more than one. Intermediate steps of one word problem remain one exercise. Ignore diagram labels. Focus on crossed-out numbers, handwritten replacement words and bottom answer rows. A crossed-out value MUST contain [?] and uncertain=true; never choose a replacement by calculating. Return the same JSON schema.") +
                     (" The sheet repeats ONE source page: FULL SOURCE is authoritative. CANDIDATE BAND panels are positional aids with padding/overlap, not additional exercises or verified row boundaries. Ignore all printed English labels. Compare each band with FULL SOURCE and preserve physical line breaks even when a sentence wraps. Do not force the band count, duplicate text, split stacked fractions/division blocks or infer clipped glyphs; read complete strokes from FULL SOURCE." if bands else ""), bands or image), timeout=remaining)
                     if bands:
+                        grouped_review = isinstance(reviewed, dict) and "bands" in reviewed
                         reviewed, band_alignment = _flatten_band_review(reviewed, len(physical))
                 if reviewed is None:
                     for line in result.lines:
@@ -730,6 +756,32 @@ All other fields and line schemas remain the same. Never solve or correct."""
                         similarity = SequenceMatcher(None, line.text, other.text).ratio()
                         if similarity >= .55 and (other.uncertain or "[?]" in other.text or similarity < .92):
                             line.uncertain = True
+                    if (not structured and grouped_review and band_alignment and result.lines
+                            and direct_physical_count == len(physical) == len(result.lines) + 1
+                            and len(second.lines) == len(alternatives)
+                            and not any(initial_uncertainty)
+                            and all(0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height
+                                    for x1, y1, x2, y2 in physical)
+                            and all(first[3] < following[1] for first, following in zip(physical, physical[1:]))):
+                        answer = _visible_answer_tail(result, second, alternatives)
+                        if answer is not None:
+                            # Exact positional agreement also verifies the
+                            # originally clear prefix before adding the tail.
+                            for line, was_uncertain in zip(result.lines, initial_uncertainty):
+                                line.uncertain = was_uncertain
+                            result.lines.append(answer)
+                    if physical and not structured and band_alignment:
+                        first_order = [' '.join(line.text.split()) for line in result.lines]
+                        second_order = [' '.join(line.text.split()) for line in alternatives]
+                        # A changed digit can still belong to the same position.
+                        # Compare the order of unique unchanged lines so that
+                        # a disagreement on another line cannot mask a reorder.
+                        first_counts, second_counts = Counter(first_order), Counter(second_order)
+                        shared = {text for text, count in first_counts.items()
+                                  if count == 1 and second_counts[text] == 1}
+                        band_alignment = (len(first_order) == len(second_order)
+                                          and [text for text in first_order if text in shared]
+                                          == [text for text in second_order if text in shared])
             except (TimeoutError, ValidationError, TypeError, ValueError, TutorUnavailable):
                 pass  # Preserve the initial transcription when verification is unavailable.
     # Only associate text with geometry when independently detected physical

@@ -67,6 +67,14 @@ for (const [width, height, mode] of [[1280, 660, 'easy'], [1280, 660, 'medium'],
     const mission = page.getByTestId('rescue-mission');
     const next = page.getByTestId('rescue-next');
     await expect(mission).toBeVisible();
+    const arena = await page.getByTestId('rescue-arena').boundingBox();
+    const lab = await page.getByTestId('rescue-lab-column').boundingBox();
+    const cards = await page.getByTestId('rescue-card-simplify').boundingBox();
+    expect(arena.width).toBeGreaterThan(lab.width);
+    expect(arena.height).toBeGreaterThan(height * .5);
+    expect(arena.x + arena.width).toBeLessThan(lab.x);
+    expect(cards.x).toBeGreaterThanOrEqual(lab.x);
+    expect(cards.x + cards.width).toBeLessThanOrEqual(lab.x + lab.width);
     if (mode === 'easy') {
       const { a } = await rescueState(page);
       expect([[2, 4], [2, 6], [3, 6]]).toContainEqual([a.num, a.den]);

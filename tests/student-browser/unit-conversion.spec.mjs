@@ -39,11 +39,11 @@ test('confirmed unit conversion verdicts reach Student Work Review', async ({ pa
     await page.goto(`${sites.portal.origin}/study/learning/math-guide?${query}`);
     await page.getByRole('button', { name: 'Bài đã làm', exact: true }).click();
     if (status === 'OK') {
-      await expect(page.getByText('Các phép tính em viết đều đúng', { exact: true })).toBeVisible();
+      await expect(page.getByText('Mình mới kiểm tra phần tính toán', { exact: true })).toBeVisible();
       await expect(page.getByText('Các phép tính em cần sửa', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Thử lại nhận xét', exact: true })).toBeVisible();
     } else {
-      await expect(page.getByText('Sai tính toán', { exact: true }).first()).toBeVisible();
+      await expect(page.getByTestId('work-evidence-line-0').getByText('Dòng 1 · Sai tính toán', { exact: true })).toBeVisible();
       await expect(page.getByText(verdicts[workText].rows[0].feedback, { exact: true }).first()).toBeVisible();
       await expect(page.getByRole('button', { name: 'Gợi ý sửa dòng này', exact: true })).toBeVisible();
     }

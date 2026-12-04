@@ -400,6 +400,22 @@ async def test_review_reuses_the_lesson_solver_for_an_exact_expression(monkeypat
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(('answer', 'correct'), [
+    ('71.', True), ('70.', False), ('71 kg.', False), ('71 hoặc 70.', False),
+])
+async def test_photographed_short_expression_checks_explicit_answer_without_changing_ocr(monkeypatch, answer, correct):
+    model = AsyncMock(side_effect=review.TutorUnavailable('rate_limit'))
+    monkeypatch.setattr(review, '_generate', model)
+    work = f'Bài giải:\n456 – 385 = 71\nĐáp số: {answer}'
+    result = await review.review_work(request(problemText='456 – 385 = ?', workText=work))
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+    assert (result.status == 'CORRECT') is correct
+    if correct:
+        assert result.complete is True and result.arithmeticVerified
+        model.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('unavailable', [False, True])
 async def test_false_written_equality_is_highlighted_even_when_cloud_review_is_unusable(monkeypatch, unavailable):
     source = request(problemText='Mảnh đất dài 15 m, rộng 3/5 chiều dài. Dùng 1/6 diện tích trồng hoa. Tính diện tích trồng hoa.',
@@ -435,7 +451,8 @@ async def test_orchard_review_flags_wrong_fraction_its_division_and_answer_toget
     result = await review.review_work(source)
     assert result.status == 'NEEDS_REVISION'
     assert [(row.lineIndex, row.errorKind) for row in result.rows if row.status == 'FIX'] == [
-        (2, 'CALCULATION'), (4, 'DEPENDENT'), (5, 'DEPENDENT'), (6, 'DEPENDENT')]
+        (2, 'CALCULATION'), (4, 'DEPENDENT'), (5, 'DEPENDENT')]
+    assert result.rows[6].status == 'OK' and result.rows[6].arithmeticCorrect is True
     assert result.complete is (None if unavailable else True)
     assert [row.sourceText for row in result.rows] == review.source_rows(source.workText)
     assert 'tính lại các dòng' in result.nextAction
@@ -488,11 +505,14 @@ async def test_recaptured_orchard_spacing_does_not_hide_a_correct_answer(monkeyp
     ('Đề bài cho thêm 1/5 diện tích.', ''),
     ('Tìm diện tích.', '3/5 - 2/5 = 1/5\n'),
 ])
-async def test_all_later_calculations_are_rechecked_together_after_an_error(monkeypatch, problem, intervening):
+async def test_dependency_tracks_the_result_and_an_independent_recalculation(monkeypatch, problem, intervening):
     source = request(problemText=problem, workText=f'1 - 11/15 = 3/15\n{intervening}16 : 1/5 = 80')
     cloud(monkeypatch, assessment(source))
     result = await review.review_work(source)
-    assert [row.errorKind for row in result.rows] == ['CALCULATION', *(['DEPENDENT'] if intervening else []), 'DEPENDENT']
+    assert [row.errorKind for row in result.rows] == (
+        ['CALCULATION', 'NONE', 'NONE'] if intervening else ['CALCULATION', 'DEPENDENT'])
+    assert result.rows[-1].arithmeticCorrect is True
+    assert result.rows[-1].status == ('OK' if intervening else 'FIX')
 
 
 @pytest.mark.asyncio
@@ -670,6 +690,28 @@ async def test_correct_arithmetic_is_not_approval_of_wrong_source_operands_or_un
     result = await review.review_work(source)
     assert result.status == 'NEEDS_REVISION' and result.rows[0].status == 'FIX'
     assert not result.praise and not result.alternative
+
+
+@pytest.mark.asyncio
+async def test_area_written_in_centimetres_only_passes_arithmetic_until_units_are_checked(monkeypatch):
+    source = request(problemText='Tính diện tích hình chữ nhật dài 8 cm, rộng 5 cm.',
+                     workText='8 × 5 = 40 (cm).\nĐáp số: 40 cm.')
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    partial = await review.review_work(source)
+    assert partial.status == 'NEEDS_REVIEW' and partial.complete is None
+    assert partial.arithmeticVerified is True and not partial.praise
+    assert 'chưa đối chiếu' in partial.summary
+
+    feedback = 'Diện tích phải ghi bằng đơn vị cm².'
+    judged = assessment(source, unitsCorrect=False, praise='', summary='Em xem lại đơn vị diện tích.')
+    for row in judged['rows']:
+        row.update(status='FIX', errorKind='UNIT', feedback=feedback)
+    verifier = cloud(monkeypatch, judged)
+    full = await review.review_work(source)
+    assert verifier.await_count == 2
+    assert full.status == 'NEEDS_REVISION' and not full.praise
+    assert [row.sourceText for row in full.rows] == source.workText.splitlines()
+    assert all(row.status == 'FIX' and row.errorKind == 'UNIT' and row.feedback == feedback for row in full.rows)
 
 
 @pytest.mark.asyncio
@@ -1541,8 +1583,12 @@ async def test_conversion_remains_local_during_provider_outage(monkeypatch, fail
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('both_unsure', [True, False])
-async def test_provider_uncertainty_does_not_erase_exact_conversion(monkeypatch, both_unsure):
-    source = request(workText='Đổi: 300 yến = 30 tạ.', problemText='Đổi khối lượng rồi viết kết luận.')
+@pytest.mark.parametrize(('written', 'problem'), [
+    ('Đổi: 300 yến = 30 tạ.', 'Đổi khối lượng rồi viết kết luận.'),
+    ('Đổi: 1 200 m = 1,2 km.', 'Đổi 1200 m sang ki-lô-mét rồi viết kết luận.'),
+])
+async def test_provider_uncertainty_does_not_erase_exact_conversion(monkeypatch, both_unsure, written, problem):
+    source = request(workText=written, problemText=problem)
     first = assessment(source, complete=False, praise='')
     second = deepcopy(first)
     first['rows'][0].update(status='UNSURE', feedback='Chưa đọc rõ cú pháp.')
@@ -1605,3 +1651,541 @@ def test_exact_conversion_reports_uncertain_problem_context_when_reviewers_disag
         review._Assessment.model_validate(second),
     )[0]
     assert row.status == 'UNSURE' and row.arithmeticCorrect is True
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('write_number', ['1.250', '1 250', '1\u00a0250', '1\u202f250'])
+async def test_vi_number_grouping_matches_confirmed_problem_values_without_rewriting_rows(monkeypatch, write_number):
+    source = request(
+        problemText='Một kho nhận 1250 kg gạo buổi sáng và 750 kg buổi chiều. Hỏi kho nhận tất cả bao nhiêu ki-lô-gam?',
+        workText=f'Khối lượng: {write_number} + 750 = 2.000 (kg).\nĐáp số: 2 000 kg.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW'
+    assert result.arithmeticVerified is True
+    assert [row.sourceText for row in result.rows] == review.source_rows(source.workText)
+    assert [row.status for row in result.rows] == ['OK', 'OK']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem','calculation'), [
+    ('Cho 1,250 kg và 0,750 kg. Hỏi tổng khối lượng?', '1.250 + 0,750 = 2.000 (kg).'),
+    ('Có 3,75 m ruy băng đỏ và 2,6 m ruy băng xanh. Hỏi tổng độ dài?', '3,75 + 2,6 = 6,35 (m).'),
+])
+async def test_vi_grouping_does_not_change_decimal_scales(monkeypatch, problem, calculation):
+    source = request(problemText=problem, workText=calculation)
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert result.rows[0].arithmeticCorrect is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('providers_available', [True, False])
+async def test_revised_work_accepts_percent_equalities_and_answer(monkeypatch, providers_available):
+    source = request(
+        problemText='Lớp có 40 học sinh, gồm 25 học sinh nữ. Học sinh nữ chiếm bao nhiêu phần trăm cả lớp?',
+        workText='Tỉ số của số nữ và cả lớp: 25 : 40 = 0,625.\nĐổi sang phần trăm: 0,625 = 62,5%.\nĐáp số: 62,5%.',
+    )
+    if providers_available:
+        cloud(monkeypatch, assessment(source))
+    else:
+        monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert result.status == ('CORRECT' if providers_available else 'NEEDS_REVIEW')
+    assert result.arithmeticVerified is True
+    assert all(row.status == 'OK' for row in result.rows)
+
+
+@pytest.mark.asyncio
+async def test_incomplete_equality_preserves_missing_result_instead_of_provider_unit_claim(monkeypatch):
+    source = request(workText='Bài giải\nSố bút: 12 + 5 =')
+    judged = assessment(source, complete=False, unitsCorrect=False, praise='')
+    judged['rows'][1].update(status='FIX', errorKind='UNIT', feedback='Em thêm đơn vị phù hợp.')
+    cloud(monkeypatch, judged)
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW'
+    assert result.rows[1].status == 'UNSURE'
+    assert result.rows[1].errorKind == 'NONE'
+    assert 'vế phải' in result.rows[1].feedback
+
+
+def test_percent_numbers_do_not_enable_modulo_or_validate_wrong_result():
+    assert review.checked_written_calculation('0,625 = 62,5％.') == (True, Fraction(5, 8))
+    assert review.checked_written_calculation('0,625 = 65,2%') == (False, Fraction(163, 250))
+    assert review.checked_written_calculation('10 % 3 = 1') is None
+    assert review.checked_written_calculation('1/2% = 50') is None
+    assert review.checked_written_calculation('1 : (2%) = 50') == (True, Fraction(50))
+
+
+@pytest.mark.asyncio
+async def test_vi_decimal_dot_does_not_inherit_grouping_from_another_requested_quantity(monkeypatch):
+    source = request(
+        problemText='Có 1250 g gạo, thêm 750 g. Chai nặng 2.500 kg, thêm 1 kg. Hỏi hai tổng.',
+        workText='1.250 + 750 = 2.000 (g).\n2.500 + 1 = 3.500 (kg).\nĐáp số: 3.5 kg.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert result.arithmeticVerified is True
+    assert [row.status for row in result.rows] == ['OK', 'OK', 'OK']
+
+
+@pytest.mark.parametrize('answer', ['62,5%%', '62,5 %%', '62,5 % ％'])
+def test_malformed_percentage_answer_is_not_verified_as_a_bare_number(answer):
+    rows = review._local_rows(['50 + 12,5 = 62,5', f'Đáp số: {answer}'])
+    assert rows[-1].status == 'UNSURE'
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_unanchored_thousands_never_ascribe_arithmetic_error(monkeypatch):
+    source = request(
+        problemText='Một kho nhận 1.250 kg gạo buổi sáng và 750 kg buổi chiều. Hỏi tổng khối lượng?',
+        workText='Khối lượng: 1.250 + 750 = 2.000 (kg).\nĐáp số: 2.000 kg.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW'
+    assert result.rows[0].status == 'UNSURE'
+    assert result.rows[0].arithmeticCorrect is None
+
+
+def test_unambiguous_coexisting_dot_grouping_and_decimal_comma():
+    checked = review._local_rows(['Khối lượng: 1.250,5 + 750,5 = 2.001 (kg).', 'Đáp số: 2.001 kg.'])
+    assert checked[0].arithmeticCorrect is True
+    assert checked[1].status == 'OK'
+
+
+def test_explicit_space_grouped_result_corroborates_the_dotted_answer():
+    rows = ['1000 + 1000 = 2\u00a0000 (kg).', 'Đáp số: 2.000 kg.']
+    checked = review._local_rows(rows)
+    assert [row.status for row in checked] == ['OK', 'OK']
+    assert [row.sourceText for row in checked] == rows
+
+
+@pytest.mark.parametrize(('work', 'answer'), [
+    ('1.250 × 1.500 = 1875 (kg).', '1.875 kg.'),
+    ('1.250 + 1.500 = 1251,5 (kg).', '1251,5 kg.'),
+    ('1\u00a0250,5 + 749,5 = 2\u00a0000 (kg).', '2\u00a0000 kg.'),
+    ('1.250 ÷ 1000 = 1.250 (t).', '1,25 t.'),
+    ('1.250 + 0,750 = 2 (t).', '2 t.'),
+])
+def test_mixed_notation_checks_only_grounded_thousands_and_keeps_source(work, answer):
+    original = [work, f'Đáp số: {answer}']
+    checked = review._local_rows(original, 'Có 1250 kg ban đầu.')
+    assert [row.status for row in checked] == ['OK', 'OK']
+    assert [row.sourceText for row in checked] == original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('work', ['1.250 + 1.500 = 1251,5 (kg).', '1.250 kg = 1.250 t'])
+async def test_mixed_ambiguous_dots_are_not_forced_into_arithmetic_or_unit_error(monkeypatch, work):
+    source = request(problemText='Em tính và đối chiếu cách ghi khối lượng.', workText=work)
+    judged = assessment(source, unitsCorrect=False, praise='')
+    judged['rows'][0].update(status='FIX', errorKind='UNIT', feedback='Em đối chiếu lại đơn vị với đề.')
+    cloud(monkeypatch, judged)
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW'
+    assert result.rows[0].status == 'UNSURE'
+    assert result.rows[0].arithmeticCorrect is None
+    assert result.rows[0].sourceText == work
+
+
+def test_explicit_decimal_still_reports_arithmetic_error():
+    [row] = review._local_rows(['1.250 + 0,5 = 2.125'], 'Có 1,250 kg và 0,5 kg gạo. Hỏi tổng khối lượng là 2,125 kg đúng hay sai?')
+    assert row.status == 'FIX'
+    assert row.arithmeticCorrect is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('answer', ['62,5%%.', '62,5 % ％.', '5/8%.', '62,5% ٪.', '62,5‰.'])
+async def test_provider_cannot_approve_malformed_percent_answer(monkeypatch, answer):
+    source = request(problemText='Học sinh nữ chiếm bao nhiêu phần trăm cả lớp?',
+        workText=f'25 : 40 = 0,625.\n0,625 = 62,5%.\nĐáp số: {answer}')
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW'
+    assert result.rows[-1].status == 'UNSURE'
+    assert result.rows[-1].sourceText == f'Đáp số: {answer}'
+
+
+@pytest.mark.asyncio
+async def test_unfinished_row_keeps_right_side_prompt_after_earlier_mistake(monkeypatch):
+    source = request(problemText='Tính theo hai bước rồi ghi kết luận.',
+                     workText='8 + 2 = 11\n9 × 4 =')
+    judged = assessment(source, complete=False, unitsCorrect=False, praise='')
+    judged['rows'][1].update(status='FIX', errorKind='UNIT', feedback='Em thêm đơn vị phù hợp.')
+    cloud(monkeypatch, judged)
+    result = await review.review_work(source)
+    assert result.rows[0].status == 'FIX'
+    assert result.rows[1].status == 'UNSURE'
+    assert result.rows[1].errorKind == 'NONE'
+    assert 'vế phải' in result.rows[1].feedback
+
+
+@pytest.mark.asyncio
+async def test_unfinished_row_cannot_be_reported_complete_even_if_both_reviewers_approve(monkeypatch):
+    source = request(problemText='Có 9 nhóm, mỗi nhóm 4 bút. Hỏi có bao nhiêu bút?', workText='9 × 4 =')
+    model = cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW' and result.complete is None and not result.praise
+    assert 'vế phải' in result.rows[0].feedback and result.rows[0].errorKind == 'NONE'
+    assert model.await_count == 2
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('provider_available', [False, True])
+@pytest.mark.parametrize(('problem', 'work'), [
+    ('Tính 1.250 + 2.750.', '1.250 + 2.750 = 4.000'),
+    ('Tính 2 × 1.250.', '2 × 1.250 = 2.500'),
+    ('Tính 2 × 1．250.', '2 × 1．250 = 2．500'),
+    ('Tính tổng khối lượng hai bao theo số em chép từ đề.',
+     '1.250 + 2.750 = 4.000 (kg)\nĐáp số: 4.000 kg.'),
+    ('Tính tổng khối lượng.', '1.250 + 2.750 = 4.000 × 1.000'),
+])
+async def test_ambiguous_balanced_equalities_never_confirm_the_whole_work(monkeypatch, provider_available, problem, work):
+    source = request(problemText=problem, workText=work)
+    if provider_available:
+        cloud(monkeypatch, assessment(source))
+    else:
+        monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW' and result.complete is None and not result.arithmeticVerified
+    assert result.rows[0].status == 'UNSURE' and 'dấu chấm' in result.rows[0].feedback
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('provider_available', [False, True])
+@pytest.mark.parametrize(('problem', 'work'), [
+    ('Tính riêng a) 7 × 5; b) 1/2 + 1/4.', '7 × 5 = 30\n1/2 + 1/4 = 3/4'),
+    ('Tính riêng a) 12 - 8; b) 9 × 4.', '12 - 8 = 6\n9 × 4 = 36'),
+    ('Tính riêng a) 45 : 5; b) 8 + 3.', '45 : 5 = 8\n\n8 + 3 = 11'),
+    ('Tính riêng a) 45 : 5; b) 8 + 3.', 'a) 45 : 5 = 8\nb) 8 + 3 = 11'),
+    ('Tính riêng 45 : 5 và 8 + 3.', '45 : 5 = 8\n8 + 3 = 11'),
+])
+async def test_explicitly_independent_equations_do_not_inherit_another_error(monkeypatch, provider_available, problem, work):
+    source = request(problemText=problem, workText=work)
+    model = assessment(source, mathematicsCorrect=False, praise='')
+    model['rows'][0].update(status='FIX', errorKind='CALCULATION')
+    if provider_available:
+        model['rows'][1].update(status='FIX', errorKind='DEPENDENT')
+        cloud(monkeypatch, model)
+    else:
+        monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVISION'
+    assert [(row.status, row.errorKind) for row in result.rows] == [('FIX', 'CALCULATION'), ('OK', 'NONE')]
+    assert [row.sourceText for row in result.rows] == review.source_rows(work)
+
+
+
+@pytest.mark.asyncio
+async def test_named_subparts_keep_a_dependency_if_the_second_uses_the_first(monkeypatch):
+    source = request(
+        problemText='a) Tính số bánh mỗi bạn nhận. b) Dùng kết quả câu a để tính số bánh còn lại.',
+        workText='a) 45 : 5 = 8\nb) 8 - 2 = 6\nĐáp số: 6 bánh.')
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert [row.errorKind for row in result.rows] == ['CALCULATION', 'DEPENDENT', 'DEPENDENT']
+    assert result.rows[1].arithmeticCorrect is True
+
+
+def test_an_operand_does_not_depend_on_the_numerator_of_a_fraction():
+    rows = review._local_rows(['12 + 5 = 18', '1/18 + 1/18 = 1/9'])
+    reviewed = review._dependent_rows(rows)
+    assert [(row.status, row.errorKind) for row in reviewed] == [('FIX', 'CALCULATION'), ('OK', 'NONE')]
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('work', 'expected'), [
+    ('1 giờ = 60 giây\n60 phút = 1 giờ', [('FIX', 'CALCULATION'), ('OK', 'NONE')]),
+    ('1 kg = 60 g\n60 phút = 1 giờ', [('FIX', 'CALCULATION'), ('OK', 'NONE')]),
+    ('4 + 3 = 8 kg\n8 phút = 480 giây', [('FIX', 'CALCULATION'), ('OK', 'NONE')]),
+    ('1 kg = 500 g\n0,5 kg = 5 hg\nĐáp số: 500 g.', [('FIX', 'CALCULATION'), ('FIX', 'DEPENDENT'), ('FIX', 'DEPENDENT')]),
+    ('1 giờ = 120 giây\n120 giây = 2 phút', [('FIX', 'CALCULATION'), ('FIX', 'DEPENDENT')]),
+    ('1 kg = 60 g\nĐáp số: 60 phút.', [('FIX', 'CALCULATION'), ('UNSURE', 'NONE')]),
+    ('2 kg = 2000 g\nĐáp số: 2 kg.', [('OK', 'NONE'), ('OK', 'NONE')]),
+    ('2 kg = 2000 g\nĐáp số: 2000 phút.', [('OK', 'NONE'), ('UNSURE', 'NONE')]),
+    ('1 giờ = 1 giờ 30 phút\n90 phút = 5400 giây', [('FIX', 'CALCULATION'), ('FIX', 'DEPENDENT')]),
+    ('1 kg = 500 g\n500 - 20 = 480 (g)', [('FIX', 'CALCULATION'), ('FIX', 'DEPENDENT')]),
+])
+async def test_review_dependencies_distinguish_quantities_from_matching_digits(monkeypatch, work, expected):
+    source = request(problemText='Kiểm tra các bước đổi đơn vị đã viết.', workText=work)
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert [(row.status, row.errorKind) for row in result.rows] == expected
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('marker', [')', '）', '．'])
+async def test_compact_ocr_part_markers_do_not_hide_independent_arithmetic(monkeypatch, marker):
+    source = request(problemText=f'Tính riêng a{marker}45 : 5; b{marker}8 + 3.',
+                     workText=f'a{marker}45 : 5 = 8\nb{marker}8 + 3 = 11')
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert [(row.status, row.errorKind) for row in result.rows] == [('FIX', 'CALCULATION'), ('OK', 'NONE')]
+    assert [row.sourceText for row in result.rows] == source.workText.splitlines()
+
+
+
+def test_exact_compound_answer_matches_a_single_unit_result():
+    rows = review._local_rows(['1,5 giờ = 90 phút', 'Đáp số: 1 giờ 30 phút.'])
+    assert [row.status for row in rows] == ['OK', 'OK']
+
+
+@pytest.mark.asyncio
+async def test_reviewers_cannot_make_different_unit_scales_dependent(monkeypatch):
+    source = request(problemText='Kiểm tra các dòng đổi đơn vị đã viết.',
+                     workText='1 giờ = 60 giây\n60 phút = 1 giờ')
+    model = assessment(source, mathematicsCorrect=False, praise='')
+    model['rows'][0].update(status='FIX', errorKind='CALCULATION')
+    model['rows'][1].update(status='FIX', errorKind='DEPENDENT')
+    cloud(monkeypatch, model)
+    result = await review.review_work(source)
+    assert [(row.status, row.errorKind) for row in result.rows] == [('FIX', 'CALCULATION'), ('OK', 'NONE')]
+
+
+@pytest.mark.parametrize(('problem', 'work'), [
+    ('Tính riêng Câu a)45 : 5; Câu b)8 + 3.', 'Câu a)45 : 5 = 8\nCâu b)8 + 3 = 11'),
+    ('Câu 1:45 : 5; Câu 2:8 + 3.', 'Câu 1:45 : 5 = 8\nCâu 2:8 + 3 = 11'),
+    ('Bài 1：45 : 5; Bài 2：8 + 3.', 'Bài 1：45 : 5 = 8\nBài 2：8 + 3 = 11'),
+    ('a) Tính: 45 : 5; b) Tính: 8 + 3.', 'a) Tính: 45 : 5 = 8\nb) Tính: 8 + 3 = 11'),
+])
+def test_named_ocr_question_labels_preserve_independent_rows(problem, work):
+    rows = review._dependent_rows(review._local_rows(work.splitlines(), problem), problem)
+    assert [(row.status, row.errorKind) for row in rows] == [('FIX', 'CALCULATION'), ('OK', 'NONE')]
+    assert [row.sourceText for row in rows] == work.splitlines()
+
+
+@pytest.mark.parametrize(('work', 'answer', 'expected'), [
+    ('5 × 2 = 10', 'Đáp số: 10 × 2 = 20', 'UNSURE'),
+    ('5 × 2 = 10', 'Đáp án: 2 + 3 = 5', 'UNSURE'),
+    ('5 × 2 = 10', 'Đáp số：10。', 'OK'),
+    ('5 + 3 = 8 (bút)', 'Đáp số: 8 phút.', 'UNSURE'),
+    ('5 + 3 = 8 (quả)', 'Đáp số: 8 kg.', 'UNSURE'),
+    ('5 + 3 = 8 (bút)', 'Đáp số: 8 bút chì.', 'OK'),
+    ('1 kg = 1000 g', 'Đáp số: 1000 quả.', 'UNSURE'),
+    ('1,5 giờ = 90 phút', 'Đáp số: 1 giờ 30 phút.', 'OK'),
+    ('1/4 = 25%', 'Đáp số: 25%%.', 'UNSURE'),
+])
+def test_answer_label_keeps_role_and_checks_quantity_not_just_digits(work, answer, expected):
+    row = review._local_rows([work, answer])[-1]
+    assert (row.rowKind, row.status, row.sourceText) == ('ANSWER', expected, answer)
+
+
+def test_unknown_count_does_not_carry_into_a_physical_conversion():
+    work = ['5 + 3 = 9 (quả)', '9 phút = 540 giây']
+    rows = review._dependent_rows(review._local_rows(work))
+    assert [(row.status, row.errorKind) for row in rows] == [('FIX', 'CALCULATION'), ('OK', 'NONE')]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem','work','unread_index'), [
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút)\nĐáp số: 1� bút.', 1),
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 1�\nĐáp số: 10 bút.', 0),
+    ('Có 5 nhóm, mỗi nhóm � bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút)\nĐáp số: 10 bút.', None),
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút)\nĐáp số: 10□ bút.', 1),
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = □\nĐáp số: 10 bút.', 0),
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × □\nĐáp số: 10 bút.', 0),
+])
+async def test_review_does_not_approve_unread_glyphs_even_if_both_reviewers_would(monkeypatch, problem, work, unread_index):
+    source = request(problemText=problem, workText=work)
+    model = cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW' and result.complete is None and not result.arithmeticVerified
+    assert 'đối chiếu' in result.nextAction
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+    if unread_index is not None:
+        assert result.rows[unread_index].status == 'UNSURE'
+    model.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_question_can_contain_a_legitimate_fill_in_square(monkeypatch):
+    source = request(problemText='Điền số vào ô trống: 5 × 2 = □.', workText='5 × 2 = 10')
+    cloud(monkeypatch, assessment(source))
+    assert (await review.review_work(source)).status == 'CORRECT'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('answer', [
+    'Đáp số: 10 phút.', 'Đáp số: 10 bút hoặc 12 bút.',
+    'Đáp số: 10 bút.\nĐáp số: 12 bút.', 'Đáp số: 10 × 2 = 20.', 'Đáp số: 10 bút hoặc 12 bút hoặc 14 bút.',
+    'Đáp số: 11.', 'Đáp số: 10; 12.', 'Đáp số: 10, 12.', 'Đáp số: 10;12.',
+    'Đáp số: (10 phút).', 'Đáp số: (11 bút).',
+], ids=['dimension', 'alternatives', 'conflicting-rows', 'answer-calculation', 'three-alternatives',
+        'bare-mismatch', 'semicolon', 'comma-space', 'compact-semicolon', 'wrapped-unit', 'wrapped-mismatch'])
+async def test_agreeing_reviewers_cannot_approve_a_conflicting_single_answer(monkeypatch, answer):
+    work = f'5 × 2 = 10 (bút).\n{answer}'
+    source = request(problemText='Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', workText=work)
+    model = cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status in {'NEEDS_REVIEW', 'NEEDS_REVISION'}
+    assert result.complete is None and not result.praise
+    assert result.rows[0].status == 'OK' and result.rows[0].arithmeticCorrect is True
+    assert all(row.rowKind == 'ANSWER' for row in result.rows[1:])
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+    assert model.await_count <= 2
+
+
+@pytest.mark.asyncio
+async def test_count_question_cannot_be_approved_with_a_physical_unit_without_a_written_calculation_unit(monkeypatch):
+    source = request(problemText='Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?',
+                     workText='5 × 2 = 10\nĐáp số: 10 phút.')
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW' and result.complete is None and not result.praise
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('answer', ['(60%).', '(62,5%%).'])
+async def test_parentheses_do_not_hide_wrong_percent_value_or_symbol(monkeypatch, answer):
+    source = request(problemText='Lớp có 40 học sinh và 25 học sinh nữ. Hỏi học sinh nữ chiếm bao nhiêu phần trăm?',
+                     workText=f'25 : 40 = 0,625\n0,625 = 62,5%\nĐáp số: {answer}')
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW' and result.complete is None and not result.praise
+    assert result.rows[-1].sourceText == f'Đáp số: {answer}'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work'), [
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút).\nĐáp số: 10 bút.'),
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút).\nĐáp số: (10 bút).'),
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút).\nĐáp số: 10.'),
+    ('Tính tổng của 1,2 và 2,3.', '1,2 + 2,3 = 3,5\nĐáp số: 3,5.'),
+    ('Lớp có 40 học sinh và 25 học sinh nữ. Hỏi học sinh nữ chiếm bao nhiêu phần trăm?',
+     '25 : 40 = 0,625\n0,625 = 62,5%\nĐáp số: (62,5%).'),
+    ('Mai có 5 bút chì, thêm 3 bút chì. Hỏi có bao nhiêu bút chì?', '5 + 3 = 8 (bút).\nĐáp số: 8 bút chì.'),
+    ('Đổi 90 phút sang giờ và phút.', '1,5 giờ = 90 phút\nĐáp số: 1 giờ 30 phút.'),
+    ('Đổi 2 kg sang gam.', '2 kg = 2000 g\nĐáp số: 2 000 g.'),
+    ('Tính diện tích hình chữ nhật dài 8 cm, rộng 5 cm.', '8 × 5 = 40 (cm²)\n(8 + 5) × 2 = 26 (cm)\nĐáp số: 40 cm².'),
+    ('Mai có 5 bút chì, thêm 3 bút chì. Hỏi có bao nhiêu bút chì?', '5 + 3 = 8 (bút).\nĐáp số: Tám bút chì.'),
+    ('a) Tính số bút nhóm đầu. b) Tính số bút nhóm sau.', '5 × 2 = 10 (bút)\nĐáp số: 10 bút.\n6 × 2 = 12 (bút)\nĐáp số: 12 bút.'),
+    ('Tìm hai khả năng số bút khi có 5 hoặc 6 nhóm, mỗi nhóm 2 bút.', '5 × 2 = 10 (bút)\n6 × 2 = 12 (bút)\nĐáp số: 10 bút hoặc 12 bút.'),
+    ('Có 5 hoặc 6 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút)\n6 × 2 = 12 (bút)\nĐáp số: 10 bút hoặc 12 bút.'),
+])
+async def test_agreeing_reviewers_can_approve_supported_and_contextual_answers(monkeypatch, problem, work):
+    source = request(problemText=problem, workText=work)
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status == 'CORRECT' and result.complete is True
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('provider_result', ['rate_limit', 'timeout', 'disagreement', 'omitted-row', 'both-approved'])
+async def test_area_written_as_length_stays_unconfirmed_without_a_sound_unit_verdict(monkeypatch, provider_result):
+    source = request(problemText='Tính diện tích hình chữ nhật dài 8 cm, rộng 5 cm.',
+                     workText='8 × 5 = 40 (cm).\nĐáp số: 40 cm.')
+    if provider_result == 'timeout':
+        mock = AsyncMock(side_effect=TimeoutError())
+        monkeypatch.setattr(review, '_generate', mock)
+    elif provider_result == 'rate_limit':
+        mock = AsyncMock(side_effect=review.TutorUnavailable('rate_limit'))
+        monkeypatch.setattr(review, '_generate', mock)
+    else:
+        first, second = assessment(source), assessment(source)
+        if provider_result == 'disagreement':
+            second['complete'] = False
+            second['praise'] = ''
+        elif provider_result == 'omitted-row':
+            second['rows'].pop()
+        mock = cloud(monkeypatch, first, second)
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW' and result.complete is None and not result.praise
+    assert result.arithmeticVerified is True
+    assert [row.sourceText for row in result.rows] == source.workText.splitlines()
+    assert mock.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('answer', 'expected'), [
+    ('60% số học sinh.', 'NEEDS_REVIEW'), ('(60% số học sinh).', 'NEEDS_REVIEW'),
+    ('60 phần trăm.', 'NEEDS_REVIEW'), ('60% (số học sinh).', 'NEEDS_REVIEW'),
+    ('60% và 62,5%.', 'NEEDS_REVIEW'),
+    ('62,5% số học sinh.', 'CORRECT'), ('62,5 phần trăm.', 'CORRECT'),
+])
+async def test_percent_answer_suffix_does_not_bypass_exact_comparison(monkeypatch, answer, expected):
+    work = '25 : 40 = 0,625\n0,625 = 62,5%\nĐáp số: ' + answer
+    source = request(problemText='Lớp có 40 học sinh, trong đó có 25 nữ. Hỏi nữ chiếm bao nhiêu phần trăm cả lớp?', workText=work)
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert (result.status, result.complete) == (expected, True if expected == 'CORRECT' else None)
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('answer', 'expected'), [
+    ('Nữ 62,5%, nam 37,5%.', 'CORRECT'), ('62,5% và 37,5%.', 'CORRECT'),
+    ('(62,5%; 37,5%).', 'CORRECT'), ('Nữ 62,5%%, nam 37,5%.', 'NEEDS_REVIEW'),
+    ('Nữ 5 / 8%, nam 37,5%.', 'NEEDS_REVIEW'),
+])
+async def test_two_requested_percentages_are_not_duplicate_percent_markers(monkeypatch, answer, expected):
+    work = '25 : 40 = 62,5%\n15 : 40 = 37,5%\nĐáp số: ' + answer
+    source = request(problemText='Lớp có 40 học sinh, trong đó có 25 nữ và 15 nam. Hỏi nữ và nam lần lượt chiếm bao nhiêu phần trăm?',
+                     workText=work)
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert (result.status, result.complete) == (expected, True if expected == 'CORRECT' else None)
+    assert [row.sourceText for row in result.rows] == work.splitlines()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('answer', ['', '10／12', '10..12', '10；12', '10 phút hoặc 10 phút', '11 bút hoặc 11 bút'])
+async def test_empty_or_ocr_notation_cannot_validate_a_conflicting_count(monkeypatch, answer):
+    source = request(problemText='Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?',
+                     workText=('5 × 2 = 10 (bút)\nĐáp số: ' + answer).rstrip())
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVIEW' and result.complete is None and not result.praise
+    assert [row.sourceText for row in result.rows] == source.workText.splitlines()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('steps', 'answer', 'expected'), [
+    ('5 × 2 = 10 (bút)\n10 + 2 = 12 (bút)', '10 bút', 'NEEDS_REVIEW'),
+    ('5 × 2 = 10 (bút)\n10 + 2 = 12 (bút)', '12 bút', 'CORRECT'),
+    ('5 × 2 = 10 (bút)\n10 + 2 = 12 (bút)\n2 × 2 = 4 (bút)', '12 bút', 'CORRECT'),
+])
+async def test_a_same_unit_intermediate_is_not_the_final_answer(monkeypatch, steps, answer, expected):
+    source = request(problemText='Có 5 nhóm, mỗi nhóm 2 bút. Sau đó mua thêm 2 bút. Hỏi có tất cả bao nhiêu bút?',
+                     workText=f'{steps}\nĐáp số: {answer}.')
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert (result.status, result.complete) == (expected, True if expected == 'CORRECT' else None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem','work','expected'), [
+    ('Tính 3 + 5.', '1 + 1 = 2\nĐáp số: 2.', 'NEEDS_REVIEW'),
+    ('Tính 3 + 5.', 'Đáp số: 2.', 'NEEDS_REVIEW'),
+    ('Tính 3 + 5.', 'Đáp số: 8.', 'CORRECT'),
+    ('Tính 3 + 5.', '1 + 1 = 2', 'NEEDS_REVIEW'),
+    ('Tính 3 + 5.', '1 + 1 = 2\nĐáp số: 8.', 'NEEDS_REVIEW'),
+    ('Tính 3 + 5.', 'Đáp số: 2 hoặc 2.', 'NEEDS_REVIEW'),
+    ('Tính 3 + 5.', 'Đáp số: 7 + 3 = 10.', 'NEEDS_REVIEW'),
+    ('Tính 3 + 5.', 'Đáp số: 4 + 4 = 8.', 'CORRECT'),
+    ('Tính 3 + 5.', '3 + 3 = 6\n6 + 2 = 8\nĐáp số: 8.', 'CORRECT'),
+    ('Tính 1/2 + 1/4.', '1/2 + 1/4 = 3/4\nĐáp số: 2/3.', 'NEEDS_REVIEW'),
+    ('Tính 1/2 + 1/4.', '1/2 + 1/4 = 3/4\nĐáp số: 0,75.', 'CORRECT'),
+    ('Tính tổng của 1,2 và 2,3.', '1,2 + 2,3 = 3,5\nĐáp số: 3,6.', 'NEEDS_REVIEW'),
+    ('Lớp có 40 học sinh, trong đó có 25 nữ. Hỏi nữ chiếm bao nhiêu phần trăm cả lớp?',
+     '25 : 40 = 0,625\n0,625 = 62,5%\nĐáp số: 0,6.', 'NEEDS_REVIEW'),
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút)\nĐáp số: 10 quả.', 'NEEDS_REVIEW'),
+    ('Có 5 nhóm, mỗi nhóm 2 bút. Hỏi có bao nhiêu bút?', '5 × 2 = 10 (bút)\nĐáp số: 10 cái bút.', 'CORRECT'),
+    ('Có 5 hộp, mỗi hộp 2 bút đỏ và 1 bút xanh. Hỏi có bao nhiêu bút đỏ?',
+     '5 × 2 = 10 (bút đỏ)\n5 × 1 = 5 (bút xanh)\n10 + 5 = 15 (bút)\nĐáp số: 10 bút đỏ.', 'CORRECT'),
+    ('Lớp có 40 học sinh và 25 học sinh nữ. Hỏi nữ chiếm bao nhiêu phần trăm cả lớp?',
+     '25 : 40 = 0,625\n0,625 = 62,5%\nĐáp số: Nữ chiếm 60% số học sinh.', 'NEEDS_REVIEW'),
+    ('Lớp có 40 học sinh và 25 học sinh nữ. Hỏi nữ chiếm bao nhiêu phần trăm cả lớp?',
+     '25 : 40 = 0,625\n0,625 = 62,5%\nĐáp số: Nữ chiếm 62,5% số học sinh.', 'CORRECT'),
+    ('Lớp có 40 học sinh và 25 học sinh nữ. Hỏi nữ chiếm bao nhiêu phần trăm cả lớp?',
+     '25 : 40 = 0,625\n0,625 = 62,5%\nĐáp số: Nữ chiếm 60 phần trăm số học sinh.', 'NEEDS_REVIEW'),
+    ('Lớp có 40 học sinh và 25 học sinh nữ. Tính tỉ số phần trăm của số học sinh nữ so với cả lớp.',
+     '25 : 40 = 0,625\n0,625 = 62,5%\nĐáp số: Nữ chiếm 60% số học sinh.', 'NEEDS_REVIEW'),
+])
+async def test_source_math_and_counted_object_outweigh_an_agreeing_reviewer(monkeypatch, problem, work, expected):
+    source = request(problemText=problem, workText=work)
+    cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert (result.status, result.complete) == (expected, True if expected == 'CORRECT' else None)
+    assert [row.sourceText for row in result.rows] == work.splitlines()

@@ -374,3 +374,44 @@ test('Quiz library distinguishes pending, running and completed server states', 
   await noOverflow(page);
   await capture(page, info, 'quiz-library-completed');
 });
+
+test('Quiz tabs keep their scroll position while the results become shorter and still play the effect', async ({ page, app, isMobile }, info) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 670 } : { width: 1366, height: 660 });
+  const fixture = await challenges(page, app);
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/student/quizzes?**', async route => {
+    const group = new URL(route.request().url()).searchParams.get('group');
+    if (group === 'IN_PROGRESS') await delayed;
+    const items = group === 'COMPLETED' ? Array.from({ length: 5 }, (_, index) => ({
+      ...fixture.getQuiz(), quizId: `completed-${index}`, status: 'COMPLETED',
+    })) : [];
+    await route.fulfill({ json: { items, page: 0, totalPages: items.length ? 1 : 0, totalElements: items.length } });
+  });
+  await page.goto(`${sites.portal.origin}/study/quiz`);
+  await expect.poll(() => page.evaluate(() => Boolean(window.SakugaFX))).toBe(true);
+  await page.evaluate(() => {
+    const ticks = window.SakugaFX.ticks;
+    window.quizTabEffects = 0;
+    window.SakugaFX.ticks = (...args) => { window.quizTabEffects++; return ticks(...args); };
+  });
+  await page.getByRole('button', { name: 'Đã xong', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Cộng các phân số.*Đã hoàn thành/ }).first()).toBeVisible();
+  const viewport = page.getByTestId('student-page-scroll');
+  await viewport.evaluate(node => { node.scrollTop = 85; });
+  const position = () => viewport.evaluate(node => node.scrollTop);
+  const before = await position();
+  expect(before).toBeGreaterThan(0);
+  const tab = page.getByRole('button', { name: 'Đang làm', exact: true });
+  const top = (await tab.boundingBox()).y;
+  await tab.click();
+  await expect(page.getByRole('progressbar', { name: 'Đang tải câu đố' })).toBeVisible();
+  expect(await position()).toBe(before);
+  expect(Math.abs((await tab.boundingBox()).y - top)).toBeLessThan(1);
+  expect(await page.evaluate(() => window.quizTabEffects)).toBe(2);
+  release();
+  await expect(page.getByRole('heading', { name: 'Không có câu đang làm dở' })).toBeVisible();
+  expect(await position()).toBe(before);
+  expect(Math.abs((await tab.boundingBox()).y - top)).toBeLessThan(1);
+  await capture(page, info, 'cau-do-tab-giu-vi-tri');
+});

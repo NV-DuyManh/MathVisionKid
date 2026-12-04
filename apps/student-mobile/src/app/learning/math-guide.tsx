@@ -16,7 +16,7 @@ import { COLORS, FONTS, SHADOWS } from '../../constants/theme';
 import { ImageDraft, recognitionDraftStore } from '../../features/recognition/state/recognitionDraftStore';
 import { imageDraftPersistence } from '../../features/recognition/state/imageDraftPersistence';
 import { RecognitionProgress } from '../../features/recognition/components/RecognitionProgress';
-import { divisionText, savedDivision, CompletedLessonStep, LessonResponse, NotebookLine, NotebookRead, TutorService, trimWorkReviewLine, workReviewLines } from '../../features/tutoring/api/TutorService';
+import { divisionText, savedDivision, CompletedLessonStep, LessonResponse, NotebookLine, NotebookRead, TutorService, trimWorkReviewLine, workReviewLines, unreadReviewProblem, unreadReviewWorkLines } from '../../features/tutoring/api/TutorService';
 import { DivisionReview } from '../../features/tutoring/DivisionReview';
 import { AuthContext } from '../../context/AuthContext';
 import { saveLesson } from '../../features/tutoring/learningHistory';
@@ -53,8 +53,10 @@ import { quizWait } from '../../features/quiz/quizApi';
 import { submissionId } from '../../features/quiz/quizInput';
 import { mathGuideScope, readMathGuideCheckpoint, saveMathGuideCheckpoint, type MathGuideCheckpoint } from '../../features/tutoring/mathGuideCheckpoint';
 import { getCurriculumProblem } from '../../data/primaryMathCurriculum';
-import { getPrimaryMathExample, type PrimaryMathExample } from '../../data/primaryMathExampleSteps';
-import { DeviceNarration } from '../../features/tutoring/DeviceNarration';
+import { exampleNarrationParagraphs, getPrimaryMathExample, type ExampleNarrationPart, type PrimaryMathExample } from '../../data/primaryMathExampleSteps';
+import { LessonNarration } from '../../features/tutoring/LessonNarration';
+import { downloadExampleNarration } from '../../features/tutoring/narrationApi';
+import type { NarrationVoice } from '../../features/tutoring/narrationVoices';
 
 const MASCOT = require('../../../assets/illustrations/robot-mascot.png');
 
@@ -102,23 +104,35 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
   const { width, fontScale } = useWindowDimensions();
   const spacious = width >= 1100 && fontScale <= 1.3;
   const desktop = spacious && isWideDesktopStudentWeb(width);
-  const [index, setIndex] = useState(0);
+  const [position, setPosition] = useState({ index: 0, restarted: false });
+  const { index, restarted } = position;
   const [selection, setSelection] = useState<string>();
-  const [tool, setTool] = useState<'audio' | 'ask' | 'menu'>();
+  const [tool, setTool] = useState<'audio' | 'ask' | 'hint' | 'menu'>();
+  const [questionDraft, setQuestionDraft] = useState('');
   const heading = useRef<ViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const step = example.steps[index];
   const correct = step && selection === step.correct;
   const completed = !step;
   const title = step?.title ?? 'Bài giải';
+  const narrationPart: ExampleNarrationPart = completed ? 'solution'
+    : index === 0 ? (correct ? 'step-1-checked' : 'step-1') : (correct ? 'step-2-checked' : 'step-2');
+  const { lessonId, level } = example;
+  const narrationId = `example:${lessonId}:${level}:${narrationPart}`;
+  const loadAudio = useCallback((voice: NarrationVoice, signal: AbortSignal) =>
+    downloadExampleNarration(lessonId, level, narrationPart, voice, signal), [lessonId, level, narrationPart]);
   useEffect(() => {
-    scroll.current?.scrollTo({ y: 0, animated: false });
-    heading.current?.focus();
-  }, [index]);
-  const move = (next: number) => {
+    const frame = requestAnimationFrame(() => {
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      heading.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [position]);
+  const move = (next: number, restarted = false) => {
     setSelection(undefined);
     setTool(undefined);
-    setIndex(next);
+    setQuestionDraft('');
+    setPosition({ index: next, restarted });
   };
   const returnToLesson = () => router.replace({ pathname: '/(tabs)/lessons', params: { lesson: example.lessonId } });
   const dockId = useId();
@@ -145,6 +159,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
             </View>
           </View>
           {index > 0 && <AppButton title="Bước trước" variant="ghost" onPress={() => move(index - 1)} />}
+          {restarted && selection === undefined && <Text accessibilityLiveRegion="polite" style={styles.body}>Đã bắt đầu lại ví dụ.</Text>}
           <View style={styles.card} testID={step ? 'prepared-example-step' : 'prepared-example-solution'}>
             {step && <Text style={styles.eyebrow}>{index === 0 ? 'HIỂU ĐỀ' : 'CÙNG GIẢI'} · BƯỚC {index + 1} / {example.steps.length}</Text>}
             <View style={styles.stepPrompt}>
@@ -164,7 +179,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
                 <AppButton title={index === example.steps.length - 1 ? 'Xem bài giải' : 'Bước tiếp theo'} onPress={() => move(index + 1)} />
               </> : <>
                 {selection !== undefined && <Text accessibilityLiveRegion="polite" style={styles.body}>Chưa đúng. Em thử lại hoặc xem gợi ý nhé.</Text>}
-                <AppButton title="Gợi ý cách làm bước này" variant="secondary" onPress={() => setTool('ask')} />
+                <AppButton title="Gợi ý cách làm bước này" variant="secondary" onPress={() => setTool('hint')} />
               </>}
             </> : <>
               <MathText style={styles.body}>{example.solution}</MathText>
@@ -176,7 +191,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
         <LessonDockPlacement columns={desktop}>
         <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools" nativeID={dockId}>
           <View style={styles.tools}>
-            {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'help-circle-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const)
+            {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'mic-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const)
               .map(([value, icon, label]) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={label}
                 style={styles.tool} onPress={() => setTool(value)}>
                 <Ionicons name={icon} size={22} color={COLORS.primaryDark} accessible={false} />
@@ -187,11 +202,15 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
         </LessonDockPlacement>
       </View>
     </View>
-    {tool && <LessonSheet compact title={{ audio: 'Nghe giảng', ask: 'Gợi ý cách làm', menu: 'Em cần gì thêm?' }[tool]} onClose={() => setTool(undefined)}>
-      {tool === 'audio' && <DeviceNarration paragraphs={completed ? [example.solution] : [step.question, correct ? step.feedback : step.hint]} />}
-      {tool === 'ask' && <MathText style={styles.body}>{step ? (correct ? step.feedback : step.hint) : example.solution}</MathText>}
+    {tool && <LessonSheet compact={tool !== 'ask'} title={{ audio: 'Nghe giảng', ask: 'Hỏi bài', hint: 'Gợi ý cách làm', menu: 'Em cần gì thêm?' }[tool]} onClose={() => setTool(undefined)}>
+      {tool === 'audio' && <LessonNarration scope={narrationId} source={{ sessionId: narrationId, revision: 0 }}
+        paragraphs={exampleNarrationParagraphs(example, narrationPart)} audioLoader={loadAudio} />}
+      {tool === 'ask' && <LessonQuestion scope={narrationId} initialQuestion={questionDraft} onDraftChange={setQuestionDraft}
+        onReturn={() => setTool(undefined)} askExample={(question, signal) =>
+          TutorService.askExample({ lessonId, level, part: narrationPart, question }, signal)} />}
+      {tool === 'hint' && step && <MathText style={styles.body}>{step.hint}</MathText>}
       {tool === 'menu' && <>
-        <AppButton title="Học lại ví dụ" onPress={() => move(0)} />
+        <AppButton title="Học lại ví dụ" onPress={() => move(0, true)} />
         <AppButton title="Về bài học" variant="secondary" onPress={returnToLesson} />
       </>}
     </LessonSheet>}
@@ -462,6 +481,10 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const calculationPosition = useRef(0);
   const lessonPosition = useRef(0);
   const invalidPhoto = reading && ['MULTIPLE', 'UNREADABLE'].includes(reading.kind);
+  const unreadablePhotoTitle = reading?.needsCrop ? 'Ảnh cần chọn vùng nhỏ hơn'
+    : reading?.kind === 'MULTIPLE' ? 'Ảnh có nhiều bài toán' : 'Chưa đọc được đề từ ảnh này';
+  const unreadablePhotoMessage = reading?.needsCrop ? 'Em chọn từng bài để mình đọc đủ đề và hình vẽ.'
+    : 'Em chọn ảnh có trọn đề bài hoặc nhập đề bằng chữ nhé.';
   const preparationWork = workConfirmed && !work.includes('[?]') ? work : '';
   useEffect(() => {
     if (!owner || restoring || lesson || initialStart || editing || busy || invalidPhoto || work || worksheet || needsSourceClarification || (sourceNeedsReview && !problemConfirmed) || problem.trim().length < 3 || problem.includes('[?]')) return;
@@ -860,7 +883,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }));
   };
   const onHasSolution = () => {
-    if (busy || expired || restoring || problem.includes('[?]') || work.includes('[?]') || sourceClarification(problem)) return;
+    if (busy || expired || restoring || unreadReviewProblem(problem) || unreadReviewWorkLines(work).length || sourceClarification(problem)) return;
     if (work && work.trim()) {
       setWorkReviewCheckpoint(null);
       setAutoStartReview(true);
@@ -938,6 +961,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   // The pupil has explicitly checked these readable symbols; keep the original OCR flags in workLines.
   const evidenceLines = workConfirmed && !work.includes('[?]') ? boundLines.map(line => ({ ...line, uncertain: false })) : boundLines;
   const workReviewMode = !!work && !division && !lesson;
+  const showWorkReviewPreparation = workReviewMode && !!problem && !editing && !reviewFocused && !invalidPhoto;
 
   const openHint = () => {
     if (hintCount) { setHintOpen(true); return; }
@@ -1029,6 +1053,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const WorkColumn = problemColumns ? View : React.Fragment;
   const revealAnswerInput = problemColumns ? undefined : () => scroll.current?.scrollToEnd({ animated: true });
   const raisedReading = desktop && photoWorkspace && preparing === 'read';
+  const reviewBackAction = reviewFocused && !lesson ? {
+    accessibilityLabel: 'Xem lại đề và bài làm', onPress: () => setReviewFocused(false),
+  } : undefined;
+  const nativeWorkReviewBack = !web && reviewBackAction ? <Pressable accessibilityRole="button"
+    accessibilityLabel={reviewBackAction.accessibilityLabel} style={styles.reviewBack} onPress={reviewBackAction.onPress}>
+    <Ionicons name="chevron-back" size={18} color={COLORS.primaryDark} accessible={false} /><Text style={styles.link}>Xem lại đề và bài làm</Text>
+  </Pressable> : null;
   if (preparing) return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.preparing, photoWorkspace && styles.workspaceInsets, raisedReading && styles.desktopReading]}
       testID={preparing === 'read' ? 'lesson-reading-screen' : 'lesson-preparation-screen'} accessibilityLiveRegion="polite">
@@ -1065,10 +1096,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   </SafeAreaView>;
 
   return <SafeAreaView style={[styles.screen, photoWorkspace && styles.workspaceInsets]} edges={['top', 'bottom']}>
-    <View style={[styles.header, spacious && styles.headerWide, photoWorkspace && styles.workspaceHeader]}><AppHeader title={reviewFocused ? 'Bài làm của em' : lesson ? 'Bài học' : division ? 'Kiểm tra phép chia' : work ? 'Cùng xem bài làm' : 'Cùng em tìm cách giải'} showBack inWebWorkspace={photoWorkspace}
+    <View style={[styles.header, spacious && styles.headerWide, photoWorkspace && styles.workspaceHeader]}><AppHeader title={reviewFocused ? 'Bài làm của em' : lesson ? 'Bài học' : division ? 'Kiểm tra phép chia' : work ? 'Cùng xem bài làm' : 'Cùng em tìm cách giải'} showBack={!nativeWorkReviewBack} inWebWorkspace={photoWorkspace}
+      backAction={web ? reviewBackAction : undefined}
       backFallback={Platform.OS === 'web' && supplied ? '/(tabs)/lessons' : undefined}
       rightIcon={useTopbarCalculator ? undefined : 'calculator-outline'}
-      rightAccessibilityLabel="Mở máy tính bỏ túi" onRightPress={() => setCalculatorOpen(true)} /></View>
+      rightAccessibilityLabel="Mở máy tính bỏ túi" onRightPress={() => setCalculatorOpen(true)} />
+    </View>
     {!useTopbarCalculator && <PocketCalculator visible={calculatorOpen} onClose={() => setCalculatorOpen(false)} />}
     <View style={[styles.learningBody, spacious && styles.learningBodyWide, photoWorkspace && styles.workspaceBody]}>
     {desktop && !problemColumns && sourcePhotos ? <ScrollView testID="guide-source-panel" style={styles.desktopSource}
@@ -1093,9 +1126,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         <WorkColumn {...(problemColumns ? { testID: 'lesson-working-area', style: [...guideContentStyle, styles.desktopWorkColumn] } : {})}>
         {inlineReference && problemReference}
         {restoring?<Text accessibilityLiveRegion="polite" style={styles.caption}>Đang kiểm tra bài đang học…</Text>:progressNotice?<Text accessibilityLiveRegion="polite" style={styles.caption}>{progressNotice}</Text>:null}
-        {reviewFocused && !lesson ? <Pressable accessibilityRole="button" accessibilityLabel="Xem lại đề và bài làm" style={styles.reviewBack} onPress={() => setReviewFocused(false)}>
-          <Ionicons name="chevron-back" size={18} color={COLORS.primaryDark} /><Text style={styles.link}>Xem lại đề và bài làm</Text></Pressable> : null}
-        {!lesson && !reviewFocused && !reviewStarted ? <LinearGradient colors={['#EEE7FF', '#F5F0FF']} style={[styles.hero, desktop && styles.desktopHero]}>
+        {nativeWorkReviewBack}
+        {!lesson && !reviewFocused && !reviewStarted && !(web && problem && work && !division) ? <LinearGradient colors={['#EEE7FF', '#F5F0FF']} style={[styles.hero, desktop && styles.desktopHero]}>
           <View style={styles.flex}><Text style={styles.eyebrow}>HỌC CÙNG MATHVISIONKID</Text>
             <Text style={styles.title}>{division ? 'Cùng kiểm tra phép chia' : !problem && work ? 'Thêm đề, hiểu trọn bài' : work ? 'Cùng nhìn lại bài em làm' : 'Hiểu cách làm, tự tìm lời giải'}</Text>
             <Text style={styles.body}>{division ? 'Đối chiếu với ảnh → kiểm tra → tự sửa chỗ chưa đúng.' : !problem && work ? 'Mình giữ bài em đã viết. Có đề gốc, mình mới đối chiếu được cách làm.' : work ? 'Đọc đúng đề và bài làm → nhận xét từng dòng → em tự sửa và kiểm tra lại.' : 'Hiểu đề → chọn cách làm → tự tính → kiểm tra lại.'}</Text></View>
@@ -1122,19 +1154,18 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
             scroll.current?.scrollTo({ y: 0, animated: false });
           }}/>
         </View> : invalidPhoto ? web ? !editing && !error && <RecoveryNotice dialog
-          title={reading?.needsCrop ? 'Ảnh cần chọn vùng nhỏ hơn' : reading?.kind === 'MULTIPLE' ? 'Ảnh có nhiều bài toán' : 'Ảnh chưa đủ rõ'}
-          message={reading?.needsCrop ? 'Em chọn từng bài để mình đọc đủ đề và hình vẽ.' : 'Em chọn trọn một bài, gồm lời văn, số và hình vẽ nếu có.'}
+          title={unreadablePhotoTitle} message={unreadablePhotoMessage}
           actions={[
             { label: 'Chọn lại vùng bài toán', onPress: () => router.dismissTo('/crop' as any) },
             { label: 'Nhập đề bằng chữ', onPress: () => edit('problem') },
           ]} /> : <View style={styles.card}>
-          <Text style={styles.heading}>{reading?.needsCrop ? 'Chọn một vùng nhỏ hơn nhé' : reading?.kind === 'MULTIPLE' ? 'Mỗi lần một bài nhé' : 'Mình chưa đọc rõ bài toán'}</Text>
-          <Text style={styles.body}>{reading?.needsCrop ? 'Ảnh có nhiều nội dung. Em chia thành từng phần để mình đọc đủ, rồi cùng xem từng bài nhé.' : 'Em chọn trọn một bài, gồm lời văn, số và hình vẽ nếu có.'}</Text>
+          <Text accessibilityRole="header" style={styles.heading}>{unreadablePhotoTitle}</Text>
+          <Text style={styles.body}>{unreadablePhotoMessage}</Text>
           <AppButton title="Chọn lại vùng bài toán" onPress={() => router.push('/crop' as any)} />
-          <Pressable style={styles.linkButton} accessibilityRole="button" onPress={() => edit('problem')}><Text style={styles.link}>Em muốn nhập đề bằng chữ</Text></Pressable>
+          <Pressable style={styles.linkButton} accessibilityRole="button" accessibilityLabel="Nhập đề bằng chữ" onPress={() => edit('problem')}><Text style={styles.link}>Nhập đề bằng chữ</Text></Pressable>
         </View> : null}
 
-        {!desktop ? sourcePhotos : null}
+        {!desktop && !(web && showWorkReviewPreparation) ? sourcePhotos : null}
 
         {division && !editing && !lesson ? <DivisionReview division={division} imageUri={workImage || imageUri}
           uncertain={divisionLine?.uncertain ?? false} onChange={value => {
@@ -1167,11 +1198,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           }} />
         </View> : null}
 
-        {workReviewMode && problem && !editing && !reviewFocused && !invalidPhoto ? <WorkReviewPreparation
+        {showWorkReviewPreparation ? <WorkReviewPreparation
           problem={problem} work={work} problemImage={problemImage} workImage={workImage} photoCurrent={workImageCurrent}
           desktopWeb={isDesktopStudentWeb(width)}
           showPhoto={!desktop || !sourcePhotos}
           problemNeedsReview={sourceNeedsReview && !problemConfirmed}
+          workReviewLineNumbers={!workConfirmed ? boundLines.flatMap((line, index) => line.uncertain ? [index + 1] : []) : []}
           confirmLabel="Bài đã làm" disabled={!!busy || expired || restoring || !!sourceIssue}
           onEdit={edit} onConfirm={onHasSolution} /> : null}
 
@@ -1245,8 +1277,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         </View> : null}
 
         {problem && work && !editing && !division && !invalidPhoto && !lesson && reviewStarted ? <View style={!reviewFocused ? styles.hidden : undefined}><StudentWorkReview
-          problemText={problem} workText={work} imageUri={workImage} photoCurrent={workImageCurrent} lines={evidenceLines}
-          enabled={problemConfirmed && workConfirmed && !problem.includes('[?]') && !work.includes('[?]')}
+          problemText={problem} workText={work} imageUri={workImage} problemImageUri={problemImage} photoCurrent={workImageCurrent} lines={evidenceLines}
+          enabled={problemConfirmed && workConfirmed && !unreadReviewProblem(problem) && !unreadReviewWorkLines(work).length}
           autoStart={autoStartReview} desktop={desktop}
           checkpoint={workReviewCheckpoint} onCheckpoint={checkpointScope ? setWorkReviewCheckpoint : undefined}
           disabled={!!busy || expired} onCaptureWork={() => capture('ADD_WORK')}
@@ -1554,7 +1586,7 @@ const styles = StyleSheet.create({
   caption: { fontSize: 12, color: COLORS.textSecondary, fontFamily: FONTS.bold },
   link: { fontSize: 15, lineHeight: 22, color: COLORS.primaryDark, fontFamily: FONTS.bold },
   linkButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8 },
-  input: { minHeight: 130, borderRadius: 16, padding: 16, backgroundColor: '#F8F5FF', borderWidth: 1, borderColor: '#D7CDF2', fontFamily: FONTS.regular, fontSize: 16, color: COLORS.textPrimary, textAlignVertical: 'top' },
+  input: { minHeight: 130, borderRadius: 16, padding: 16, backgroundColor: '#F8F5FF', borderWidth: 1, borderColor: '#D7CDF2', fontFamily: FONTS.regular, fontSize: 16, lineHeight: 23, color: COLORS.textPrimary, textAlignVertical: 'top' },
   workCard: { backgroundColor: '#F0EBFC', padding: 16, borderRadius: 18, gap: 10 },
   confirm: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 }, progressCount: { color: '#9D8EB4', fontFamily: FONTS.bold, fontSize: 13 },
