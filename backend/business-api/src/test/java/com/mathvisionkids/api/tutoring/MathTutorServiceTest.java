@@ -141,6 +141,29 @@ class MathTutorServiceTest {
         assertThrows(ApiException.class,()->service.narration(new NarrationRequest("narration-session-12345",2,java.util.List.of("Em gộp hai nhóm."),null),"pupil-a"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"vi-VN-NamMinhNeural", "vi-VN-HoaiMyNeural"})
+    void exampleNarrationUsesOnlyTheCatalogScriptAndAuthenticatedOwner(String voice) {
+        byte[] wav = new byte[50];
+        System.arraycopy("RIFF0000WAVE".getBytes(StandardCharsets.US_ASCII), 0, wav, 0, 12);
+        server.expect(requestTo(URL + "/internal/v1/tutor/quiz/narration"))
+                .andExpect(header("X-Internal-API-Key", "test-only-internal-key"))
+                .andExpect(jsonPath("$.owner").value("real-pupil"))
+                .andExpect(jsonPath("$.voice").value(voice))
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString("Đặt 48 ra ngoài ngoặc")))
+                .andRespond(withSuccess(wav, MediaType.parseMediaType("audio/wav")));
+        var request = new ExampleNarrationRequest("grade-5-review-natural", "easy", "step-1", voice);
+        assertArrayEquals(wav, service.exampleNarration(request, "real-pupil"));
+        server.verify();
+    }
+
+    @Test void exampleNarrationRejectsAnUnknownExampleWithoutCallingSpeech() {
+        var request = new ExampleNarrationRequest("grade-5-missing", "easy", "step-1", "vi-VN-NamMinhNeural");
+        var error = assertThrows(ApiException.class, () -> service.exampleNarration(request, "real-pupil"));
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatus());
+        server.verify();
+    }
+
     @Test void narrationPreservesRetryableCapacityStatus() {
         server.expect(requestTo(URL+"/internal/v1/tutor/lesson/narration"))
                 .andExpect(jsonPath("$.owner").value("pupil-a"))

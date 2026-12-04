@@ -19,6 +19,7 @@ import { useStudentProfile } from '../student-profile/useStudentProfile';
 import { getCurriculumProblem } from '../../data/primaryMathCurriculum';
 import { getPrimaryMathExample } from '../../data/primaryMathExampleSteps';
 import { loadLessons } from '../tutoring/learningHistory';
+import { readLessonStorage, writeLessonStorage } from '../tutoring/lessonStorage';
 import { CorrectAnswerFeedback } from '../tutoring/CorrectAnswerFeedback';
 
 import { PRIMARY_CATALOG_ARTWORK } from './primaryCatalogArtwork';
@@ -35,7 +36,7 @@ export function PrimaryLessonsWeb() {
   const query = typeof q === 'string' ? q : '';
   const requestedLesson = typeof lesson === 'string' ? lesson : '';
 
-  return <ScrollView testID="student-page-scroll" style={compact ? styles.compactBackground : styles.desktopBackground}
+  return <ScrollView testID="student-page-scroll" keyboardShouldPersistTaps="handled" style={compact ? styles.compactBackground : styles.desktopBackground}
     contentContainerStyle={[styles.screen, compact ? styles.compactContent : styles.desktopContent]}>
     {compact && <StudentPageHeader compact title="Bài học" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}
     {owner && grade ? <LessonCatalog key={JSON.stringify([owner, grade, query, requestedLesson, section])}
@@ -55,11 +56,23 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
     lesson.practice.some(problem => problem.section === requestedSection))) ? requestedSection : '';
   const target = requestedLesson ? chapters.find(chapter => chapter.lessons.some(lesson => lesson.id === requestedLesson)) : undefined;
   const [query, setQuery] = useState(initialQuery);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [openedChapter, setOpenedChapter] = useState<string | null | undefined>(target?.id);
   const [openedLesson, setOpenedLesson] = useState(target ? requestedLesson : undefined);
+  const [completed, setCompleted] = useState<string[]>([]);
   const [saved, setSaved] = useState<Set<string>>();
   const [savedUnavailable, setSavedUnavailable] = useState(false);
+  const progressKey = `mathvision_practice_${Array.from(owner, character => character.codePointAt(0)!.toString(16)).join('_')}_${grade}`;
   const router = useRouter();
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void readLessonStorage(progressKey).then(raw => {
+      const entries: unknown = JSON.parse(raw ?? '[]');
+      if (active && Array.isArray(entries)) {
+        setCompleted(previous => [...new Set([...previous, ...entries.filter((entry): entry is string => typeof entry === 'string')])]);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [progressKey]));
   useFocusEffect(useCallback(() => {
     let active = true;
     setSavedUnavailable(false);
@@ -86,11 +99,25 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
   const quickPractice = visible.flatMap(group => group.lessons).find(lesson => lesson.practice.length)?.practice[0];
   const changeQuery = (value: string) => {
     setQuery(value);
-    setExpanded({});
+    setOpenedChapter(undefined);
     setOpenedLesson(undefined);
+  };
+  const markComplete = (id: string) => {
+    const next = [...new Set([...completed, id])];
+    setCompleted(next);
+    // Keep only completion markers. Answers stay in the open exercise.
+    void readLessonStorage(progressKey).then(raw => {
+      const stored: unknown = JSON.parse(raw ?? '[]');
+      const markers = Array.isArray(stored) ? stored.filter(entry => typeof entry === 'string') : [];
+      return writeLessonStorage(progressKey, JSON.stringify([...new Set([...markers, ...next])]));
+    }).catch(() => {});
   };
 
   return <>
+    <style>{`
+      [data-testid="catalog-lesson-search"] input:focus, [data-testid="catalog-practice-answer"]:focus { outline: none; }
+      [data-testid="catalog-lesson-search"]:focus-within, [data-testid="catalog-practice-answer"]:focus { border-color: ${COLORS.primaryDark}; }
+    `}</style>
     <LinearGradient colors={STUDENT_WEB.bannerGradient} start={{ x: 0, y: .3 }} end={{ x: 1, y: .8 }} style={styles.banner}>
       <Text accessibilityRole="header" style={styles.title}>Toán lớp {grade}</Text>
       <Text style={styles.bannerCopy}>{chapters.length} chương · {chapters.reduce((sum, chapter) => sum + chapter.lessons.length, 0)} bài học</Text>
@@ -98,10 +125,10 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
         .filter(lesson => lesson.practice.some(problem => saved.has(problem.id))).length} bài học có bài làm đã lưu</Text>}
       {savedUnavailable && <Text role="status" style={styles.bannerCopy}>Chưa tải được bài đã lưu. Em mở lại trang để thử nhé.</Text>}
     </LinearGradient>
-    <View style={styles.search}>
+    <View testID="catalog-lesson-search" style={styles.search}>
       <Ionicons name="search-outline" size={21} color={COLORS.primaryDark} accessible={false} />
       <TextInput accessibilityLabel="Tìm bài học trong lớp" placeholder="Tìm chương hoặc bài học…" placeholderTextColor={COLORS.textMuted}
-        maxLength={120} value={query} style={styles.input} onChangeText={changeQuery} />
+        maxLength={120} value={query} style={[styles.input, styles.searchInput]} onChangeText={changeQuery} />
       {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm bài học"
         style={styles.clear} onPress={() => changeQuery('')}>
         <Ionicons name="close" size={18} color={COLORS.primaryDark} accessible={false} />
@@ -114,12 +141,15 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
       pathname: '/learning/math-guide', params: { problemText: quickPractice.problemText },
     })} />}
     {visible.map(({ chapter, lessons }) => {
-      const isExpanded = expanded[chapter.id] ?? (Boolean(keyword || section) || target?.id === chapter.id);
+      const isExpanded = openedChapter === undefined ? Boolean(keyword || section) : openedChapter === chapter.id;
       const chapterContent = `content-${chapter.id}`;
       return <View key={chapter.id} style={styles.chapter}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Chương ${chapters.indexOf(chapter) + 1}: ${chapter.title}`}
           aria-expanded={isExpanded} aria-controls={isExpanded ? chapterContent : undefined}
-          onPress={() => setExpanded(previous => ({ ...previous, [chapter.id]: !isExpanded }))} style={styles.chapterButton}>
+          onPress={() => {
+            setOpenedChapter(isExpanded ? null : chapter.id);
+            setOpenedLesson(undefined);
+          }} style={styles.chapterButton}>
           <LessonPicture id={chapter.id} />
           <View style={styles.flex}>
             <Text style={styles.chapterTitle}>{chapters.indexOf(chapter) + 1}. {chapter.title}</Text>
@@ -130,15 +160,16 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
         {isExpanded && <View nativeID={chapterContent} style={styles.lessons}>
           {lessons.map(lesson => {
             const open = openedLesson === lesson.id;
+            const lessonNumber = chapter.lessons.indexOf(lesson) + 1;
             return <View key={lesson.id} style={styles.lesson}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Mở bài: ${lesson.title}`} aria-expanded={open}
                 aria-controls={open ? `content-${lesson.id}` : undefined} style={styles.lessonButton}
                 onPress={() => setOpenedLesson(open ? undefined : lesson.id)}>
                 <LessonPicture id={lesson.id} />
-                <Text style={[styles.lessonTitle, styles.flex]}>{chapter.lessons.indexOf(lesson) + 1}. {lesson.title}</Text>
+                <Text style={[styles.lessonTitle, styles.flex]}>{lessonNumber}. {lesson.title}</Text>
                 <Ionicons name={open ? 'chevron-up' : 'chevron-forward'} size={19} color={COLORS.primaryDark} accessible={false} />
               </Pressable>
-              {open && <LessonDetails key={lesson.id} lesson={lesson} saved={saved} />}
+              {open && <LessonDetails key={lesson.id} lesson={lesson} lessonNumber={lessonNumber} saved={saved} completed={completed} onComplete={markComplete} />}
             </View>;
           })}
         </View>}
@@ -152,95 +183,136 @@ function LessonPicture({ id }: { id: string }) {
   return <Image source={PRIMARY_CATALOG_ARTWORK[id]} style={styles.picture} resizeMode="cover" accessible={false} />;
 }
 
-function LessonDetails({ lesson, saved }: { lesson: PrimaryLesson; saved?: Set<string> }) {
-  const router = useRouter();
-  const [example, setExample] = useState<'easy' | 'advanced'>();
-  const [exampleHint, setExampleHint] = useState(false);
-  const answerKeys = PRIMARY_PRACTICE_ANSWERS[lesson.id];
-  return <View nativeID={`content-${lesson.id}`} style={styles.detail}>
-    <MathText style={styles.copy}>{lesson.explanation}</MathText>
-    <AreaDiagram lessonId={lesson.id} />
-    {(['easy', 'advanced'] as const).map((level, index) => {
-      const title = level === 'easy' ? 'Ví dụ dễ' : 'Ví dụ nâng cao';
-      const open = example === level;
-      const detailId = `example-${lesson.id}-${level}`;
-      const hintId = `${detailId}-hint`;
-      return <View key={level} style={styles.example}>
-        <Pressable accessibilityRole="button" accessibilityLabel={title} aria-expanded={open}
-          aria-controls={open ? detailId : undefined} style={styles.lessonButton}
-          onPress={() => { setExample(open ? undefined : level); setExampleHint(false); }}>
-          <Text style={[styles.lessonTitle, styles.flex]}>{title}</Text>
-          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={19} color={COLORS.primaryDark} accessible={false} />
-        </Pressable>
-        {open && <View nativeID={detailId} style={styles.detail}>
-          <MathText style={styles.copy}>{lesson.examples[index][0]}</MathText>
-          <Pressable accessibilityRole="button" aria-expanded={exampleHint}
-            aria-controls={exampleHint ? hintId : undefined} onPress={() => setExampleHint(value => !value)} style={styles.action}>
-            <Text style={styles.link}>{exampleHint ? 'Ẩn gợi ý cách giải' : 'Xem gợi ý cách giải'}</Text>
-          </Pressable>
-          {exampleHint && <View nativeID={hintId}><MathText style={styles.copy}>
-            {getPrimaryMathExample(lesson.id, level)?.steps[0].question ?? lesson.explanation}
-          </MathText></View>}
-          <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${title}`}
-            onPress={() => router.push({ pathname: '/learning/math-guide', params: { exampleId: lesson.id, exampleLevel: level } })} />
-        </View>}
-      </View>;
-    })}
-    <Text accessibilityRole="header" style={styles.lessonTitle}>Luyện tập ({lesson.practice.length + lesson.selfPractice.length} bài)</Text>
-    {lesson.practice.map((problem, index) => <View key={problem.id} style={styles.practice}>
-      <View style={styles.practiceHeading}>
-        <Image source={getLessonArtwork(problem.id).source} style={styles.image} resizeMode="contain" accessible={false} />
-        <Text accessibilityRole="header" style={[styles.lessonTitle, styles.flex]}>Bài {index + 1} · {problem.title}</Text>
-      </View>
-      {saved?.has(problem.id) && <Text style={styles.copy}>Đã lưu bài làm</Text>}
-      <MathText style={styles.copy}>{problem.problemText}</MathText>
-      <PracticeResponse title={`Bài ${index + 1}`} question={problem.problemText}
-        answerKey={answerKeys?.[index] ?? ''} hint={problem.guidance} />
-      <View style={styles.actions}>
-        <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${problem.title}`}
-          onPress={() => router.push({ pathname: '/learning/math-guide', params: { problemText: problem.problemText } })} />
-        <AppButton title="Chụp bài làm của em" variant="secondary" accessibilityLabel={`Chụp bài làm: ${problem.title}`} onPress={() => {
-          recognitionDraftStore.clearDraft();
-          logFlowDomain('ACQUIRE', 'MATH_TUTOR');
-          router.push({ pathname: '/camera', params: { mode: 'MATH_TUTOR', problemText: problem.problemText } });
-        }} />
-      </View>
-    </View>)}
-    {lesson.selfPractice.map(([question], index) => {
-      const position = lesson.practice.length + index;
-      const title = `Bài ${position + 1}`;
-      return <View key={question} style={styles.practice}>
-        <Text accessibilityRole="header" style={styles.lessonTitle}>{title}</Text>
-        <MathText style={styles.copy}>{question}</MathText>
-        <PracticeResponse title={title} question={question} answerKey={answerKeys?.[position] ?? ''}
-          hint={practiceHint(lesson.id, position, lesson.explanation)} />
-      </View>;
-    })}
+function LessonSection({ id, title, open, onPress, children }: {
+  id: string; title: string; open: boolean; onPress: () => void; children: React.ReactNode;
+}) {
+  return <View>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} aria-expanded={open} aria-controls={id}
+      style={[styles.lessonButton, styles.sectionButton]} onPress={onPress}>
+      <Text style={[styles.lessonTitle, styles.flex]}>{title}</Text>
+      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={19} color={COLORS.primaryDark} aria-hidden />
+    </Pressable>
+    <View nativeID={id} style={open ? styles.sectionContent : undefined}>
+      {open ? children : null}
+    </View>
   </View>;
 }
 
-function PracticeResponse({ title, question, answerKey, hint }: { title: string; question: string; answerKey: string; hint: string }) {
+function LessonDetails({ lesson, lessonNumber, saved, completed, onComplete }: {
+  lesson: PrimaryLesson; lessonNumber: number; saved?: Set<string>; completed: string[]; onComplete: (id: string) => void;
+}) {
+  const router = useRouter();
+  const [openSection, setOpenSection] = useState<'examples' | 'practice'>();
+  const [openItem, setOpenItem] = useState<'easy' | 'advanced' | number>();
+  const [exampleHint, setExampleHint] = useState(false);
+  const answerKeys = PRIMARY_PRACTICE_ANSWERS[lesson.id];
+  const toggleSection = (section: 'examples' | 'practice') => {
+    setOpenSection(current => current === section ? undefined : section);
+    setOpenItem(undefined);
+    setExampleHint(false);
+  };
+  return <View nativeID={`content-${lesson.id}`} style={styles.detail}>
+    <MathText style={styles.copy}>{lesson.explanation}</MathText>
+    <AreaDiagram lessonId={lesson.id} />
+    <LessonSection id={`examples-${lesson.id}`} title={`${lessonNumber}.1 Ví dụ`} open={openSection === 'examples'} onPress={() => toggleSection('examples')}>
+      {(['easy', 'advanced'] as const).map((level, index) => {
+        const title = level === 'easy' ? 'Ví dụ dễ' : 'Ví dụ nâng cao';
+        const open = openItem === level;
+        const detailId = `example-${lesson.id}-${level}`;
+        const hintId = `${detailId}-hint`;
+        return <View key={level} style={styles.example}>
+          <Pressable accessibilityRole="button" accessibilityLabel={title} aria-expanded={open}
+            aria-controls={open ? detailId : undefined} style={[styles.lessonButton, styles.exampleButton]}
+            onPress={() => { setOpenItem(open ? undefined : level); setExampleHint(false); }}>
+            <Text style={[styles.lessonTitle, styles.flex]}>{title}</Text>
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={19} color={COLORS.primaryDark} accessible={false} />
+          </Pressable>
+          {open && <View nativeID={detailId} style={styles.detail}>
+            <MathText style={styles.copy}>{lesson.examples[index][0]}</MathText>
+            <Pressable accessibilityRole="button" aria-expanded={exampleHint}
+              aria-controls={exampleHint ? hintId : undefined} onPress={() => setExampleHint(value => !value)} style={styles.action}>
+              <Text style={styles.link}>{exampleHint ? 'Ẩn gợi ý cách giải' : 'Xem gợi ý cách giải'}</Text>
+            </Pressable>
+            {exampleHint && <View nativeID={hintId}><MathText style={styles.copy}>
+              {getPrimaryMathExample(lesson.id, level)?.steps[0].hint ?? lesson.explanation}
+            </MathText></View>}
+            <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${title}`}
+              onPress={() => router.push({ pathname: '/learning/math-guide', params: { exampleId: lesson.id, exampleLevel: level } })} />
+          </View>}
+        </View>;
+      })}
+    </LessonSection>
+    <LessonSection id={`practice-${lesson.id}`} title={`${lessonNumber}.2 Luyện tập (${lesson.practice.length + lesson.selfPractice.length} bài)`}
+      open={openSection === 'practice'} onPress={() => toggleSection('practice')}>
+      {[...lesson.practice.map(problem => ({ problem, question: problem.problemText })),
+        ...lesson.selfPractice.map(([question]) => ({ problem: undefined, question }))].map(({ problem, question }, position) => {
+        const title = `Bài ${position + 1}`;
+        const id = `${lesson.id}-practice-${position + 1}`;
+        const done = completed.includes(id);
+        const hasSaved = problem && saved?.has(problem.id);
+        const open = openItem === position;
+        const label = problem ? `${title} · ${problem.title}` : title;
+        return <View key={id} style={styles.practice}>
+          <Pressable accessibilityRole="button" accessibilityLabel={done ? `${label}, đã làm đúng` : label}
+            aria-describedby={hasSaved ? `${id}-saved` : undefined}
+            aria-expanded={open} aria-controls={open ? id : undefined} style={styles.lessonButton}
+            onPress={() => setOpenItem(open ? undefined : position)}>
+            {problem && <Image source={getLessonArtwork(problem.id).source} style={styles.image} resizeMode="contain" accessible={false} />}
+            <View style={styles.flex}>
+              <Text style={styles.lessonTitle}>{label}</Text>
+              {hasSaved && <Text nativeID={`${id}-saved`} style={styles.copy}>Đã lưu bài làm</Text>}
+            </View>
+            {done && <Ionicons name="checkmark-circle" size={23} color="#24794E" accessible={false} />}
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={19} color={COLORS.primaryDark} accessible={false} />
+          </Pressable>
+          {open && <View nativeID={id} style={styles.detail}>
+            <MathText style={styles.copy}>{question}</MathText>
+            <PracticeResponse title={title} question={question} answerKey={answerKeys?.[position] ?? ''}
+              hint={problem?.guidance ?? practiceHint(lesson.id, position, lesson.explanation)} completed={done}
+              onComplete={() => onComplete(id)} />
+            {problem && <View style={styles.actions}>
+              <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${problem.title}`}
+                onPress={() => router.push({ pathname: '/learning/math-guide', params: { problemText: problem.problemText } })} />
+              <AppButton title="Chụp bài làm của em" variant="secondary" accessibilityLabel={`Chụp bài làm: ${problem.title}`} onPress={() => {
+                recognitionDraftStore.clearDraft();
+                logFlowDomain('ACQUIRE', 'MATH_TUTOR');
+                router.push({ pathname: '/camera', params: { mode: 'MATH_TUTOR', problemText: problem.problemText } });
+              }} />
+            </View>}
+          </View>}
+        </View>;
+      })}
+    </LessonSection>
+  </View>;
+}
+
+function PracticeResponse({ title, question, answerKey, hint, completed, onComplete }: {
+  title: string; question: string; answerKey: string; hint: string; completed: boolean; onComplete: () => void;
+}) {
   const [answer, setAnswer] = useState('');
   const [result, setResult] = useState<'correct' | 'incorrect'>();
   const [hintVisible, setHintVisible] = useState(false);
   const responseId = useId();
   const correct = result === 'correct';
-  const disabled = !answer.trim() || correct;
+  const disabled = !answer.trim() || completed;
   const check = () => {
     if (disabled) return;
     const matches = checkPracticeAnswer(answer, answerKey, question);
     setResult(matches ? 'correct' : 'incorrect');
     setHintVisible(!matches);
+    if (matches) onComplete();
   };
+  if (completed) return correct ? <CorrectAnswerFeedback message="Em làm đúng rồi!" />
+    : <Text style={styles.completed}>Em đã làm đúng bài này.</Text>;
   return <View style={styles.practiceResponse}>
     <TextInput accessibilityLabel={`Đáp án: ${title}`} aria-invalid={result === 'incorrect'}
       aria-describedby={hintVisible ? responseId : undefined}
       placeholder="Nhập đáp án" placeholderTextColor={COLORS.textSecondary}
-      autoCapitalize="none" autoCorrect={false} maxLength={160} editable={!correct}
+      autoCapitalize="none" autoCorrect={false} maxLength={160} testID="catalog-practice-answer"
       style={[styles.input, styles.practiceInput]} value={answer}
       onChangeText={value => { setAnswer(value); setResult(undefined); }} onSubmitEditing={check} />
     <AppButton title="Kiểm tra đáp án" accessibilityLabel={`Kiểm tra đáp án: ${title}`} disabled={disabled} onPress={check} />
-    {correct ? <CorrectAnswerFeedback message="Em làm đúng rồi!" /> : hintVisible && <View
+    {hintVisible && <View
       accessibilityLiveRegion={result === 'incorrect' ? 'polite' : undefined} style={styles.practiceHint}>
       {result === 'incorrect' && <Text style={styles.lessonTitle}>Chưa đúng. Em thử lại nhé!</Text>}
       <Text style={styles.lessonTitle}>Gợi ý cách giải</Text>
@@ -280,6 +352,7 @@ const styles = StyleSheet.create({
   copy: { fontFamily: FONTS.regular, color: COLORS.textSecondary, fontSize: 16, lineHeight: 24 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', borderColor: '#DED1FF', borderWidth: 1, borderRadius: 16, paddingHorizontal: 14 },
   input: { flex: 1, minWidth: 0, minHeight: 48, color: COLORS.textPrimary, fontFamily: FONTS.regular, fontSize: 16 },
+  searchInput: { paddingHorizontal: 8 },
   clear: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   chapter: { backgroundColor: '#FFFFFF', borderColor: '#DED1FF', borderWidth: 1, borderRadius: 18 },
   chapterButton: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 12, minHeight: 70 },
@@ -292,9 +365,12 @@ const styles = StyleSheet.create({
   lessonButton: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, minHeight: 64 },
   lessonTitle: { fontFamily: FONTS.bold, color: COLORS.textPrimary, fontSize: 17 },
   detail: { padding: 14, paddingTop: 4, gap: 12 },
-  example: { padding: 12, gap: 6, borderRadius: 12, backgroundColor: '#FFFFFF' },
-  practice: { padding: 12, gap: 6, borderRadius: 12, backgroundColor: '#FFFFFF' },
-  practiceHeading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sectionButton: { minHeight: 52, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#EEE7FF' },
+  sectionContent: { gap: 8, marginTop: 8, marginLeft: 12 },
+  example: { borderRadius: 12, backgroundColor: '#FFFFFF' },
+  exampleButton: { minHeight: 48, paddingVertical: 8, paddingHorizontal: 14 },
+  practice: { borderRadius: 12, backgroundColor: '#FFFFFF' },
+  completed: { color: '#216B45', fontFamily: FONTS.bold, fontSize: 16 },
   practiceResponse: { gap: 8, marginVertical: 6 },
   practiceInput: { flex: 0, borderWidth: 1, borderColor: '#B6A6DD', borderRadius: 12, paddingHorizontal: 12 },
   practiceHint: { gap: 4, backgroundColor: '#F3EDFF', padding: 12, borderRadius: 12 },

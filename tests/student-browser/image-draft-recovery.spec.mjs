@@ -573,11 +573,15 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     return json({ kind: 'MIXED', problemText, needsProblem: false, problemNeedsReview: needsCorrection,
       lines: [{ text: work, uncertain: false, box: null }] });
   });
-  app.responses.set('POST /student/tutor/work-review', ({ body, json }) => json({ sourceId: body.sourceId,
+  const review = Promise.withResolvers();
+  app.responses.set('POST /student/tutor/work-review', async ({ body, json }) => {
+    await review.promise;
+    return json({ sourceId: body.sourceId,
     status: needsCorrection ? 'NEEDS_REVISION' : 'CORRECT', summary: 'Em đã trả lời câu hỏi.', praise: needsCorrection ? '' : 'Em đã đổi đơn vị đo chính xác và thực hiện các bước tính toán rất tốt.', nextAction: needsCorrection ? 'Em sửa phép trừ nhé.' : 'Em giữ cách làm này nhé.', alternative: '',
     complete: true, completionVersion: 2, missingParts: [], arithmeticVerified: !needsCorrection,
     rows: [{ lineIndex: 0, sourceText: work, status: needsCorrection ? 'FIX' : 'OK', errorKind: needsCorrection ? 'CALCULATION' : 'NONE', rowKind: 'CALCULATION', arithmeticCorrect: !needsCorrection,
-      feedback: 'Kiểm tra lại phép tính.', hints: [] }] }));
+      feedback: 'Kiểm tra lại phép tính.', hints: [] }] });
+  });
   app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
   app.responses.set('POST /student/quizzes/from-learning', ({ json }) => json({ offered: true,
     quiz: { quizId: 'work-review-practice', status: 'READY', topicCode: 'CHECKED_SOURCE_REVIEW' } }));
@@ -654,6 +658,29 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     }
   } else await expect(preparation.getByRole('img')).toHaveCount(1);
   await page.getByRole('button', { name: 'Bài đã làm', exact: true }).click();
+  const reviewBack = page.getByRole('button', { name: 'Xem lại đề và bài làm', exact: true });
+  const headerBack = page.getByRole('button', { name: 'Quay lại', exact: true });
+  try {
+    const pendingReview = page.getByTestId('student-work-review');
+    await expect(pendingReview.getByText('Kiểm tra phép tính', { exact: true }).first()).toBeVisible();
+    await expect(pendingReview.getByRole('button', { name: 'Dừng chờ, giữ bài làm' })).toBeVisible();
+    await expect(reviewBack).toBeVisible();
+    await expect(headerBack).toHaveCount(0);
+    if (!isMobile) {
+      const scene = pendingReview.getByTestId('recognition-progress-preview');
+      const panel = pendingReview.getByTestId('recognition-progress-details');
+      await expect(scene.getByRole('img', { name: 'Ảnh bài em đã làm' })).toBeVisible();
+      await expect(panel.locator('sakuga-progress')).toBeVisible();
+      const [left, right] = await Promise.all([scene.boundingBox(), panel.boundingBox()]);
+      expect(right.x).toBeGreaterThan(left.x + left.width);
+      expect(left.y).toBeCloseTo(right.y, 0);
+      await page.screenshot({ path: info.outputPath('work-review-progress.png') });
+    } else {
+      await expect(pendingReview.getByTestId('work-review-photo-frame')).toBeVisible();
+    }
+  } finally {
+    review.resolve();
+  }
   const result = page.getByText(needsCorrection ? 'Các phép tính em cần sửa' : 'Em làm đúng rồi!', { exact: true });
   await expect(result).toBeVisible();
   const photo = page.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame');
@@ -731,6 +758,10 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     await save.click();
     await expect(page.getByRole('button', { name: 'Đã lưu bài của em', exact: true })).toBeDisabled();
   }
+  await expect(headerBack).toHaveCount(0);
+  await reviewBack.click();
+  await expect(preparation).toBeVisible();
+  await expect(headerBack).toBeVisible();
 });
 
 test('A known submission resumes by GET after reload without uploading again', async ({ page, app }) => {

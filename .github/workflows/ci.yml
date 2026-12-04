@@ -107,6 +107,7 @@ jobs:
           EXPO_OFFLINE: '1'
         run: npx expo install --check
       - run: npm run typecheck --workspace=student-mobile
+      - run: node scripts/generate-example-narration.cjs --check
       - run: npm run test:contracts --workspace=student-mobile
       - run: npm test --workspace=student-mobile -- --runInBand
 

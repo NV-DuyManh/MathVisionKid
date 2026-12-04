@@ -703,9 +703,7 @@ function PrivacyEditor({ activeUri, draft, retrySubmissionId }: { activeUri: str
                       <TouchableOpacity style={styles.retryButton} accessibilityRole="button" accessibilityLabel="Thử tải lại ảnh" onPress={image.retry}>
                         <Text style={styles.retryButtonText}>Thử tải lại ảnh</Text>
                       </TouchableOpacity>
-                      {Platform.OS === 'web' ? <DraftImagePicker /> : <TouchableOpacity style={styles.retryButton} onPress={() => router.back()}>
-                        <Text style={styles.retryButtonText}>Quay lại chụp ảnh</Text>
-                      </TouchableOpacity>}
+                      {Platform.OS === 'web' && <DraftImagePicker />}
                     </View>
                   )}
 
@@ -799,14 +797,6 @@ function PrivacyEditor({ activeUri, draft, retrySubmissionId }: { activeUri: str
             disabled={!confirmed || !imageLoaded || imageLoadError || movingMaskId !== null || !containerSize.width || !containerSize.height}
             variant="primary"
           />
-          {Platform.OS !== 'web' ? <>
-            <View style={{ height: SIZES.small }} />
-            <AppButton
-              title="Chụp lại ảnh khác"
-              variant="secondary"
-              onPress={() => router.back()}
-            />
-          </> : null}
         </View>
         </View>
       </SafeAreaView>

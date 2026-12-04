@@ -1,6 +1,7 @@
 package com.mathvisionkids.api.tutoring;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathvisionkids.api.common.ApiException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +20,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static com.mathvisionkids.api.tutoring.MathTutorDtos.*;
 
@@ -262,12 +265,41 @@ public class MathTutorService {
     }
 
     public byte[] narration(NarrationRequest request, String owner) {
+        return requestNarration("/internal/v1/tutor/lesson/narration", Map.of(
+                "owner",owner,"sessionId",request.sessionId(),"revision",request.revision(),
+                "paragraphs",request.paragraphs(),"voice",request.voice(),"useFallback",request.useFallback()));
+    }
+
+    public byte[] exampleNarration(ExampleNarrationRequest request, String owner) {
+        String reference = request.lessonId() + ":" + request.level();
+        JsonNode script = ExampleNarrationCatalog.SCRIPTS.path(reference).path(request.part());
+        if (!script.isTextual()) throw new ApiException("EXAMPLE_NOT_FOUND", "Chưa tìm được lời giảng cho ví dụ này.", HttpStatus.NOT_FOUND);
+        // The internal speech renderer already deduplicates by owner, voice, content ID and text.
+        UUID contentId = UUID.nameUUIDFromBytes(("example:" + reference + ":" + request.part()).getBytes(StandardCharsets.UTF_8));
+        return requestNarration("/internal/v1/tutor/quiz/narration", Map.of(
+                "owner", owner, "quizId", contentId.toString(), "text", script.textValue(), "voice", request.voice()));
+    }
+
+    private static class ExampleNarrationCatalog {
+        private static final JsonNode SCRIPTS = load();
+
+        private static JsonNode load() {
+            // Generated from the prepared example scripts by scripts/generate-example-narration.cjs.
+            try (var input = MathTutorService.class.getResourceAsStream("/tutoring/prepared-example-narration.json")) {
+                if (input == null) throw new IOException("Prepared narration catalog is missing");
+                return new ObjectMapper().readTree(input);
+            } catch (IOException error) {
+                throw new java.io.UncheckedIOException(error);
+            }
+        }
+    }
+
+    private byte[] requestNarration(String path, Map<String, Object> payload) {
         if (baseUrl.isBlank() || internalKey==null || internalKey.isBlank()) throw unavailable();
         HttpHeaders headers=new HttpHeaders(); headers.setContentType(MediaType.APPLICATION_JSON);
         MediaType wav=MediaType.parseMediaType("audio/wav"); headers.setAccept(List.of(wav)); headers.set("X-Internal-API-Key",internalKey);
         try {
-            var response=http.postForEntity(baseUrl+"/internal/v1/tutor/lesson/narration", new HttpEntity<>(java.util.Map.of(
-                    "owner",owner,"sessionId",request.sessionId(),"revision",request.revision(),"paragraphs",request.paragraphs(),"voice",request.voice(),"useFallback",request.useFallback()),headers),byte[].class);
+            var response=http.postForEntity(baseUrl+path, new HttpEntity<>(payload,headers),byte[].class);
             byte[] bytes=response.getBody();
             if (bytes==null || bytes.length<=44 || bytes.length>8*1024*1024 || response.getHeaders().getContentType()==null
                     || !wav.isCompatibleWith(response.getHeaders().getContentType()) || bytes[0]!='R' || bytes[1]!='I' || bytes[2]!='F' || bytes[3]!='F'

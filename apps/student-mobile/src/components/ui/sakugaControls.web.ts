@@ -100,6 +100,34 @@ const sliderMovement = new WeakMap<HTMLInputElement, { x: number; speed: number 
 let lastTyped = -Infinity;
 let textMeasure: CanvasRenderingContext2D | null = null;
 
+function textareaCaret(input: HTMLTextAreaElement, style: CSSStyleDeclaration, caret: number, fontSize: number) {
+  // Match the browser's line wrapping before measuring the caret on the active line.
+  const mirror = document.createElement('div');
+  Object.assign(mirror.style, {
+    position: 'fixed', top: '0', left: '0', visibility: 'hidden', pointerEvents: 'none',
+    boxSizing: 'border-box', width: `${input.clientWidth}px`, padding: style.padding,
+    font: style.font, lineHeight: style.lineHeight, letterSpacing: style.letterSpacing,
+    wordSpacing: style.wordSpacing, tabSize: style.tabSize, textAlign: style.textAlign,
+    textIndent: style.textIndent, textTransform: style.textTransform, direction: style.direction,
+    whiteSpace: input.wrap === 'off' ? 'pre' : 'pre-wrap', overflowWrap: 'break-word',
+  });
+  const text = document.createTextNode(input.value + '\u200b');
+  mirror.append(text);
+  document.body.append(mirror);
+  const range = document.createRange();
+  range.setStart(text, caret);
+  range.collapse(true);
+  const caretBounds = range.getBoundingClientRect();
+  const mirrorBounds = mirror.getBoundingClientRect();
+  mirror.remove();
+  const scale = mirrorBounds.width / input.clientWidth || 1;
+  return {
+    x: (caretBounds.left - mirrorBounds.left) / scale + input.clientLeft - input.scrollLeft,
+    top: (caretBounds.top - mirrorBounds.top + caretBounds.height / 2) / scale - fontSize / 2
+      + input.clientTop - input.scrollTop,
+  };
+}
+
 export function playSakugaInput(target: EventTarget | null) {
   const fx = engine();
   if (!fx || !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
@@ -121,12 +149,29 @@ export function playSakugaInput(target: EventTarget | null) {
   textMeasure ??= document.createElement('canvas').getContext('2d');
   const style = getComputedStyle(target);
   const p = fx.at(target, 0, 0);
-  const padding = Number.parseFloat(style.paddingLeft) || 0;
+  const fontSize = Number.parseFloat(style.fontSize);
+  const caret = target.selectionEnd ?? target.value.length;
+  const zoom = target.currentCSSZoom || 1;
   if (textMeasure) textMeasure.font = style.font || style.fontSize + ' ' + style.fontFamily;
-  const line = target.value.slice(0, target.selectionEnd ?? target.value.length).split('\n').at(-1) ?? '';
-  const distance = (padding + (textMeasure?.measureText(line).width ?? 0) - target.scrollLeft) * (target.currentCSSZoom || 1);
+  let distance: number;
+  let textTop: number;
+  if (target instanceof HTMLTextAreaElement) {
+    const position = textareaCaret(target, style, caret, fontSize);
+    distance = position.x * zoom;
+    textTop = position.top * zoom;
+    if (textTop + fontSize * zoom <= 0 || textTop >= p.h) return;
+  } else {
+    const paddingLeft = Number.parseFloat(style.paddingLeft) || 0;
+    const paddingRight = Number.parseFloat(style.paddingRight) || 0;
+    const textWidth = textMeasure?.measureText(target.value).width ?? 0;
+    const available = Math.max(0, target.clientWidth - paddingLeft - paddingRight - textWidth);
+    const alignment = style.textAlign === 'center' ? available / 2 : style.textAlign === 'right' ? available : 0;
+    const typedWidth = textMeasure?.measureText(target.value.slice(0, caret)).width ?? 0;
+    distance = (target.clientLeft + paddingLeft + alignment + typedWidth - target.scrollLeft) * zoom;
+    textTop = (p.h - fontSize * zoom) / 2;
+  }
   const x = p.x + Math.min(p.w - 8, Math.max(8, distance));
-  const y = p.y - 10;
+  const y = p.y + textTop - 6 * zoom;
   fx.puff(x, y, { size: fx.rnd(3.5, 4.5), n: 2, spread: .55, vy: -18, vx: fx.rnd(-10, 10), life: .4 });
   if (Math.random() < .35) fx.shards(x, y, { n: 2, speed: 65, size: 2, life: .35, arc: 1.2, grav: 0 });
 }

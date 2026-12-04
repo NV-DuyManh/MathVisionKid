@@ -10,10 +10,13 @@ import { COLORS, FONTS, SHADOWS } from '../../constants/theme';
 import { NotebookLine, TutorService, WorkReview, trimWorkReviewLine, workReviewLines } from './api/TutorService';
 import { WorkPhotoEvidence } from './WorkPhotoEvidence';
 import { TaskProgress } from '../../components/ui/TaskProgress';
+import { RecognitionProgress } from '../recognition/components/RecognitionProgress';
 import { QuizAfterLearningButton } from '../quiz/QuizInvitation';
 import { analyzeRowPresentation, checkIncompleteWork, isWorkReviewIssue } from './workReviewAnalysis';
 import { CorrectAnswerFeedback } from './CorrectAnswerFeedback';
 import { WorkLineInput } from './WorkLineInput';
+
+const REVIEW_STEPS = ['Bài làm đã xác nhận', 'Kiểm tra phép tính', 'Mở nhận xét'];
 
 export type WorkReviewCheckpoint = {
   result: WorkReview | null;
@@ -172,6 +175,16 @@ function ReviewSession({
     });
     return () => { current = false; };
   }, [autoStart, sessionFocused, disabledNow, review]);
+
+  if (desktop && busy) return <View testID="student-work-review" accessibilityLiveRegion="polite">
+    <RecognitionProgress desktop inline
+      title="Mình đang kiểm tra bài của em"
+      description="Mình sẽ xem lại các phép tính em đã viết."
+      imageUri={photoCurrent ? imageUri : undefined}
+      imageLabel="Ảnh bài em đã làm"
+      steps={REVIEW_STEPS} activeStep={1}
+      onCancel={stop} cancelLabel="Dừng chờ, giữ bài làm" cancelHint="Bài làm của em vẫn được giữ." />
+  </View>;
 
   const selected = result?.rows.find(row => row.lineIndex === selectedLine);
   const editRows = result?.rows.filter(isWorkReviewIssue) ?? [];
@@ -414,7 +427,7 @@ function ReviewSession({
     {!result && !error && !busy ? <AppButton title="Nhận xét bài em làm" disabled={disabledNow} onPress={() => void review()} /> : null}
 
     {busy ? <View accessibilityLiveRegion="polite" style={styles.panel}>
-      <TaskProgress steps={['Bài làm đã xác nhận', 'Kiểm tra phép tính', 'Mở nhận xét']} activeStep={1} />
+      <TaskProgress steps={REVIEW_STEPS} activeStep={1} />
       <AppButton title="Dừng chờ, giữ bài làm" variant="secondary" onPress={stop} />
     </View> : null}
 

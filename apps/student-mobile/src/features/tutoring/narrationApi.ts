@@ -1,12 +1,19 @@
 import apiClient from '../../services/api/apiClient';
 import { measureVoice } from './voiceMetrics';
 import { DEFAULT_NARRATION_VOICE, isNarrationVoice, NarrationVoice } from './narrationVoices';
+import type { ExampleNarrationPart, PrimaryMathExample } from '../../data/primaryMathExampleSteps';
 
 export type NarrationSource = { sessionId: string; revision: number; useFallback?: boolean; prefetch?: boolean };
 export const NARRATION_WAIT_SECONDS = 60;
 export type NarrationProgress = { phase: 'waiting' | 'synthesizing' | 'fallback' | 'decoding' | 'ready' | 'failed'; percent: number;
   mode: 'online' | 'offline'; elapsedMs: number; completedChunks: number; totalChunks: number; retrying?: boolean };
 export type NarrationProgressListener = (progress: NarrationProgress) => void;
+export async function downloadExampleNarration(lessonId: string, level: PrimaryMathExample['level'],
+  part: ExampleNarrationPart, voice: NarrationVoice, signal: AbortSignal): Promise<Uint8Array> {
+  const { data } = await apiClient.post<ArrayBuffer>('/student/tutor/lesson/example/narration',
+    { lessonId, level, part, voice }, { signal, responseType: 'arraybuffer', timeout: 45000 });
+  return new Uint8Array(data);
+}
 export async function prepareLessonMedia(source: NarrationSource, voice: NarrationVoice, signal: AbortSignal): Promise<void> {
   if (!isNarrationVoice(voice)) return;
   await apiClient.post('/student/tutor/lesson/media/prepare', { sessionId: source.sessionId, revision: source.revision, voice }, { signal, timeout: 5000 });
