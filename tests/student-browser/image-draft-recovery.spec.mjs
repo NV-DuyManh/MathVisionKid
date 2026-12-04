@@ -918,7 +918,9 @@ test('Work Review keeps separately captured problem and work photos in their own
   await expect(problemPhoto).toHaveCount(0);
   await expect(workPhoto).toBeVisible();
   await page.reload();
-  await expect(workPhoto).toBeVisible();
+  await expect(reference.getByRole('button', { name: 'Bài làm', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(reference.getByText(work, { exact: true })).toBeVisible();
+  await expect(workPhoto).toHaveCount(0);
   await reference.getByRole('button', { name: 'Ảnh đề bài', exact: true }).click();
   expect(await ratio(problemPhoto)).toBeCloseTo(900 / 500, 1);
   expect(reads).toBe(2);

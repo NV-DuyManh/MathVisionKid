@@ -268,7 +268,7 @@ function ReviewSession({
     </View>
   );
   const photo = webResult && (workPhoto || (problemImageUri && problemImageUri !== imageUri)) ? <WorkReviewReference
-    compact={isCompactStudentWeb(width)} problemText={problemText} problemImage={problemImageUri} workImage={imageUri}
+    compact={isCompactStudentWeb(width)} problemText={problemText} workText={workText} problemImage={problemImageUri} workImage={imageUri}
     workPhoto={workPhoto} section={photoSection} onSelect={setPhotoSection} /> : workPhoto;
 
   const resultStatus = result && enabled ? <>
