@@ -43,7 +43,6 @@ it('focuses correction regions and rows while never inventing a position for an 
   load();
   expect(region(0)).toBeDefined();
   expect(region(1)).toBeUndefined();
-  expect(text()).toContain('Chưa xác định được vị trí một số dòng cần sửa');
   update({ issuesOnly: true }); load();
   expect(byId('work-evidence-line-1')).toBeUndefined();
   expect(byId('work-evidence-line-0')).toBeDefined();
@@ -60,6 +59,7 @@ it.each(['web', 'android', 'ios'] as const)('keeps an unlocated correction witho
   expect(sourceLabel()).toContain('2 × 3 = 6');
   expect(sourceLabel().includes(positionNote)).toBe(os !== 'web');
   expect(text().includes(positionNote)).toBe(os !== 'web');
+  expect(text().includes('Chưa xác định được vị trí một số dòng cần sửa trên ảnh.')).toBe(os !== 'web');
   expect(byId('work-evidence-line-0')!.props.accessibilityLabel).not.toContain('Chưa xác định');
   expect(image().props.accessibilityLabel).toContain('các vùng được đánh số');
   update({ rows: unlocated, issuesOnly: true, presentation: 'lines', imageUri: '', hasCurrentPhoto: true });
