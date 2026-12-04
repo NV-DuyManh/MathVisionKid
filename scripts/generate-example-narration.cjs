@@ -21,11 +21,13 @@ for (const grade of [1, 2, 3, 4, 5]) {
       for (const level of ['easy', 'advanced']) {
         const example = getPrimaryMathExample(lesson.id, level);
         if (!example) throw new Error(`Missing example for ${lesson.id} (${level})`);
-        records[`${lesson.id}:${level}`] = Object.fromEntries(EXAMPLE_NARRATION_PARTS.map(part => {
+        const parts = Object.fromEntries(EXAMPLE_NARRATION_PARTS.map(part => {
           const text = exampleNarrationParagraphs(example, part).join('\n');
           if (!text.trim() || text.length > 4000) throw new Error(`Invalid narration for ${lesson.id} (${level}, ${part})`);
           return [part, text];
         }));
+        if (!example.problem.trim() || example.problem.length > 4000) throw new Error(`Invalid problem for ${lesson.id} (${level})`);
+        records[`${lesson.id}:${level}`] = { problem: example.problem, ...parts };
       }
     }
   }

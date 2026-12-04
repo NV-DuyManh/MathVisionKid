@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import apiClient from '../../../services/api/apiClient';
+import type { ExampleNarrationPart } from '../../../data/primaryMathExampleSteps';
 
 export type TutorStage = 'UNDERSTAND' | 'PLAN' | 'NEXT_STEP' | 'CHECK_WORK';
 export interface TutorReadResult { problemText: string; needsReview: boolean; notes: string }
@@ -67,6 +68,13 @@ export interface TutorGuideRequest {
 const STAGES: TutorStage[] = ['UNDERSTAND', 'PLAN', 'NEXT_STEP', 'CHECK_WORK'];
 const TIMEOUT = 45000;
 const INVALID_RESPONSE = 'Chưa đọc được hướng dẫn. Em hãy thử lại nhé.';
+
+function readLessonReply(data: LessonReply): LessonReply {
+  if (!data || typeof data.answer !== 'string' || !data.answer.trim() || data.answer.length > 650
+    || typeof data.spokenExplanation !== 'string' || !data.spokenExplanation.trim() || data.spokenExplanation.length > 1600
+    || typeof data.followUp !== 'string' || data.followUp.length > 200 || typeof data.guarded !== 'boolean') throw new Error(INVALID_RESPONSE);
+  return data;
+}
 
 export type CompletedLessonStep = { kind?: 'MATH' | 'UNDERSTAND'; title: string; expression: string; answer: string; unit: string; explanation: string; solutionSentence?: string; calculationDetails?: string[]; guidance?: string[]; question?: string; choices?: string[] };
 export type LessonStep = { kind?: 'MATH' | 'UNDERSTAND'; title: string; explanation: string; question: string; choices: string[]; expression: string; unit: string; workExcerpt: string; solutionSentence?: string; guidance?: string[]; choiceChecks?: boolean[]; answerFormat?: 'INTEGER' | 'DECIMAL' | 'FRACTION' | null };
@@ -178,10 +186,11 @@ export const TutorService = {
   async askLesson(request: { sessionId: string; revision: number; stepIndex: number; question: string }, signal?: AbortSignal): Promise<LessonReply> {
     if (!request.question.trim() || request.question.length > 500) throw new Error('Em viết một câu hỏi ngắn nhé.');
     const { data } = await apiClient.post<LessonReply>('/student/tutor/lesson/ask', request, { timeout: TIMEOUT, signal });
-    if (!data || typeof data.answer !== 'string' || !data.answer.trim() || data.answer.length > 650
-      || typeof data.spokenExplanation !== 'string' || !data.spokenExplanation.trim() || data.spokenExplanation.length > 1600
-      || typeof data.followUp !== 'string' || data.followUp.length > 200 || typeof data.guarded !== 'boolean') throw new Error(INVALID_RESPONSE);
-    return data;
+    return readLessonReply(data);
+  },
+  async askExample(request: { lessonId: string; level: 'easy' | 'advanced'; part: ExampleNarrationPart; question: string }, signal?: AbortSignal): Promise<LessonReply> {
+    const { data } = await apiClient.post<LessonReply>('/student/tutor/lesson/example/ask', request, { timeout: TIMEOUT, signal });
+    return readLessonReply(data);
   },
   async transcribeQuestion(uri: string, signal?: AbortSignal): Promise<string> {
     const form = new FormData();

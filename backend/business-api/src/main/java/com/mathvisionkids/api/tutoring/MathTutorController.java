@@ -104,6 +104,12 @@ public class MathTutorController {
         return service.ask(request, authentication.getName());
     }
 
+    @PostMapping(value = "/lesson/example/ask", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<LessonReply> askExample(@Valid @RequestBody ExampleQuestion request) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(service.askExample(request));
+    }
+
 
 
     @PostMapping(value="/lesson/media/prepare", consumes=MediaType.APPLICATION_JSON_VALUE)

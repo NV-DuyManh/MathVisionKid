@@ -27,6 +27,22 @@ class MathTutorServiceTest {
     private MockRestServiceServer server;
     private MathTutorService service;
 
+    @Test void preparedExampleQuestionUsesOnlyTheCatalogProblemAndRequestedPart() {
+        server.expect(requestTo(URL + "/internal/v1/tutor/lesson/example/ask"))
+                .andExpect(jsonPath("$.problem").value("Tính nhẩm 48 × 13 + 48 × 7."))
+                .andExpect(jsonPath("$.part").value(org.hamcrest.Matchers.startsWith("Hai tích cùng có thừa số nào")))
+                .andExpect(jsonPath("$.part").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("960"))))
+                .andExpect(jsonPath("$.question").value("Vì sao có thừa số chung?"))
+                .andRespond(withSuccess("""
+                        {"answer":"Thừa số xuất hiện ở cả hai tích.","spokenExplanation":"Em nhìn cả hai tích.","followUp":"","guarded":false}
+                        """, MediaType.APPLICATION_JSON));
+        assertEquals("Thừa số xuất hiện ở cả hai tích.", service.askExample(new ExampleQuestion(
+                "grade-5-review-natural", "easy", "step-1", "  Vì sao có thừa số chung?  ")).answer());
+        error("EXAMPLE_NOT_FOUND", HttpStatus.NOT_FOUND,
+                () -> service.askExample(new ExampleQuestion("grade-5-unknown", "easy", "step-1", "Em hỏi bài nhé?")));
+        server.verify();
+    }
+
     @Test void sourcePreparationIsPrivateAndDoesNotForgeTranscriptionConfirmation() {
         server.expect(requestTo(URL+"/internal/v1/tutor/lesson/prepare"))
                 .andExpect(jsonPath("$.owner").value("real-pupil"))

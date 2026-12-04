@@ -218,6 +218,22 @@ public class MathTutorService {
         JsonNode body = call("/internal/v1/tutor/lesson/ask", java.util.Map.of("owner", owner,
                 "sessionId", request.sessionId(), "revision", request.revision(),
                 "stepIndex", request.stepIndex(), "question", request.question()), MediaType.APPLICATION_JSON);
+        return lessonReply(body);
+    }
+
+    public LessonReply askExample(ExampleQuestion request) {
+        String question = request.question().strip();
+        if (question.length() < 2) throw invalid("TUTOR_INPUT_INVALID", "Em viết một câu hỏi ngắn nhé.");
+        JsonNode example = ExampleNarrationCatalog.SCRIPTS.path(request.lessonId() + ":" + request.level());
+        JsonNode part = example.path(request.part());
+        JsonNode problem = example.path("problem");
+        if (!part.isTextual() || !problem.isTextual())
+            throw new ApiException("EXAMPLE_NOT_FOUND", "Chưa tìm được ví dụ này.", HttpStatus.NOT_FOUND);
+        return lessonReply(call("/internal/v1/tutor/lesson/example/ask", Map.of(
+                "problem", problem.textValue(), "part", part.textValue(), "question", question), MediaType.APPLICATION_JSON));
+    }
+
+    private LessonReply lessonReply(JsonNode body) {
         return new LessonReply(text(body, "answer", 650, false), text(body, "spokenExplanation", 1600, false),
                 text(body, "followUp", 200, true), flag(body, "guarded"));
     }

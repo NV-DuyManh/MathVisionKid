@@ -107,7 +107,8 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
   const [position, setPosition] = useState({ index: 0, restarted: false });
   const { index, restarted } = position;
   const [selection, setSelection] = useState<string>();
-  const [tool, setTool] = useState<'audio' | 'hint' | 'menu'>();
+  const [tool, setTool] = useState<'audio' | 'ask' | 'hint' | 'menu'>();
+  const [questionDraft, setQuestionDraft] = useState('');
   const heading = useRef<ViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const step = example.steps[index];
@@ -130,6 +131,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
   const move = (next: number, restarted = false) => {
     setSelection(undefined);
     setTool(undefined);
+    setQuestionDraft('');
     setPosition({ index: next, restarted });
   };
   const returnToLesson = () => router.replace({ pathname: '/(tabs)/lessons', params: { lesson: example.lessonId } });
@@ -189,7 +191,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
         <LessonDockPlacement columns={desktop}>
         <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools" nativeID={dockId}>
           <View style={styles.tools}>
-            {([['audio', 'volume-high-outline', 'Nghe giảng'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const)
+            {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'mic-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const)
               .map(([value, icon, label]) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={label}
                 style={styles.tool} onPress={() => setTool(value)}>
                 <Ionicons name={icon} size={22} color={COLORS.primaryDark} accessible={false} />
@@ -200,9 +202,12 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
         </LessonDockPlacement>
       </View>
     </View>
-    {tool && <LessonSheet compact title={{ audio: 'Nghe giảng', hint: 'Gợi ý cách làm', menu: 'Em cần gì thêm?' }[tool]} onClose={() => setTool(undefined)}>
+    {tool && <LessonSheet compact={tool !== 'ask'} title={{ audio: 'Nghe giảng', ask: 'Hỏi bài', hint: 'Gợi ý cách làm', menu: 'Em cần gì thêm?' }[tool]} onClose={() => setTool(undefined)}>
       {tool === 'audio' && <LessonNarration scope={narrationId} source={{ sessionId: narrationId, revision: 0 }}
         paragraphs={exampleNarrationParagraphs(example, narrationPart)} audioLoader={loadAudio} />}
+      {tool === 'ask' && <LessonQuestion scope={narrationId} initialQuestion={questionDraft} onDraftChange={setQuestionDraft}
+        onReturn={() => setTool(undefined)} askExample={(question, signal) =>
+          TutorService.askExample({ lessonId, level, part: narrationPart, question }, signal)} />}
       {tool === 'hint' && step && <MathText style={styles.body}>{step.hint}</MathText>}
       {tool === 'menu' && <>
         <AppButton title="Học lại ví dụ" onPress={() => move(0, true)} />

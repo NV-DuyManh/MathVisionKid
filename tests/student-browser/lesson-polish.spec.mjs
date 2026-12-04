@@ -707,15 +707,46 @@ test('voice preparation recovers repeated brief outages while preserving the sel
   await page.screenshot({ path: testInfo.outputPath('voice-device-first-recovered.png') });
 });
 
-test('prepared example gives a concrete hint, restarts, and plays both requested narration voices', async ({ page, app }) => {
+test('prepared example answers questions, gives hints, restarts, and plays both narration voices', async ({ page, app }, info) => {
   app.realStudent = true;
   const path = '/student/tutor/lesson/example/narration';
+  const askPath = '/student/tutor/lesson/example/ask';
+  const question = 'Vì sao đưa 48 ra ngoài ngoặc?';
+  const answer = 'Số 48 có mặt trong cả hai tích nên em có thể đặt nó ra ngoài ngoặc.';
   const wav = narrationFixtureWav();
   app.responses.set(`POST ${path}`, ({ route }) => route.fulfill({ body: wav, contentType: 'audio/wav' }));
+  let attempts = 0;
+  app.responses.set(`POST ${askPath}`, ({ body, json, reject }) => {
+    expect(body).toEqual({ lessonId: 'grade-5-review-natural', level: 'easy', part: 'step-1', question });
+    if (++attempts === 1) return reject(503);
+    return json({ answer, spokenExplanation: answer, followUp: 'Trong ngoặc còn những số nào?', guarded: false });
+  });
   await login(page, 'STUDENT');
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
   await page.goto(`${sites.portal.origin}/study/learning/math-guide?exampleId=grade-5-review-natural&exampleLevel=easy`);
-  await expect(page.getByRole('button', { name: 'Hỏi bài', exact: true })).toHaveCount(0);
+  const dock = page.getByTestId('lesson-fixed-tools');
+  const tools = dock.getByRole('button');
+  await expect(tools).toHaveCount(3);
+  for (const [index, label] of ['Nghe giảng', 'Hỏi bài', 'Xem thêm'].entries()) {
+    await expect(tools.nth(index)).toHaveAccessibleName(label);
+  }
+  const ask = dock.getByRole('button', { name: 'Hỏi bài', exact: true });
+  await ask.click();
+  await expect(page.getByRole('button', { name: 'Ghi âm câu hỏi' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Gửi câu hỏi', exact: true })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('vi-du-hop-thoai-hoi-bai.png') });
+  const field = page.getByRole('textbox', { name: 'Câu hỏi của em' });
+  await field.fill(question);
+  await page.getByRole('button', { name: 'Đóng Hỏi bài' }).click();
+  await ask.click();
+  await expect(field).toHaveValue(question);
+  await page.getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click();
+  await expect(page.getByText('Chưa có câu trả lời', { exact: true })).toBeVisible();
+  await expect(field).toHaveValue(question);
+  await page.getByRole('button', { name: 'Gửi lại câu hỏi' }).click();
+  await expect(page.getByText(answer, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Em đã hiểu' }).click();
+  await expect(page.getByRole('button', { name: '48', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Gợi ý cách làm bước này' }).click();
   await expect(page.getByText(/Đặt 48 ra ngoài ngoặc và gộp 13 với 7/)).toBeVisible();
   await page.getByRole('button', { name: 'Đóng Gợi ý cách làm', exact: true }).click();
@@ -731,6 +762,9 @@ test('prepared example gives a concrete hint, restarts, and plays both requested
   await page.getByRole('button', { name: '48', exact: true }).click();
   await page.getByRole('button', { name: 'Bước tiếp theo', exact: true }).click();
   await expect(page.getByTestId('prepared-example-step')).toContainText('Tính nhẩm 48 × (13 + 7).');
+  await ask.click();
+  await expect(field).toHaveValue('');
+  await page.getByRole('button', { name: 'Đóng Hỏi bài' }).click();
   await restart();
 
   await page.getByRole('button', { name: 'Nghe giảng', exact: true }).click();

@@ -181,6 +181,11 @@ public final class MathTutorDtos {
             @NotBlank @jakarta.validation.constraints.Pattern(regexp="easy|advanced") String level,
             @NotBlank @jakarta.validation.constraints.Pattern(regexp="step-[12](-checked)?|solution") String part,
             @NotBlank @jakarta.validation.constraints.Pattern(regexp="vi-VN-(NamMinh|HoaiMy)Neural") String voice) {}
+    public record ExampleQuestion(
+            @NotBlank @Size(max=80) @Pattern(regexp="grade-[1-5]-[a-z0-9-]+") String lessonId,
+            @NotBlank @Pattern(regexp="easy|advanced") String level,
+            @NotBlank @Pattern(regexp="step-[12](-checked)?|solution") String part,
+            @NotBlank @Size(min=2, max=500) String question) {}
     public record MediaPrepareRequest(@NotBlank @Size(min=20,max=100) String sessionId, @NotNull @Min(0) Integer revision,
                                       @jakarta.validation.constraints.Pattern(regexp="vi-VN-(NamMinh|HoaiMy)Neural") String voice) {
         public MediaPrepareRequest { if (voice == null) voice = "vi-VN-NamMinhNeural"; }
