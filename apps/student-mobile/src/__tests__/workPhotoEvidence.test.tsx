@@ -43,23 +43,27 @@ it('focuses correction regions and rows while never inventing a position for an 
   load();
   expect(region(0)).toBeDefined();
   expect(region(1)).toBeUndefined();
-  expect(text()).toContain('Chưa xác định được vị trí một số dòng cần sửa');
   update({ issuesOnly: true }); load();
   expect(byId('work-evidence-line-1')).toBeUndefined();
   expect(byId('work-evidence-line-0')).toBeDefined();
 });
-it.each(['web', 'android', 'ios'] as const)('keeps an unlocated correction next to the source row on %s', os => {
+it.each(['web', 'android', 'ios'] as const)('keeps an unlocated correction without inventing a region on %s', os => {
   jest.replaceProperty(Platform, 'OS', os);
   const unlocated = rows.map(row => row.lineIndex === 1 ? { ...row, status: 'FIX' as const } : row);
   render({ rows: unlocated, issuesOnly: true });
   load();
   expect(region(0)).toBeDefined();
   expect(region(1)).toBeUndefined();
-  expect(byId('work-evidence-line-1')!.props.accessibilityLabel).toContain('Chưa xác định được vị trí dòng này trên ảnh.');
+  const positionNote = 'Chưa xác định được vị trí dòng này trên ảnh.';
+  const sourceLabel = () => byId('work-evidence-line-1')!.props.accessibilityLabel as string;
+  expect(sourceLabel()).toContain('2 × 3 = 6');
+  expect(sourceLabel().includes(positionNote)).toBe(os !== 'web');
+  expect(text().includes(positionNote)).toBe(os !== 'web');
+  expect(text().includes('Chưa xác định được vị trí một số dòng cần sửa trên ảnh.')).toBe(os !== 'web');
   expect(byId('work-evidence-line-0')!.props.accessibilityLabel).not.toContain('Chưa xác định');
   expect(image().props.accessibilityLabel).toContain('các vùng được đánh số');
   update({ rows: unlocated, issuesOnly: true, presentation: 'lines', imageUri: '', hasCurrentPhoto: true });
-  expect(byId('work-evidence-line-1')!.props.accessibilityLabel).toContain('Chưa xác định được vị trí dòng này trên ảnh.');
+  expect(sourceLabel().includes(positionNote)).toBe(os !== 'web');
   update({ rows: unlocated, issuesOnly: true, presentation: 'lines', imageUri: '', hasCurrentPhoto: false });
   expect(byId('work-evidence-line-1')!.props.accessibilityLabel).not.toContain('Chưa xác định');
 });

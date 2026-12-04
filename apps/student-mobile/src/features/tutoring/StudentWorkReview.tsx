@@ -5,6 +5,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../components/ui/AppButton';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
+import { isCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { MathText } from '../../components/domain/MathText';
 import { COLORS, FONTS, SHADOWS } from '../../constants/theme';
 import { NotebookLine, TutorService, WorkReview, trimWorkReviewLine, workReviewLines, unreadReviewWorkLines } from './api/TutorService';
@@ -15,6 +16,7 @@ import { QuizAfterLearningButton } from '../quiz/QuizInvitation';
 import { analyzeRowPresentation, checkIncompleteWork, isWorkReviewIssue } from './workReviewAnalysis';
 import { CorrectAnswerFeedback } from './CorrectAnswerFeedback';
 import { WorkLineInput } from './WorkLineInput';
+import { WorkReviewReference } from './WorkReviewReference';
 
 const REVIEW_STEPS = ['Bài làm đã xác nhận', 'Kiểm tra phép tính', 'Mở nhận xét'];
 
@@ -38,6 +40,7 @@ type Props = {
   problemText: string;
   workText: string;
   imageUri: string;
+  problemImageUri?: string;
   lines: NotebookLine[];
   enabled: boolean;
   disabled?: boolean;
@@ -61,6 +64,7 @@ function ReviewSession({
   problemText,
   workText,
   imageUri,
+  problemImageUri,
   lines,
   enabled,
   disabled = false,
@@ -76,12 +80,13 @@ function ReviewSession({
 }: Props) {
   const router = useRouter();
   const web = Platform.OS === 'web';
-  const { height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const [result, setResult] = useState<WorkReview | null>(checkpoint?.result ?? null);
   const [busy, setBusy] = useState(false);
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState('');
   const [selectedLine, setSelectedLine] = useState<number | null>(checkpoint?.selectedLine ?? null);
+  const [photoSection, setPhotoSection] = useState<'problem' | 'work'>('work');
   const [hintCount, setHintCount] = useState(checkpoint?.hintCount ?? 0);
   const [showAlternative, setShowAlternative] = useState(checkpoint?.showAlternative ?? false);
   const [showDetails, setShowDetails] = useState(checkpoint?.showDetails ?? false);
@@ -192,6 +197,20 @@ function ReviewSession({
   const hasCorrections = editRows.length > 0;
   const multipleEdits = editRows.length > 1;
   const inlineFeedback = web || multipleEdits;
+  const hints = selected?.status === 'FIX' ? selected.hints : [];
+  const hintsShown = Math.min(hintCount, hints.length);
+  const hintControls = hints.length > 0 ? <>
+    <AppButton
+      title={hintsShown === hints.length ? 'Đã mở đủ gợi ý dòng này' : hintsShown ? 'Gợi ý rõ hơn' : 'Gợi ý sửa dòng này'}
+      variant="secondary"
+      disabled={hintsShown === hints.length}
+      onPress={() => setHintCount(count => Math.min(count + 1, hints.length))}
+    />
+    {hints.slice(0, hintsShown).map((hint, index) => <View key={index} style={styles.hint}>
+      <Text style={styles.label}>{`Gợi ý ${index + 1}`}</Text>
+      <Text style={styles.body}>{hint}</Text>
+    </View>)}
+  </> : null;
   const sourceLines = workReviewLines(workText);
   const revisedWork = rewrite && sourceLines.map((line, index) => index in rewrite ? trimWorkReviewLine(rewrite[index]) : line).join('\n');
   const unreadRevision = revisedWork ? unreadReviewWorkLines(revisedWork) : [];
@@ -203,6 +222,8 @@ function ReviewSession({
   }));
 
   const choose = (index: number) => {
+    if (web) setPhotoSection('work');
+    if (web && index === selectedLine) return;
     setSelectedLine(index);
     setHintCount(0);
   };
@@ -222,9 +243,9 @@ function ReviewSession({
 
   const desktopResult = desktop && !!result && enabled;
   const resultButtonStyle = desktopResult ? desktopWorkReviewButtonStyle : undefined;
-  // Leave room for navigation and the review heading above the photo.
-  const desktopPhotoHeight = Math.max(160, Math.min(580, height - 348));
-  const photo = !imageUri || !photoCurrent ? null : result && result.status !== 'CORRECT' ? (
+  const webResult = web && !!result && enabled;
+  const workPhotoLabel = webResult && imageUri === problemImageUri ? 'Ảnh đề và bài làm' : 'Ảnh bài em đã làm';
+  const workPhoto = !imageUri || !photoCurrent ? null : result && result.status !== 'CORRECT' ? (
     <WorkPhotoEvidence
         presentation="photo"
         issuesOnly
@@ -235,14 +256,20 @@ function ReviewSession({
         onSelectLine={choose}
         problemText={problemText}
         incompleteInfo={incompleteInfo}
-        maxPhotoHeight={desktopResult ? desktopPhotoHeight : undefined}
+        maxPhotoHeight={webResult ? null : undefined}
+        photoLabel={workPhotoLabel}
     />
   ) : (
-    <View testID="work-review-photo-frame" style={[styles.photoFrame, desktopResult && styles.desktopPhotoFrame]}>
-      <Image source={{ uri: imageUri }} style={[styles.workPhoto, desktopResult && { height: desktopPhotoHeight }]} resizeMode="contain" accessibilityLabel="Ảnh bài em đã làm" />
+    <View testID="work-review-photo-frame" style={styles.photoFrame}>
+      {webResult ? <img src={imageUri} alt={workPhotoLabel} draggable={false}
+        style={{ display: 'block', maxWidth: '100%', height: 'auto', marginInline: 'auto' }} /> :
+        <Image source={{ uri: imageUri }} style={styles.workPhoto} resizeMode="contain" accessibilityLabel={workPhotoLabel} />}
       {result?.status === 'CORRECT' ? <View style={styles.photoBadge} accessibilityLabel="Bài đã được kiểm tra đúng"><Ionicons name="ribbon" size={27} color="#B47C14" /></View> : null}
     </View>
   );
+  const photo = webResult && (workPhoto || (problemImageUri && problemImageUri !== imageUri)) ? <WorkReviewReference
+    compact={isCompactStudentWeb(width)} problemText={problemText} workText={workText} problemImage={problemImageUri} workImage={imageUri}
+    workPhoto={workPhoto} section={photoSection} onSelect={setPhotoSection} /> : workPhoto;
 
   const resultStatus = result && enabled ? <>
       {result.status === 'CORRECT' ? (
@@ -279,7 +306,7 @@ function ReviewSession({
           <Text style={styles.body}>Các phép tính đã kiểm tra đều đúng. Mình chưa xác nhận toàn bộ bài làm.</Text>
           <Text style={styles.body}>{result.summary}</Text>
         </View>
-      ) : (
+      ) : web && hasCorrections ? null : (
         <View style={[styles.panel, hasCorrections ? styles.revision : styles.attention, desktopResult && styles.desktopStatus]} accessibilityLiveRegion="polite">
           <Ionicons name={hasCorrections ? 'create-outline' : 'help-circle-outline'} size={25}
             color={hasCorrections ? '#B91C1C' : '#98621F'} accessible={false} />
@@ -313,13 +340,14 @@ function ReviewSession({
       {showDetails ? <>
         {result.status === 'CORRECT' ? <Text style={styles.body}>{result.summary}</Text> : null}
         {result.status !== 'CORRECT' && selected ? <>
-          <Text style={styles.caption}>Chọn dòng cần xem lại để mở gợi ý.</Text>
+          {!web ? <Text style={styles.caption}>Chọn dòng cần xem lại để mở gợi ý.</Text> : null}
           <WorkPhotoEvidence issuesOnly showFeedback={inlineFeedback} presentation="lines" imageUri=""
             hasCurrentPhoto={photoCurrent && !!imageUri}
+            selectedLineDetails={web ? hintControls : null}
             lines={lines} rows={result.rows} selectedLine={selectedLine} onSelectLine={choose} problemText={problemText} />
         </> : null}
 
-        {selected && (!inlineFeedback || selected.hints.length) ? (() => {
+        {!web && selected && (!multipleEdits || hintControls) ? (() => {
           const analysis = analyzeRowPresentation(
             selected.sourceText,
             problemText,
@@ -341,7 +369,7 @@ function ReviewSession({
               ]}
               accessibilityLiveRegion="polite"
             >
-              {inlineFeedback ? <Text style={styles.label}>{`Gợi ý cho dòng ${selected.lineIndex + 1}`}</Text> : <>
+              {multipleEdits ? <Text style={styles.label}>{`Gợi ý cho dòng ${selected.lineIndex + 1}`}</Text> : <>
               <View style={styles.selectedRowHeader}>
                 <View style={[styles.selectedTag, { backgroundColor: analysis.badgeColor }]}>
                   <Text style={styles.selectedTagText}>{analysis.label}</Text>
@@ -355,17 +383,7 @@ function ReviewSession({
               </Text>
               </>}
 
-              {analysis.hints.length ? <AppButton
-                title={hintCount === analysis.hints.length ? 'Đã mở đủ gợi ý dòng này' : hintCount ? 'Gợi ý rõ hơn' : 'Gợi ý sửa dòng này'}
-                variant="secondary"
-                disabled={hintCount === analysis.hints.length}
-                onPress={() => setHintCount(count => Math.min(count + 1, analysis.hints.length))}
-              /> : null}
-
-              {analysis.hints.slice(0, hintCount).map((hint, index) => <View key={index} style={styles.hint}>
-                <Text style={styles.label}>{`Gợi ý ${index + 1}`}</Text>
-                <Text style={styles.body}>{hint}</Text>
-              </View>)}
+              {hintControls}
 
             </View>
           );
@@ -448,7 +466,7 @@ function ReviewSession({
       {photo ? <View testID="work-review-photo-column" style={styles.desktopPhotoColumn}>{photo}</View> : null}
       <View testID="work-review-result-column" style={styles.desktopResult}>
         {resultStatus}
-        <View style={[styles.desktopActions, (completionActions || retryWithoutCorrections) && styles.desktopActionsAtBottom]}>
+        <View style={styles.desktopActions}>
           {resultDetails}{completionActions}
         </View>
       </View>
@@ -460,14 +478,12 @@ function ReviewSession({
 const styles = StyleSheet.create({
   card: { padding: 18, borderRadius: 24, borderWidth: 1, borderColor: '#EEE5FB', backgroundColor: COLORS.surface, gap: 14, ...SHADOWS.small },
   desktopCard: { paddingVertical: 14, gap: 10 },
-  desktopColumns: { flexDirection: 'row', gap: 18 },
+  desktopColumns: { flexDirection: 'row', alignItems: 'flex-start', gap: 18 },
   desktopResult: { flex: 2, minWidth: 0, gap: 10 },
   desktopActions: { gap: 10 },
-  desktopActionsAtBottom: { marginTop: 'auto' },
   desktopPhotoColumn: { flex: 3, minWidth: 0 },
   desktopStatus: { flexDirection: 'row', alignItems: 'flex-start', padding: 12 },
   photoFrame: { position: 'relative', borderRadius: 18, overflow: 'hidden', backgroundColor: '#F1ECF7', borderWidth: 1, borderColor: '#E8DFF4' },
-  desktopPhotoFrame: { width: '100%' },
   workPhoto: { width: '100%', height: 210 },
   photoBadge: { position: 'absolute', top: 10, right: 10, borderRadius: 25, width: 48, height: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFE28C', borderWidth: 3, borderColor: '#FFF1C6' },
   resultCopy: { gap: 6, flex: 1 },

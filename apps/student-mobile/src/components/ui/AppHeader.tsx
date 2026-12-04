@@ -9,6 +9,7 @@ interface AppHeaderProps {
   showBack?: boolean;
   inWebWorkspace?: boolean;
   backFallback?: Href;
+  backAction?: { onPress: () => void; accessibilityLabel: string };
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightPress?: () => void;
   rightAccessibilityLabel?: string;
@@ -20,6 +21,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   showBack = false,
   inWebWorkspace = false,
   backFallback = '/',
+  backAction,
   rightIcon,
   onRightPress,
   rightAccessibilityLabel,
@@ -32,9 +34,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       {showBack ? (
         <TouchableOpacity
           style={styles.iconButton}
-          onPress={() => router.canGoBack() ? router.back() : router.replace(backFallback)}
+          onPress={backAction?.onPress ?? (() => router.canGoBack() ? router.back() : router.replace(backFallback))}
           accessibilityRole="button"
-          accessibilityLabel="Quay lại"
+          accessibilityLabel={backAction?.accessibilityLabel ?? 'Quay lại'}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           <Ionicons name="arrow-back" size={24} color={COLORS.textPrimary} />
