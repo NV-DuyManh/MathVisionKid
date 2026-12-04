@@ -612,7 +612,7 @@ export default function PortalScreen() {
           </View>
 
           {/* Learning Flow Strip (.lf) */}
-          <LinearGradient colors={['#EEF0FF', '#E4F0FF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.lfBox}>
+          <LinearGradient colors={['#1E1B4B', '#2563EB', '#0EA5A4']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.lfBox}>
             <Text style={styles.lfHeader}>Học cùng MathVisionKids · Hiểu cách làm, tự tìm lời giải</Text>
             <View style={styles.lfPills}>
               {['Hiểu đề', 'Chọn cách làm', 'Tự tính', 'Kiểm tra lại'].map((pill, i) => (
@@ -794,15 +794,44 @@ export default function PortalScreen() {
               style={styles.footerMascot}
               resizeMode="contain"
             />
-            <Text style={styles.footerBrandText}>MathVisionKids</Text>
+            <Text style={styles.footerBrandText}>
+              MathVision<Text style={styles.footerBrandBlue}>Kids</Text>
+            </Text>
           </View>
           <Text style={styles.footerText}>
-            Nền tảng học toán sơ học và gợi mở tư duy trên trang vở ô ly, thiết kế chuyên biệt cho học sinh tiểu học Việt Nam từ Lớp 1 đến Lớp 5, đồng hành cùng thầy cô và phụ huynh.
+            Nền tảng học toán số học và gợi mở tư duy trên trang vở ô ly, thiết kế chuyên biệt cho học sinh tiểu học Việt Nam từ Lớp 1 đến Lớp 5, đồng hành cùng thầy cô và phụ huynh.
           </Text>
-          <Text style={styles.footerCopy}>
-            © 2026 MathVisionKids. Tất cả quyền được bảo lưu.{'\n'}
-            Nền tảng AI trợ lý toán học tiểu học Việt Nam
-          </Text>
+          <View style={styles.footerBadge}>
+            <Ionicons name="shield-checkmark" size={16} color="#2563EB" />
+            <Text style={styles.footerBadgeText}>Bảo vệ quyền riêng tư học sinh theo chuẩn giáo dục</Text>
+          </View>
+
+          <View style={styles.footerSection}>
+            <Text style={styles.footerSectionTitle}>NĂNG LỰC SƯ PHẠM</Text>
+            {[
+              'Nhận diện chữ số & phép tính ô ly',
+              'Bảo vệ vùng thông tin cá nhân của bé',
+              'Gợi mở từng bước tính · Không làm hộ',
+              'Chấm bài theo đợt tự động cho giáo viên',
+              'Hàng đợi rà soát sư phạm minh bạch',
+            ].map((item) => (
+              <Text key={item} style={styles.footerItem}>
+                {item}
+              </Text>
+            ))}
+          </View>
+
+          <View style={styles.footerSection}>
+            <Text style={styles.footerSectionTitle}>CAM KẾT GIÁO DỤC</Text>
+            <Text style={styles.footerText}>
+              MathVision Kids kiên định nguyên tắc: AI là người bạn đồng hành gợi mở, không giải hộ để bé tự tư duy. Mọi thẩm định sư phạm chính thức luôn thuộc về thầy cô giáo.
+            </Text>
+            <Text style={styles.footerSubNote}>Hỗ trợ trọn vẹn chương trình Toán Lớp 1 đến Lớp 5.</Text>
+          </View>
+
+          <View style={styles.footerDivider} />
+          <Text style={styles.footerCopy}>© 2026 MathVision Kids. Tất cả các quyền được bảo lưu.</Text>
+          <Text style={styles.footerCopyRight}>Nền tảng AI trợ lý toán học tiểu học Việt Nam</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -1104,7 +1133,7 @@ const styles = StyleSheet.create({
     top: 10,
     fontFamily: FONTS.extraBold,
     fontSize: 52,
-    color: '#DDE5F7',
+    color: '#6D7BF7',
   },
   stepIconBox: {
     width: 56,
@@ -1129,16 +1158,16 @@ const styles = StyleSheet.create({
   lfBox: {
     marginTop: 18,
     borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#DDE3FA',
-    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 22,
+    alignItems: 'center',
+    gap: 14,
   },
-  lfHeader: { fontFamily: FONTS.extraBold, fontSize: 13, color: '#4F46E5', textTransform: 'uppercase', letterSpacing: 0.6 },
-  lfPills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  lfPill: { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
-  lfPillText: { fontFamily: FONTS.bold, fontSize: 14.5, color: '#0F1B3D' },
-  lfArrow: { fontFamily: FONTS.extraBold, fontSize: 16, color: '#2563EB' },
+  lfHeader: { fontFamily: FONTS.extraBold, fontSize: 13.5, color: '#E0F2FE', textTransform: 'uppercase', letterSpacing: 0.7, textAlign: 'center' },
+  lfPills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  lfPill: { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 },
+  lfPillText: { fontFamily: FONTS.extraBold, fontSize: 15, color: '#0F1B3D' },
+  lfArrow: { fontFamily: FONTS.extraBold, fontSize: 17, color: '#FDE68A' },
 
   tipBox: {
     marginTop: 16,
@@ -1246,7 +1275,7 @@ const styles = StyleSheet.create({
   finalLead: {
     fontFamily: FONTS.semiBold,
     fontSize: 17,
-    color: 'rgba(255,255,255,0.94)',
+    color: '#F8FAFC',
     textAlign: 'center',
     marginBottom: 26,
   },
@@ -1259,10 +1288,40 @@ const styles = StyleSheet.create({
   },
   finalBtnText: { fontFamily: FONTS.extraBold, fontSize: 17, color: '#4F46E5' },
 
-  footer: { paddingHorizontal: 18, paddingTop: 32, gap: 10 },
+  footer: {
+    marginTop: 28,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    paddingHorizontal: 18,
+    paddingTop: 28,
+    paddingBottom: 24,
+    gap: 10,
+  },
   footerBrand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   footerMascot: { width: 32, height: 32 },
   footerBrandText: { fontFamily: FONTS.extraBold, fontSize: 19, color: '#0F1B3D' },
-  footerText: { fontFamily: FONTS.semiBold, fontSize: 15, lineHeight: 22, color: '#4A5573' },
-  footerCopy: { fontFamily: FONTS.semiBold, fontSize: 14, lineHeight: 21, color: '#4A5573', marginTop: 6 },
+  footerBrandBlue: { color: '#2563EB' },
+  footerText: { fontFamily: FONTS.medium, fontSize: 14.5, lineHeight: 22, color: '#475569' },
+  footerBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 4,
+  },
+  footerBadgeText: { fontFamily: FONTS.semiBold, fontSize: 13, color: '#334155' },
+  footerSection: { marginTop: 14, gap: 8 },
+  footerSectionTitle: { fontFamily: FONTS.extraBold, fontSize: 13.5, color: '#0F1B3D', letterSpacing: 0.5 },
+  footerItem: { fontFamily: FONTS.medium, fontSize: 14.5, color: '#475569' },
+  footerSubNote: { fontFamily: FONTS.medium, fontSize: 13.5, color: '#64748B', marginTop: 2 },
+  footerDivider: { height: 1, backgroundColor: '#E2E8F0', marginTop: 16, marginBottom: 6 },
+  footerCopy: { fontFamily: FONTS.medium, fontSize: 13.5, lineHeight: 20, color: '#64748B' },
+  footerCopyRight: { fontFamily: FONTS.medium, fontSize: 13.5, lineHeight: 20, color: '#64748B' },
 });

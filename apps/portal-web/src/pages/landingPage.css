@@ -202,8 +202,7 @@
   font-size: 80px;
   line-height: 1;
   letter-spacing: -0.05em;
-  color: transparent;
-  -webkit-text-stroke: 1.5px #CBD5F0;
+  color: #6D7BF7;
   pointer-events: none;
 }
 
