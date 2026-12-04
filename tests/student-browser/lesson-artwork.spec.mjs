@@ -26,13 +26,20 @@ for (const { grade, chapters, lessons, lesson, query, foreign } of fixtures) {
     const lessonButtons = page.getByRole('button', { name: /^Mở bài: / });
     await expect(chapterButtons).toHaveCount(chapters);
     await expect(page.getByRole('button', { name: /^Chọn Lớp / })).toHaveCount(0);
-    for (const chapter of await chapterButtons.all()) await chapter.click();
-    await expect(lessonButtons).toHaveCount(lessons);
-    const images = chapterButtons.or(lessonButtons).locator('img');
-    await expect(images).toHaveCount(chapters + lessons);
-    await expect.poll(() => images.evaluateAll(items => items.filter(img => img.complete && img.naturalWidth > 0).length))
-      .toBe(chapters + lessons);
-    const sources = await images.evaluateAll(items => items.map(img => img.currentSrc));
+    const imageSources = async images => {
+      const count = await images.count();
+      await expect.poll(() => images.evaluateAll(items => items.filter(img => img.complete && img.naturalWidth > 0).length))
+        .toBe(count);
+      return images.evaluateAll(items => items.map(img => img.currentSrc));
+    };
+    const sources = await imageSources(chapterButtons.locator('img'));
+    for (const chapter of await chapterButtons.all()) {
+      await chapter.click();
+      await expect(page.getByRole('button', { name: /^Chương \d+: /, expanded: true })).toHaveCount(1);
+      await expect(lessonButtons.first()).toBeVisible();
+      sources.push(...await imageSources(lessonButtons.locator('img')));
+    }
+    expect(sources).toHaveLength(chapters + lessons);
     expect(new Set(sources).size).toBe(chapters + lessons);
 
     await page.getByRole('textbox', { name: 'Tìm bài học trong lớp', exact: true }).fill(query);
@@ -40,19 +47,35 @@ for (const { grade, chapters, lessons, lesson, query, foreign } of fixtures) {
     await expect(card).toBeVisible();
     await expect.poll(() => card.locator('img').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
     await card.click();
-    await expect(page.getByRole('button', { name: 'Ví dụ dễ', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Ví dụ nâng cao', exact: true })).toBeVisible();
+    const lessonNumber = (await card.innerText()).match(/^(\d+)\./)?.[1];
+    expect(lessonNumber).toBeTruthy();
+    const examples = page.getByRole('button', { name: `${lessonNumber}.1 Ví dụ`, exact: true });
+    const practice = page.getByRole('button', { name: `${lessonNumber}.2 Luyện tập (5 bài)`, exact: true });
+    const exampleItems = page.getByRole('button', { name: /^Ví dụ (dễ|nâng cao)$/ });
+    const practiceItems = page.getByRole('button', { name: /^Bài [1-5](?: · |$)/ });
+    await expect(examples).toHaveAttribute('aria-expanded', 'false');
+    await expect(practice).toHaveAttribute('aria-expanded', 'false');
+    await expect(exampleItems.or(practiceItems)).toHaveCount(0);
+    await practice.click();
+    await expect(practiceItems).toHaveCount(5);
+    await expect(exampleItems).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: /^Đáp án: Bài [1-5]$/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Xem cách làm: Bài/ })).toHaveCount(0);
+    await examples.press('Enter');
+    await expect(examples).toHaveAttribute('aria-expanded', 'true');
+    await expect(practice).toHaveAttribute('aria-expanded', 'false');
+    await expect(exampleItems).toHaveCount(2);
+    const sectionHeight = (await examples.boundingBox()).height;
+    for (const row of await exampleItems.all()) {
+      expect((await row.boundingBox()).height).toBeLessThan(sectionHeight);
+    }
+    await expect(practiceItems).toHaveCount(0);
     await page.getByRole('button', { name: 'Ví dụ dễ', exact: true }).press('Enter');
     await expect(page.getByRole('button', { name: 'Ví dụ dễ', exact: true })).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('button', { name: 'Học từng bước: Ví dụ dễ', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Ví dụ nâng cao', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Ví dụ nâng cao', exact: true })).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByRole('button', { name: 'Học từng bước: Ví dụ nâng cao', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Luyện tập (5 bài)', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /^Bài [1-5](?: · |$)/ })).toHaveCount(5);
-    await expect(page.getByRole('textbox', { name: /^Đáp án: Bài [1-5]$/ })).toHaveCount(5);
-    await expect(page.getByRole('button', { name: /^Kiểm tra đáp án: Bài [1-5]$/ })).toHaveCount(5);
-    await expect(page.getByRole('button', { name: /^Xem cách làm: Bài/ })).toHaveCount(0);
     await page.getByRole('button', { name: 'Học từng bước: Ví dụ nâng cao', exact: true }).click();
     await expect(page.getByTestId('prepared-example-step')).toBeVisible();
     await expect(page.locator('#confirmed-problem-body')).toHaveCount(0);
@@ -80,6 +103,8 @@ test('prepared examples open directly and teach with the authored choices', asyn
   await enterLessons(page, app, 5);
   await page.goto(`${sites.portal.origin}/study/lessons?lesson=grade-5-review-natural`);
   for (const [level, label, choice] of [['easy', 'Ví dụ dễ', '48'], ['advanced', 'Ví dụ nâng cao', '75 × (28 + 12)']]) {
+    const examples = page.getByRole('button', { name: /^\d+\.1 Ví dụ$/ });
+    if ((await examples.getAttribute('aria-expanded')) === 'false') await examples.click();
     const toggle = page.getByRole('button', { name: label, exact: true });
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.press('Enter');
     const panel = page.locator(`#example-grade-5-review-natural-${level}`);
@@ -113,21 +138,54 @@ test('practice checks an answer and offers a hint only after a wrong attempt', a
   const first = page.getByRole('textbox', { name: 'Đáp án: Bài 1', exact: true });
   const second = page.getByRole('textbox', { name: 'Đáp án: Bài 2', exact: true });
   const check = page.getByRole('button', { name: 'Kiểm tra đáp án: Bài 1', exact: true });
+  const search = page.getByRole('textbox', { name: 'Tìm bài học trong lớp', exact: true });
+  await search.click();
+  await expect(search).toHaveCSS('outline-style', 'none');
+  await expect(first.or(second)).toHaveCount(0);
+  const practice = page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ });
+  await practice.click();
+  await page.getByRole('button', { name: 'Bài 1', exact: true }).click();
+  await first.click();
+  await expect(first).toHaveCSS('outline-style', 'none');
   await expect(check).toBeDisabled();
+  await expect(check).toHaveAttribute('data-sakuga-action', 'primary');
   await expect(page.getByText('Gợi ý cách giải', { exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => Boolean(customElements.get('sakuga-progress')))).toBe(true);
   await first.fill('350');
-  await first.press('Enter');
+  await check.press('Enter');
+  await expect(page.locator('canvas.sakuga-fx')).toHaveAttribute('aria-hidden', 'true');
   await expect(first).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText(/Hai tích có chung thừa số 35/)).toBeVisible();
   await expect(page.getByTestId('correct-answer-feedback')).toHaveCount(0);
+  await expect(page.getByTestId('correct-answer-celebration')).toHaveCount(0);
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const celebration = document.querySelector('[data-testid="correct-answer-celebration"]');
+      if (celebration) {
+        document.documentElement.dataset.observedCelebration = celebration.getAttribute('data-tone') ?? '';
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await first.fill('700');
   await check.click();
   await expect(page.getByTestId('correct-answer-feedback')).toBeVisible();
-  await expect(page.getByTestId('correct-answer-celebration').locator(':scope > *').first()).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-observed-celebration', 'mint');
   await expect(page.getByText('Gợi ý cách giải', { exact: true })).toHaveCount(0);
+  const firstDone = page.getByRole('button', { name: 'Bài 1, đã làm đúng', exact: true });
+  await expect(firstDone).toBeVisible();
+  await page.getByRole('button', { name: 'Bài 2', exact: true }).click();
+  await expect(firstDone).toHaveAttribute('aria-expanded', 'false');
   await second.fill('21.102');
   await second.press('Enter');
-  await expect(page.getByTestId('correct-answer-feedback')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Bài 2, đã làm đúng', exact: true })).toBeVisible();
+  await page.reload();
+  await practice.click();
+  await expect(firstDone).toBeVisible();
+  await firstDone.click();
+  await expect(page.getByText('Em đã làm đúng bài này.')).toBeVisible();
+  await expect(page.getByTestId('correct-answer-celebration')).toHaveCount(0);
 });
 
 test('the personal profile and lesson search agree on grade five', async ({ page, app }) => {
@@ -143,6 +201,8 @@ test('the personal profile and lesson search agree on grade five', async ({ page
   await expect(page.getByRole('button', { name: 'Mở bài: Diện tích hình chữ nhật', exact: true })).toHaveCount(0);
   await search.fill('cong so thap phan');
   await page.getByRole('button', { name: 'Mở bài: Cộng số thập phân', exact: true }).click();
+  await page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ }).click();
+  await page.getByRole('button', { name: 'Bài 1 · Cộng số thập phân', exact: true }).click();
   await page.getByRole('button', { name: 'Học từng bước: Cộng số thập phân', exact: true }).click();
   await expect(page).toHaveURL(/\/study\/learning\/math-guide\?/);
   await expect(page.locator('#confirmed-problem-body')).toBeVisible();
@@ -154,6 +214,8 @@ test('the personal profile and lesson search agree on grade five', async ({ page
   await page.getByRole('link', { name: 'Cộng số thập phân', exact: true }).click();
   await expect(page).toHaveURL(/\/study\/lessons\?lesson=grade-5-decimals-add/);
   await expect(page.getByRole('button', { name: 'Mở bài: Cộng số thập phân', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: /^\d+\.2 Luyện tập \(5 bài\)$/ }).click();
+  await page.getByRole('button', { name: 'Bài 1 · Cộng số thập phân', exact: true }).click();
   await page.getByRole('button', { name: 'Chụp bài làm: Cộng số thập phân', exact: true }).click();
   await expect(page).toHaveURL(/\/study\/camera\?mode=MATH_TUTOR/);
   expect(new URL(page.url()).searchParams.get('problemText')).toBeTruthy();

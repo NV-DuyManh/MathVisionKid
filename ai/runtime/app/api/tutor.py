@@ -16,7 +16,7 @@ from app.tutoring.notebook import NotebookRead, CoachRequest, inspect_notebook, 
 from app.tutoring.lesson import LessonRequest, TurnRequest, PreparationRequest, LessonResponse, LessonExpired, StaleTurn, start_lesson, answer_lesson, ready_for_answer, lesson_preparation
 from app.tutoring.source_clarification import SourceNeedsReview
 from app.tutoring.work_review import WorkReviewRequest, WorkReviewResponse, review_work
-from app.tutoring.conversation import AskRequest, AskResponse, Transcript, MAX_AUDIO_BYTES, ask_question, transcribe_question
+from app.tutoring.conversation import AskRequest, AskResponse, ExampleAskRequest, Transcript, MAX_AUDIO_BYTES, ask_example, ask_question, transcribe_question
 from app.tutoring import narration, media_preparation, quiz_narration, plan_preparation
 from app.tutoring import lesson as lesson_module
 from app.integrations.gemini.key_pool import get_gemini_pool
@@ -225,6 +225,14 @@ async def lesson_ask_endpoint(request: AskRequest):
         raise HTTPException(status_code=410, detail=str(exc)) from None
     except StaleTurn as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
+    except TutorUnavailable:
+        raise HTTPException(status_code=503, detail='Chưa trả lời được lúc này. Em giữ câu hỏi và thử lại nhé.') from None
+
+
+@router.post('/lesson/example/ask', response_model=AskResponse, dependencies=[Depends(require_internal_key)])
+async def example_ask_endpoint(request: ExampleAskRequest):
+    try:
+        return await ask_example(request)
     except TutorUnavailable:
         raise HTTPException(status_code=503, detail='Chưa trả lời được lúc này. Em giữ câu hỏi và thử lại nhé.') from None
 

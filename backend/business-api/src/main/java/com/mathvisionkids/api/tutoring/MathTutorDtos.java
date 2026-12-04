@@ -176,6 +176,16 @@ public final class MathTutorDtos {
         @AssertTrue public boolean isTextBounded() { return paragraphs != null && paragraphs.stream().allMatch(java.util.Objects::nonNull)
                 && paragraphs.stream().mapToInt(String::length).sum() <= 4000; }
     }
+    public record ExampleNarrationRequest(
+            @NotBlank @Size(max=80) @jakarta.validation.constraints.Pattern(regexp="grade-[1-5]-[a-z0-9-]+") String lessonId,
+            @NotBlank @jakarta.validation.constraints.Pattern(regexp="easy|advanced") String level,
+            @NotBlank @jakarta.validation.constraints.Pattern(regexp="step-[12](-checked)?|solution") String part,
+            @NotBlank @jakarta.validation.constraints.Pattern(regexp="vi-VN-(NamMinh|HoaiMy)Neural") String voice) {}
+    public record ExampleQuestion(
+            @NotBlank @Size(max=80) @Pattern(regexp="grade-[1-5]-[a-z0-9-]+") String lessonId,
+            @NotBlank @Pattern(regexp="easy|advanced") String level,
+            @NotBlank @Pattern(regexp="step-[12](-checked)?|solution") String part,
+            @NotBlank @Size(min=2, max=500) String question) {}
     public record MediaPrepareRequest(@NotBlank @Size(min=20,max=100) String sessionId, @NotNull @Min(0) Integer revision,
                                       @jakarta.validation.constraints.Pattern(regexp="vi-VN-(NamMinh|HoaiMy)Neural") String voice) {
         public MediaPrepareRequest { if (voice == null) voice = "vi-VN-NamMinhNeural"; }

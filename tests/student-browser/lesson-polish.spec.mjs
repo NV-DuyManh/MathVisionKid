@@ -671,6 +671,16 @@ test('manual preparation retry remains available during a long server cooldown',
   await expect(dialog).toHaveCount(0);
 });
 
+function narrationFixtureWav() {
+  // Deterministic one-second PCM fixture verifies download/player UI, not a live voice provider.
+  const wav = Buffer.alloc(44 + 32000);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(32000, 40);
+  return wav;
+}
+
 test('voice preparation recovers repeated brief outages while preserving the selected male voice', async ({ page, app }, testInfo) => {
   app.realStudent = true;
   lessonFixtures(app);
@@ -680,12 +690,7 @@ test('voice preparation recovers repeated brief outages while preserving the sel
   app.responses.set('POST /student/tutor/lesson/narration/prepare', ({ body, json, reject }) =>
     body.voice === 'vi-VN-NamMinhNeural' && ++prepares <= 4 ? reject(503) : json(ready));
   app.responses.set('POST /student/tutor/lesson/narration/status', ({ json }) => json(ready));
-  // Deterministic one-second PCM fixture verifies download/player UI, not a live voice provider.
-  const wav = Buffer.alloc(44 + 32000);
-  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
-  wav.write('data', 36); wav.writeUInt32LE(32000, 40);
+  const wav = narrationFixtureWav();
   app.responses.set('POST /student/tutor/lesson/narration', ({ route }) => route.fulfill({ body: wav, contentType: 'audio/wav' }));
   await page.setViewportSize({ width: 360, height: 800 });
   await login(page, 'STUDENT');
@@ -700,6 +705,79 @@ test('voice preparation recovers repeated brief outages while preserving the sel
   await expect(page.getByRole('button', { name: 'Tải lại lời giảng', exact: true })).toHaveCount(0);
   expect(prepares).toBeGreaterThanOrEqual(5);
   await page.screenshot({ path: testInfo.outputPath('voice-device-first-recovered.png') });
+});
+
+test('prepared example answers questions, gives hints, restarts, and plays both narration voices', async ({ page, app }, info) => {
+  app.realStudent = true;
+  const path = '/student/tutor/lesson/example/narration';
+  const askPath = '/student/tutor/lesson/example/ask';
+  const question = 'Vì sao đưa 48 ra ngoài ngoặc?';
+  const answer = 'Số 48 có mặt trong cả hai tích nên em có thể đặt nó ra ngoài ngoặc.';
+  const wav = narrationFixtureWav();
+  app.responses.set(`POST ${path}`, ({ route }) => route.fulfill({ body: wav, contentType: 'audio/wav' }));
+  let attempts = 0;
+  app.responses.set(`POST ${askPath}`, ({ body, json, reject }) => {
+    expect(body).toEqual({ lessonId: 'grade-5-review-natural', level: 'easy', part: 'step-1', question });
+    if (++attempts === 1) return reject(503);
+    return json({ answer, spokenExplanation: answer, followUp: 'Trong ngoặc còn những số nào?', guarded: false });
+  });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/learning/math-guide?exampleId=grade-5-review-natural&exampleLevel=easy`);
+  const dock = page.getByTestId('lesson-fixed-tools');
+  const tools = dock.getByRole('button');
+  await expect(tools).toHaveCount(3);
+  for (const [index, label] of ['Nghe giảng', 'Hỏi bài', 'Xem thêm'].entries()) {
+    await expect(tools.nth(index)).toHaveAccessibleName(label);
+  }
+  const ask = dock.getByRole('button', { name: 'Hỏi bài', exact: true });
+  await ask.click();
+  await expect(page.getByRole('button', { name: 'Ghi âm câu hỏi' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Gửi câu hỏi', exact: true })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('vi-du-hop-thoai-hoi-bai.png') });
+  const field = page.getByRole('textbox', { name: 'Câu hỏi của em' });
+  await field.fill(question);
+  await page.getByRole('button', { name: 'Đóng Hỏi bài' }).click();
+  await ask.click();
+  await expect(field).toHaveValue(question);
+  await page.getByRole('button', { name: 'Gửi câu hỏi', exact: true }).click();
+  await expect(page.getByText('Chưa có câu trả lời', { exact: true })).toBeVisible();
+  await expect(field).toHaveValue(question);
+  await page.getByRole('button', { name: 'Gửi lại câu hỏi' }).click();
+  await expect(page.getByText(answer, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Em đã hiểu' }).click();
+  await expect(page.getByRole('button', { name: '48', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Gợi ý cách làm bước này' }).click();
+  await expect(page.getByText(/Đặt 48 ra ngoài ngoặc và gộp 13 với 7/)).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng Gợi ý cách làm', exact: true }).click();
+
+  const restart = async () => {
+    await page.getByRole('button', { name: 'Xem thêm', exact: true }).click();
+    await page.getByRole('button', { name: 'Học lại ví dụ', exact: true }).click();
+    await expect(page.getByText('Đã bắt đầu lại ví dụ.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '48', exact: true })).toBeEnabled();
+    await expect(page.getByRole('heading', { name: 'Em cần gì thêm?' })).toHaveCount(0);
+  };
+  await restart();
+  await page.getByRole('button', { name: '48', exact: true }).click();
+  await page.getByRole('button', { name: 'Bước tiếp theo', exact: true }).click();
+  await expect(page.getByTestId('prepared-example-step')).toContainText('Tính nhẩm 48 × (13 + 7).');
+  await ask.click();
+  await expect(field).toHaveValue('');
+  await page.getByRole('button', { name: 'Đóng Hỏi bài' }).click();
+  await restart();
+
+  await page.getByRole('button', { name: 'Nghe giảng', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Giọng thiết bị', exact: true })).toBeVisible();
+  for (const [label, voice] of [['Giọng nam', 'vi-VN-NamMinhNeural'], ['Giọng nữ', 'vi-VN-HoaiMyNeural']]) {
+    const radio = page.getByRole('radio', { name: label, exact: true });
+    await radio.click();
+    await expect(radio).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => app.requests.some(request => request.path === path && request.role === 'STUDENT'
+      && request.body.lessonId === 'grade-5-review-natural' && request.body.level === 'easy'
+      && request.body.part === 'step-1' && request.body.voice === voice)).toBe(true);
+    await expect(page.getByTestId('narration-player')).toBeVisible();
+  }
 });
 
 async function stableDock(page, dock, area) {

@@ -74,6 +74,7 @@ test('unavailable quiz shows a recovery dialog and returns to the quiz list', as
   await page.goto(`${sites.portal.origin}/study/quiz/unavailable-quiz`);
   const dialog = page.getByRole('alertdialog', { name: 'Chưa mở được câu đố' });
   await expect(dialog).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Trở về danh sách', exact: true, includeHidden: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Về danh sách câu đố' }).click();
   await expect(page).toHaveURL(/\/study\/quiz\/?$/);
   await expect(dialog).toHaveCount(0);

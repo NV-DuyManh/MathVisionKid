@@ -258,6 +258,13 @@ test('teacher creates a selected-class subtraction assignment with a custom grad
   await page.getByRole('link', { name: 'Lớp học', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Danh sách Lớp học' })).toBeVisible();
   await page.getByRole('button', { name: 'Tạo bài tập cho lớp', exact: true }).click();
+  const back = page.getByRole('button', { name: 'Quay lại danh sách bài tập', exact: true });
+  await expect(back).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hủy', exact: true })).toHaveCount(0);
+  const createUrl = page.url();
+  await back.click();
+  await expect(page).toHaveURL(`${sites.teacher.origin}/assignments`);
+  await page.goto(createUrl);
   const submit = page.getByRole('button', { name: 'Tạo bài tập & Thu thập ảnh', exact: true });
   await expect(submit).toBeDisabled();
   await page.getByLabel('Tên bài tập', { exact: true }).fill('Phép trừ kiểm thử');

@@ -5,10 +5,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, SHADOWS } from '../../../constants/theme';
 import { TaskProgress, TaskProgressProps } from '../../../components/ui/TaskProgress';
 
-type Props = { title: string; description: string; imageUri?: string; onCancel?: () => void; cancelLabel?: string; cancelHint?: string; desktop?: boolean; fillWidth?: boolean } & Partial<TaskProgressProps>;
+type Props = {
+  title: string;
+  description: string;
+  imageUri?: string;
+  imageLabel?: string;
+  onCancel?: () => void;
+  cancelLabel?: string;
+  cancelHint?: string;
+  desktop?: boolean;
+  fillWidth?: boolean;
+  inline?: boolean;
+} & Partial<TaskProgressProps>;
 const MASCOT = require('../../../../assets/illustrations/robot-mascot.png');
 
-export function RecognitionProgress({ title, description, imageUri, onCancel, cancelLabel = 'Quay lại', cancelHint = 'Ảnh của em vẫn được giữ.', steps, activeStep, complete, percent, detail, timeoutSeconds, deadline, onTimeout, onComplete, desktop = false, fillWidth = false }: Props) {
+export function RecognitionProgress({ title, description, imageUri, imageLabel, onCancel, cancelLabel = 'Quay lại', cancelHint = 'Ảnh của em vẫn được giữ.', steps, activeStep, complete, percent, detail, timeoutSeconds, deadline, onTimeout, onComplete, desktop = false, fillWidth = false, inline = false }: Props) {
   const [motion] = useState(() => new Animated.Value(0));
   const [width, setWidth] = useState(240);
   const [reduceMotion, setReduceMotion] = useState(true);
@@ -57,12 +68,12 @@ export function RecognitionProgress({ title, description, imageUri, onCancel, ca
     </> : null}
   </>;
 
-  return <ScrollView style={[styles.scroll, desktop && styles.desktopScroll, fillWidth && styles.fillWidth]} contentContainerStyle={[styles.content, desktop && styles.desktopContent, fillWidth && styles.flushContent]} nestedScrollEnabled showsVerticalScrollIndicator={Platform.OS === 'web'}>
+  const content = <>
     <LinearGradient testID="recognition-progress-preview" colors={['#F2EEFF', '#E6DEFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.scene, compact && styles.sceneCompact, desktop && styles.desktopScene]}>
       <View style={styles.softCircle} />
       <View style={styles.littleCircle} />
       {imageUri ? <View style={[styles.paper, SHADOWS.small]}>
-        <Image source={{ uri: imageUri }} style={styles.photo} resizeMode="contain" accessible={false} />
+        <Image source={{ uri: imageUri }} style={styles.photo} resizeMode="contain" accessible={!!imageLabel} accessibilityLabel={imageLabel} />
       </View> : null}
       <Image source={MASCOT} style={[imageUri ? styles.mascot : styles.mascotAlone, compact && styles.mascotCompact]}
         resizeMode="contain" accessible={false} />
@@ -70,6 +81,11 @@ export function RecognitionProgress({ title, description, imageUri, onCancel, ca
     </LinearGradient>
 
     {desktop ? <View testID="recognition-progress-details" style={styles.desktopDetails}>{details}</View> : details}
+  </>;
+
+  if (inline) return <View style={[styles.content, desktop && styles.desktopContent, styles.inlineContent]}>{content}</View>;
+  return <ScrollView style={[styles.scroll, desktop && styles.desktopScroll, fillWidth && styles.fillWidth]} contentContainerStyle={[styles.content, desktop && styles.desktopContent, fillWidth && styles.flushContent]} nestedScrollEnabled showsVerticalScrollIndicator={Platform.OS === 'web'}>
+    {content}
   </ScrollView>;
 }
 
@@ -80,6 +96,7 @@ const styles = StyleSheet.create({
   flushContent: { paddingHorizontal: 0 },
   desktopScroll: { maxWidth: 1100 },
   desktopContent: { flexDirection: 'row', alignItems: 'stretch', gap: 18, padding: 8 },
+  inlineContent: { alignItems: 'flex-start', padding: 0, paddingVertical: 0, paddingHorizontal: 0 },
   desktopDetails: { flex: 1, minWidth: 0, alignItems: 'stretch', justifyContent: 'center', borderRadius: 22, padding: 24, backgroundColor: COLORS.surface },
   desktopText: { textAlign: 'left', maxWidth: '100%' },
   scene: { width: '100%', height: 206, borderRadius: 28, overflow: 'hidden', marginBottom: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEE7FF' },

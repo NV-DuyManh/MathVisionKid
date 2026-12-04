@@ -53,8 +53,10 @@ import { quizWait } from '../../features/quiz/quizApi';
 import { submissionId } from '../../features/quiz/quizInput';
 import { mathGuideScope, readMathGuideCheckpoint, saveMathGuideCheckpoint, type MathGuideCheckpoint } from '../../features/tutoring/mathGuideCheckpoint';
 import { getCurriculumProblem } from '../../data/primaryMathCurriculum';
-import { getPrimaryMathExample, type PrimaryMathExample } from '../../data/primaryMathExampleSteps';
-import { DeviceNarration } from '../../features/tutoring/DeviceNarration';
+import { exampleNarrationParagraphs, getPrimaryMathExample, type ExampleNarrationPart, type PrimaryMathExample } from '../../data/primaryMathExampleSteps';
+import { LessonNarration } from '../../features/tutoring/LessonNarration';
+import { downloadExampleNarration } from '../../features/tutoring/narrationApi';
+import type { NarrationVoice } from '../../features/tutoring/narrationVoices';
 
 const MASCOT = require('../../../assets/illustrations/robot-mascot.png');
 
@@ -102,23 +104,35 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
   const { width, fontScale } = useWindowDimensions();
   const spacious = width >= 1100 && fontScale <= 1.3;
   const desktop = spacious && isWideDesktopStudentWeb(width);
-  const [index, setIndex] = useState(0);
+  const [position, setPosition] = useState({ index: 0, restarted: false });
+  const { index, restarted } = position;
   const [selection, setSelection] = useState<string>();
-  const [tool, setTool] = useState<'audio' | 'ask' | 'menu'>();
+  const [tool, setTool] = useState<'audio' | 'ask' | 'hint' | 'menu'>();
+  const [questionDraft, setQuestionDraft] = useState('');
   const heading = useRef<ViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const step = example.steps[index];
   const correct = step && selection === step.correct;
   const completed = !step;
   const title = step?.title ?? 'Bài giải';
+  const narrationPart: ExampleNarrationPart = completed ? 'solution'
+    : index === 0 ? (correct ? 'step-1-checked' : 'step-1') : (correct ? 'step-2-checked' : 'step-2');
+  const { lessonId, level } = example;
+  const narrationId = `example:${lessonId}:${level}:${narrationPart}`;
+  const loadAudio = useCallback((voice: NarrationVoice, signal: AbortSignal) =>
+    downloadExampleNarration(lessonId, level, narrationPart, voice, signal), [lessonId, level, narrationPart]);
   useEffect(() => {
-    scroll.current?.scrollTo({ y: 0, animated: false });
-    heading.current?.focus();
-  }, [index]);
-  const move = (next: number) => {
+    const frame = requestAnimationFrame(() => {
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      heading.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [position]);
+  const move = (next: number, restarted = false) => {
     setSelection(undefined);
     setTool(undefined);
-    setIndex(next);
+    setQuestionDraft('');
+    setPosition({ index: next, restarted });
   };
   const returnToLesson = () => router.replace({ pathname: '/(tabs)/lessons', params: { lesson: example.lessonId } });
   const dockId = useId();
@@ -145,6 +159,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
             </View>
           </View>
           {index > 0 && <AppButton title="Bước trước" variant="ghost" onPress={() => move(index - 1)} />}
+          {restarted && selection === undefined && <Text accessibilityLiveRegion="polite" style={styles.body}>Đã bắt đầu lại ví dụ.</Text>}
           <View style={styles.card} testID={step ? 'prepared-example-step' : 'prepared-example-solution'}>
             {step && <Text style={styles.eyebrow}>{index === 0 ? 'HIỂU ĐỀ' : 'CÙNG GIẢI'} · BƯỚC {index + 1} / {example.steps.length}</Text>}
             <View style={styles.stepPrompt}>
@@ -164,7 +179,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
                 <AppButton title={index === example.steps.length - 1 ? 'Xem bài giải' : 'Bước tiếp theo'} onPress={() => move(index + 1)} />
               </> : <>
                 {selection !== undefined && <Text accessibilityLiveRegion="polite" style={styles.body}>Chưa đúng. Em thử lại hoặc xem gợi ý nhé.</Text>}
-                <AppButton title="Gợi ý cách làm bước này" variant="secondary" onPress={() => setTool('ask')} />
+                <AppButton title="Gợi ý cách làm bước này" variant="secondary" onPress={() => setTool('hint')} />
               </>}
             </> : <>
               <MathText style={styles.body}>{example.solution}</MathText>
@@ -176,7 +191,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
         <LessonDockPlacement columns={desktop}>
         <View style={[styles.toolsDock, spacious && styles.toolsDockWide]} testID="lesson-fixed-tools" nativeID={dockId}>
           <View style={styles.tools}>
-            {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'help-circle-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const)
+            {([['audio', 'volume-high-outline', 'Nghe giảng'], ['ask', 'mic-outline', 'Hỏi bài'], ['menu', 'ellipsis-horizontal', 'Xem thêm']] as const)
               .map(([value, icon, label]) => <Pressable key={value} accessibilityRole="button" accessibilityLabel={label}
                 style={styles.tool} onPress={() => setTool(value)}>
                 <Ionicons name={icon} size={22} color={COLORS.primaryDark} accessible={false} />
@@ -187,11 +202,15 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
         </LessonDockPlacement>
       </View>
     </View>
-    {tool && <LessonSheet compact title={{ audio: 'Nghe giảng', ask: 'Gợi ý cách làm', menu: 'Em cần gì thêm?' }[tool]} onClose={() => setTool(undefined)}>
-      {tool === 'audio' && <DeviceNarration paragraphs={completed ? [example.solution] : [step.question, correct ? step.feedback : step.hint]} />}
-      {tool === 'ask' && <MathText style={styles.body}>{step ? (correct ? step.feedback : step.hint) : example.solution}</MathText>}
+    {tool && <LessonSheet compact={tool !== 'ask'} title={{ audio: 'Nghe giảng', ask: 'Hỏi bài', hint: 'Gợi ý cách làm', menu: 'Em cần gì thêm?' }[tool]} onClose={() => setTool(undefined)}>
+      {tool === 'audio' && <LessonNarration scope={narrationId} source={{ sessionId: narrationId, revision: 0 }}
+        paragraphs={exampleNarrationParagraphs(example, narrationPart)} audioLoader={loadAudio} />}
+      {tool === 'ask' && <LessonQuestion scope={narrationId} initialQuestion={questionDraft} onDraftChange={setQuestionDraft}
+        onReturn={() => setTool(undefined)} askExample={(question, signal) =>
+          TutorService.askExample({ lessonId, level, part: narrationPart, question }, signal)} />}
+      {tool === 'hint' && step && <MathText style={styles.body}>{step.hint}</MathText>}
       {tool === 'menu' && <>
-        <AppButton title="Học lại ví dụ" onPress={() => move(0)} />
+        <AppButton title="Học lại ví dụ" onPress={() => move(0, true)} />
         <AppButton title="Về bài học" variant="secondary" onPress={returnToLesson} />
       </>}
     </LessonSheet>}
@@ -1034,6 +1053,10 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const WorkColumn = problemColumns ? View : React.Fragment;
   const revealAnswerInput = problemColumns ? undefined : () => scroll.current?.scrollToEnd({ animated: true });
   const raisedReading = desktop && photoWorkspace && preparing === 'read';
+  const workReviewBack = reviewFocused && !lesson ? <Pressable accessibilityRole="button" accessibilityLabel="Xem lại đề và bài làm"
+    style={[styles.reviewBack, desktop && styles.desktopReviewBack]} onPress={() => setReviewFocused(false)}>
+    <Ionicons name="chevron-back" size={18} color={COLORS.primaryDark} accessible={false} /><Text style={styles.link}>Xem lại đề và bài làm</Text>
+  </Pressable> : null;
   if (preparing) return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.preparing, photoWorkspace && styles.workspaceInsets, raisedReading && styles.desktopReading]}
       testID={preparing === 'read' ? 'lesson-reading-screen' : 'lesson-preparation-screen'} accessibilityLiveRegion="polite">
@@ -1070,10 +1093,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   </SafeAreaView>;
 
   return <SafeAreaView style={[styles.screen, photoWorkspace && styles.workspaceInsets]} edges={['top', 'bottom']}>
-    <View style={[styles.header, spacious && styles.headerWide, photoWorkspace && styles.workspaceHeader]}><AppHeader title={reviewFocused ? 'Bài làm của em' : lesson ? 'Bài học' : division ? 'Kiểm tra phép chia' : work ? 'Cùng xem bài làm' : 'Cùng em tìm cách giải'} showBack inWebWorkspace={photoWorkspace}
+    <View style={[styles.header, spacious && styles.headerWide, photoWorkspace && styles.workspaceHeader]}><AppHeader title={reviewFocused ? 'Bài làm của em' : lesson ? 'Bài học' : division ? 'Kiểm tra phép chia' : work ? 'Cùng xem bài làm' : 'Cùng em tìm cách giải'} showBack={!workReviewBack} inWebWorkspace={photoWorkspace}
       backFallback={Platform.OS === 'web' && supplied ? '/(tabs)/lessons' : undefined}
       rightIcon={useTopbarCalculator ? undefined : 'calculator-outline'}
-      rightAccessibilityLabel="Mở máy tính bỏ túi" onRightPress={() => setCalculatorOpen(true)} /></View>
+      rightAccessibilityLabel="Mở máy tính bỏ túi" onRightPress={() => setCalculatorOpen(true)} />
+      {desktop && workReviewBack}
+    </View>
     {!useTopbarCalculator && <PocketCalculator visible={calculatorOpen} onClose={() => setCalculatorOpen(false)} />}
     <View style={[styles.learningBody, spacious && styles.learningBodyWide, photoWorkspace && styles.workspaceBody]}>
     {desktop && !problemColumns && sourcePhotos ? <ScrollView testID="guide-source-panel" style={styles.desktopSource}
@@ -1098,8 +1123,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         <WorkColumn {...(problemColumns ? { testID: 'lesson-working-area', style: [...guideContentStyle, styles.desktopWorkColumn] } : {})}>
         {inlineReference && problemReference}
         {restoring?<Text accessibilityLiveRegion="polite" style={styles.caption}>Đang kiểm tra bài đang học…</Text>:progressNotice?<Text accessibilityLiveRegion="polite" style={styles.caption}>{progressNotice}</Text>:null}
-        {reviewFocused && !lesson ? <Pressable accessibilityRole="button" accessibilityLabel="Xem lại đề và bài làm" style={styles.reviewBack} onPress={() => setReviewFocused(false)}>
-          <Ionicons name="chevron-back" size={18} color={COLORS.primaryDark} /><Text style={styles.link}>Xem lại đề và bài làm</Text></Pressable> : null}
+        {!desktop && workReviewBack}
         {!lesson && !reviewFocused && !reviewStarted && !(web && problem && work && !division) ? <LinearGradient colors={['#EEE7FF', '#F5F0FF']} style={[styles.hero, desktop && styles.desktopHero]}>
           <View style={styles.flex}><Text style={styles.eyebrow}>HỌC CÙNG MATHVISIONKID</Text>
             <Text style={styles.title}>{division ? 'Cùng kiểm tra phép chia' : !problem && work ? 'Thêm đề, hiểu trọn bài' : work ? 'Cùng nhìn lại bài em làm' : 'Hiểu cách làm, tự tìm lời giải'}</Text>
@@ -1544,6 +1568,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: COLORS.surface, borderRadius: 18, padding: 14, gap: 12, borderWidth: 1, borderColor: '#EAE2F7', ...SHADOWS.small },
   activeStep: { gap: 10 }, stepNote: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 13, backgroundColor: '#FFF9ED', padding: 10 },
   reviewBack: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  desktopReviewBack: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   stepNoteText: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 20, color: '#79698C' }, stepButton: { minHeight: 48, paddingVertical: 11, borderRadius: 16 },
   error: { color: '#963E22', fontSize: 15, lineHeight: 22, fontFamily: FONTS.semiBold },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
@@ -1559,7 +1584,7 @@ const styles = StyleSheet.create({
   caption: { fontSize: 12, color: COLORS.textSecondary, fontFamily: FONTS.bold },
   link: { fontSize: 15, lineHeight: 22, color: COLORS.primaryDark, fontFamily: FONTS.bold },
   linkButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8 },
-  input: { minHeight: 130, borderRadius: 16, padding: 16, backgroundColor: '#F8F5FF', borderWidth: 1, borderColor: '#D7CDF2', fontFamily: FONTS.regular, fontSize: 16, color: COLORS.textPrimary, textAlignVertical: 'top' },
+  input: { minHeight: 130, borderRadius: 16, padding: 16, backgroundColor: '#F8F5FF', borderWidth: 1, borderColor: '#D7CDF2', fontFamily: FONTS.regular, fontSize: 16, lineHeight: 23, color: COLORS.textPrimary, textAlignVertical: 'top' },
   workCard: { backgroundColor: '#F0EBFC', padding: 16, borderRadius: 18, gap: 10 },
   confirm: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 }, progressCount: { color: '#9D8EB4', fontFamily: FONTS.bold, fontSize: 13 },

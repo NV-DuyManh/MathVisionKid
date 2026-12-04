@@ -272,7 +272,7 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
           </View>
           </View>
         </> : null}
-        {!quiz && !loading ? <AppButton title="Trở về danh sách" variant="ghost" onPress={() => router.replace('/quiz' as never)} /> : null}
+        {!quiz && !loading && (!IS_STUDENT_WEB || !error) ? <AppButton title="Trở về danh sách" variant="ghost" onPress={() => router.replace('/quiz' as never)} /> : null}
       </ScrollView>
       {quiz?.startedAt && !loading ? <View style={s.toolsDock} testID="quiz-fixed-tools">
         <View style={[s.tools,s.workTools,IS_STUDENT_WEB&&s.webWorkTools]}>
