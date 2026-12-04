@@ -192,6 +192,20 @@ function ReviewSession({
   const hasCorrections = editRows.length > 0;
   const multipleEdits = editRows.length > 1;
   const inlineFeedback = web || multipleEdits;
+  const hints = selected?.status === 'FIX' ? selected.hints : [];
+  const hintsShown = Math.min(hintCount, hints.length);
+  const hintControls = hints.length > 0 ? <>
+    <AppButton
+      title={hintsShown === hints.length ? 'Đã mở đủ gợi ý dòng này' : hintsShown ? 'Gợi ý rõ hơn' : 'Gợi ý sửa dòng này'}
+      variant="secondary"
+      disabled={hintsShown === hints.length}
+      onPress={() => setHintCount(count => Math.min(count + 1, hints.length))}
+    />
+    {hints.slice(0, hintsShown).map((hint, index) => <View key={index} style={styles.hint}>
+      <Text style={styles.label}>{`Gợi ý ${index + 1}`}</Text>
+      <Text style={styles.body}>{hint}</Text>
+    </View>)}
+  </> : null;
   const sourceLines = workReviewLines(workText);
   const revisedWork = rewrite && sourceLines.map((line, index) => index in rewrite ? trimWorkReviewLine(rewrite[index]) : line).join('\n');
   const unreadRevision = revisedWork ? unreadReviewWorkLines(revisedWork) : [];
@@ -203,6 +217,7 @@ function ReviewSession({
   }));
 
   const choose = (index: number) => {
+    if (web && index === selectedLine) return;
     setSelectedLine(index);
     setHintCount(0);
   };
@@ -316,10 +331,11 @@ function ReviewSession({
           <Text style={styles.caption}>Chọn dòng cần xem lại để mở gợi ý.</Text>
           <WorkPhotoEvidence issuesOnly showFeedback={inlineFeedback} presentation="lines" imageUri=""
             hasCurrentPhoto={photoCurrent && !!imageUri}
+            selectedLineDetails={web ? hintControls : null}
             lines={lines} rows={result.rows} selectedLine={selectedLine} onSelectLine={choose} problemText={problemText} />
         </> : null}
 
-        {selected && (!inlineFeedback || selected.hints.length) ? (() => {
+        {!web && selected && (!multipleEdits || hintControls) ? (() => {
           const analysis = analyzeRowPresentation(
             selected.sourceText,
             problemText,
@@ -341,7 +357,7 @@ function ReviewSession({
               ]}
               accessibilityLiveRegion="polite"
             >
-              {inlineFeedback ? <Text style={styles.label}>{`Gợi ý cho dòng ${selected.lineIndex + 1}`}</Text> : <>
+              {multipleEdits ? <Text style={styles.label}>{`Gợi ý cho dòng ${selected.lineIndex + 1}`}</Text> : <>
               <View style={styles.selectedRowHeader}>
                 <View style={[styles.selectedTag, { backgroundColor: analysis.badgeColor }]}>
                   <Text style={styles.selectedTagText}>{analysis.label}</Text>
@@ -355,17 +371,7 @@ function ReviewSession({
               </Text>
               </>}
 
-              {analysis.hints.length ? <AppButton
-                title={hintCount === analysis.hints.length ? 'Đã mở đủ gợi ý dòng này' : hintCount ? 'Gợi ý rõ hơn' : 'Gợi ý sửa dòng này'}
-                variant="secondary"
-                disabled={hintCount === analysis.hints.length}
-                onPress={() => setHintCount(count => Math.min(count + 1, analysis.hints.length))}
-              /> : null}
-
-              {analysis.hints.slice(0, hintCount).map((hint, index) => <View key={index} style={styles.hint}>
-                <Text style={styles.label}>{`Gợi ý ${index + 1}`}</Text>
-                <Text style={styles.body}>{hint}</Text>
-              </View>)}
+              {hintControls}
 
             </View>
           );
