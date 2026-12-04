@@ -19,9 +19,10 @@ type Props = {
   showFeedback?: boolean;
   problemText?: string;
   incompleteInfo?: IncompleteCheckResult | null;
-  maxPhotoHeight?: number;
+  maxPhotoHeight?: number | null;
   hasCurrentPhoto?: boolean;
   selectedLineDetails?: React.ReactNode;
+  photoLabel?: string;
 };
 
 function validBox(box: NotebookLine['box']): box is [number, number, number, number] {
@@ -50,6 +51,7 @@ function WorkPhotoSource({
   maxPhotoHeight,
   hasCurrentPhoto = !!imageUri,
   selectedLineDetails,
+  photoLabel = 'Ảnh bài em đã làm',
 }: Props & { onReload: () => void }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -100,6 +102,8 @@ function WorkPhotoSource({
   });
 
   const ratio = size ? size.width / size.height : 1;
+  const photoMaxWidth = maxPhotoHeight === null ? size?.width : size || maxPhotoHeight != null
+    ? Math.min(640, (maxPhotoHeight ?? 480) * ratio) : 640;
   const visibleIssue = ({ sourceText, analysis, rowKind }: (typeof evidence)[number]) =>
     !issuesOnly || isWorkReviewIssue({ sourceText, status: analysis.status, errorKind: analysis.errorKind, rowKind });
 
@@ -115,11 +119,11 @@ function WorkPhotoSource({
     </> : null}
 
     {presentation !== 'lines' ? (imageUri && !failed ? <View testID="work-evidence-photo-frame"
-      style={[styles.photoFrame, { aspectRatio: ratio, maxWidth: size || maxPhotoHeight != null ? Math.min(640, (maxPhotoHeight ?? 480) * ratio) : 640 }]}>
+      style={[styles.photoFrame, { aspectRatio: ratio, maxWidth: photoMaxWidth }]}>
       <Image source={{ uri: imageUri }} testID="work-evidence-photo" resizeMode="contain" style={StyleSheet.absoluteFill}
         accessible accessibilityLabel={!size || !hasVisibleRegion
-          ? 'Ảnh bài em đã làm'
-          : 'Ảnh bài em đã làm, các vùng được đánh số theo dòng bên dưới'}
+          ? photoLabel
+          : `${photoLabel}, các vùng được đánh số theo dòng bên dưới`}
         onError={failImage} />
       {size ? evidence.map((item, index) => {
         const { line, analysis } = item;

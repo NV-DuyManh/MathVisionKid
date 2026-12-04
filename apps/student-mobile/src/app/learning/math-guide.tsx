@@ -1277,7 +1277,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         </View> : null}
 
         {problem && work && !editing && !division && !invalidPhoto && !lesson && reviewStarted ? <View style={!reviewFocused ? styles.hidden : undefined}><StudentWorkReview
-          problemText={problem} workText={work} imageUri={workImage} photoCurrent={workImageCurrent} lines={evidenceLines}
+          problemText={problem} workText={work} imageUri={workImage} problemImageUri={problemImage} photoCurrent={workImageCurrent} lines={evidenceLines}
           enabled={problemConfirmed && workConfirmed && !unreadReviewProblem(problem) && !unreadReviewWorkLines(work).length}
           autoStart={autoStartReview} desktop={desktop}
           checkpoint={workReviewCheckpoint} onCheckpoint={checkpointScope ? setWorkReviewCheckpoint : undefined}
