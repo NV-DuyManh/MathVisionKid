@@ -17,7 +17,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.tutoring import curriculum, lesson, media_preparation
-from app.tutoring.curriculum_audio import AUDIO_DIRECTORY, paragraph_key
+from app.tutoring.curriculum_audio import AUDIO_DIRECTORY, manifest, paragraph_key
 from app.tutoring.speech_render import run, synthesize
 
 PART_DIRECTORY = Path(__file__).resolve().parents[3] / '.local-artifacts' / 'curriculum-audio-parts'
@@ -58,17 +58,8 @@ def scripts():
             initial, reviews = media_preparation.project_scripts(session)
             paragraphs.update(' '.join(part.split()) for parts in [*initial, *reviews.values()] for part in parts)
             for step in plan.steps:
-                hints = step.hints or lesson.calculation_hints(step, session.answers)
-                for index, hint in enumerate(hints):
-                    spoken = lesson.teaching_at(hint, session.answers)
-                    if index == 0 and (not lesson.numeric_values(spoken).issubset(set(session.givens) | lesson.numeric_values(' '.join(session.answers)))
-                            or re.search(r'\d\s*=\s*\d', spoken)):
-                        spoken = lesson.calculation_hints(step, session.answers)[0]
-                    if index > 0 and step.fractionNotation and step.expression:
-                        details = lesson.fraction_working(lesson.expression_at(step, session.answers))
-                        if details:
-                            spoken = (details[0] + '\n' + spoken)[:500]
-                    paragraphs.add(' '.join(spoken.split()))
+                hints = lesson.source_teaching(step, session).get('hints') or lesson.progressive_hints(step, session.answers)
+                paragraphs.update(' '.join(hint.split()) for hint in hints)
                 session.hint_count = 2
                 public = lesson.present('private-projection', session).step
                 paragraphs.update(' '.join(part.split()) for part in [*public.guidance, public.question])
@@ -109,7 +100,8 @@ def render(text):
 def main():
     AUDIO_DIRECTORY.mkdir(parents=True, exist_ok=True)
     PART_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    paragraphs = scripts()
+    known = manifest()
+    paragraphs = [text for text in scripts() if paragraph_key(text) not in known]
     rendered = {}
     with ThreadPoolExecutor(max_workers=3) as executor:
         futures = [executor.submit(render, text) for text in paragraphs]
@@ -120,15 +112,24 @@ def main():
                 print(f'{index}/{len(paragraphs)} public paragraphs ready', flush=True)
     # Keep public bundles below repository hosting file-size limits.
     for prefix in '0123456789abcdef':
+        new = sorted(key for key in rendered if key.startswith(prefix))
+        if not new:
+            continue
+        existing = AUDIO_DIRECTORY / f'public_speech_{prefix}.zip'
         archive_path = AUDIO_DIRECTORY / f'public_speech_{prefix}.tmp'
-        with ZipFile(archive_path, 'w', ZIP_DEFLATED, compresslevel=9) as archive:
-            for key in sorted(rendered):
-                if key.startswith(prefix):
-                    pcm = zlib.decompress((PART_DIRECTORY / (key + '.pcm.zlib')).read_bytes())
+        if existing.exists():
+            shutil.copyfile(existing, archive_path)
+        with ZipFile(archive_path, 'a' if existing.exists() else 'w', ZIP_DEFLATED, compresslevel=9) as archive:
+            for key in new:
+                pcm = zlib.decompress((PART_DIRECTORY / (key + '.pcm.zlib')).read_bytes())
+                if key + '.pcm' in archive.namelist():
+                    if sha256(archive.read(key + '.pcm')).hexdigest() != rendered[key]:
+                        raise ValueError('Existing unindexed curriculum audio does not match the rendered clip')
+                else:
                     archive.writestr(key + '.pcm', pcm)
-        archive_path.replace(AUDIO_DIRECTORY / f'public_speech_{prefix}.zip')
+        archive_path.replace(existing)
     document = {'version': 1, 'voice': 'Microsoft An (vi-VN)', 'sampleRate': 16000,
-                'paragraphs': dict(sorted(rendered.items()))}
+                'paragraphs': dict(sorted((known | rendered).items()))}
     temporary = AUDIO_DIRECTORY / 'manifest.tmp'
     temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     temporary.replace(AUDIO_DIRECTORY / 'manifest.json')
