@@ -81,6 +81,53 @@ async def test_other_owner_changed_number_unit_and_relation_do_not_reuse(enabled
 
 
 @pytest.mark.asyncio
+async def test_three_students_share_teaching_but_keep_progress_separate(enabled, monkeypatch):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from app.api import tutor
+
+    monkeypatch.setattr(tutor.media_preparation, 'schedule', lambda *_: None)
+    app = FastAPI()
+    app.include_router(tutor.router)
+    headers = {'X-Internal-API-Key': settings.internal_api_key}
+    first, second, third = (
+        request(owner='student-a', source='15,5 + 7,2 ='),
+        request(owner='student-b', source='15,5 + 7,2 ='),
+        request(owner='student-c', source='15,5 + 7,3 ='),
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test', headers=headers) as client:
+        async def post(path, data, expected=200):
+            response = await client.post(path, json=data)
+            assert response.status_code == expected
+            return response.json()
+
+        a = await post('/lesson', first.model_dump())
+        turn = {'owner': first.owner, 'sessionId': a['sessionId'], 'revision': 0}
+        assert (await post('/lesson/answer', {**turn, 'hint': True}))['status'] == 'HINT'
+        assert (await post('/lesson/answer', {**turn, 'answer': '22,8'}))['status'] == 'TRY_AGAIN'
+        assert (await post('/lesson/answer', {**turn, 'answer': '22,7'}))['status'] == 'COMPLETE'
+        await post('/lesson/answer', {**turn, 'answer': '22,7'}, expected=409)
+
+        b = await post('/lesson', second.model_dump())
+        c = await post('/lesson', third.model_dump())
+        assert len({a['sessionId'], b['sessionId'], c['sessionId']}) == 3
+        assert b['step'] == a['step']
+        for owner in (second.owner, third.owner):
+            await post('/lesson/resume', {'owner': owner, 'sessionId': a['sessionId'],
+                                        'problemText': first.problemText}, expected=410)
+            await post('/lesson/answer', {**turn, 'owner': owner, 'answer': '22,7'}, expected=410)
+
+        c_turn = {'owner': third.owner, 'sessionId': c['sessionId'], 'revision': 0}
+        assert (await post('/lesson/answer', {**c_turn, 'answer': '22,7'}))['status'] == 'TRY_AGAIN'
+        assert (await post('/lesson/answer', {**c_turn, 'answer': '22,8'}))['status'] == 'COMPLETE'
+        resumed = await post('/lesson/resume', {'owner': second.owner, 'sessionId': b['sessionId'],
+                                               'problemText': second.problemText})
+        assert resumed['status'] == 'READY' and resumed['completed'] == [] and resumed['revision'] == 0
+    assert sum(group['hits'] for group in catalog.store(shared=True).audit()['groups']) == 1
+
+
+@pytest.mark.asyncio
 async def test_verified_arithmetic_reuses_plan_and_fixed_audio_between_accounts(enabled, monkeypatch):
     from app.tutoring import media_preparation, short_math
     from app.tutoring.plan_preparation import SourceDraft
