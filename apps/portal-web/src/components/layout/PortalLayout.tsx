@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import {
   AppBar,
@@ -22,9 +22,17 @@ import { authService, type UserProfile } from '../../services/authService';
 import { tokenStore } from '../../services/apiClient';
 import { showDevTools } from '../../config/runtime';
 
+const LANDING_SECTIONS = [
+  { id: 'phuong-phap', label: 'Cách bé học' },
+  { id: 'so-sanh', label: 'Điểm khác biệt' },
+  { id: 'an-toan', label: 'An toàn và riêng tư' },
+] as const;
+
 export const PortalLayout: React.FC = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [checkingSession, setCheckingSession] = useState(tokenStore.hasTokens);
+  const [activeLandingSection, setActiveLandingSection] = useState('');
+  const landingHeaderRef = useRef<HTMLElement>(null);
   const navigate = useNavigate();
   const location = typeof useLocation === 'function' ? useLocation() : null;
   const isLandingPage = location ? location.pathname === '/' : (typeof window !== 'undefined' ? window.location.pathname === '/' : true);
@@ -43,14 +51,19 @@ export const PortalLayout: React.FC = () => {
           .then((profile) => {
             if (active && request === version && session === tokenStore.getSessionId()) setUser(profile);
           })
-          .catch(error => {
-            if (active && request === version && session === tokenStore.getSessionId()
-                && isAxiosError(error) && error.response?.status === 401) {
+          .catch((error) => {
+            if (
+              active &&
+              request === version &&
+              session === tokenStore.getSessionId() &&
+              isAxiosError(error) &&
+              error.response?.status === 401
+            ) {
               tokenStore.clearTokens();
             }
           })
           .finally(() => {
-            if (active && request === version) setCheckingSession(false);
+            if (active && request === version && session === tokenStore.getSessionId()) setCheckingSession(false);
           });
       }
     };
@@ -84,10 +97,62 @@ export const PortalLayout: React.FC = () => {
     return () => window.removeEventListener('pageshow', restore);
   }, [isLandingPage]);
 
+  const showLanding = isLandingPage && !checkingSession && !isStudent;
+  useEffect(() => {
+    if (!showLanding) return;
+
+    let scrollTimer: number | undefined;
+    const sectionElements = LANDING_SECTIONS.map(({ id }) => document.getElementById(id));
+    const syncFromHash = () => {
+      window.clearTimeout(scrollTimer);
+      setActiveLandingSection(window.location.hash.slice(1));
+    };
+
+    const syncFromScroll = () => {
+      const headerBottom = landingHeaderRef.current?.getBoundingClientRect().bottom;
+      if (headerBottom === undefined || window.location.pathname !== '/') return;
+
+      const readingLine = headerBottom + 12;
+      const activeSection = sectionElements.find((section) => {
+        if (!section) return false;
+        const { top, bottom } = section.getBoundingClientRect();
+        return top <= readingLine && bottom > readingLine;
+      });
+      const url = new URL(window.location.href);
+      const currentId = url.hash.slice(1);
+      const nextId = activeSection?.id ?? '';
+
+      setActiveLandingSection(nextId);
+      // Keep non-menu links (such as the math demo) until a menu section is reached.
+      if (nextId === currentId || (!nextId && !LANDING_SECTIONS.some(({ id }) => id === currentId))) return;
+      url.hash = nextId;
+      window.history.replaceState(window.history.state, '', url);
+    };
+
+    const queueScrollSync = () => {
+      window.clearTimeout(scrollTimer);
+      // Wait for scrolling to settle so link clicks can pass intermediate sections.
+      scrollTimer = window.setTimeout(syncFromScroll, 150);
+    };
+
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('scroll', queueScrollSync, { passive: true });
+    window.addEventListener('resize', queueScrollSync);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('scroll', queueScrollSync);
+      window.removeEventListener('resize', queueScrollSync);
+    };
+  }, [showLanding]);
+
   if (isLandingPage && (checkingSession || isStudent)) {
-    return <Box role="status" sx={{ textAlign: 'center', py: 8, px: 2 }}>
-      <Typography>Đang xác minh tài khoản…</Typography>
-    </Box>;
+    return (
+      <Box role="status" sx={{ textAlign: 'center', py: 8, px: 2 }}>
+        <Typography>Đang xác minh tài khoản…</Typography>
+      </Box>
+    );
   }
 
   return (
@@ -96,10 +161,10 @@ export const PortalLayout: React.FC = () => {
         Đến nội dung chính
       </a>
 
-      {/* Top Banner / Announcement — Kid Safety & Pedagogical Standard */}
+      {/* Top Banner / Announcement — Kid Safety & Pedagogical Standard (hidden to match video 100%) */}
       <Box
         sx={{
-          display: { xs: 'none', md: isLandingPage ? 'block' : 'none' },
+          display: 'none',
           bgcolor: '#0F172A',
           color: '#F8FAFC',
           py: 0.85,
@@ -151,6 +216,183 @@ export const PortalLayout: React.FC = () => {
       </Box>
 
       {/* Main Navbar */}
+      {isLandingPage ? (
+        <Box
+          component="header"
+          ref={landingHeaderRef}
+          sx={{
+            position: 'fixed',
+            top: 'calc(12px + env(safe-area-inset-top, 0px))',
+            left: 0,
+            right: 0,
+            zIndex: 1100,
+            pointerEvents: 'none',
+          }}
+        >
+          <Box
+            sx={{
+              pointerEvents: 'auto',
+              width: 'var(--mvk-page-width)',
+              mx: 'auto',
+              minHeight: { xs: 60, sm: 72 },
+              borderRadius: '999px',
+              background: 'rgba(255, 255, 255, 0.78)',
+              backdropFilter: 'blur(20px) saturate(1.8)',
+              boxShadow: '0 10px 40px rgba(15, 27, 61, 0.1), inset 0 0 0 1px #FFFFFF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              pl: { xs: '10px', sm: '20px' },
+              pr: { xs: '8px', sm: '14px' },
+              py: '8px',
+            }}
+          >
+            <Box
+              component={RouterLink}
+              to="/"
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: { xs: '7px', sm: '13px' },
+                textDecoration: 'none',
+                color: '#0F1B3D',
+                minWidth: 0,
+              }}
+            >
+              <Box
+                component="svg"
+                viewBox="0 0 40 40"
+                aria-hidden="true"
+                sx={{
+                  width: { xs: 34, sm: 44 },
+                  height: { xs: 34, sm: 44 },
+                  flexShrink: 0,
+                  filter: 'drop-shadow(0 6px 10px rgba(37, 99, 235, 0.35))',
+                }}
+              >
+                <defs>
+                  <linearGradient id="mvkNavLogoGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stopColor="#4F46E5" />
+                    <stop offset="0.6" stopColor="#2563EB" />
+                    <stop offset="1" stopColor="#0EA5E9" />
+                  </linearGradient>
+                </defs>
+                <rect width="40" height="40" rx="13" fill="url(#mvkNavLogoGrad)" />
+                <rect x="8" y="8" width="10.5" height="10.5" rx="3.2" fill="#FFFFFF" />
+                <rect x="21.5" y="8" width="10.5" height="10.5" rx="3.2" fill="#FFC857" />
+                <rect x="8" y="21.5" width="10.5" height="10.5" rx="3.2" fill="#FFFFFF" opacity="0.55" />
+                <path d="M26.7 21.5l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z" fill="#FFFFFF" />
+              </Box>
+              <Typography
+                component="span"
+                sx={{
+                  fontSize: { xs: 'clamp(14px, 4.5vw, 20px)', sm: '22px' },
+                  fontWeight: 800,
+                  letterSpacing: '-0.03em',
+                  color: '#0F1B3D',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                MathVisionKids
+              </Typography>
+            </Box>
+
+            <Box
+              component="nav"
+              aria-label="Điều hướng chính"
+              sx={{
+                display: { xs: 'none', md: 'flex' },
+                alignItems: 'center',
+                gap: 'clamp(12px, 2.2vw, 34px)',
+              }}
+            >
+              {LANDING_SECTIONS.map(({ id, label }) => (
+                <Box
+                  key={id}
+                  component="a"
+                  href={`#${id}`}
+                  aria-current={activeLandingSection === id ? 'location' : undefined}
+                  sx={{
+                    textDecoration: 'none',
+                    color: '#5B6785',
+                    fontWeight: 700,
+                    fontSize: '17px',
+                    whiteSpace: 'nowrap',
+                    transition: 'color 160ms ease',
+                    '&:hover': { color: '#0F1B3D' },
+                    '&[aria-current="location"]': {
+                      color: '#3730A3',
+                      textDecoration: 'underline',
+                      textDecorationThickness: '2px',
+                      textUnderlineOffset: '6px',
+                    },
+                  }}
+                >
+                  {label}
+                </Box>
+              ))}
+            </Box>
+
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.25, sm: 1 }, flexShrink: 0 }}>
+              {user && (
+                <Tooltip title="Đăng xuất">
+                  <IconButton onClick={handleLogout} aria-label="Đăng xuất" sx={{ color: '#64748B' }}>
+                    <LogoutIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
+              {user ? (
+                <Button
+                  component={RouterLink}
+                  to={isStudent ? '/student' : isTeacher ? '/teacher-entry' : isAdmin ? '/admin-entry' : '/login'}
+                  sx={{
+                    px: { xs: '10px', sm: '24px' },
+                    py: '11px',
+                    borderRadius: '999px',
+                    bgcolor: '#0F1B3D',
+                    color: '#FFFFFF',
+                    fontWeight: 700,
+                    fontSize: { xs: '13px', sm: '16px' },
+                    textTransform: 'none',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 12px 30px rgba(15, 27, 61, 0.28)',
+                    '&:hover': {
+                      background: 'linear-gradient(100deg, #4F46E5, #2563EB)',
+                    },
+                  }}
+                >
+                  Vào lớp học
+                </Button>
+              ) : (
+                <Button
+                  component={RouterLink}
+                  to="/login"
+                  sx={{
+                    px: { xs: '10px', sm: '24px' },
+                    py: '11px',
+                    borderRadius: '999px',
+                    bgcolor: '#0F1B3D',
+                    color: '#FFFFFF',
+                    fontWeight: 700,
+                    fontSize: { xs: '13px', sm: '16px' },
+                    textTransform: 'none',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 12px 30px rgba(15, 27, 61, 0.28)',
+                    transition: 'transform 250ms ease, box-shadow 250ms ease, background 250ms ease',
+                    '&:hover': {
+                      transform: 'translateY(-2px)',
+                      boxShadow: '0 18px 40px rgba(37, 99, 235, 0.4)',
+                      background: 'linear-gradient(100deg, #4F46E5, #2563EB)',
+                    },
+                  }}
+                >
+                  Đăng nhập
+                </Button>
+              )}
+            </Box>
+          </Box>
+        </Box>
+      ) : (
       <AppBar
         position="sticky"
         elevation={0}
@@ -197,19 +439,22 @@ export const PortalLayout: React.FC = () => {
                       color: '#0F172A',
                       fontWeight: 900,
                       lineHeight: 1.15,
-                      fontSize: { xs: '1rem', sm: '1.3rem' },
+                      fontSize: { xs: '1.15rem', sm: '1.45rem' },
                       letterSpacing: '-0.025em',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 0.5,
                     }}
                   >
-                    MathVision<span style={{ color: '#2563EB' }}>Kids</span>
+                    <Box component="span" sx={{ color: '#2563EB', fontWeight: 900, fontStyle: 'italic' }}>∑</Box> MathVisionKids
                   </Typography>
                   <Chip
                     label="Tiểu học"
                     size="small"
                     sx={{
                       display: { xs: 'none', sm: 'inline-flex' },
-                      height: 22,
-                      fontSize: '0.72rem',
+                      height: 24,
+                      fontSize: '0.78rem',
                       fontWeight: 800,
                       bgcolor: '#EFF6FF',
                       color: '#2563EB',
@@ -220,7 +465,7 @@ export const PortalLayout: React.FC = () => {
                 </Box>
                 <Typography
                   variant="caption"
-                  sx={{ color: '#64748B', display: { xs: 'none', sm: 'block' }, fontWeight: 700, fontSize: '0.75rem', letterSpacing: '-0.01em' }}
+                  sx={{ color: '#64748B', display: { xs: 'none', sm: 'block' }, fontWeight: 700, fontSize: '0.82rem', letterSpacing: '-0.01em' }}
                 >
                   Trợ lý số học viết tay & gia sư thông minh
                 </Typography>
@@ -238,57 +483,57 @@ export const PortalLayout: React.FC = () => {
               >
                 <Button
                   component="a"
-                  href="#showcase"
+                  href="#phuong-phap"
                   size="small"
                   sx={{
                     color: '#475569',
                     fontWeight: 700,
-                    fontSize: '0.88rem',
+                    fontSize: '0.98rem',
                     borderRadius: 2,
-                    px: 1.75,
-                    minHeight: 38,
+                    px: 2,
+                    minHeight: 40,
                     whiteSpace: 'nowrap',
-                    transition: 'all 160ms ease',
+                    transition: 'color 160ms ease, background-color 160ms ease',
                     '&:hover': { color: '#2563EB', bgcolor: 'rgba(37, 99, 235, 0.06)' },
                   }}
                 >
-                  Thực nghiệm ô ly
+                  Cách bé học
                 </Button>
                 <Button
                   component="a"
-                  href="#socratic"
+                  href="#so-sanh"
                   size="small"
                   sx={{
                     color: '#475569',
                     fontWeight: 700,
-                    fontSize: '0.88rem',
+                    fontSize: '0.98rem',
                     borderRadius: 2,
-                    px: 1.75,
-                    minHeight: 38,
+                    px: 2,
+                    minHeight: 40,
                     whiteSpace: 'nowrap',
-                    transition: 'all 160ms ease',
+                    transition: 'color 160ms ease, background-color 160ms ease',
                     '&:hover': { color: '#2563EB', bgcolor: 'rgba(37, 99, 235, 0.06)' },
                   }}
                 >
-                  Quy trình gợi mở
+                  Điểm khác biệt
                 </Button>
                 <Button
                   component="a"
-                  href="#principles"
+                  href="#an-toan"
                   size="small"
                   sx={{
                     color: '#475569',
                     fontWeight: 700,
-                    fontSize: '0.88rem',
+                    fontSize: '0.98rem',
                     borderRadius: 2,
-                    px: 1.75,
-                    minHeight: 38,
+                    px: 2,
+                    minHeight: 40,
                     whiteSpace: 'nowrap',
-                    transition: 'all 160ms ease',
+                    transition: 'color 160ms ease, background-color 160ms ease',
                     '&:hover': { color: '#2563EB', bgcolor: 'rgba(37, 99, 235, 0.06)' },
                   }}
                 >
-                  Chuẩn mực an toàn
+                  An toàn và riêng tư
                 </Button>
               </Box>
             )}
@@ -411,7 +656,8 @@ export const PortalLayout: React.FC = () => {
                   color="primary"
                   sx={{
                     fontWeight: 800,
-                    px: { xs: 1.5, sm: 2.75 },
+                    fontSize: '0.98rem',
+                    px: { xs: 1.75, sm: 3 },
                     minHeight: 44,
                     borderRadius: 2.5,
                     whiteSpace: 'nowrap',
@@ -424,15 +670,17 @@ export const PortalLayout: React.FC = () => {
           </Toolbar>
         </Container>
       </AppBar>
+      )}
 
       {/* Main Content Area */}
-      <Box component="main" id="main-content" tabIndex={-1} sx={{ flexGrow: 1, scrollMarginTop: 76 }}>
-        <Outlet />
+      <Box component="main" id="main-content" tabIndex={-1} sx={{ flexGrow: 1, scrollMarginTop: 96 }}>
+        <Outlet context={{ user }} />
       </Box>
 
-      {/* Authentic Professional Educational Footer */}
-      <Box
-        component="footer"
+      {/* Authentic Professional Educational Footer (only for inner portal pages) */}
+      {!isLandingPage && (
+        <Box
+          component="footer"
         sx={{
           pt: 7,
           pb: 5,
@@ -456,9 +704,9 @@ export const PortalLayout: React.FC = () => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.5 }}>
                 <Box
                   component="img"
-                  src="/ui/robot-mascot.webp"
+                  src="/ui/robot-logo-badge.webp"
                   alt="Robot MathVisionKid"
-                  sx={{ width: 36, height: 36 }}
+                  sx={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
                 />
                 <Typography variant="h6" sx={{ fontWeight: 900, color: '#0F172A', fontSize: '1.25rem', letterSpacing: '-0.02em' }}>
                   MathVision<span style={{ color: '#2563EB' }}>Kids</span>
@@ -550,6 +798,7 @@ export const PortalLayout: React.FC = () => {
           </Box>
         </Container>
       </Box>
+      )}
     </Box>
   );
 };
