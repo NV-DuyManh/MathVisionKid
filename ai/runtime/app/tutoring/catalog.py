@@ -1,9 +1,10 @@
-"""Exact-source reuse: private account state and explicitly published exercises."""
+"""Exact-source reuse for account data and trusted shared teaching material."""
 from functools import lru_cache
 from hashlib import sha256
 import json
 import logging
 from pathlib import Path
+import re
 import sqlite3
 import wave
 from app.config import settings
@@ -11,6 +12,14 @@ from app.tutoring.catalog_store import CatalogStore,normalized_source
 
 logger=logging.getLogger(__name__)
 PUBLIC_CATALOG = Path(__file__).with_name('data') / 'verified_exercises.json'
+_OPERAND = r'[0-9]{1,6}(?:[.,][0-9]{1,4}|\s*/\s*[0-9]{1,6})?'
+_ARITHMETIC_SOURCE = re.compile(rf'{_OPERAND}(?:\s*[+−×*÷:-]\s*{_OPERAND}){{1,4}}(?:\s*=\s*\??)?')
+
+
+def shared_arithmetic_source(source):
+    """Allow structured arithmetic; free text and written work stay private."""
+    source = normalized_source(source)
+    return any(symbol in source for symbol in '+×*÷=') and _ARITHMETIC_SOURCE.fullmatch(source) is not None
 
 
 @lru_cache(maxsize=2)
@@ -46,8 +55,11 @@ def published_entries():
         return '',{}
 
 
-def store():
-    return CatalogStore(settings.lesson_catalog_path,ttl=settings.lesson_catalog_ttl_days*86400,
+def store(*, shared=False):
+    path = Path(settings.lesson_catalog_path)
+    if shared:
+        path = path.with_suffix('.shared.sqlite3')
+    return CatalogStore(path,ttl=settings.lesson_catalog_ttl_days*86400,
                         max_entries=settings.lesson_catalog_max_entries,max_audio_bytes=settings.lesson_catalog_audio_mb*1024*1024)
 
 
@@ -57,10 +69,10 @@ def identity(owner,text):
 
 def _operation(method,kind,owner,text,payload=None):
     if not settings.lesson_catalog_enabled:return None
-    scope,key=identity(owner,text)
+    scope,key=identity(owner if owner is not None else 'shared-lesson-catalog',text)
     try:
         args=(kind,scope,key,policy(kind))
-        return getattr(store(),method)(*args,*(() if payload is None else (payload,)))
+        return getattr(store(shared=owner is None),method)(*args,*(() if payload is None else (payload,)))
     except (OSError,sqlite3.Error,ValueError) as error:
         logger.warning('Lesson catalog skipped operation=%s kind=%s category=%s',method,kind,type(error).__name__)
         return None  # Storage trouble must not break the original checked generation path.
@@ -72,9 +84,8 @@ def load_plan(request):
     source = normalized_source(request.problemText)
     version, entries = published_entries()
     from app.tutoring import public_source_library
-    # Keep the original published inventory first, then verified source packs.
-    # Pupil results can only enter the last, account-scoped tier.
-    for origin in ('published', 'public-source', 'private'):
+    # Keep published inventories ahead of learned cache entries.
+    for origin in ('published', 'public-source', 'shared', 'private'):
         try:
             if origin == 'public-source':
                 plan = public_source_library.lookup(request.problemText)
@@ -83,6 +94,10 @@ def load_plan(request):
             else:
                 if origin == 'published':
                     raw = entries.get(source) if version == policy('plan') else None
+                elif origin == 'shared':
+                    if not shared_arithmetic_source(source):
+                        continue
+                    raw = _operation('get', 'plan', None, source)
                 else:
                     raw = _operation('get', 'plan', request.owner, source)
                 if raw is None:
@@ -91,11 +106,12 @@ def load_plan(request):
             if any(step.kind != 'MATH' for step in plan.steps):
                 raise ValueError('Catalog stores only checked base plans')
             lesson.validate_plan(plan, request, lesson.formula_constants(request.problemText))
+            plan._shared_teaching = origin != 'private'
             logger.info('Lesson catalog plan hit scope=%s', origin)
             return plan
         except (ValueError, TypeError, SyntaxError, ArithmeticError):
-            if origin == 'private':
-                _operation('remove', 'plan', request.owner, source)
+            if origin in ('shared', 'private'):
+                _operation('remove', 'plan', None if origin == 'shared' else request.owner, source)
     return None
 
 
@@ -111,7 +127,9 @@ def plan_payload(plan):
 def save_plan(request,plan):
     if getattr(request,'problemConfirmed',False) is not True or request.workText.strip() or any(step.kind!='MATH' for step in plan.steps):return
     # Called only after independent review/exact solver and local validation succeed.
-    _operation('put','plan',request.owner,normalized_source(request.problemText),json.dumps(plan_payload(plan),ensure_ascii=False).encode())
+    source = normalized_source(request.problemText)
+    owner = None if plan._shared_teaching and shared_arithmetic_source(source) else request.owner
+    _operation('put','plan',owner,source,json.dumps(plan_payload(plan),ensure_ascii=False).encode())
 
 
 def audio_text(request):
@@ -119,15 +137,29 @@ def audio_text(request):
     return json.dumps([request.voice,request.useFallback,request.paragraphs],ensure_ascii=False)
 
 
-def load_audio(request):
-    data=_operation('get','audio',request.owner,audio_text(request))
+def load_audio(request, *, shared_source=None):
+    if shared_source is not None:
+        data = _load_audio(None, shared_audio_text(request, shared_source))
+        if data is not None:
+            return data
+    return _load_audio(request.owner, audio_text(request))
+
+
+def _load_audio(owner, key):
+    data=_operation('get','audio',owner,key)
     if data is None:return None
     from app.tutoring.narration import validate_audio
     try:validate_audio(data)
     except (ValueError,EOFError,wave.Error):
-        _operation('remove','audio',request.owner,audio_text(request));return None
+        _operation('remove','audio',owner,key);return None
     return data
 
 
-def save_audio(request,data):
-    _operation('put','audio',request.owner,audio_text(request),data)
+def shared_audio_text(request, source):
+    return json.dumps([normalized_source(source), audio_text(request)], ensure_ascii=False)
+
+
+def save_audio(request,data, *, shared_source=None):
+    owner, key = (request.owner, audio_text(request)) if shared_source is None else (
+        None, shared_audio_text(request, shared_source))
+    _operation('put','audio',owner,key,data)

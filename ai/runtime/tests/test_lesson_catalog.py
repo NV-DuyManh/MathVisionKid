@@ -76,6 +76,65 @@ async def test_other_owner_changed_number_unit_and_relation_do_not_reuse(enabled
 
 
 @pytest.mark.asyncio
+async def test_verified_arithmetic_reuses_plan_and_fixed_audio_between_accounts(enabled, monkeypatch):
+    from app.tutoring import media_preparation, short_math
+    from app.tutoring.plan_preparation import SourceDraft
+
+    source = '15,5 + 7,2 ='
+    await lesson.checked_plan(SourceDraft(owner='pupil-a', problemText=source))
+    assert not catalog.store(shared=True).audit()['groups']
+    first = await lesson.start_lesson(request(source=source))
+    assert catalog.store(shared=True).audit()['groups'][0]['kind'] == 'plan'
+    render = AsyncMock(side_effect=AssertionError('A checked calculation does not need a model'))
+    monkeypatch.setattr(lesson, 'generate_plan', render)
+    solver = short_math.verified_plan
+    monkeypatch.setattr(short_math, 'verified_plan', lambda _: pytest.fail('Shared plan missed'))
+    second = await lesson.start_lesson(request(owner='pupil-b', source=source))
+    monkeypatch.setattr(short_math, 'verified_plan', solver)
+    assert first.sessionId != second.sessionId and second.completed == [] and second.revision == 0
+    assert catalog.load_plan(request(owner='pupil-b', source='15,5 + 7,3 =')) is None
+    assert catalog.load_plan(request(owner='pupil-b', source=source, workText='15 + 7 = 22', workConfirmed=True)) is None
+
+    turn = narration.NarrationRequest(owner='pupil-a', sessionId=first.sessionId, revision=0,
+        paragraphs=media_preparation.script_for_step(first.step))
+    other = turn.model_copy(update={'owner':'pupil-b','sessionId':second.sessionId})
+    sound = wav()
+    calls = []
+    def render_audio(parts, voice, *args, **kwargs):
+        calls.append((parts, voice))
+        return sound
+    monkeypatch.setattr(narration, 'render_audio', render_audio)
+    assert narration.narrate(turn) == narration.narrate(other) == sound
+    assert len(calls) == 1
+    assert narration.narrate(other.model_copy(update={'voice':'vi-VN-HoaiMyNeural'})) == sound
+    assert len(calls) == 2
+    with pytest.raises(lesson.LessonExpired):
+        narration.narrate(turn.model_copy(update={'owner':'pupil-b'}))
+
+    reply = ['Lời hỏi riêng chỉ có ở phiên đầu.']
+    lesson.remember_narration(lesson._sessions[first.sessionId], reply)
+    private_turn = turn.model_copy(update={'paragraphs':reply})
+    assert narration.narrate(private_turn) == sound
+    assert catalog.load_audio(private_turn, shared_source=source) == sound
+    assert catalog.load_audio(other.model_copy(update={'paragraphs':reply}), shared_source=source) is None
+    with pytest.raises(ValueError):
+        narration.narrate(other.model_copy(update={'paragraphs':reply}))
+    finished = lesson.answer_lesson(lesson.TurnRequest(owner='pupil-a', sessionId=first.sessionId, revision=0, answer='22,7'))
+    assert finished.status == 'COMPLETE'
+    solution = media_preparation.script_for_review(finished.completed)
+    with pytest.raises(ValueError):
+        narration.narrate(other.model_copy(update={'paragraphs':solution}))
+    assert lesson._sessions[second.sessionId].completed == []
+    assert {row['kind']: row['entries'] for row in catalog.store(shared=True).audit()['groups']} == {'audio': 2, 'plan': 1}
+    assert render.await_count == 0
+
+
+@pytest.mark.parametrize('source', ['2026-12-06', '090123-4567', '12:30', 'Lan có 15 + 7 nhãn', '0901234567 + 1', '15 + 7 = 22'])
+def test_shared_source_rejects_personal_or_completed_text(source):
+    assert not catalog.shared_arithmetic_source(source)
+
+
+@pytest.mark.asyncio
 async def test_work_and_unconfirmed_drafts_are_not_collected(enabled,monkeypatch):
     mock_generation(monkeypatch,garden_candidate());plan=await lesson.checked_plan(request())
     assert catalog.load_plan(request(workText='1+1=2',workConfirmed=True)) is None

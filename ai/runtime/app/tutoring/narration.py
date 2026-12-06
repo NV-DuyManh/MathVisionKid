@@ -1,4 +1,4 @@
-"""Private, bounded WAV narration of text already issued to the learner. No model calls."""
+"""Bounded WAV narration with an account-owned lesson and authorized text."""
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor
 import io
@@ -272,13 +272,14 @@ def _prepare_long(request,session,deadline,job):
         _prepare_slots.release()
 
 
-def _prepare_until_done(request,session,check,deadline,background=False,job=None):
+def _prepare_until_done(request,session,check,deadline,background=False,job=None,*,projected_teaching=False):
     attempts=0;last_count=-1
     while attempts<4 and time.monotonic()<deadline:
         check()
         try:
             speculative=job['prefetch'] if job is not None else background
-            return _narrate(request,session,check,background=speculative,deadline=deadline,job=job)
+            return _narrate(request,session,check,background=speculative,deadline=deadline,job=job,
+                projected_teaching=projected_teaching)
         except NarrationBusy:
             if background and job is None:raise
             check()
@@ -364,15 +365,16 @@ def narrate(request: NarrationRequest) -> bytes:
 
 
 def prepare_private(request: NarrationRequest, session) -> bytes:
-    """Internal worker only; future text is never added to the public narration allowlist."""
+    """Prepare server-projected lesson scripts without authorizing early playback."""
     def valid():
         if lesson._sessions.get(request.sessionId) is not session or session.expires <= time.monotonic() or session.owner != request.owner:
             raise lesson.LessonExpired('Bài học đã hết phiên.')
         return session
-    return _prepare_until_done(request,valid(),valid,time.monotonic()+PREPARATION_TIMEOUT_SECONDS,background=True)
+    return _prepare_until_done(request,valid(),valid,time.monotonic()+PREPARATION_TIMEOUT_SECONDS,
+        background=True,projected_teaching=True)
 
 
-def _narrate(request: NarrationRequest, session, check, background=False, deadline=None,job=None) -> bytes:
+def _narrate(request: NarrationRequest, session, check, background=False, deadline=None,job=None,*,projected_teaching=False) -> bytes:
     global _background_pause_until
     started = time.monotonic()
     check()
@@ -384,9 +386,14 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             return cached[1]
     # The session/issued-text check above remains mandatory even for a durable hit.
     from app.tutoring import catalog, curriculum_audio
+    shared_source = None
+    if isinstance(session, lesson.Session) and isinstance(session.plan, lesson.Plan) and session.plan._shared_teaching and (
+        projected_teaching or all(part in session.shared_narration_texts for part in request.paragraphs)
+    ):
+        shared_source = session.problem_text
     saved=curriculum_audio.load_audio(request)
     if saved is None:
-        saved=catalog.load_audio(request)
+        saved=catalog.load_audio(request,shared_source=shared_source)
     if saved is not None:
         check()
         with _cache_lock:_store_audio(key,session,saved)
@@ -491,7 +498,7 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             _progress[key].update(phase='ready', percent=100, elapsedMs=int((time.monotonic()-started)*1000))
             if job is not None:job.pop('resume_cancelled',None)
         pending.set_result(data)
-        catalog.save_audio(request,data)
+        catalog.save_audio(request,data,shared_source=shared_source)
         logger.info('Narration rendered elapsed_ms=%d bytes=%d voice=%s chars=%d parts=%d background=%s',
             (time.monotonic()-started)*1000,len(data),request.voice,sum(map(len,request.paragraphs)),len(request.paragraphs),background)
         return data

@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from typing import Annotated, Literal
 
-from pydantic import Field, StrictBool, ValidationError, field_validator, model_validator
+from pydantic import Field, PrivateAttr, StrictBool, ValidationError, field_validator, model_validator
 
 from app.tutoring.service import TutorModel, TutorUnavailable, _fold, _generate, _NUMBER_VALUES
 from app.tutoring.choice_source import numeric_notation, split_choices
@@ -111,6 +111,7 @@ class Step(TutorModel):
 
 
 class Plan(TutorModel):
+    _shared_teaching: bool = PrivateAttr(default=False)
     topic: str = Field(min_length=1, max_length=120)
     goal: str = Field(min_length=1, max_length=220)
     steps: list[Step] = Field(min_length=1, max_length=9)
@@ -261,6 +262,7 @@ class Session:
     worksheet_part: bool = False
     conversation: list[dict] = field(default_factory=list)
     narration_texts: list[str] = field(default_factory=list)
+    shared_narration_texts: list[str] = field(default_factory=list)
     preparation_request: LessonRequest | None = field(default=None, repr=False)
     preparation_task: asyncio.Task | None = field(default=None, repr=False)
     start_request: LessonRequest | None = field(default=None, repr=False)
@@ -815,9 +817,11 @@ def prepend_understanding(plan: Plan, steps: list[Step]) -> Plan:
             "guidance": [shift(item) for item in step.guidance],
             "initialGuidance": None if step.initialGuidance is None else [shift(item) for item in step.initialGuidance],
             "hints": [shift(item) for item in step.hints]}))
-    return Plan(topic=plan.topic, goal=plan.goal, steps=steps + math,
+    combined = Plan(topic=plan.topic, goal=plan.goal, steps=steps + math,
         finalAnswerStep=None if plan.finalAnswerStep is None else plan.finalAnswerStep + count,
         finalAnswerSteps=tuple(item + count for item in plan.finalAnswerSteps))
+    combined._shared_teaching = plan._shared_teaching
+    return combined
 
 
 def labelled_understanding(source: str) -> list[Step]:
@@ -1109,7 +1113,7 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
         preparingMath=isinstance(session.plan, ReadingPlan),
         retryAfterSeconds=min(60, max(0, math.ceil(session.preparation_retry_at-time.monotonic()))) if waiting and session.preparation_failure else 0,
         hintLevel=len(revealed), hintCount=len(hints), revealedHints=revealed)
-    texts = [feedback, *revealed]
+    texts = list(revealed)
     if response.summary:
         texts += ['Đề bài đã cho.', *response.summary.givens, 'Điều cần tìm.', response.summary.question]
     if public:
@@ -1117,7 +1121,10 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
     for item in session.completed:
         texts += [item.solutionSentence or item.title, item.explanation, *item.guidance, *item.calculationDetails]
         texts.append(f'{item.expression} = {item.answer}' + (f' ({item.unit})' if item.unit else '') if item.expression else item.answer)
-    remember_narration(session, texts)
+    remember_narration(session, [feedback, *texts])
+    if isinstance(session.plan, Plan) and session.plan._shared_teaching:
+        stable = [' '.join(text.split()) for text in texts if text.strip()]
+        session.shared_narration_texts = list(dict.fromkeys([*session.shared_narration_texts, *stable]))[-128:]
     return response
 
 
@@ -1563,7 +1570,9 @@ async def checked_plan(request):
     if prepared is not None:
         # Authored public plans take precedence over older private copies, so
         # their prepared teaching and audio stay identical on every account.
-        return Plan.model_validate(prepared)
+        plan = Plan.model_validate(prepared)
+        plan._shared_teaching = True
+        return plan
     # Both background preparation and confirmed lessons use the same checked
     # solvers. Work review failures may fall back to math without claiming that
     # the pupil's written work was reviewed.
@@ -1575,9 +1584,11 @@ async def checked_plan(request):
         from app.tutoring.digit_append import verified_plan as digit_plan
         from app.tutoring.mass_fraction import verified_plan as mass_plan
         from app.tutoring.short_math import verified_plan as short_plan
-        exact = curriculum_plan(request.problemText) or short_plan(request.problemText) or fraction_plan(request.problemText) or digit_plan(request.problemText) or mass_plan(request.problemText)
+        short = short_plan(request.problemText)
+        exact = short or fraction_plan(request.problemText) or digit_plan(request.problemText) or mass_plan(request.problemText)
         if exact is not None and not request.workText:
             plan = Plan.model_validate(exact)
+            plan._shared_teaching = short is not None and catalog.shared_arithmetic_source(request.problemText)
         else:
             try:
                 plan = await asyncio.wait_for(generate_plan(request), timeout=38.0)
