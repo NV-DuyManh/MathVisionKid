@@ -45,6 +45,7 @@ export default function PortalScreen() {
   const [activeK, setActiveK] = useState<number | null>(null);
   const [solved, setSolved] = useState<boolean>(false);
   const [starsCount, setStarsCount] = useState<number>(0);
+  const [tipOpen, setTipOpen] = useState<boolean>(false);
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const methodLayoutY = useRef<number>(0);
@@ -201,15 +202,46 @@ export default function PortalScreen() {
             <Text style={styles.navBrandText}>MathVisionKids</Text>
           </View>
 
-          <Pressable
-            style={({ pressed }) => [styles.navLoginBtn, pressed && styles.pressed]}
-            onPress={handleGoToLogin}
-            accessibilityLabel="Đăng nhập"
-            accessibilityRole="button"
-          >
-            <Text style={styles.navLoginText}>Đăng nhập</Text>
-          </Pressable>
+          <View style={styles.navRightRow}>
+            <Pressable
+              style={({ pressed }) => [styles.navTipBtn, tipOpen && styles.navTipBtnOpen, pressed && styles.pressed]}
+              onPress={() => setTipOpen((prev) => !prev)}
+              accessibilityLabel="Mẹo khi chụp bài toán"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: tipOpen }}
+            >
+              <Ionicons name="bulb-outline" size={20} color="#B45309" />
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [styles.navLoginBtn, pressed && styles.pressed]}
+              onPress={handleGoToLogin}
+              accessibilityLabel="Đăng nhập"
+              accessibilityRole="button"
+            >
+              <Text style={styles.navLoginText}>Đăng nhập</Text>
+            </Pressable>
+          </View>
         </View>
+
+        {tipOpen && (
+          <View style={styles.navTipPopover}>
+            <View style={styles.tipIconBadge}>
+              <Ionicons name="bulb-outline" size={20} color="#B45309" />
+            </View>
+            <Text style={styles.navTipText}>
+              Mẹo khi chụp: giữ máy song song với trang vở, trong phòng có đủ ánh sáng để chữ hiện rõ nét nhất nhé!
+            </Text>
+            <Pressable
+              onPress={() => setTipOpen(false)}
+              accessibilityLabel="Đóng mẹo khi chụp"
+              accessibilityRole="button"
+              style={styles.navTipClose}
+            >
+              <Ionicons name="close" size={18} color="#78350F" />
+            </Pressable>
+          </View>
+        )}
       </View>
 
       <ScrollView
@@ -553,11 +585,22 @@ export default function PortalScreen() {
             methodLayoutY.current = e.nativeEvent.layout.y;
           }}
         >
-          <View style={styles.eyebrowRow}>
-            <View style={styles.eyebrowDiamond} />
-            <Text style={styles.eyebrowText}>PHƯƠNG PHÁP SOCRATIC</Text>
+          <View style={styles.sectionHeadRow}>
+            <View style={styles.sectionHeadText}>
+              <View style={styles.eyebrowRow}>
+                <View style={styles.eyebrowDiamond} />
+                <Text style={styles.eyebrowText}>PHƯƠNG PHÁP SOCRATIC</Text>
+              </View>
+              <Text style={styles.sectionH2}>Bé hiểu bài thật sâu, thay vì chép bài thụ động</Text>
+            </View>
+            <Image
+              source={require('../../../assets/illustrations/robot-socratic.png')}
+              style={styles.sectionRobot}
+              resizeMode="contain"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
           </View>
-          <Text style={styles.sectionH2}>Bé hiểu bài thật sâu, thay vì chép bài thụ động</Text>
           <Text style={styles.sectionIntro}>
             Khác với ứng dụng giải hộ chỉ đưa ra đáp số, MathVisionKids là người gia sư kiên nhẫn: chỉ ra đúng điểm nhầm lẫn và gợi mở để bé tự suy luận.
           </Text>
@@ -633,24 +676,26 @@ export default function PortalScreen() {
               ))}
             </View>
           </LinearGradient>
-
-          <View style={styles.tipBox}>
-            <View style={styles.tipIconBadge}>
-              <Ionicons name="bulb-outline" size={22} color="#B45309" />
-            </View>
-            <Text style={styles.tipText}>
-              Mẹo khi chụp: giữ máy song song với trang vở, trong phòng có đủ ánh sáng để chữ hiện rõ nét nhất nhé!
-            </Text>
-          </View>
         </View>
 
         {/* 3. SO SÁNH TRIẾT LÝ TIẾP CẬN */}
         <View style={styles.compareSection}>
-          <View style={styles.eyebrowRow}>
-            <View style={styles.eyebrowDiamond} />
-            <Text style={styles.eyebrowText}>SO SÁNH TRIẾT LÝ TIẾP CẬN</Text>
+          <View style={styles.sectionHeadRow}>
+            <View style={styles.sectionHeadText}>
+              <View style={styles.eyebrowRow}>
+                <View style={styles.eyebrowDiamond} />
+                <Text style={styles.eyebrowText}>SO SÁNH TRIẾT LÝ TIẾP CẬN</Text>
+              </View>
+              <Text style={styles.sectionH2}>Tại sao gợi mở tư duy tốt hơn đưa sẵn đáp số?</Text>
+            </View>
+            <Image
+              source={require('../../../assets/illustrations/robot-compare.png')}
+              style={styles.sectionRobot}
+              resizeMode="contain"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
           </View>
-          <Text style={styles.sectionH2}>Tại sao gợi mở tư duy tốt hơn đưa sẵn đáp số?</Text>
 
           <View style={styles.switchPill} accessibilityRole="tablist">
             <Pressable
@@ -731,11 +776,22 @@ export default function PortalScreen() {
 
         {/* 4. TRÁCH NHIỆM VÀ ĐẠO ĐỨC */}
         <View style={styles.section}>
-          <View style={styles.eyebrowRow}>
-            <View style={styles.eyebrowDiamond} />
-            <Text style={styles.eyebrowText}>TRÁCH NHIỆM VÀ ĐẠO ĐỨC</Text>
+          <View style={styles.sectionHeadRow}>
+            <View style={styles.sectionHeadText}>
+              <View style={styles.eyebrowRow}>
+                <View style={styles.eyebrowDiamond} />
+                <Text style={styles.eyebrowText}>TRÁCH NHIỆM VÀ ĐẠO ĐỨC</Text>
+              </View>
+              <Text style={styles.sectionH2}>Cam kết sư phạm và an toàn cho trẻ</Text>
+            </View>
+            <Image
+              source={require('../../../assets/illustrations/robot-safety.png')}
+              style={styles.sectionRobot}
+              resizeMode="contain"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
           </View>
-          <Text style={styles.sectionH2}>Cam kết sư phạm và an toàn cho trẻ</Text>
           <Text style={styles.sectionIntro}>
             Chúng tôi xây dựng MathVisionKids với kim chỉ nam phục vụ giáo dục tiểu học Việt Nam chuẩn mực, nhân văn và an toàn.
           </Text>
@@ -799,15 +855,13 @@ export default function PortalScreen() {
         {/* 6. FOOTER */}
         <LinearGradient colors={['#FFFFFF', '#F3F7FE']} style={styles.footer}>
           <View style={styles.footerBrand}>
-            <View style={styles.footerMascotBox}>
-              <Image
-                source={require('../../../assets/illustrations/robot-mascot.png')}
-                style={styles.footerMascot}
-                resizeMode="contain"
-              />
-            </View>
+            <Image
+              source={require('../../../assets/illustrations/robot-mascot.png')}
+              style={styles.footerMascot}
+              resizeMode="contain"
+            />
             <Text style={styles.footerBrandText}>
-              MathVision<Text style={styles.footerBrandBlue}>Kids</Text>
+              <Text style={styles.footerSigma}>∑ </Text>MathVision<Text style={styles.footerBrandBlue}>Kids</Text>
             </Text>
           </View>
           <Text style={styles.footerText}>
@@ -897,6 +951,36 @@ const styles = StyleSheet.create({
   navLogoGrid: { flexDirection: 'row', flexWrap: 'wrap', width: 24, height: 24, gap: 2, alignItems: 'center', justifyContent: 'center' },
   navLogoTile: { width: 10, height: 10, borderRadius: 2.5 },
   navBrandText: { fontFamily: FONTS.extraBold, fontSize: 20, color: '#0F1B3D', letterSpacing: -0.4 },
+  navRightRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  navTipBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 999,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navTipBtnOpen: { backgroundColor: '#FEF3C7' },
+  navTipPopover: {
+    marginTop: 8,
+    borderRadius: 20,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1.5,
+    borderColor: '#FDE68A',
+    shadowColor: '#0F1B3D',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.14,
+    shadowRadius: 20,
+    elevation: 5,
+  },
+  navTipText: { flex: 1, fontFamily: FONTS.bold, fontSize: 14, lineHeight: 20, color: '#0F1B3D' },
+  navTipClose: { padding: 4 },
   navLoginBtn: {
     backgroundColor: '#0F1B3D',
     paddingHorizontal: 22,
@@ -1136,6 +1220,9 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: 18, paddingVertical: 46 },
   compareSection: { paddingHorizontal: 18, paddingVertical: 46, backgroundColor: '#EBF0FD' },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  sectionHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sectionHeadText: { flex: 1 },
+  sectionRobot: { width: 92, height: 92 },
   eyebrowDiamond: { width: 10, height: 10, borderRadius: 2.5, backgroundColor: '#2563EB', transform: [{ rotate: '45deg' }] },
   eyebrowText: { fontFamily: FONTS.extraBold, fontSize: 13.5, color: '#2563EB', letterSpacing: 0.7 },
   sectionH2: { fontFamily: FONTS.extraBold, fontSize: 30, lineHeight: 36, color: '#0F1B3D', letterSpacing: -0.6 },
@@ -1345,18 +1432,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   footerBrand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  footerMascotBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#F8FAFF',
-    borderWidth: 1,
-    borderColor: '#DCE5F7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  footerMascot: { width: 24, height: 24 },
-  footerBrandText: { fontFamily: FONTS.extraBold, fontSize: 20, color: '#0F1B3D' },
+  footerMascot: { width: 42, height: 42 },
+  footerBrandText: { fontFamily: FONTS.extraBold, fontSize: 21, color: '#0F1B3D' },
+  footerSigma: { color: '#2563EB', fontStyle: 'italic' },
   footerBrandBlue: { color: '#2563EB' },
   footerText: { fontFamily: FONTS.medium, fontSize: 14.5, lineHeight: 22, color: '#475569' },
   footerBadge: {

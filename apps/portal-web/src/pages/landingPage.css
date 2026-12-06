@@ -71,6 +71,31 @@
   pointer-events: none;
 }
 
+.mvk-footer-aur {
+  position: absolute;
+  inset: -15% -8%;
+  background:
+    radial-gradient(42% 65% at 16% 25%, #C7D2FE 0, transparent 70%),
+    radial-gradient(38% 60% at 78% 18%, #BAE6FD 0, transparent 70%),
+    radial-gradient(42% 65% at 52% 68%, #CFFAFE 0, transparent 70%),
+    radial-gradient(30% 50% at 92% 65%, #FDE9B0 0, transparent 70%);
+  filter: blur(30px);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.mvk-footer-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(#2563EB12 1px, transparent 1px),
+    linear-gradient(90deg, #2563EB12 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(85% 90% at 50% 45%, #000, transparent);
+  -webkit-mask-image: radial-gradient(85% 90% at 50% 45%, #000, transparent);
+  pointer-events: none;
+}
+
 .mvk-rise {
   animation: mvkRise 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import {
   AppBar,
@@ -25,6 +25,8 @@ import { showDevTools } from '../../config/runtime';
 export const PortalLayout: React.FC = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [checkingSession, setCheckingSession] = useState(tokenStore.hasTokens);
+  const [tipOpen, setTipOpen] = useState(false);
+  const tipAnchorRef = useRef<HTMLDivElement | null>(null);
   const navigate = useNavigate();
   const location = typeof useLocation === 'function' ? useLocation() : null;
   const isLandingPage = location ? location.pathname === '/' : (typeof window !== 'undefined' ? window.location.pathname === '/' : true);
@@ -88,6 +90,24 @@ export const PortalLayout: React.FC = () => {
     window.addEventListener('pageshow', restore);
     return () => window.removeEventListener('pageshow', restore);
   }, [isLandingPage]);
+
+  useEffect(() => {
+    if (!tipOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (tipAnchorRef.current && !tipAnchorRef.current.contains(event.target as Node)) {
+        setTipOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTipOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [tipOpen]);
 
   if (isLandingPage && (checkingSession || isStudent)) {
     return (
@@ -272,7 +292,94 @@ export const PortalLayout: React.FC = () => {
               ))}
             </Box>
 
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+            <Box
+              ref={tipAnchorRef}
+              sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexShrink: 0, position: 'relative' }}
+            >
+              <Tooltip title="Mẹo khi chụp bài toán">
+                <IconButton
+                  onClick={() => setTipOpen((prev) => !prev)}
+                  aria-label="Mẹo khi chụp bài toán"
+                  aria-expanded={tipOpen}
+                  aria-haspopup="dialog"
+                  sx={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: '50%',
+                    bgcolor: tipOpen ? '#FEF3C7' : '#FFFBEB',
+                    border: '1.5px solid #FDE68A',
+                    color: '#B45309',
+                    boxShadow: '0 6px 16px rgba(217,119,6,0.14)',
+                    transition: 'transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease',
+                    '&:hover': {
+                      bgcolor: '#FEF3C7',
+                      transform: 'translateY(-1px)',
+                      boxShadow: '0 10px 22px rgba(217,119,6,0.22)',
+                    },
+                  }}
+                >
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+                    <path d="M9 18h6M10 22h4" />
+                  </svg>
+                </IconButton>
+              </Tooltip>
+
+              {tipOpen && (
+                <Box
+                  role="dialog"
+                  aria-label="Mẹo khi chụp ảnh bài toán"
+                  sx={{
+                    position: 'absolute',
+                    top: 'calc(100% + 14px)',
+                    right: 0,
+                    width: { xs: 'min(320px, calc(100vw - 36px))', sm: 380 },
+                    zIndex: 1200,
+                    borderRadius: '22px',
+                    p: '16px 18px',
+                    background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
+                    border: '1.5px solid #FDE68A',
+                    boxShadow: '0 22px 50px rgba(15, 27, 61, 0.2)',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '12px',
+                    color: '#0F1B3D',
+                  }}
+                >
+                  <Box
+                    component="span"
+                    aria-hidden="true"
+                    sx={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: '50%',
+                      bgcolor: '#FDE68A',
+                      color: '#B45309',
+                      display: 'inline-grid',
+                      placeItems: 'center',
+                      flexShrink: 0,
+                      mt: '2px',
+                    }}
+                  >
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+                      <path d="M9 18h6M10 22h4" />
+                    </svg>
+                  </Box>
+                  <Typography sx={{ fontSize: '14.5px', fontWeight: 700, lineHeight: 1.55, color: '#0F1B3D', flex: 1 }}>
+                    Mẹo khi chụp: giữ máy song song với trang vở, trong phòng có đủ ánh sáng để chữ hiện rõ nét nhất nhé!
+                  </Typography>
+                  <IconButton
+                    size="small"
+                    onClick={() => setTipOpen(false)}
+                    aria-label="Đóng mẹo khi chụp"
+                    sx={{ color: '#78350F', p: '4px', mt: '-2px', mr: '-4px' }}
+                  >
+                    <span aria-hidden="true" style={{ fontSize: '15px', fontWeight: 800, lineHeight: 1 }}>✕</span>
+                  </IconButton>
+                </Box>
+              )}
+
               {user ? (
                 <Button
                   component={RouterLink}
@@ -636,9 +743,9 @@ export const PortalLayout: React.FC = () => {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.5 }}>
                 <Box
                   component="img"
-                  src="/ui/robot-mascot.webp"
+                  src="/ui/robot-logo-badge.webp"
                   alt="Robot MathVisionKid"
-                  sx={{ width: 36, height: 36 }}
+                  sx={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
                 />
                 <Typography variant="h6" sx={{ fontWeight: 900, color: '#0F172A', fontSize: '1.25rem', letterSpacing: '-0.02em' }}>
                   MathVision<span style={{ color: '#2563EB' }}>Kids</span>

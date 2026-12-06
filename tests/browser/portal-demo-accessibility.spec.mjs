@@ -78,6 +78,14 @@ test('Portal socratic method, comparison tabs, and CTA navigate to login without
   await expect(page.locator('#phuong-phap')).toBeVisible();
   await expect(page.getByText('Học cùng MathVisionKids · Hiểu cách làm, tự tìm lời giải')).toBeVisible();
 
+  // Lightbulb capture tip popover next to Login in the navbar
+  const tipBtn = page.getByRole('button', { name: 'Mẹo khi chụp bài toán', exact: true });
+  await expect(tipBtn).toBeVisible();
+  await tipBtn.click();
+  await expect(page.getByRole('dialog', { name: 'Mẹo khi chụp ảnh bài toán' })).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng mẹo khi chụp', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Mẹo khi chụp ảnh bài toán' })).toHaveCount(0);
+
   // Switch comparison tabs
   const solveForMeTab = page.getByRole('tab', { name: 'Giải bài hộ', exact: true });
   await solveForMeTab.click();

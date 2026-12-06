@@ -1003,55 +1003,78 @@ export const LandingPage: React.FC = () => {
       {/* ========================================================================= */}
       <Box component="section" id="phuong-phap" sx={{ py: { xs: '60px', md: '84px' }, position: 'relative' }}>
         <Container maxWidth={false} sx={{ maxWidth: 1240, mx: 'auto', px: { xs: 2.5, sm: 4 } }}>
-          <Box>
-            <Box
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontWeight: 800,
-                fontSize: '14.5px',
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-                color: '#2563EB',
-                mb: '18px',
-                '&::before': {
-                  content: '""',
-                  width: 11,
-                  height: 11,
-                  borderRadius: '3px',
-                  background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
-                  transform: 'rotate(45deg)',
-                },
-              }}
-            >
-              Phương pháp Socratic
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '1fr auto' },
+              alignItems: 'center',
+              gap: { xs: '24px', md: '48px' },
+            }}
+          >
+            <Box>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontWeight: 800,
+                  fontSize: '14.5px',
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#2563EB',
+                  mb: '18px',
+                  '&::before': {
+                    content: '""',
+                    width: 11,
+                    height: 11,
+                    borderRadius: '3px',
+                    background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
+                    transform: 'rotate(45deg)',
+                  },
+                }}
+              >
+                Phương pháp Socratic
+              </Box>
+              <Typography
+                variant="h2"
+                sx={{
+                  fontSize: 'clamp(36px, 5.2vw, 64px)',
+                  maxWidth: '13em',
+                  lineHeight: 1.08,
+                  fontWeight: 800,
+                  letterSpacing: '-0.035em',
+                  color: '#0F1B3D',
+                }}
+              >
+                Bé hiểu bài thật sâu, thay vì chép bài thụ động
+              </Typography>
+              <Typography
+                sx={{
+                  maxWidth: '34em',
+                  color: '#4A5573',
+                  mt: '20px',
+                  fontSize: '21px',
+                  fontWeight: 600,
+                  lineHeight: 1.65,
+                }}
+              >
+                Khác với ứng dụng giải hộ chỉ đưa ra đáp số, MathVisionKids là người gia sư kiên nhẫn: chỉ ra đúng điểm nhầm lẫn và gợi mở để bé tự suy luận.
+              </Typography>
             </Box>
-            <Typography
-              variant="h2"
+            <Box
+              component="img"
+              src="/ui/robot-socratic.webp"
+              alt=""
+              aria-hidden="true"
+              className="mvk-orb-1"
               sx={{
-                fontSize: 'clamp(36px, 5.2vw, 64px)',
-                maxWidth: '13em',
-                lineHeight: 1.08,
-                fontWeight: 800,
-                letterSpacing: '-0.035em',
-                color: '#0F1B3D',
+                width: { xs: 150, sm: 190, md: 240 },
+                height: { xs: 150, sm: 190, md: 240 },
+                objectFit: 'contain',
+                mx: { xs: 'auto', md: 0 },
+                filter: 'drop-shadow(0 20px 36px rgba(37,99,235,0.18))',
               }}
-            >
-              Bé hiểu bài thật sâu, thay vì chép bài thụ động
-            </Typography>
-            <Typography
-              sx={{
-                maxWidth: '34em',
-                color: '#4A5573',
-                mt: '20px',
-                fontSize: '21px',
-                fontWeight: 600,
-                lineHeight: 1.65,
-              }}
-            >
-              Khác với ứng dụng giải hộ chỉ đưa ra đáp số, MathVisionKids là người gia sư kiên nhẫn: chỉ ra đúng điểm nhầm lẫn và gợi mở để bé tự suy luận.
-            </Typography>
+            />
           </Box>
 
           <Box
@@ -1267,46 +1290,6 @@ export const LandingPage: React.FC = () => {
               ))}
             </Box>
           </Box>
-
-          {/* Tip Bar */}
-          <Box
-            sx={{
-              mt: '18px',
-              borderRadius: '24px',
-              p: { xs: '18px 20px', md: '20px 28px' },
-              display: 'flex',
-              gap: '16px',
-              alignItems: 'center',
-              fontWeight: 700,
-              background: 'linear-gradient(90deg, #FFFBEB 0%, #FEF3C7 100%)',
-              border: '1px solid #FDE68A',
-              boxShadow: '0 8px 22px rgba(217,119,6,0.06)',
-              color: '#0F1B3D',
-            }}
-          >
-            <Box
-              component="span"
-              aria-hidden="true"
-              sx={{
-                width: 42,
-                height: 42,
-                borderRadius: '50%',
-                bgcolor: '#FDE68A',
-                color: '#B45309',
-                display: 'inline-grid',
-                placeItems: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
-                <path d="M9 18h6M10 22h4" />
-              </svg>
-            </Box>
-            <Typography sx={{ fontWeight: 700, fontSize: '17px', color: '#0F1B3D' }}>
-              Mẹo khi chụp: giữ máy song song với trang vở, trong phòng có đủ ánh sáng để chữ hiện rõ nét nhất nhé!
-            </Typography>
-          </Box>
         </Container>
       </Box>
 
@@ -1322,45 +1305,53 @@ export const LandingPage: React.FC = () => {
         }}
       >
         <Container maxWidth={false} sx={{ maxWidth: 1240, mx: 'auto', px: { xs: 2.5, sm: 4 } }}>
-          <Box>
-            <Box
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontWeight: 800,
-                fontSize: '14.5px',
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-                color: '#2563EB',
-                mb: '18px',
-                '&::before': {
-                  content: '""',
-                  width: 11,
-                  height: 11,
-                  borderRadius: '3px',
-                  background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
-                  transform: 'rotate(45deg)',
-                },
-              }}
-            >
-              So sánh triết lý tiếp cận
-            </Box>
-            <Typography
-              variant="h2"
-              sx={{
-                fontSize: 'clamp(36px, 5.2vw, 64px)',
-                maxWidth: '13em',
-                lineHeight: 1.08,
-                fontWeight: 800,
-                letterSpacing: '-0.035em',
-                color: '#0F1B3D',
-              }}
-            >
-              Tại sao gợi mở tư duy tốt hơn đưa sẵn đáp số?
-            </Typography>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '1fr auto' },
+              alignItems: 'center',
+              gap: { xs: '20px', md: '48px' },
+            }}
+          >
+            <Box>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontWeight: 800,
+                  fontSize: '14.5px',
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#2563EB',
+                  mb: '18px',
+                  '&::before': {
+                    content: '""',
+                    width: 11,
+                    height: 11,
+                    borderRadius: '3px',
+                    background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
+                    transform: 'rotate(45deg)',
+                  },
+                }}
+              >
+                So sánh triết lý tiếp cận
+              </Box>
+              <Typography
+                variant="h2"
+                sx={{
+                  fontSize: 'clamp(36px, 5.2vw, 64px)',
+                  maxWidth: '13em',
+                  lineHeight: 1.08,
+                  fontWeight: 800,
+                  letterSpacing: '-0.035em',
+                  color: '#0F1B3D',
+                }}
+              >
+                Tại sao gợi mở tư duy tốt hơn đưa sẵn đáp số?
+              </Typography>
 
-            {/* Sliding Toggle Switch */}
+              {/* Sliding Toggle Switch */}
             <Box
               role="tablist"
               aria-label="So sánh phương pháp"
@@ -1432,6 +1423,21 @@ export const LandingPage: React.FC = () => {
                 Đồng hành Socratic
               </Button>
             </Box>
+            </Box>
+            <Box
+              component="img"
+              src="/ui/robot-compare.webp"
+              alt=""
+              aria-hidden="true"
+              className="mvk-orb-2"
+              sx={{
+                width: { xs: 150, sm: 190, md: 240 },
+                height: { xs: 150, sm: 190, md: 240 },
+                objectFit: 'contain',
+                mx: { xs: 'auto', md: 0 },
+                filter: 'drop-shadow(0 20px 36px rgba(14,165,164,0.18))',
+              }}
+            />
           </Box>
 
           {/* Panel 1 or Panel 2 */}
@@ -1644,61 +1650,84 @@ export const LandingPage: React.FC = () => {
         component="section"
         id="an-toan"
         sx={{
-          py: { xs: '76px', md: '120px' },
+          py: { xs: '60px', md: '88px' },
           background:
             'radial-gradient(45% 60% at 10% 20%, #D5DCFF, transparent 70%), radial-gradient(40% 60% at 90% 80%, #CFF5F0, transparent 70%), radial-gradient(40% 50% at 60% 10%, #CDE8FF, transparent 70%), #F6F8FD',
         }}
       >
-        <Container maxWidth="lg" sx={{ px: { xs: 2.5, sm: 3 } }}>
-          <Box>
-            <Box
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontWeight: 800,
-                fontSize: '14.5px',
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-                color: '#2563EB',
-                mb: '18px',
-                '&::before': {
-                  content: '""',
-                  width: 11,
-                  height: 11,
-                  borderRadius: '3px',
-                  background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
-                  transform: 'rotate(45deg)',
-                },
-              }}
-            >
-              Trách nhiệm và đạo đức
+        <Container maxWidth={false} sx={{ maxWidth: 1240, mx: 'auto', px: { xs: 2.5, sm: 4 } }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '1fr auto' },
+              alignItems: 'center',
+              gap: { xs: '24px', md: '48px' },
+            }}
+          >
+            <Box>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontWeight: 800,
+                  fontSize: '14.5px',
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#2563EB',
+                  mb: '18px',
+                  '&::before': {
+                    content: '""',
+                    width: 11,
+                    height: 11,
+                    borderRadius: '3px',
+                    background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
+                    transform: 'rotate(45deg)',
+                  },
+                }}
+              >
+                Trách nhiệm và đạo đức
+              </Box>
+              <Typography
+                variant="h2"
+                sx={{
+                  fontSize: 'clamp(36px, 5.2vw, 64px)',
+                  maxWidth: '13em',
+                  lineHeight: 1.08,
+                  fontWeight: 800,
+                  letterSpacing: '-0.035em',
+                  color: '#0F1B3D',
+                }}
+              >
+                Cam kết sư phạm và an toàn cho trẻ
+              </Typography>
+              <Typography
+                sx={{
+                  maxWidth: '34em',
+                  color: '#4A5573',
+                  mt: '20px',
+                  fontSize: '21px',
+                  fontWeight: 600,
+                  lineHeight: 1.65,
+                }}
+              >
+                Chúng tôi xây dựng MathVisionKids với kim chỉ nam phục vụ giáo dục tiểu học Việt Nam chuẩn mực, nhân văn và an toàn.
+              </Typography>
             </Box>
-            <Typography
-              variant="h2"
+            <Box
+              component="img"
+              src="/ui/robot-safety.webp"
+              alt=""
+              aria-hidden="true"
+              className="mvk-orb-3"
               sx={{
-                fontSize: 'clamp(36px, 5.2vw, 64px)',
-                maxWidth: '13em',
-                lineHeight: 1.08,
-                fontWeight: 800,
-                letterSpacing: '-0.035em',
-                color: '#0F1B3D',
+                width: { xs: 150, sm: 190, md: 240 },
+                height: { xs: 150, sm: 190, md: 240 },
+                objectFit: 'contain',
+                mx: { xs: 'auto', md: 0 },
+                filter: 'drop-shadow(0 20px 36px rgba(79,70,229,0.2))',
               }}
-            >
-              Cam kết sư phạm và an toàn cho trẻ
-            </Typography>
-            <Typography
-              sx={{
-                maxWidth: '34em',
-                color: '#4A5573',
-                mt: '20px',
-                fontSize: '21px',
-                fontWeight: 600,
-                lineHeight: 1.65,
-              }}
-            >
-              Chúng tôi xây dựng MathVisionKids với kim chỉ nam phục vụ giáo dục tiểu học Việt Nam chuẩn mực, nhân văn và an toàn.
-            </Typography>
+            />
           </Box>
 
           <Box
@@ -1810,30 +1839,39 @@ export const LandingPage: React.FC = () => {
       {/* 5. FINAL CTA BANNER                                                       */}
       {/* ========================================================================= */}
       <Box
-        id="bat-dau"
         sx={{
-          mx: { xs: '12px', sm: '18px' },
-          borderRadius: { xs: '34px', md: '48px' },
-          textAlign: 'center',
-          py: { xs: '80px', md: '120px' },
-          px: { xs: '20px', md: '24px' },
-          position: 'relative',
-          overflow: 'hidden',
-          color: '#FFFFFF',
-          background:
-            'radial-gradient(500px 300px at 85% 0, #38BDF8aa, transparent), radial-gradient(500px 320px at 0 100%, #2DD4BF77, transparent), linear-gradient(135deg, #312E81, #2563EB)',
-          '&::before': {
-            content: '""',
-            position: 'absolute',
-            inset: 0,
-            backgroundImage:
-              'linear-gradient(#ffffff1a 1px, transparent 1px), linear-gradient(90deg, #ffffff1a 1px, transparent 1px)',
-            backgroundSize: '40px 40px',
-            maskImage: 'radial-gradient(circle, #000, transparent 75%)',
-            WebkitMaskImage: 'radial-gradient(circle, #000, transparent 75%)',
-          },
+          px: { xs: '12px', sm: '20px', md: '32px' },
+          pb: { xs: '48px', md: '72px' },
         }}
       >
+        <Box
+          id="bat-dau"
+          sx={{
+            maxWidth: 1360,
+            mx: 'auto',
+            borderRadius: { xs: '34px', md: '48px' },
+            textAlign: 'center',
+            py: { xs: '80px', md: '120px' },
+            px: { xs: '20px', md: '24px' },
+            position: 'relative',
+            overflow: 'hidden',
+            isolation: 'isolate',
+            color: '#FFFFFF',
+            boxShadow: '0 24px 60px rgba(15, 27, 61, 0.14)',
+            background:
+              'radial-gradient(500px 300px at 85% 0, #38BDF8aa, transparent), radial-gradient(500px 320px at 0 100%, #2DD4BF77, transparent), linear-gradient(135deg, #312E81, #2563EB)',
+            '&::before': {
+              content: '""',
+              position: 'absolute',
+              inset: 0,
+              backgroundImage:
+                'linear-gradient(#ffffff1a 1px, transparent 1px), linear-gradient(90deg, #ffffff1a 1px, transparent 1px)',
+              backgroundSize: '40px 40px',
+              maskImage: 'radial-gradient(circle, #000, transparent 75%)',
+              WebkitMaskImage: 'radial-gradient(circle, #000, transparent 75%)',
+            },
+          }}
+        >
         <Box
           className="mvk-orb-1"
           aria-hidden="true"
@@ -1962,6 +2000,7 @@ export const LandingPage: React.FC = () => {
             )}
           </Box>
         </Box>
+        </Box>
       </Box>
 
       {/* ========================================================================= */}
@@ -1970,19 +2009,23 @@ export const LandingPage: React.FC = () => {
       <Box
         component="footer"
         sx={{
-          background: 'linear-gradient(180deg, #FFFFFF 0%, #F3F7FE 100%)',
-          borderTop: '1px solid #E2E8F0',
+          position: 'relative',
+          overflow: 'hidden',
+          bgcolor: '#F6F8FD',
+          borderTop: '1px solid rgba(37, 99, 235, 0.12)',
           pt: { xs: '48px', md: '64px' },
           pb: { xs: '28px', md: '34px' },
           color: '#475569',
         }}
       >
-        <Container maxWidth={false} sx={{ maxWidth: 1180, mx: 'auto', px: { xs: 2.5, sm: 3.5 } }}>
+        <div className="mvk-footer-aur" aria-hidden="true" />
+        <div className="mvk-footer-grid" aria-hidden="true" />
+        <Container maxWidth={false} sx={{ maxWidth: 1440, mx: 'auto', position: 'relative', zIndex: 2, px: { xs: 2.5, sm: 4, md: 6, lg: 8 } }}>
           <Box
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', md: '1.35fr 1fr 1.15fr' },
-              gap: { xs: '34px', md: '56px' },
+              gap: { xs: '34px', md: '56px', lg: '80px' },
               alignItems: 'start',
             }}
           >
@@ -1994,38 +2037,26 @@ export const LandingPage: React.FC = () => {
                 sx={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '11px',
+                  gap: '12px',
                   textDecoration: 'none',
                   mb: '16px',
-                  minHeight: 36,
+                  minHeight: 44,
                 }}
               >
                 <Box
-                  sx={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: '10px',
-                    bgcolor: '#F8FAFF',
-                    border: '1px solid #DCE5F7',
-                    display: 'grid',
-                    placeItems: 'center',
-                  }}
-                >
-                  <Box
-                    component="img"
-                    src="/ui/robot-mascot.webp"
-                    alt="Robot MathVisionKids"
-                    sx={{ width: 26, height: 26, objectFit: 'contain' }}
-                  />
-                </Box>
-                <Typography component="b" sx={{ fontSize: '21px', fontWeight: 800, letterSpacing: '-0.02em', color: '#0F1B3D' }}>
+                  component="img"
+                  src="/ui/robot-logo-badge.webp"
+                  alt="Robot MathVisionKids"
+                  sx={{ width: 46, height: 46, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                />
+                <Typography component="b" sx={{ fontSize: '22px', fontWeight: 900, letterSpacing: '-0.025em', color: '#0F1B3D' }}>
                   MathVision
                   <Box component="span" sx={{ color: '#2563EB' }}>
                     Kids
                   </Box>
                 </Typography>
               </Box>
-              <Typography sx={{ maxWidth: '390px', fontSize: '14.5px', lineHeight: 1.7, fontWeight: 500, color: '#475569', mb: '20px' }}>
+              <Typography sx={{ maxWidth: '460px', fontSize: '15px', lineHeight: 1.7, fontWeight: 500, color: '#475569', mb: '20px' }}>
                 Nền tảng học toán số học và gợi mở tư duy trên trang vở ô ly, thiết kế chuyên biệt cho học sinh tiểu học Việt Nam từ Lớp 1 đến Lớp 5, đồng hành cùng thầy cô và phụ huynh.
               </Typography>
               <Box

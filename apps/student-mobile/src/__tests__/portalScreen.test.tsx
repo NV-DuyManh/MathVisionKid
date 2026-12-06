@@ -110,6 +110,13 @@ describe('PortalScreen (Unified Mobile Portal)', () => {
     expect(fullText).not.toContain('Tiếp tục với Facebook');
     expect(fullText).not.toContain('Tiếp tục với Google');
 
+    // Lightbulb tip popover right next to Login button
+    expect(getAllText()).not.toContain('Mẹo khi chụp: giữ máy song song với trang vở');
+    const tipBtn = findByLabel('Mẹo khi chụp bài toán');
+    expect(tipBtn).toBeDefined();
+    await act(async () => tipBtn.props.onPress());
+    expect(getAllText()).toContain('Mẹo khi chụp: giữ máy song song với trang vở');
+
     // Login navigation when onboarding is completed
     const headerLoginBtn = findByLabel('Đăng nhập');
     expect(headerLoginBtn).toBeDefined();
