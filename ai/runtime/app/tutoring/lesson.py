@@ -779,7 +779,8 @@ def source_understanding(source: str) -> list[Step]:
     secrets.SystemRandom().shuffle(fact_choices)
     secrets.SystemRandom().shuffle(question_choices)
     quote, truth = secrets.choice(((fact, "Đúng"), (question, "Sai")))
-    teaching = ['Dữ kiện là thông tin đề đã nói rõ. Em phân biệt dữ kiện với câu đang yêu cầu tìm một lượng chưa biết.',
+    candidates = ' và '.join(f'«{clause}»' for clause in sorted((fact, question)))
+    teaching = [f'Đọc hai câu trong đề: {candidates}. Em phân biệt điều đã biết với điều cần tìm.',
                 'Câu hỏi của đề nêu điều cần tìm. Em tìm các từ hỏi và phân biệt chúng với những thông tin đã biết.']
     hints = [f'Em đối chiếu từng lựa chọn với câu «{fact}» trong đề, chưa cần thực hiện phép tính.',
              f'Câu «{question}» hỏi điều cần tìm. Em phân biệt câu hỏi này với các dữ kiện đã cho.']
@@ -1218,6 +1219,11 @@ def progressive_hints(step: Step, answers: list[str]) -> list[str]:
     """
     if step.choices:
         if step.kind == 'UNDERSTAND':
+            quoted_claim = re.fullmatch(r'Đúng hay sai: «(.+)» là điều đề đã cho biết\?', step.question)
+            if quoted_claim:
+                quote = quoted_claim[1]
+                return [f'Đọc câu trích «{quote}». Câu ấy nêu dữ kiện hay hỏi điều cần tìm? Em chỉ cần đọc, chưa tính.',
+                        'Đối chiếu câu trích với nguyên đề. Một dữ kiện nêu điều đã biết, còn câu hỏi nêu điều cần tìm.']
             return ['Đọc lại đề. Em đang tìm điều đã biết hay điều đề yêu cầu tìm?',
                     'Đối chiếu từng lựa chọn với nguyên đề. Các từ như “hỏi” và “bao nhiêu” giúp em nhận ra điều cần tìm.']
         return ['Em xem câu hỏi nhờ mình tìm đại lượng nào.',
