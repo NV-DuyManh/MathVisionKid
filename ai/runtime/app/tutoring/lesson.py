@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from typing import Annotated, Literal
 
-from pydantic import Field, StrictBool, ValidationError, field_validator, model_validator
+from pydantic import Field, PrivateAttr, StrictBool, ValidationError, field_validator, model_validator
 
 from app.tutoring.service import TutorModel, TutorUnavailable, _fold, _generate, _NUMBER_VALUES
 from app.tutoring.choice_source import numeric_notation, split_choices
@@ -111,6 +111,7 @@ class Step(TutorModel):
 
 
 class Plan(TutorModel):
+    _shared_teaching: bool = PrivateAttr(default=False)
     topic: str = Field(min_length=1, max_length=120)
     goal: str = Field(min_length=1, max_length=220)
     steps: list[Step] = Field(min_length=1, max_length=9)
@@ -261,6 +262,7 @@ class Session:
     worksheet_part: bool = False
     conversation: list[dict] = field(default_factory=list)
     narration_texts: list[str] = field(default_factory=list)
+    shared_narration_texts: list[str] = field(default_factory=list)
     preparation_request: LessonRequest | None = field(default=None, repr=False)
     preparation_task: asyncio.Task | None = field(default=None, repr=False)
     start_request: LessonRequest | None = field(default=None, repr=False)
@@ -815,9 +817,11 @@ def prepend_understanding(plan: Plan, steps: list[Step]) -> Plan:
             "guidance": [shift(item) for item in step.guidance],
             "initialGuidance": None if step.initialGuidance is None else [shift(item) for item in step.initialGuidance],
             "hints": [shift(item) for item in step.hints]}))
-    return Plan(topic=plan.topic, goal=plan.goal, steps=steps + math,
+    combined = Plan(topic=plan.topic, goal=plan.goal, steps=steps + math,
         finalAnswerStep=None if plan.finalAnswerStep is None else plan.finalAnswerStep + count,
         finalAnswerSteps=tuple(item + count for item in plan.finalAnswerSteps))
+    combined._shared_teaching = plan._shared_teaching
+    return combined
 
 
 def labelled_understanding(source: str) -> list[Step]:
@@ -1109,7 +1113,7 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
         preparingMath=isinstance(session.plan, ReadingPlan),
         retryAfterSeconds=min(60, max(0, math.ceil(session.preparation_retry_at-time.monotonic()))) if waiting and session.preparation_failure else 0,
         hintLevel=len(revealed), hintCount=len(hints), revealedHints=revealed)
-    texts = [feedback, *revealed]
+    texts = list(revealed)
     if response.summary:
         texts += ['Đề bài đã cho.', *response.summary.givens, 'Điều cần tìm.', response.summary.question]
     if public:
@@ -1117,7 +1121,10 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
     for item in session.completed:
         texts += [item.solutionSentence or item.title, item.explanation, *item.guidance, *item.calculationDetails]
         texts.append(f'{item.expression} = {item.answer}' + (f' ({item.unit})' if item.unit else '') if item.expression else item.answer)
-    remember_narration(session, texts)
+    remember_narration(session, [feedback, *texts])
+    if isinstance(session.plan, Plan) and session.plan._shared_teaching:
+        stable = [' '.join(text.split()) for text in texts if text.strip()]
+        session.shared_narration_texts = list(dict.fromkeys([*session.shared_narration_texts, *stable]))[-128:]
     return response
 
 
@@ -1558,29 +1565,26 @@ async def generate_plan(request: LessonRequest) -> Plan:
 async def checked_plan(request):
     from app.tutoring.source_clarification import require_clear_source
     require_clear_source(request.problemText)
-    from app.tutoring.curriculum import verified_plan as curriculum_plan
-    prepared = curriculum_plan(request.problemText) if not request.workText.strip() else None
-    if prepared is not None:
-        # Authored public plans take precedence over older private copies, so
-        # their prepared teaching and audio stay identical on every account.
-        return Plan.model_validate(prepared)
     # Both background preparation and confirmed lessons use the same checked
     # solvers. Work review failures may fall back to math without claiming that
     # the pupil's written work was reviewed.
     from app.tutoring import catalog
-    cached=await asyncio.to_thread(catalog.load_plan,request)
+    cached = catalog.load_curriculum_plan(request) or await asyncio.to_thread(catalog.load_plan,request)
     if cached is not None:return cached
     try:
+        from app.tutoring.curriculum import verified_plan as curriculum_plan
         from app.tutoring.fraction_remainder import verified_plan as fraction_plan
         from app.tutoring.digit_append import verified_plan as digit_plan
         from app.tutoring.mass_fraction import verified_plan as mass_plan
         from app.tutoring.short_math import verified_plan as short_plan
-        exact = curriculum_plan(request.problemText) or short_plan(request.problemText) or fraction_plan(request.problemText) or digit_plan(request.problemText) or mass_plan(request.problemText)
+        source = request.problemText
+        exact = curriculum_plan(source) or short_plan(source) or fraction_plan(source) or digit_plan(source) or mass_plan(source)
         if exact is not None and not request.workText:
             plan = Plan.model_validate(exact)
         else:
             try:
                 plan = await asyncio.wait_for(generate_plan(request), timeout=38.0)
+                plan._shared_teaching = catalog.shared_problem_only(request)
                 await asyncio.to_thread(catalog.save_plan,request,plan)
                 return plan
             except (TutorUnavailable, TimeoutError, ValidationError, ValueError, SyntaxError, ArithmeticError, TypeError):
@@ -1588,6 +1592,7 @@ async def checked_plan(request):
                     raise
                 plan = Plan.model_validate(exact)
         validate_plan(plan, request, formula_constants(request.problemText))
+        plan._shared_teaching = catalog.shared_problem_only(request)
         await asyncio.to_thread(catalog.save_plan,request,plan)
         return plan
     except (TimeoutError, ValidationError, ValueError, SyntaxError, ArithmeticError, TypeError) as exc:
@@ -1597,7 +1602,7 @@ async def checked_plan(request):
 
 async def reviewed_plan(request, comprehension):
     # Cached plans have passed the same arithmetic and independent review.
-    # Only an exact account/source match can cross the confirmation boundary.
+    # Prepared drafts stay account-owned until the source is confirmed.
     from app.tutoring.plan_preparation import prepared_plan
     plan = await prepared_plan(request)
     if plan is None:
@@ -1605,6 +1610,10 @@ async def reviewed_plan(request, comprehension):
     else:
         from app.tutoring import catalog
         await asyncio.to_thread(catalog.save_plan,request,plan)
+    return plan_with_understanding(plan, request, comprehension)
+
+
+def plan_with_understanding(plan, request, comprehension):
     if comprehension:
         try:
             plan = prepend_understanding(plan, comprehension)
@@ -1717,18 +1726,28 @@ def lesson_preparation(request: PreparationRequest):
     return present(request.sessionId, session)
 
 
+def replay_lesson(request):
+    now = time.monotonic()
+    for key, session in _sessions.items():
+        original = session.start_request
+        if original and original.owner == request.owner and original.operationId == request.operationId and session.expires > now:
+            if original != request:
+                raise ValueError("The lesson operation does not match the confirmed source")
+            return present(key, session)
+    return None
+
+
 async def start_lesson(request: LessonRequest) -> LessonResponse:
+    from app.tutoring import catalog
     from app.tutoring.source_clarification import require_clear_source
     require_clear_source(request.problemText)
+    ready_plan = None
+    if (request.operationId or request.startWithReading) and not request.worksheetPart:
+        ready_plan = await asyncio.to_thread(catalog.load_ready_plan, request)
     superseded = None
     if request.operationId:
-        now = time.monotonic()
-        for key, session in _sessions.items():
-            original = session.start_request
-            if original and original.owner == request.owner and original.operationId == request.operationId and session.expires > now:
-                if original != request:
-                    raise ValueError("The lesson operation does not match the confirmed source")
-                return present(key, session)
+        if replay := replay_lesson(request):
+            return replay
         if not request.worksheetPart:
             active = _pending_preparations()
             previous = [session for session in active if session.owner == request.owner]
@@ -1737,7 +1756,10 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
             if (len(previous) == 1 and previous[0].start_request is not None
                     and previous[0].problem_text != request.problemText):
                 superseded = previous[0]
-            if len(active) - int(superseded is not None) >= MAX_ACTIVE_PREPARATIONS or (previous and superseded is None):
+            if ready_plan is None and (
+                len(active) - int(superseded is not None) >= MAX_ACTIVE_PREPARATIONS
+                or (previous and superseded is None)
+            ):
                 raise TutorUnavailable('busy')
     comprehension = []
     if request.guidedUnderstanding and request.worksheetPart is None:
@@ -1750,18 +1772,26 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
             except UnderstandingUnsupported:
                 try:comprehension = labelled_understanding(request.problemText)
                 except UnderstandingUnsupported:pass
-    early=request.startWithReading and bool(comprehension)
-    deferred = bool(request.operationId and not request.worksheetPart)
+    early=request.startWithReading and bool(comprehension) and ready_plan is None
+    deferred = bool(request.operationId and not request.worksheetPart and ready_plan is None)
     logger.info('Lesson preparation mode=%s requested_reading=%s source_chars=%d',
                 'reading-first' if early else 'reviewed-plan', request.startWithReading, len(request.problemText))
     if request.worksheetPart:
         from app.tutoring.short_math import unit_worksheet
-        worksheet = unit_worksheet(request.problemText)
-        index = ord(request.worksheetPart) - ord('a')
-        if worksheet is None or index >= len(worksheet['steps']):
-            raise ValueError("Choose an independent, verified worksheet part")
-        plan = Plan.model_validate({**worksheet, 'steps': [worksheet['steps'][index]], 'finalAnswerStep': 0})
-        validate_plan(plan, request, formula_constants(request.problemText))
+        plan = await asyncio.to_thread(catalog.load_plan, request)
+        if plan is None:
+            worksheet = unit_worksheet(request.problemText)
+            index = ord(request.worksheetPart) - ord('a')
+            if worksheet is None or index >= len(worksheet['steps']):
+                raise ValueError("Choose an independent, verified worksheet part")
+            plan = Plan.model_validate({**worksheet, 'steps': [worksheet['steps'][index]], 'finalAnswerStep': 0})
+            validate_plan(plan, request, formula_constants(request.problemText))
+            plan._shared_teaching = catalog.shared_problem_only(request)
+            await asyncio.to_thread(catalog.save_plan, request, plan)
+        if request.operationId and (replay := replay_lesson(request)):
+            return replay
+    elif ready_plan is not None:
+        plan = plan_with_understanding(ready_plan, request, comprehension)
     else:
         plan = (ReadingPlan(steps=comprehension if early else [])
                 if early or deferred else await reviewed_plan(request, comprehension))

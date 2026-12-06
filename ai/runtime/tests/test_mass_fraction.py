@@ -81,9 +81,10 @@ def test_no_direct_computed_operand_is_whitelisted_as_a_conversion():
 
 
 @pytest.mark.asyncio
-async def test_reading_opens_and_checked_math_finishes_without_a_model_call(monkeypatch):
+async def test_reading_opens_and_checked_math_finishes_without_a_model_call(tmp_path,monkeypatch):
     monkeypatch.setattr(lesson,'_sessions',OrderedDict())
     monkeypatch.setattr(plan_preparation,'_jobs',OrderedDict())
+    monkeypatch.setattr(settings,'lesson_catalog_path',str(tmp_path/'test.sqlite3'))
     provider=AsyncMock(side_effect=lesson.TutorUnavailable('rate_limit'))
     monkeypatch.setattr(lesson,'generate_plan',provider)
     response=await lesson.start_lesson(lesson.LessonRequest(owner='mass-test',problemText=source(),problemConfirmed=True,
@@ -96,7 +97,11 @@ async def test_reading_opens_and_checked_math_finishes_without_a_model_call(monk
     for _ in range(3):
         response=lesson.answer_lesson(lesson.TurnRequest(owner='mass-test',sessionId=response.sessionId,
             revision=session.revision,answer=session.plan.steps[len(session.answers)].correctChoice))
-    assert response.step.kind=='MATH' and lesson.calculate_exact(response.step.expression)==2035
+    assert response.step.kind=='MATH' and not response.step.expression
+    for _ in range(2):
+        response=lesson.answer_lesson(lesson.TurnRequest(owner='mass-test',sessionId=response.sessionId,
+            revision=session.revision,hint=True))
+    assert lesson.calculate_exact(response.step.expression)==2035
     for value in ('2035','814'):
         response=lesson.answer_lesson(lesson.TurnRequest(owner='mass-test',sessionId=response.sessionId,revision=session.revision,answer=value))
     assert response.status=='COMPLETE' and response.conclusion=='Đáp số: 814 kg.'
@@ -112,6 +117,6 @@ async def test_exact_plan_catalog_still_isolates_source_and_policy(tmp_path,monk
     monkeypatch.setattr(lesson,'generate_plan',provider)
     first=await lesson.checked_plan(req)
     assert catalog.load_plan(req).model_dump()==first.model_dump()
-    assert catalog.load_plan(req.model_copy(update={'owner':'other-pupil'})) is None
+    assert catalog.load_plan(req.model_copy(update={'owner':'other-pupil'})).model_dump()==first.model_dump()
     assert catalog.load_plan(req.model_copy(update={'problemText':source().replace('35 kg','36 kg')})) is None
     provider.assert_not_awaited()

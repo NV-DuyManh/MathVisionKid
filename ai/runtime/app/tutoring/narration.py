@@ -1,4 +1,4 @@
-"""Private, bounded WAV narration of text already issued to the learner. No model calls."""
+"""Bounded WAV narration with an account-owned lesson and authorized text."""
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor
 import io
@@ -200,6 +200,19 @@ def prepare_narration(request):
     global _background_pause_until
     session = owned(request)
     key = request_key(request)
+    source = shared_teaching_source(request, session)
+    if source is not None:
+        with _cache_lock:
+            cached = _cache.get(key)
+            ready_in_memory = cached is not None and cached[0] > time.monotonic()
+        if not ready_in_memory:
+            from app.tutoring import catalog
+            saved = catalog.load_shared_audio(request, source)
+            if saved is not None:
+                with _cache_lock:
+                    owned(request)
+                    _store_audio(key, session, saved)
+                return narration_status(request)
     with _cache_lock:
         now=time.monotonic()
         for old,job in list(_public_jobs.items()):
@@ -272,13 +285,14 @@ def _prepare_long(request,session,deadline,job):
         _prepare_slots.release()
 
 
-def _prepare_until_done(request,session,check,deadline,background=False,job=None):
+def _prepare_until_done(request,session,check,deadline,background=False,job=None,*,projected_teaching=False):
     attempts=0;last_count=-1
     while attempts<4 and time.monotonic()<deadline:
         check()
         try:
             speculative=job['prefetch'] if job is not None else background
-            return _narrate(request,session,check,background=speculative,deadline=deadline,job=job)
+            return _narrate(request,session,check,background=speculative,deadline=deadline,job=job,
+                projected_teaching=projected_teaching)
         except NarrationBusy:
             if background and job is None:raise
             check()
@@ -364,15 +378,26 @@ def narrate(request: NarrationRequest) -> bytes:
 
 
 def prepare_private(request: NarrationRequest, session) -> bytes:
-    """Internal worker only; future text is never added to the public narration allowlist."""
+    """Prepare server-projected lesson scripts without authorizing early playback."""
     def valid():
         if lesson._sessions.get(request.sessionId) is not session or session.expires <= time.monotonic() or session.owner != request.owner:
             raise lesson.LessonExpired('Bài học đã hết phiên.')
         return session
-    return _prepare_until_done(request,valid(),valid,time.monotonic()+PREPARATION_TIMEOUT_SECONDS,background=True)
+    return _prepare_until_done(request,valid(),valid,time.monotonic()+PREPARATION_TIMEOUT_SECONDS,
+        background=True,projected_teaching=True)
 
 
-def _narrate(request: NarrationRequest, session, check, background=False, deadline=None,job=None) -> bytes:
+def shared_teaching_source(request, session, *, projected_teaching=False):
+    if (isinstance(session, lesson.Session) and isinstance(session.plan, lesson.Plan)
+        and session.plan._shared_teaching and (
+            projected_teaching or all(part in session.shared_narration_texts for part in request.paragraphs)
+        )
+    ):
+        return session.problem_text
+    return None
+
+
+def _narrate(request: NarrationRequest, session, check, background=False, deadline=None,job=None,*,projected_teaching=False) -> bytes:
     global _background_pause_until
     started = time.monotonic()
     check()
@@ -384,9 +409,10 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             return cached[1]
     # The session/issued-text check above remains mandatory even for a durable hit.
     from app.tutoring import catalog, curriculum_audio
+    shared_source = shared_teaching_source(request, session, projected_teaching=projected_teaching)
     saved=curriculum_audio.load_audio(request)
     if saved is None:
-        saved=catalog.load_audio(request)
+        saved=catalog.load_audio(request,shared_source=shared_source)
     if saved is not None:
         check()
         with _cache_lock:_store_audio(key,session,saved)
@@ -404,14 +430,12 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             return _cache[key][1]
         if deadline is not None and time.monotonic()>=deadline: raise TutorUnavailable()
         pending = _inflight.get(key)
-        if pending is None:
-            joined = _join_cached(key)
-            if joined is not None:
-                check();_store_audio(key,session,joined)
-                _progress[key]=dict(phase='ready',percent=100,mode='offline' if request.useFallback else 'online',
-                    completedChunks=0,totalChunks=0,started=started,elapsedMs=int((time.monotonic()-started)*1000),expires=min(session.expires,time.monotonic()+900))
-                logger.info('Narration assembled from cached speech elapsed_ms=%d',(time.monotonic()-started)*1000)
-                return joined
+        joined = _join_cached(key) if pending is None else None
+        if joined is not None:
+            check();_store_audio(key,session,joined)
+            _progress[key]=dict(phase='ready',percent=100,mode='offline' if request.useFallback else 'online',
+                completedChunks=0,totalChunks=0,started=started,elapsedMs=int((time.monotonic()-started)*1000),expires=min(session.expires,time.monotonic()+900))
+            logger.info('Narration assembled from cached speech elapsed_ms=%d',(time.monotonic()-started)*1000)
         if pending is not None and pending.done() and pending.exception() is not None:
             # Its owner is still releasing the slot. Do not rejoin a completed failed turn.
             raise NarrationBusy()
@@ -419,7 +443,7 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             # The single lesson worker can warm another pupil/step while this
             # shared render runs. Foreground and public-job waiters still join it.
             raise NarrationBusy()
-        rendering = pending is None
+        rendering = pending is None and joined is None
         if rendering:
             if background and job is None and time.monotonic() < _background_pause_until: raise NarrationBusy()
             if not _render_slot.acquire(blocking=False):
@@ -438,8 +462,13 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
                     # byte and expiry limits; pruning metadata must not evict hot WAVs.
             _progress[key] = dict(phase='synthesizing', percent=10, mode='offline' if request.useFallback else 'online', completedChunks=0,
                                   totalChunks=0, started=started, elapsedMs=0, expires=min(session.expires, now+900))
-        elif not background:
+        elif pending is not None and not background:
             _foreground_waiters[key] = _foreground_waiters.get(key, 0)+1
+    if joined is not None:
+        if shared_source is not None:
+            catalog.save_audio(request, joined, shared_source=shared_source)
+        check()
+        return joined
     if not rendering:
         try:
             wait_seconds = min(RENDER_TIMEOUT_SECONDS+2, max(.001, deadline-time.monotonic())) if deadline is not None else RENDER_TIMEOUT_SECONDS+2
@@ -485,13 +514,15 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             raise TutorUnavailable() from None
         if check() is not session:
             raise lesson.LessonExpired('Em mở lại bài học nhé.')
+        catalog.save_audio(request,data,shared_source=shared_source)
+        if check() is not session:
+            raise lesson.LessonExpired('Em mở lại bài học nhé.')
         with _cache_lock:
             _checkpoints.pop(key, None)
             _store_audio(key,session,data)
             _progress[key].update(phase='ready', percent=100, elapsedMs=int((time.monotonic()-started)*1000))
             if job is not None:job.pop('resume_cancelled',None)
         pending.set_result(data)
-        catalog.save_audio(request,data)
         logger.info('Narration rendered elapsed_ms=%d bytes=%d voice=%s chars=%d parts=%d background=%s',
             (time.monotonic()-started)*1000,len(data),request.voice,sum(map(len,request.paragraphs)),len(request.paragraphs),background)
         return data
