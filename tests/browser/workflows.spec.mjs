@@ -84,6 +84,41 @@ test('student login hands off to /study/ (downstream Student UI is outside this 
   expect(app.requests.filter(r => r.path === '/auth/sso/ticket')).toEqual([]);
 });
 
+test('portal rejects a malformed email at the field before making a login request', async ({ page, app }) => {
+  await page.goto(`${sites.portal.origin}/login`);
+  const email = page.getByRole('textbox', { name: 'Email', exact: true });
+  const password = page.getByLabel(/^Mật khẩu/);
+  const submit = page.getByRole('button', { name: 'Đăng nhập', exact: true });
+  await email.fill('khong-hop-le');
+  await password.fill('synthetic-password');
+  await password.press('Enter');
+
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  await expect(email).toHaveAccessibleDescription('Email không đúng định dạng');
+  await expect(submit).toBeEnabled();
+  await expect(password).toHaveValue('synthetic-password');
+  expect(app.requests.filter(row => row.path === '/auth/login')).toHaveLength(0);
+
+  await email.fill('student@example.test');
+  await expect(email).toHaveAttribute('aria-invalid', 'false');
+  await submit.click();
+  await expect(page).toHaveURL(`${sites.portal.origin}/study/`);
+  expect(app.requests.filter(row => row.path === '/auth/login')).toHaveLength(1);
+});
+
+test('portal leaves the supported login aliases to backend authentication', async ({ page, app }) => {
+  await page.goto(`${sites.portal.origin}/login`);
+  const email = page.getByRole('textbox', { name: 'Email', exact: true });
+  await email.fill(' STUDENT ');
+  await page.getByLabel(/^Mật khẩu/).fill('incorrect-password');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+
+  await expect(page.getByRole('alert')).toContainText('Tài khoản hoặc mật khẩu chưa đúng');
+  await expect.poll(() => app.requests.find(row => row.path === '/auth/login')?.body.email).toBe('student');
+  await expect(email).toHaveAttribute('aria-invalid', 'false');
+});
+
 test('portal invalid login remains usable and keyboard retry succeeds', async ({ page, app }) => {
   await page.goto(`${sites.portal.origin}/login`);
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill('admin@example.test');

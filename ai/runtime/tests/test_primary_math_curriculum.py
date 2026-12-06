@@ -112,6 +112,18 @@ async def test_bundled_teaching_takes_precedence_over_old_private_copies(monkeyp
     assert result.steps[0].explanation == ROWS[0]['plan']['steps'][0]['explanation']
 
 
+@pytest.mark.asyncio
+async def test_checked_work_keeps_bundled_fallback_if_provider_is_unavailable(monkeypatch):
+    row = next(row for row in ROWS if row['id'] == 'grade5_prob1')
+    monkeypatch.setattr(lesson,'generate_plan',AsyncMock(side_effect=lesson.TutorUnavailable('busy')))
+    for name in ('short_math','fraction_remainder','digit_append','mass_fraction'):
+        monkeypatch.setattr(f'app.tutoring.{name}.verified_plan',lambda _:None)
+    request = lesson.LessonRequest(owner='returning-pupil',problemText=row['problemText'],
+        workText='18 × 7 = 126',problemConfirmed=True,workConfirmed=True)
+    result = await lesson.checked_plan(request)
+    assert result.topic == row['plan']['topic'] and not result._shared_teaching
+
+
 def test_frontend_projection_is_current_and_contains_no_private_grading_plan():
     script = Path(__file__).resolve().parents[1]/'scripts/export_primary_math_curriculum.py'
     spec = importlib.util.spec_from_file_location('curriculum_export', script)

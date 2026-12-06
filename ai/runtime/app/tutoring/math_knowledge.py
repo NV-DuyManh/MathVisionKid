@@ -62,8 +62,14 @@ def normalized_units(problem):
 
 def quantity_unit(text):
     """Return the dimension and exact scale of a standalone known unit."""
-    unit = _CANONICAL.get(normalized_units(text).strip())
-    return _UNITS.get(unit)
+    text = normalized_units(text).strip()
+    if '/' not in text:
+        return _UNITS.get(_CANONICAL.get(text))
+    distance, _, time = text.partition('/')
+    numerator = _UNITS.get(_CANONICAL.get(distance.strip()))
+    denominator = _UNITS.get(_CANONICAL.get(time.strip()))
+    if numerator and numerator[0] == 'length' and denominator and denominator[0] == 'time':
+        return 'speed', numerator[1] / denominator[1]
 
 
 def average_quantities(problem):

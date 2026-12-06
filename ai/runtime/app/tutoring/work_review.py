@@ -452,6 +452,7 @@ class _WrittenAmount(NamedTuple):
 
 
 _UNIT_TOKEN = r'[^\W\d_]+(?:[²³])?'
+_WRITTEN_UNIT = fr'{_UNIT_TOKEN}(?:\s*/\s*{_UNIT_TOKEN})?'
 
 
 def _written_quantity(text: str) -> _WrittenAmount | None:
@@ -459,8 +460,8 @@ def _written_quantity(text: str) -> _WrittenAmount | None:
     text = normalized_units(re.sub(r'[！-～]', lambda match: unicodedata.normalize('NFKC', match[0]), text))
     text = re.sub(r'^\s*doi(?:\s+don\s+vi)?(?:\s*[:：]\s*|\s+)(?=[+−-]?\d)', '', text)
     text = text.strip().rstrip(' .。．')
-    text = re.sub(fr'\(\s*({_UNIT_TOKEN})\s*\)$', r'\1', text)
-    match = re.fullmatch(fr'\s*({_NUMBER})\s*({_UNIT_TOKEN})(?:\s+(\d+(?:[.,]\d+)?)\s*({_UNIT_TOKEN}))?', text)
+    text = re.sub(fr'\(\s*({_WRITTEN_UNIT})\s*\)$', r'\1', text)
+    match = re.fullmatch(fr'\s*({_NUMBER})\s*({_WRITTEN_UNIT})(?:\s+(\d+(?:[.,]\d+)?)\s*({_UNIT_TOKEN}))?', text)
     if not match or (unit := quantity_unit(match[2])) is None or (value := _exact_number(match[1])) is None:
         return None
     dimension, scale = unit
@@ -479,6 +480,16 @@ def _unit_calculation(text: str) -> tuple[bool, Fraction] | None:
     if len(sides) < 2:
         return None
     amounts = [_written_quantity(side) for side in sides]
+    if amounts[0] is None:
+        # Recognize mixed-unit time arithmetic without treating other quantities
+        # as durations or inferring a change of day for clock times.
+        terms = re.split(r'(?<=[^\W\d_])\s*([+−-])\s*(?=\d)', sides[0])
+        durations = [_written_quantity(term) for term in terms[::2]]
+        if len(terms) >= 3 and all(value and value.quantity[0] == 'time' for value in durations):
+            seconds = durations[0].quantity[1] + sum(
+                (1 if operator == '+' else -1) * value.quantity[1]
+                for operator, value in zip(terms[1::2], durations[1:]))
+            amounts[0] = _WrittenAmount(seconds, ('time', seconds))
     if any(amount is None for amount in amounts):
         return None
     return all(amount.matches(amounts[0]) for amount in amounts[1:]), amounts[-1].scalar
@@ -521,7 +532,7 @@ def _source_operands(expression: str) -> set[_WrittenAmount]:
         value = _exact_number(literal)
         if value is None:
             continue
-        suffix = re.match(fr'\s*(\(\s*{_UNIT_TOKEN}\s*\)|{_UNIT_TOKEN})(?![\w²³])', expression[match.end():])
+        suffix = re.match(fr'\s*(\(\s*{_WRITTEN_UNIT}\s*\)|{_WRITTEN_UNIT})(?![\w²³])', expression[match.end():])
         quantity = _written_quantity(literal + ' ' + suffix[1]) if suffix else None
         result.add(quantity or _WrittenAmount(value))
     return result
@@ -607,6 +618,7 @@ def _single_goal_conflicts(problem_text: str, rows: list[ReviewedRow]) -> set[in
         return set()
     # Area as the requested quantity is distinct from an area used as a given.
     area_requested = re.match(r'(?:(?:hay|em|hoi|tinh|tim)\s+)*dien tich\b', folded_goal) is not None
+    clock_requested = re.search(r'\b(?:luc|vao|den)\s+(?:may|bao nhieu)\s+gio\b', folded_goal) is not None
     counted_goal = re.search(r'\bbao nhiêu\s+(.+)', goals[0], re.I)
     counter = _COUNTED_OBJECT.match(f'1 {counted_goal[1]}') if counted_goal else None
     count_requested = counter is not None
@@ -672,7 +684,10 @@ def _single_goal_conflicts(problem_text: str, rows: list[ReviewedRow]) -> set[in
                         or area_requested and dimension == 'length'
                         or count_requested and dimension not in {None, 'count'}
                         or distinct_items
-                        or calculation and (compare_scalar or calculation.quantity and amount.quantity)
+                        # Elapsed time and clock time share a unit. Independent
+                        # reviewers check how the arrival time follows from the departure.
+                        or calculation and not (clock_requested and dimension == 'time')
+                        and (compare_scalar or calculation.quantity and amount.quantity)
                         and not matching_amount
                         or previous_answer and not amount.matches(previous_answer)):
                     conflicts.add(row.lineIndex)

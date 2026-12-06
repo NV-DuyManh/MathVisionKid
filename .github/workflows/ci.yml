@@ -393,6 +393,7 @@ jobs:
           tests/test_source_clarification.py tests/test_plan_preparation.py
           tests/test_daily_sales.py tests/test_quiz_variants.py
           tests/test_neural_speech.py tests/test_quiz_narration.py tests/test_lesson_narration.py
+          tests/test_curriculum_audio.py tests/test_voice_content_polish.py
           tests/test_lesson_catalog.py tests/test_published_catalog.py
           tests/test_work_review.py tests/test_math_tutor.py tests/test_initial_lesson_preparation.py
       - run: python ai/runtime/scripts/test_catalog_store.py -v

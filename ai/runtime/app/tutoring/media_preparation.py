@@ -52,7 +52,7 @@ def scripts_for(session):
 
 def project_scripts(session):
     # A detached projection can check the private plan without publishing or advancing anything.
-    preview = replace(session, answers=[], completed=[], narration_texts=[], revision=0, hint_count=0)
+    preview = replace(session, answers=[], completed=[], narration_texts=[], shared_narration_texts=[], revision=0, hint_count=0)
     scripts, reviews = [], {}
     count = len(preview.plan.steps)
     for index, step in enumerate(preview.plan.steps):

@@ -80,6 +80,26 @@ def _measurement_expression(source, target):
     return '+'.join(terms)
 
 
+def _standalone_conversion(text):
+    """Recognize one explicit conversion without ignoring extra conditions."""
+    match = re.fullmatch(r'doi\s+(.+?)\s+(?:ra|sang|thanh)\s+(' + _UNITS + r')[.?]?', text)
+    if not match:
+        return None
+    source, target = match.groups()
+    expression = _measurement_expression(source, target)
+    if expression is None:
+        return None
+    unit = _UNIT_LABELS.get(target, target)
+    why = f'Đề yêu cầu viết số đo đã cho theo đơn vị {unit}.'
+    if '+' in expression:
+        how = f'Đổi từng phần về {unit}, rồi cộng các phần đã cùng đơn vị.'
+    elif '*' in expression or '/' in expression:
+        how = 'Đổi từ đơn vị lớn sang đơn vị bé thì nhân với hệ số đổi. Chiều ngược lại thì chia.'
+    else:
+        how = 'Số đo đã có đúng đơn vị cần tìm, em giữ nguyên giá trị.'
+    return _result(f'Đổi sang {unit}', why, how, expression, (), target)
+
+
 def unit_worksheet(text):
     """Require a complete set of labeled, independent measurement blanks."""
     instruction = re.fullmatch(
@@ -627,6 +647,9 @@ def _verified_plan(problem):
     text = re.sub(r'^\(\d+(?:[.,]\d+)?\s*diem\)\s*', '', text)
     text = re.sub(r'^khoanh vao chu cai truoc cau tra loi dung[.:]?\s*', '', text)
     if not options:
+        conversion = _standalone_conversion(normalized_units(text))
+        if conversion:
+            return conversion
         word_problem = _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text)
         if word_problem:
             return word_problem

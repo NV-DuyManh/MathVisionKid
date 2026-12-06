@@ -1546,6 +1546,10 @@ _CONVERSION_OK = [
     '3 m ² = 30000 cm ²', '1 m ³ = 1000 dm ³', '1 ki-lô-mét = 1000 mét',
     '1 m = 100 cm = 1000 mm',
     '8 m 27 cm = 827 cm', '2 giờ 37 phút = 157 phút', '827 cm = 8 m 27 cm',
+    '36 km/giờ = 10 m/s',
+    '7 giờ + 2 giờ 45 phút = 9 giờ 45 phút',
+    '36 phút + 45 phút + 30 phút = 1 giờ 51 phút',
+    '9 giờ 45 phút − 7 giờ = 2 giờ 45 phút',
 ]
 
 @pytest.mark.parametrize('text', _CONVERSION_OK)
@@ -1556,7 +1560,8 @@ def test_confirmed_unit_conversion_notation(text):
 
 @pytest.mark.parametrize('text', ['300 yến = 3 tạ', '10 m = 100 cm', '2 kg = 200 g',
     '1 giờ = 100 phút', '1 m² = 100 cm²', '1 m = 1 kg', '2 giờ = 120 cm',
-    '8 m 27 cm = 87 cm', '2 giờ 37 phút = 237 phút'])
+    '8 m 27 cm = 87 cm', '2 giờ 37 phút = 237 phút', '36 km/giờ = 36 m/s',
+    '7 giờ + 2 giờ 45 phút = 9 giờ 30 phút'])
 def test_confirmed_wrong_or_incompatible_unit_conversion(text):
     row = review._local_rows([text])[0]
     assert (row.rowKind, row.status, row.errorKind, row.arithmeticCorrect) == ('CALCULATION', 'FIX', 'CALCULATION', False)
@@ -1565,7 +1570,7 @@ def test_confirmed_wrong_or_incompatible_unit_conversion(text):
 @pytest.mark.parametrize('text', ['300 yến =', '10 m = ? cm', '300 ? = 30 tạ',
     '1 tháng = 30 ngày', '1 năm = 365 ngày', 'Dự đoán: 10m = 1000cm', '10 m ≈ 1000 cm',
     '2⁰ m = 20 m', '2⁴ m = 24 m', '2₄ m = 24 m', '② m = 200 cm',
-    '7 m 8 kg = 708 cm', '−7 m 8 cm = −708 cm'])
+    '7 m 8 kg = 708 cm', '−7 m 8 cm = −708 cm', '7 giờ + 2 km = 9 giờ'])
 def test_unreadable_or_unsupported_conversion_stays_unsure(text):
     row = review._local_rows([text])[0]
     assert row.status == 'UNSURE' and row.arithmeticCorrect is None
@@ -1929,6 +1934,39 @@ async def test_compact_ocr_part_markers_do_not_hide_independent_arithmetic(monke
 def test_exact_compound_answer_matches_a_single_unit_result():
     rows = review._local_rows(['1,5 giờ = 90 phút', 'Đáp số: 1 giờ 30 phút.'])
     assert [row.status for row in rows] == ['OK', 'OK']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('minutes,expected', [('45', 'CORRECT'), ('30', 'NEEDS_REVISION')])
+async def test_river_speed_calculations_and_clock_answer(monkeypatch, minutes, expected):
+    source = request(
+        problemText='Khúc sông dài 143 km, dòng nước chảy 3 km/giờ. '
+        'Hai ca nô đi ngược chiều từ hai đầu lúc 7 giờ. Ca nô xuôi có vận tốc riêng 29 km/giờ, '
+        'ca nô ngược có vận tốc riêng 23 km/giờ. Hỏi hai ca nô gặp nhau lúc mấy giờ?',
+        workText='29 + 3 = 32 km/giờ\n23 - 3 = 20 km/h\n32 + 20 = 52 km/giờ\n'
+        '143 : 52 = 2,75 giờ\nĐổi 2,75 giờ = 2 giờ 45 phút\n'
+        f'Đáp số: 9 giờ {minutes} phút.')
+    verdict = assessment(source)
+    if expected == 'NEEDS_REVISION':
+        verdict.update(praise='', mathematicsCorrect=False)
+        verdict['rows'][-1].update(status='FIX', errorKind='OPERAND',
+                                   feedback='Em cộng lại thời gian di chuyển với giờ khởi hành.')
+    cloud(monkeypatch, verdict)
+    result = await review.review_work(source)
+    assert result.status == expected
+    assert [row.arithmeticCorrect for row in result.rows[:-1]] == [True] * 5
+    assert result.rows[-1].status == ('OK' if expected == 'CORRECT' else 'FIX')
+
+
+@pytest.mark.asyncio
+async def test_clock_equation_checks_final_result_without_cloud_review(monkeypatch):
+    source = request(problemText='Hai ca nô khởi hành lúc 7 giờ và gặp sau 2 giờ 45 phút. Hỏi gặp nhau lúc mấy giờ?',
+                     workText='7 giờ + 2 giờ 45 phút = 9 giờ 30 phút\nĐáp số: 9 giờ 30 phút.')
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVISION'
+    assert [(row.status, row.errorKind) for row in result.rows] == [
+        ('FIX', 'CALCULATION'), ('FIX', 'DEPENDENT')]
 
 
 @pytest.mark.asyncio

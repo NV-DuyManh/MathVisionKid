@@ -67,10 +67,19 @@ function StudyIcon({ name, size, color }: { name: keyof typeof studyIcons; size:
   return <span className="student-auth-icon" style={{ fontSize: size, color }} aria-hidden="true">{String.fromCodePoint(studyIcons[name])}</span>;
 }
 
+// Keep the three aliases supported by the backend login contract.
+const LOGIN_EMAIL_ALIASES = new Set(['student', 'teacher', 'admin']);
+
+function hasInvalidLoginEmail(input: HTMLInputElement | HTMLTextAreaElement) {
+  return input.validity.typeMismatch && !LOGIN_EMAIL_ALIASES.has(input.value.trim().toLowerCase());
+}
+
 export const LoginPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const resetFromAccount = searchParams.get('reset') === 'password';
   const [email, setEmail] = useState('');
+  const [hasLoginEmailError, setHasLoginEmailError] = useState(false);
+  const loginEmailInput = useRef<HTMLInputElement>(null);
   const [accountResetEmail, setAccountResetEmail] = useState('');
   const [checkingResetAccount, setCheckingResetAccount] = useState(() => resetFromAccount && tokenStore.hasTokens());
   const [password, setPassword] = useState('');
@@ -255,6 +264,14 @@ export const LoginPage: React.FC = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitLock.current) return;
+    const emailInput = loginEmailInput.current;
+    if (emailInput && hasInvalidLoginEmail(emailInput)) {
+      setError(null);
+      setHasLoginEmailError(true);
+      emailInput.focus();
+      return;
+    }
+
     if (!email.trim() || !password) {
       setError('Vui lòng nhập đầy đủ email và mật khẩu.');
       return;
@@ -428,6 +445,7 @@ export const LoginPage: React.FC = () => {
 
   const fillCredentials = (demoEmail: string, demoPass: string) => {
     setEmail(demoEmail);
+    setHasLoginEmailError(false);
     setPassword(demoPass);
     setError(null);
   };
@@ -463,6 +481,7 @@ export const LoginPage: React.FC = () => {
           '& .MuiOutlinedInput-root:focus-within': { boxShadow: '0 0 0 3px #7449df33' },
           '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E4DCFF' },
           '& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#713CF7' },
+          '& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: 'error.main' },
           '& .MuiFormLabel-root.Mui-focused': { color: '#4D33D1' },
           '& .MuiFormLabel-asterisk': { display: 'none' },
           '& .MuiButton-text': { color: '#4D33D1' },
@@ -495,13 +514,19 @@ export const LoginPage: React.FC = () => {
             name="email"
             type="email"
             autoComplete="username"
+            inputRef={loginEmailInput}
+            error={hasLoginEmailError}
+            helperText={hasLoginEmailError ? 'Email không đúng định dạng' : undefined}
             slotProps={{
               htmlInput: { autoCapitalize: 'none', spellCheck: false },
               input: { startAdornment: <InputAdornment position="start"><StudyIcon name="person-outline" size={18} color="#66568C" /></InputAdornment> },
             }}
             value={email}
             disabled={loading}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (!hasInvalidLoginEmail(e.target)) setHasLoginEmailError(false);
+            }}
           />
           <Box component="label" className="student-auth-control-label" htmlFor="password" sx={{ mt: 1.25 }}>Mật khẩu</Box>
           <TextField
@@ -537,7 +562,7 @@ export const LoginPage: React.FC = () => {
           />
 
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1, mb: 1.25 }}>
-            <Button data-cy="forgot-password" type="button" disabled={loading} onClick={() => { setAuthView('request-reset'); setError(null); setSuccess(null); }} sx={{ textTransform: 'none', minHeight: 44 }}>
+            <Button data-cy="forgot-password" type="button" disabled={loading} onClick={() => { setAuthView('request-reset'); setHasLoginEmailError(false); setError(null); setSuccess(null); }} sx={{ textTransform: 'none', minHeight: 44 }}>
               Quên mật khẩu?
             </Button>
           </Box>
@@ -560,7 +585,7 @@ export const LoginPage: React.FC = () => {
               data-cy="open-register"
               type="button"
               disabled={loading}
-              onClick={() => { setAuthView('register'); setError(null); setSuccess(null); }}
+              onClick={() => { setAuthView('register'); setHasLoginEmailError(false); setError(null); setSuccess(null); }}
               sx={{ textTransform: 'none', minWidth: 44, minHeight: 44, fontWeight: 800 }}
             >
               Đăng ký ngay
