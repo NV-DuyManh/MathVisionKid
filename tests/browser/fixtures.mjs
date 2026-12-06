@@ -192,7 +192,7 @@ export const test = base.extend({
       if (state.realStudent && path === '/student/quizzes') return json({ items: [], page: 0, totalPages: 0, totalElements: 0 });
       if (path.startsWith('/teacher/') && role !== 'TEACHER') return reject(403);
       if (path.startsWith('/admin/') && role !== 'ADMIN') return reject(403);
-      if (respond) return respond({ body, json, reject, route });
+      if (respond) return respond({ body, json, reject, route, query: record.query });
       if (role === 'STUDENT' && path === '/student/parent-control/status' && method === 'GET')
         return json({ pinConfigured: false, dailyLimitReached: false, dailyLimitConfigured: false, activityVerified: true });
       if (role === 'STUDENT' && path === '/student/app-usage/game-status' && method === 'GET')
@@ -218,6 +218,16 @@ export const test = base.extend({
       if (path === '/teacher/batches') return json([]);
       if (path === '/admin/dashboard') return json({ totalStudents: 2, activeStudents: 1, disabledStudents: 1,
         totalTeachers: 1, activeTeachers: 1, disabledTeachers: 0, totalClasses: 1 });
+      if (path === '/admin/dashboard/activity') {
+        const length = Number(url.searchParams.get('days') ?? 30);
+        return json({ days: Array.from({ length }, (_, i) => ({
+          date: new Date(Date.UTC(2026, 11, 2 - length + i + 1)).toISOString().slice(0, 10),
+          students: 0, teachers: 0, classes: 0,
+        })) });
+      }
+      if (path === '/admin/dashboard/grades') return json({
+        grades: Array.from({ length: 5 }, (_, i) => ({ grade: i + 1, students: 0, classes: 0 })),
+      });
       if (path === '/admin/audit') return json(pageOf([]));
       if (path === '/admin/users') {
         let users = [profile('TEACHER'), { ...profile('STUDENT'), displayName: 'An kiểm thử', active: false }];

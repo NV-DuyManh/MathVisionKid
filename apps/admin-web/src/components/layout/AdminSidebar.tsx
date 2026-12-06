@@ -16,11 +16,11 @@ import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import PeopleOutline from '@mui/icons-material/PeopleAltOutlined';
 import SchoolOutlined from '@mui/icons-material/SchoolOutlined';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
-import InsightsOutlined from '@mui/icons-material/InsightsOutlined';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import Close from '@mui/icons-material/Close';
 import { Link, useLocation } from 'react-router-dom';
+import { analyticsNavigation } from '../dashboard/analyticsNavigation';
 
 const groups = [
   {
@@ -32,10 +32,13 @@ const groups = [
     ],
   },
   {
+    label: 'Phân tích',
+    items: analyticsNavigation,
+  },
+  {
     label: 'Giám sát',
     items: [
       { path: '/audit', label: 'Nhật ký hệ thống', icon: HistoryOutlined },
-      { path: '/recognition/analytics', label: 'Theo dõi nhận diện', icon: InsightsOutlined },
     ],
   },
 ];
