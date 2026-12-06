@@ -480,6 +480,16 @@ def _unit_calculation(text: str) -> tuple[bool, Fraction] | None:
     if len(sides) < 2:
         return None
     amounts = [_written_quantity(side) for side in sides]
+    if amounts[0] is None:
+        # Recognize mixed-unit time arithmetic without treating other quantities
+        # as durations or inferring a change of day for clock times.
+        terms = re.split(r'(?<=[^\W\d_])\s*([+−-])\s*(?=\d)', sides[0])
+        durations = [_written_quantity(term) for term in terms[::2]]
+        if len(terms) >= 3 and all(value and value.quantity[0] == 'time' for value in durations):
+            seconds = durations[0].quantity[1] + sum(
+                (1 if operator == '+' else -1) * value.quantity[1]
+                for operator, value in zip(terms[1::2], durations[1:]))
+            amounts[0] = _WrittenAmount(seconds, ('time', seconds))
     if any(amount is None for amount in amounts):
         return None
     return all(amount.matches(amounts[0]) for amount in amounts[1:]), amounts[-1].scalar
