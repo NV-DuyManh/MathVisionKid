@@ -1,7 +1,11 @@
 import { test, expect, sites, login, openNavigation } from './fixtures.mjs';
 
 async function expectRobotBranding(page) {
-  const robots = page.locator('img[src="/ui/robot-mascot.webp"]');
+  const currentUrl = new URL(page.url());
+  const isPortalLanding = currentUrl.origin === sites.portal.origin && currentUrl.pathname === '/';
+  const robots = isPortalLanding
+    ? page.locator('img[src="/ui/robot-logo-badge.webp"]')
+    : page.locator('img[src="/ui/robot-mascot.webp"]');
   expect(await robots.count()).toBeGreaterThan(0);
   await expect.poll(() => robots.evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)),
     { message: 'Every rendered robot mascot loads successfully' }).toBe(true);

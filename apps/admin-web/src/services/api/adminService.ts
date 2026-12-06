@@ -14,10 +14,23 @@ import type {
   Page,
 } from '../../types';
 
+export interface DashboardActivityDay {
+  date: string;
+  students: number;
+  teachers: number;
+  classes: number;
+}
+
 export const adminService = {
   // Dashboard
   async getDashboard(): Promise<AdminDashboardResponse> {
     const { data } = await apiClient.get<AdminDashboardResponse>('/admin/dashboard');
+    return data;
+  },
+  async getDashboardActivity(days: 7 | 30 | 90, signal?: AbortSignal) {
+    const { data } = await apiClient.get<{ days: DashboardActivityDay[] }>('/admin/dashboard/activity', {
+      params: { days }, signal,
+    });
     return data;
   },
 

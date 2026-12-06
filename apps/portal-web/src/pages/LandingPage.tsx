@@ -1,45 +1,55 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Box,
-  Container,
-  Typography,
-  Button,
-  Chip,
-  Grid,
-  Tabs,
-  Tab,
-  Card,
-} from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
-import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import SecurityIcon from '@mui/icons-material/Security';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
-import LightbulbIcon from '@mui/icons-material/Lightbulb';
-import LogoutIcon from '@mui/icons-material/Logout';
-import SparklesIcon from '@mui/icons-material/AutoAwesome';
-import CameraAltIcon from '@mui/icons-material/CameraAlt';
-import UploadFileIcon from '@mui/icons-material/UploadFile';
-import MicIcon from '@mui/icons-material/Mic';
-import HistoryEduIcon from '@mui/icons-material/HistoryEdu';
-import AutoStoriesIcon from '@mui/icons-material/AutoStories';
-import { authService, type UserProfile } from '../services/authService';
-import { tokenStore } from '../services/apiClient';
-import { WEB_DESIGN } from '../../../../packages/ui-brand/src/web-design';
+import React, { useEffect, useRef, useState } from 'react';
+import { Box, Button, Container, Typography } from '@mui/material';
+import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded';
+import DocumentScannerRoundedIcon from '@mui/icons-material/DocumentScannerRounded';
+import TipsAndUpdatesRoundedIcon from '@mui/icons-material/TipsAndUpdatesRounded';
+import DrawRoundedIcon from '@mui/icons-material/DrawRounded';
+import { Link as RouterLink, useOutletContext } from 'react-router-dom';
+import type { UserProfile } from '../services/authService';
+import { googleConfigured } from '../config/runtime';
+import './landingPage.css';
+
+const GRADE_PROBLEMS: Record<number, [number, number]> = {
+  1: [38, 7],
+  2: [47, 38],
+  3: [245, 178],
+  4: [3486, 2758],
+  5: [12849, 9376],
+};
+
+const MARQUEE_ITEMS = [
+  'MathVisionKids',
+  'Nguyễn Văn Duy Mạnh',
+  'Trần Viết Lộc',
+  'Trần Hoài Nam',
+  'Lê Minh Trường Khả',
+  'Phan Quang Hiếu',
+];
+
+const FLOW_STEPS = [
+  { label: 'Chụp ảnh', Icon: PhotoCameraRoundedIcon },
+  { label: 'Nhận diện', Icon: DocumentScannerRoundedIcon },
+  { label: 'Gợi ý', Icon: TipsAndUpdatesRoundedIcon },
+  { label: 'Tự sửa', Icon: DrawRoundedIcon },
+];
 
 export const LandingPage: React.FC = () => {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [gradeBand, setGradeBand] = useState<'early' | 'upper'>('upper');
-  const [demoTab, setDemoTab] = useState<number>(0);
-  const [activeColumn, setActiveColumn] = useState<'all' | 'units' | 'tens' | 'hundreds'>('all');
-  const [socraticStep, setSocraticStep] = useState<number>(0);
-  const [activeWorkflowStep, setActiveWorkflowStep] = useState<number>(0);
+  const outletContext = useOutletContext<{ user: UserProfile | null } | undefined>();
+  const user = outletContext?.user ?? null;
 
-  useEffect(() => {
-    if (tokenStore.hasTokens()) {
-      authService.getMe().then(setUser).catch(() => setUser(null));
-    }
-  }, []);
+  const [selectedGrade, setSelectedGrade] = useState<number>(3);
+  const [compareTab, setCompareTab] = useState<'p1' | 'p2'>('p2');
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [flashKey, setFlashKey] = useState<number>(0);
+  const [scanGo, setScanGo] = useState<boolean>(false);
+  const [scanned, setScanned] = useState<boolean>(false);
+  const [activeK, setActiveK] = useState<number | null>(null);
+  const [solved, setSolved] = useState<boolean>(false);
+  const [starsCount, setStarsCount] = useState<number>(0);
+  const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const runIdRef = useRef<number>(0);
 
   const getDestinationPath = (role?: string) => {
     const normalized = (role || '').toUpperCase().replace('ROLE_', '');
@@ -49,1357 +59,2089 @@ export const LandingPage: React.FC = () => {
     return '/login';
   };
 
-  const isStudent = user && (user.role || '').toUpperCase().replace('ROLE_', '') === 'STUDENT';
-
-  const columnOptions = [
-    { column: 'all', label: 'Cả phép tính', fill: WEB_DESIGN.colors.blue, text: WEB_DESIGN.colors.white },
-    { column: 'units', label: gradeBand === 'upper' ? 'Đơn vị (5+8)' : 'Đơn vị (3+5)', fill: WEB_DESIGN.colors.green, text: WEB_DESIGN.colors.white },
-    { column: 'tens', label: gradeBand === 'upper' ? 'Hàng chục (4+7)' : 'Hàng chục (2+1)', fill: WEB_DESIGN.colors.star, text: WEB_DESIGN.colors.ink },
-    { column: 'hundreds', label: 'Hàng trăm (2+1)', fill: WEB_DESIGN.colors.blue, text: WEB_DESIGN.colors.white },
-  ] as const;
-
-  const WORKFLOW_STEPS = [
-    {
-      step: '01',
-      title: 'Chụp trang vở ô ly',
-      subtitle: 'Bé đặt điện thoại ngay ngắn, chụp trang vở bài làm mà không cần phụ huynh thao tác phức tạp.',
-      tag: 'Che thông tin riêng tư',
-      icon: <CameraAltIcon sx={{ fontSize: 26, color: '#2563EB' }} />,
-      detail: 'Trước khi gửi, em có thể đánh dấu vùng tên, trường hoặc lớp cần che, rồi xác nhận lại ảnh.',
-      badgeColor: '#EFF6FF',
-    },
-    {
-      step: '02',
-      title: 'Bóc tách nét chữ viết tay',
-      subtitle: 'AI chuyên biệt cho chữ số tiểu học Việt Nam nhận diện từng chữ số đặt tính thẳng hàng.',
-      tag: 'Chuẩn ô ly Việt Nam',
-      icon: <AutoStoriesIcon sx={{ fontSize: 26, color: '#F59E0B' }} />,
-      detail: 'Bóc tách chính xác từng số hạng, dấu phép tính (+, -) và đường kẻ ngang, phân loại từng cột: đơn vị, hàng chục, hàng trăm.',
-      badgeColor: '#FFFBEB',
-    },
-    {
-      step: '03',
-      title: 'Gợi mở câu hỏi Socratic',
-      subtitle: 'Phát hiện ngay vị trí bước tính nhầm hoặc quên nhớ số, đặt câu hỏi gợi mở thay vì giải hộ.',
-      tag: 'Tuyệt đối không giải hộ',
-      icon: <LightbulbIcon sx={{ fontSize: 26, color: '#10B981' }} />,
-      detail: 'Đặt câu hỏi nhỏ khuyến khích bé tự nhẩm tính: "5 cộng 8 bằng 13, bé viết mấy và nhớ mấy sang hàng chục?" để bé tự tìm lời giải.',
-      badgeColor: '#ECFDF5',
-    },
-    {
-      step: '04',
-      title: 'Bé hiểu sâu & tự tin tiến bộ',
-      subtitle: 'Bé tự sửa được bài, ghi nhớ phương pháp tư duy bền vững và hào hứng tích lũy sao học tập.',
-      tag: 'Ghi nhớ kiến thức lâu bền',
-      icon: <SparklesIcon sx={{ fontSize: 26, color: '#F43F5E' }} />,
-      detail: 'Bé ghi đáp số chính xác vào trang vở của mình, nhận ngôi sao khích lệ và sẵn sàng tự tin bước vào các bài toán tiếp theo.',
-      badgeColor: '#FFF1F2',
-    },
+  const [a, b] = GRADE_PROBLEMS[selectedGrade] || GRADE_PROBLEMS[3];
+  const res = a + b;
+  const n = String(res).length;
+  const wrongStr = String(res - 10).padStart(n, ' ');
+  const rightStr = String(res).padStart(n, ' ');
+  const aStr = String(a).padStart(n, ' ');
+  const bStr = String(b).padStart(n, ' ');
+  const totalDigits = String(a).length + String(b).length + wrongStr.trim().length;
+  const stepDescriptions = [
+    'Bé chụp trang vở. Tên học sinh được che trong ảnh minh họa.',
+    `Trợ lý đọc ${totalDigits} chữ số và ghi lại phép tính như bé đã viết.`,
+    'Trợ lý khoanh cột chục và hỏi bé đã cộng số nhớ từ hàng đơn vị chưa.',
+    solved
+      ? `Bé cộng lại ở cột chục và tự sửa kết quả thành ${res}.`
+      : 'Bé dùng gợi ý để cộng lại và tự sửa kết quả trong vở.',
   ];
 
+  const A = String(a);
+  const B = String(b);
+  const a0 = Number(A.slice(-1));
+  const b0 = Number(B.slice(-1));
+  const a1 = Number(A.slice(-2, -1)) || 0;
+  const b1 = Number(B.length > 1 ? B.slice(-2, -1) : 0);
+  const u = a0 + b0;
+
+  const hint1 = `Cột đơn vị: ${a0} + ${b0} = ${u}. Con số này có mấy chữ số? Phần “nhớ” cần được ghi ở đâu?`;
+  const hint2 = `Sang cột chục, bé đã cộng thêm số nhớ chưa? Thử tính lại ${a1} + ${b1} xem sao.`;
+
+  useEffect(() => {
+    const id = ++runIdRef.current;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const wait = (ms: number) =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, ms);
+      });
+
+    if (reducedMotion) {
+      setStep(4);
+      setScanned(true);
+      setSolved(true);
+      setActiveK(null);
+      setScanGo(false);
+      setStarsCount((c) => (c === 0 ? 1 : c));
+      return;
+    }
+
+    const loopSequence = async () => {
+      while (id === runIdRef.current) {
+        setStep(1);
+        setScanned(false);
+        setSolved(false);
+        setActiveK(null);
+        setScanGo(false);
+
+        await wait(2300);
+        if (id !== runIdRef.current) return;
+        setFlashKey((k) => k + 1);
+
+        await wait(700);
+        if (id !== runIdRef.current) return;
+        setStep(2);
+        setScanGo(true);
+
+        await wait(1700);
+        if (id !== runIdRef.current) return;
+        setScanned(true);
+
+        await wait(2200);
+        if (id !== runIdRef.current) return;
+        setStep(3);
+        setActiveK(1);
+
+        await wait(5200);
+        if (id !== runIdRef.current) return;
+        await wait(600);
+        if (id !== runIdRef.current) return;
+        setStep(4);
+        setSolved(true);
+        setActiveK(null);
+        setStarsCount((c) => c + 1);
+
+        await wait(4200);
+      }
+    };
+
+    void loopSequence();
+    return () => {
+      runIdRef.current++;
+    };
+  }, [selectedGrade]);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !window.matchMedia('(hover: hover)').matches)
+    ) {
+      return;
+    }
+    if (!stageRef.current) return;
+    const r = stageRef.current.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    setTilt({ rx: -y * 7, ry: x * 10 });
+  };
+
+  const handleMouseLeave = () => {
+    setTilt({ rx: 0, ry: 0 });
+  };
+
   return (
-    <Box sx={{ width: '100%', overflowX: 'clip', bgcolor: '#FFFFFF' }}>
+    <Box component="div" className="mvk-landing">
       {/* ========================================================================= */}
-      {/* 1. HERO SECTION (INTERACTIVE STAGE WITH DIGITAL O LY NOTEBOOK) */}
+      {/* 1. HERO + INTERACTIVE 4-STEP STAGE                                        */}
       {/* ========================================================================= */}
       <Box
+        component="section"
+        id="hero"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
         sx={{
-          py: { xs: 4, sm: 6, md: 8 },
-          borderBottom: `1px solid ${WEB_DESIGN.colors.paperLine}`,
-          bgcolor: WEB_DESIGN.colors.paper,
+          position: 'relative',
+          overflow: 'clip',
+          pt: { xs: '120px', md: '150px' },
+          pb: 0,
+          textAlign: 'center',
         }}
       >
-        <Container maxWidth="xl" sx={{ px: { xs: 2.5, sm: 4, md: 6 } }}>
-          <Grid container spacing={{ xs: 4, lg: 7 }} sx={{ alignItems: 'start' }}>
-            {/* Left Column: Narrative & Action Launchpad */}
-            <Grid size={{ xs: 12, lg: 6 }}>
-              <Box sx={{ maxWidth: 620 }}>
-                {/* Companion Mascot Speech Bubble */}
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
-                  <Box
-                    component="img"
-                    src="/ui/robot-mascot.webp"
-                    alt="Robot MathVisionKid"
-                    sx={{ width: { xs: 58, md: 82 }, height: { xs: 58, md: 82 }, flexShrink: 0, objectFit: 'contain' }}
-                  />
-                  <Box sx={{ maxWidth: 280 }}>
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        fontWeight: 800,
-                        color: WEB_DESIGN.colors.mutedInk,
-                        fontSize: { xs: '0.875rem', sm: '1rem' },
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      {user && isStudent
-                        ? `Chào ${user.displayName}! Hôm nay em muốn giải toán gì cùng MathVision?`
-                        : 'Cùng robot MathVisionKid mở trang vở hôm nay nhé!'}
-                    </Typography>
-                  </Box>
-                </Box>
+        <div className="mvk-aur" aria-hidden="true" />
+        <div className="mvk-hero-grid" aria-hidden="true" />
 
-                {/* Catchy Headline */}
-                <Typography
-                  variant="h1"
-                  component="h1"
-                  sx={{
-                    fontSize: { xs: '2.125rem', sm: '2.85rem', lg: '3.25rem' },
-                    fontWeight: 900,
-                    lineHeight: 1.15,
-                    letterSpacing: '-0.03em',
-                    color: WEB_DESIGN.colors.ink,
-                    textWrap: 'balance',
-                    mb: 2.5,
-                  }}
-                >
-                  Mở vở ô ly,{' '}
-                  <Box
-                    component="span"
-                    sx={{ color: WEB_DESIGN.colors.blue }}
-                  >
-                    học toán từng bước
-                  </Box>
-                </Typography>
+        <Container maxWidth={false} disableGutters className="mvk-page-width" sx={{ position: 'relative', zIndex: 2 }}>
+          {/* H1 */}
+          <Typography
+            variant="h1"
+            className="mvk-rise"
+            sx={{
+              fontSize: 'clamp(48px, 8.2vw, 108px)',
+              lineHeight: 1.08,
+              fontWeight: 800,
+              letterSpacing: '-0.035em',
+              mt: 0,
+              mb: '24px',
+              mx: 'auto',
+              maxWidth: '10.5em',
+              color: '#0F1B3D',
+            }}
+          >
+            Mở vở ô ly,
+            <Box component="span" className="mvk-grad">
+              học toán từng bước
+            </Box>
+          </Typography>
 
-                <Typography
-                  variant="body1"
-                  sx={{
-                    color: '#475569',
-                    fontSize: { xs: '1.05rem', md: '1.18rem' },
-                    lineHeight: 1.68,
-                    mb: 3,
-                  }}
-                >
-                  Chụp bài toán viết tay và cùng robot MathVisionKid tìm ra lời giải qua từng câu hỏi gợi mở. Dành cho học sinh lớp 1 đến lớp 5.
-                </Typography>
+          {/* Lead */}
+          <Typography
+            className="mvk-rise mvk-d2"
+            sx={{
+              fontSize: 'clamp(19px, 2.2vw, 24px)',
+              color: '#4A5573',
+              maxWidth: '36em',
+              mx: 'auto',
+              mb: '34px',
+              fontWeight: 600,
+              lineHeight: 1.65,
+            }}
+          >
+            Chụp bài toán viết tay, MathVisionKids nhận diện từng chữ số và đưa ra những gợi ý đúng chỗ để bé tự tìm ra lời giải.
+          </Typography>
 
-                {/* Dynamic Auth Hub */}
-                {user ? (
-                  <Box
-                    sx={{
-                      p: 3,
-                      borderRadius: 3.5,
-                      bgcolor: '#FFFFFF',
-                      border: '1.5px solid #BFDBFE',
-                      boxShadow: '0 8px 24px -4px rgba(37, 99, 235, 0.12)',
-                      mb: 4,
-                    }}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 1 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                        <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: '#10B981' }} />
-                        <Typography variant="body2" sx={{ color: '#0F172A', fontWeight: 800 }}>
-                          Tài khoản: <strong>{user.displayName}</strong>
-                        </Typography>
-                      </Box>
-                      <Button
-                        component={RouterLink}
-                        to="/logout"
-                        size="small"
-                        startIcon={<LogoutIcon fontSize="small" />}
-                        sx={{ color: '#64748B', fontWeight: 700, textTransform: 'none', '&:hover': { color: '#EF4444' } }}
-                      >
-                        Đăng xuất
-                      </Button>
-                    </Box>
-
-                    {isStudent ? (
-                      /* Student Quick Launch Hub ("Hôm nay em muốn làm gì?") */
-                      <Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-                          <Typography variant="subtitle2" sx={{ fontWeight: 900, color: '#2563EB', letterSpacing: '0.04em', fontSize: '0.85rem' }}>
-                            HÔM NAY EM MUỐN LÀM GÌ?
-                          </Typography>
-                          <Chip
-                            label="Không gian học sinh"
-                            size="small"
-                            sx={{ height: 22, fontSize: '0.72rem', fontWeight: 800, bgcolor: '#EFF6FF', color: '#2563EB', border: '1px solid #BFDBFE', borderRadius: 1 }}
-                          />
-                        </Box>
-
-                        <Button
-                          component={RouterLink}
-                          to="/student"
-                          fullWidth
-                          variant="contained"
-                          color="primary"
-                          size="large"
-                          startIcon={<CameraAltIcon sx={{ fontSize: '1.6rem !important' }} />}
-                          sx={{
-                            py: 1.8,
-                            mb: 1.75,
-                            borderRadius: 3,
-                            fontWeight: 900,
-                            fontSize: { xs: '1rem', sm: '1.08rem' },
-                            boxShadow: '0 8px 24px -4px rgba(37, 99, 235, 0.45)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 1,
-                            letterSpacing: '-0.01em',
-                          }}
-                        >
-                          Chụp bài ngay 📸
-                        </Button>
-
-                        <Grid container spacing={1.25}>
-                          <Grid size={{ xs: 12, sm: 4 }}>
-                            <Button
-                              component={RouterLink}
-                              to="/student"
-                              fullWidth
-                              variant="outlined"
-                              startIcon={<UploadFileIcon />}
-                              sx={{
-                                py: 1.25,
-                                borderRadius: 2.5,
-                                fontWeight: 800,
-                                fontSize: '0.86rem',
-                                borderColor: '#BFDBFE',
-                                color: '#1E40AF',
-                                bgcolor: '#EFF6FF',
-                                justifyContent: 'center',
-                                px: 1.5,
-                                whiteSpace: 'nowrap',
-                                '&:hover': { bgcolor: '#DBEAFE', borderColor: '#2563EB' },
-                              }}
-                            >
-                              Tải ảnh bài làm
-                            </Button>
-                          </Grid>
-                          <Grid size={{ xs: 12, sm: 4 }}>
-                            <Button
-                              component={RouterLink}
-                              to="/student"
-                              fullWidth
-                              variant="outlined"
-                              startIcon={<MicIcon />}
-                              sx={{
-                                py: 1.25,
-                                borderRadius: 2.5,
-                                fontWeight: 800,
-                                fontSize: '0.86rem',
-                                borderColor: '#FDE68A',
-                                color: '#B45309',
-                                bgcolor: '#FFFBEB',
-                                justifyContent: 'center',
-                                px: 1.5,
-                                whiteSpace: 'nowrap',
-                                '&:hover': { bgcolor: '#FEF3C7', borderColor: '#F59E0B' },
-                              }}
-                            >
-                              Hỏi bằng giọng nói
-                            </Button>
-                          </Grid>
-                          <Grid size={{ xs: 12, sm: 4 }}>
-                            <Button
-                              component={RouterLink}
-                              to="/student"
-                              fullWidth
-                              variant="outlined"
-                              startIcon={<HistoryEduIcon />}
-                              sx={{
-                                py: 1.25,
-                                borderRadius: 2.5,
-                                fontWeight: 800,
-                                fontSize: '0.86rem',
-                                borderColor: '#A7F3D0',
-                                color: '#065F46',
-                                bgcolor: '#ECFDF5',
-                                justifyContent: 'center',
-                                px: 1.5,
-                                whiteSpace: 'nowrap',
-                                '&:hover': { bgcolor: '#D1FAE5', borderColor: '#10B981' },
-                              }}
-                            >
-                              Xem bài đã nộp
-                            </Button>
-                          </Grid>
-                        </Grid>
-                      </Box>
-                    ) : (
-                      <Box sx={{ display: 'flex', gap: 1.5 }}>
-                        <Button
-                          component={RouterLink}
-                          to={getDestinationPath(user.role)}
-                          variant="contained"
-                          color="primary"
-                          endIcon={<ArrowForwardIcon />}
-                          sx={{ px: 3, py: 1.2, fontWeight: 800, borderRadius: 2.5 }}
-                        >
-                          Tiếp tục
-                        </Button>
-                      </Box>
-                    )}
-                  </Box>
-                ) : (
-                  <Box>
-                    <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 3 }}>
-                    <Button
-                      component={RouterLink}
-                      to="/login"
-                      variant="contained"
-                      color="primary"
-                      size="large"
-                      endIcon={<ArrowForwardIcon />}
-                      sx={{
-                        px: 4,
-                        py: 1.6,
-                        fontSize: '1.05rem',
-                        fontWeight: 900,
-                        borderRadius: 3,
-                        boxShadow: '0 8px 24px -4px rgba(37, 99, 235, 0.4)',
-                      }}
-                    >
-                      Đăng nhập
-                    </Button>
-                    </Box>
-                  </Box>
-                )}
-
-                {/* Practical Guarantees */}
-                <Box
-                  sx={{
-                    pt: 3,
-                    borderTop: '1px solid #E2E8F0',
-                    display: 'grid',
-                    gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-                    gap: 1.75,
-                  }}
-                >
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                    <CheckCircleIcon sx={{ fontSize: 20, color: '#10B981', flexShrink: 0 }} />
-                    <Typography variant="caption" sx={{ color: '#334155', fontWeight: 800, fontSize: '0.88rem' }}>
-                      Nhận diện chữ số ô ly Việt Nam
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                    <CheckCircleIcon sx={{ fontSize: 20, color: '#10B981', flexShrink: 0 }} />
-                    <Typography variant="caption" sx={{ color: '#334155', fontWeight: 800, fontSize: '0.88rem' }}>
-                      Bảo vệ riêng tư học sinh an toàn
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                    <CheckCircleIcon sx={{ fontSize: 20, color: '#10B981', flexShrink: 0 }} />
-                    <Typography variant="caption" sx={{ color: '#334155', fontWeight: 800, fontSize: '0.88rem' }}>
-                      Gợi mở từng bước · Không làm hộ
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                    <CheckCircleIcon sx={{ fontSize: 20, color: '#10B981', flexShrink: 0 }} />
-                    <Typography variant="caption" sx={{ color: '#334155', fontWeight: 800, fontSize: '0.88rem' }}>
-                      Chuẩn chương trình Toán Lớp 1–5
-                    </Typography>
-                  </Box>
-                </Box>
-              </Box>
-            </Grid>
-
-            {/* Right Column: Interactive Digital Notebook Preview Stage */}
-            <Grid size={{ xs: 12, lg: 6 }} id="showcase" sx={{ minWidth: 0, scrollMarginTop: 96 }}>
-              <Box
-                sx={{
-                  bgcolor: '#FFFFFF',
-                  borderRadius: `${WEB_DESIGN.components.notebook.radius}px`,
-                  border: `1px solid ${WEB_DESIGN.components.notebook.borderColor}`,
-                  overflow: 'hidden',
-                }}
-              >
-                {/* Stage Header Toolbar */}
-                <Box
-                  sx={{
-                    px: { xs: 2, sm: 3 },
-                    py: 2,
-                    bgcolor: WEB_DESIGN.colors.blueLight,
-                    borderBottom: `1px solid ${WEB_DESIGN.colors.line}`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 1.5,
-                  }}
-                >
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
-                    <Box
-                      sx={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: '50%',
-                        bgcolor: '#2563EB',
-                        boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.2)',
-                      }}
-                    />
-                    <Typography variant="caption" sx={{ fontWeight: 900, color: '#0F172A', letterSpacing: '0.04em', fontSize: '0.82rem' }}>
-                      PHÒNG THỰC NGHIỆM SỐ HỌC Ô LY
-                    </Typography>
-                  </Box>
-
-                  {/* Grade-band perspective switcher */}
-                  <Box sx={{ display: 'flex', gap: 0.75 }}>
-                    <Button
-                      size="small"
-                      variant={gradeBand === 'early' ? 'contained' : 'outlined'}
-                      aria-pressed={gradeBand === 'early'}
-                      onClick={() => {
-                        setGradeBand('early');
-                        setActiveColumn('all');
-                        setSocraticStep(0);
-                      }}
-                      sx={{
-                        fontSize: '0.75rem',
-                        fontWeight: 800,
-                        py: 0.5,
-                        px: 1.5,
-                        minHeight: 30,
-                        borderRadius: 2,
-                        bgcolor: gradeBand === 'early' ? '#2563EB' : '#FFFFFF',
-                        borderColor: gradeBand === 'early' ? '#2563EB' : '#CBD5E1',
-                        color: gradeBand === 'early' ? '#FFFFFF' : '#475569',
-                      }}
-                    >
-                      Lớp 1–2
-                    </Button>
-                    <Button
-                      size="small"
-                      variant={gradeBand === 'upper' ? 'contained' : 'outlined'}
-                      aria-pressed={gradeBand === 'upper'}
-                      onClick={() => {
-                        setGradeBand('upper');
-                        setActiveColumn('all');
-                        setSocraticStep(0);
-                      }}
-                      sx={{
-                        fontSize: '0.75rem',
-                        fontWeight: 800,
-                        py: 0.5,
-                        px: 1.5,
-                        minHeight: 30,
-                        borderRadius: 2,
-                        bgcolor: gradeBand === 'upper' ? '#2563EB' : '#FFFFFF',
-                        borderColor: gradeBand === 'upper' ? '#2563EB' : '#CBD5E1',
-                        color: gradeBand === 'upper' ? '#FFFFFF' : '#475569',
-                      }}
-                    >
-                      Lớp 3–5
-                    </Button>
-                  </Box>
-                </Box>
-
-                {/* Sub-tabs: Notebook vs AI Recognition vs Socratic Guidance */}
-                <Box sx={{ borderBottom: '1px solid #E2E8F0', px: { xs: 0.5, sm: 2 }, bgcolor: '#F8FAFC' }}>
-                  <Tabs
-                    value={demoTab}
-                    onChange={(_, v) => setDemoTab(v)}
-                    aria-label="Chế độ xem thực nghiệm số học ô ly"
-                    variant="scrollable"
-                    scrollButtons="auto"
-                    allowScrollButtonsMobile
-                    sx={{
-                      minHeight: 48,
-                      '& .MuiTabs-indicator': {
-                        height: 3,
-                        borderRadius: '3px 3px 0 0',
-                        bgcolor: '#2563EB',
-                      },
-                      '& .MuiTab-root': {
-                        minHeight: 48,
-                        py: 1.25,
-                        px: { xs: 1.25, sm: 2.25 },
-                        fontSize: { xs: '0.78rem', sm: '0.88rem' },
-                        fontWeight: 800,
-                        color: '#64748B',
-                        whiteSpace: 'nowrap',
-                        transition: 'color 140ms ease',
-                        '&.Mui-selected': { color: '#2563EB' },
-                      },
-                    }}
-                  >
-                    <Tab id="demo-notebook-tab" aria-controls="demo-notebook-panel" label="1. Trang vở ô ly" />
-                    <Tab id="demo-recognition-tab" aria-controls="demo-recognition-panel" label="2. AI nhận diện" />
-                    <Tab id="demo-guidance-tab" aria-controls="demo-guidance-panel" label="3. Bước giải sư phạm" />
-                  </Tabs>
-                </Box>
-
-                {/* Tab 0: Authentic Vietnamese Grid Paper with Interactive Column Inspection */}
-                <Box role="tabpanel" id="demo-notebook-panel" aria-labelledby="demo-notebook-tab" hidden={demoTab !== 0} tabIndex={0}>{demoTab === 0 && (
-                  <Box sx={{ p: { xs: 2.5, sm: 3.5 }, bgcolor: '#FFFFFF' }}>
-                    {/* Privacy Mask Notice */}
-                    <Box
-                      sx={{
-                        p: 1.5,
-                        mb: 2.5,
-                        borderRadius: 2.5,
-                        bgcolor: '#EFF6FF',
-                        border: '1px dashed #93C5FD',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1.25,
-                      }}
-                    >
-                      <SecurityIcon sx={{ fontSize: 20, color: '#2563EB', flexShrink: 0 }} />
-                      <Box>
-                        <Typography variant="caption" sx={{ color: '#1E40AF', fontWeight: 800, display: 'block', fontSize: '0.78rem' }}>
-                          VÙNG BẢO VỆ RIÊNG TƯ HỌC SINH TỰ ĐỘNG
-                        </Typography>
-                        <Typography variant="caption" sx={{ color: '#3B82F6', fontWeight: 700 }}>
-                          Em: Nguyễn Bình M*** · Lớp: {gradeBand === 'early' ? '2A' : '3A'} · Trường Tiểu học Đ** B**
-                        </Typography>
-                      </Box>
-                    </Box>
-
-                    {/* Authentic Vietnamese O Ly Paper */}
-                    <Box
-                      className="oly-grid-paper"
-                      sx={{
-                        p: { xs: 3, sm: 4 },
-                        pl: { xs: 6, sm: 7 },
-                        borderRadius: 3,
-                        border: '1px solid #CBD5E1',
-                        position: 'relative',
-                        boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.03)',
-                        userSelect: 'none',
-                      }}
-                    >
-                      {/* Arithmetic Stage */}
-                      {gradeBand === 'upper' ? (
-                        /* Grade 3–5: 245 + 178 = 423 (Có nhớ 2 lần) */
-                        <Box sx={{ maxWidth: 280, mx: 'auto', py: 1 }}>
-                          {/* Carry reminder row */}
-                          <Box sx={{ display: 'grid', gridTemplateColumns: '32px 50px 50px 50px', mb: 0.5, textAlign: 'center', color: '#DC2626', fontWeight: 800, fontSize: '0.85rem' }}>
-                            <Box />
-                            <Box sx={{ opacity: activeColumn === 'all' || activeColumn === 'hundreds' ? 1 : 0.2, transition: 'opacity 180ms ease' }}>
-                              <Chip label="nhớ 1" size="small" sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#FEE2E2', color: '#B91C1C', fontWeight: 800 }} />
-                            </Box>
-                            <Box sx={{ opacity: activeColumn === 'all' || activeColumn === 'tens' ? 1 : 0.2, transition: 'opacity 180ms ease' }}>
-                              <Chip label="nhớ 1" size="small" sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#FEE2E2', color: '#B91C1C', fontWeight: 800 }} />
-                            </Box>
-                            <Box />
-                          </Box>
-
-                          {/* First Addend: 245 */}
-                          <Box sx={{ display: 'grid', gridTemplateColumns: '32px 50px 50px 50px', textAlign: 'center', fontSize: '1.9rem', fontWeight: 900, color: '#0F172A', lineHeight: 1.4 }}>
-                            <Box />
-                            <Box sx={{ bgcolor: activeColumn === 'hundreds' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>2</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'tens' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>4</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'units' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>5</Box>
-                          </Box>
-
-                          {/* Operator and Second Addend: + 178 */}
-                          <Box sx={{ display: 'grid', gridTemplateColumns: '32px 50px 50px 50px', textAlign: 'center', fontSize: '1.9rem', fontWeight: 900, color: '#0F172A', lineHeight: 1.4 }}>
-                            <Box sx={{ color: '#2563EB' }}>+</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'hundreds' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>1</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'tens' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>7</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'units' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>8</Box>
-                          </Box>
-
-                          {/* Divider Bar */}
-                          <Box sx={{ height: 3, bgcolor: '#0F172A', my: 0.75, borderRadius: 1 }} />
-
-                          {/* Sum: 423 */}
-                          <Box sx={{ display: 'grid', gridTemplateColumns: '32px 50px 50px 50px', textAlign: 'center', fontSize: '1.9rem', fontWeight: 900, color: '#0F172A', lineHeight: 1.4 }}>
-                            <Box />
-                            <Box sx={{ bgcolor: activeColumn === 'hundreds' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>4</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'tens' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>2</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'units' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5, transition: 'background-color 160ms' }}>3</Box>
-                          </Box>
-                        </Box>
-                      ) : (
-                        /* Grade 1–2: 23 + 15 = 38 (Cộng không nhớ, trực quan) */
-                        <Box sx={{ maxWidth: 240, mx: 'auto', py: 1 }}>
-                          {/* First Addend: 23 */}
-                          <Box sx={{ display: 'grid', gridTemplateColumns: '32px 50px 50px', textAlign: 'center', fontSize: '2rem', fontWeight: 900, color: '#0F172A', lineHeight: 1.4 }}>
-                            <Box />
-                            <Box sx={{ bgcolor: activeColumn === 'tens' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5 }}>2</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'units' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5 }}>3</Box>
-                          </Box>
-
-                          {/* Operator & Second Addend: + 15 */}
-                          <Box sx={{ display: 'grid', gridTemplateColumns: '32px 50px 50px', textAlign: 'center', fontSize: '2rem', fontWeight: 900, color: '#0F172A', lineHeight: 1.4 }}>
-                            <Box sx={{ color: '#2563EB' }}>+</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'tens' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5 }}>1</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'units' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5 }}>5</Box>
-                          </Box>
-
-                          {/* Divider Bar */}
-                          <Box sx={{ height: 3, bgcolor: '#0F172A', my: 0.75, borderRadius: 1 }} />
-
-                          {/* Sum: 38 */}
-                          <Box sx={{ display: 'grid', gridTemplateColumns: '32px 50px 50px', textAlign: 'center', fontSize: '2rem', fontWeight: 900, color: '#0F172A', lineHeight: 1.4 }}>
-                            <Box />
-                            <Box sx={{ bgcolor: activeColumn === 'tens' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5 }}>3</Box>
-                            <Box sx={{ bgcolor: activeColumn === 'units' ? 'rgba(37, 99, 235, 0.12)' : 'transparent', borderRadius: 1.5 }}>8</Box>
-                          </Box>
-                        </Box>
-                      )}
-                    </Box>
-
-                    {/* Column Inspection Selector */}
-                    <Box sx={{ mt: 2.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}>
-                      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                        {columnOptions.map(({ column, label, fill, text }) => {
-                          if (column === 'hundreds' && gradeBand !== 'upper') return null;
-                          const selected = activeColumn === column;
-                          return (
-                            <Chip
-                              key={column}
-                              label={label}
-                              size="small"
-                              onClick={() => setActiveColumn(column)}
-                              aria-pressed={selected}
-                              sx={{
-                                fontWeight: 800, borderRadius: 1.5, transition: 'none',
-                                bgcolor: selected ? fill : '#F1F5F9',
-                                color: selected ? text : WEB_DESIGN.colors.mutedInk,
-                                '&.MuiChip-clickable:hover, &.Mui-focusVisible': {
-                                  bgcolor: selected ? fill : WEB_DESIGN.colors.blueLight,
-                                },
-                              }}
-                            />
-                          );
-                        })}
-                      </Box>
-                      <Chip
-                        icon={<SparklesIcon sx={{ fontSize: '13px !important', color: '#059669 !important' }} />}
-                        label="Ô ly chuẩn Bộ Giáo dục"
-                        size="small"
-                        sx={{ height: 24, fontSize: '0.72rem', bgcolor: '#ECFDF5', color: '#047857', fontWeight: 800, border: '1px solid #A7F3D0', borderRadius: 1.5 }}
-                      />
-                    </Box>
-                  </Box>
-                )}</Box>
-
-                {/* Tab 1: AI Recognized Elements */}
-                <Box role="tabpanel" id="demo-recognition-panel" aria-labelledby="demo-recognition-tab" hidden={demoTab !== 1} tabIndex={0}>{demoTab === 1 && (
-                  <Box sx={{ p: { xs: 2.5, sm: 3.5 }, bgcolor: '#F8FAFC' }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0F172A' }}>
-                        {gradeBand === 'upper'
-                          ? 'Cấu trúc nhận diện: Phép cộng đặt tính 3 chữ số (Có nhớ 2 lần)'
-                          : 'Cấu trúc nhận diện: Phép cộng đặt tính 2 chữ số (Không nhớ)'}
-                      </Typography>
-                      <Chip label="Nhận diện ô ly tự động" size="small" sx={{ bgcolor: '#ECFDF5', color: '#059669', fontWeight: 800, border: '1px solid #A7F3D0', borderRadius: 1.5 }} />
-                    </Box>
-
-                    <Box sx={{ display: 'grid', gap: 1.5 }}>
-                      <Box sx={{ p: 2, bgcolor: '#FFFFFF', borderRadius: 2.5, border: '1px solid #E2E8F0', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 800, textTransform: 'uppercase' }}>Số hạng thứ nhất</Typography>
-                          <Typography variant="caption" sx={{ color: '#10B981', fontWeight: 800 }}>✓ Thẳng cột chuẩn mực</Typography>
-                        </Box>
-                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#0F172A', mt: 0.5 }}>
-                          Giá trị trích xuất: <strong>{gradeBand === 'upper' ? '245' : '23'}</strong>
-                        </Typography>
-                      </Box>
-                      <Box sx={{ p: 2, bgcolor: '#FFFFFF', borderRadius: 2.5, border: '1px solid #E2E8F0', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 800, textTransform: 'uppercase' }}>Toán tử & Số hạng thứ hai</Typography>
-                          <Typography variant="caption" sx={{ color: '#10B981', fontWeight: 800 }}>✓ Nét dấu cộng ngay ngắn</Typography>
-                        </Box>
-                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#0F172A', mt: 0.5 }}>
-                          Giá trị trích xuất: <strong>{gradeBand === 'upper' ? '+ 178' : '+ 15'}</strong>
-                        </Typography>
-                      </Box>
-                      <Box sx={{ p: 2, bgcolor: '#ECFDF5', borderRadius: 2.5, border: '1px solid #A7F3D0', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <Typography variant="caption" sx={{ color: '#047857', fontWeight: 800, textTransform: 'uppercase' }}>Kết quả bé ghi trên vở</Typography>
-                          <Typography variant="caption" sx={{ color: '#047857', fontWeight: 800 }}>✓ Viết số đúng hàng ô ly</Typography>
-                        </Box>
-                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#047857', mt: 0.5 }}>
-                          Đáp số của bé: <strong>{gradeBand === 'upper' ? '423' : '38'}</strong>
-                        </Typography>
-                      </Box>
-                    </Box>
-                  </Box>
-                )}</Box>
-
-                {/* Tab 2: Step-by-Step Socratic Guidance */}
-                <Box role="tabpanel" id="demo-guidance-panel" aria-labelledby="demo-guidance-tab" hidden={demoTab !== 2} tabIndex={0}>{demoTab === 2 && (
-                  <Box sx={{ p: { xs: 2.5, sm: 3.5 }, bgcolor: '#FFFFFF' }}>
-                    {/* Stepper controls */}
-                    <Box sx={{ display: 'flex', gap: 1, mb: 2.5 }}>
-                      {(gradeBand === 'upper'
-                        ? ['Bước 1: Hàng đơn vị', 'Bước 2: Hàng chục', 'Bước 3: Hàng trăm']
-                        : ['Bước 1: Hàng đơn vị', 'Bước 2: Hàng chục']
-                      ).map((label, idx) => (
-                        <Button
-                          key={label}
-                          size="small"
-                          variant={socraticStep === idx ? 'contained' : 'outlined'}
-                          aria-pressed={socraticStep === idx}
-                          onClick={() => setSocraticStep(idx)}
-                          sx={{
-                            flex: 1,
-                            fontSize: '0.8rem',
-                            fontWeight: 800,
-                            py: 0.8,
-                            borderRadius: 2,
-                            bgcolor: socraticStep === idx ? '#2563EB' : '#FFFFFF',
-                            borderColor: socraticStep === idx ? '#2563EB' : '#E2E8F0',
-                            color: socraticStep === idx ? '#FFFFFF' : '#475569',
-                          }}
-                        >
-                          {label}
-                        </Button>
-                      ))}
-                    </Box>
-
-                    {/* Step Content */}
-                    <Box sx={{ minHeight: 140 }}>
-                      {gradeBand === 'upper' ? (
-                        <>
-                          {socraticStep === 0 && (
-                            <Box sx={{ p: 2.25, borderRadius: 2.5, bgcolor: '#ECFDF5', border: '1px solid #A7F3D0' }}>
-                              <Typography variant="caption" sx={{ fontWeight: 800, color: '#047857', textTransform: 'uppercase', display: 'block' }}>
-                                Bước 1: Cộng hàng đơn vị (từ phải sang trái)
-                              </Typography>
-                              <Typography variant="body2" sx={{ color: '#0F172A', mt: 1, fontSize: '0.95rem', lineHeight: 1.6 }}>
-                                Bé lấy <strong>5 + 8 = 13</strong>. Viết chữ số <strong>3</strong> thẳng hàng đơn vị, sau đó <strong>nhớ 1</strong> sang hàng chục liền kề.
-                              </Typography>
-                              <Box sx={{ mt: 1.5, display: 'inline-flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, bgcolor: '#FFFFFF', borderRadius: 1.5, border: '1px solid #A7F3D0' }}>
-                                <Typography variant="caption" sx={{ color: '#047857', fontWeight: 800 }}>
-                                  Quy tắc: Nhớ 1 đơn vị sang hàng chục (+1)
-                                </Typography>
-                              </Box>
-                            </Box>
-                          )}
-
-                          {socraticStep === 1 && (
-                            <Box sx={{ p: 2.25, borderRadius: 2.5, bgcolor: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                              <Typography variant="caption" sx={{ fontWeight: 800, color: '#1D4ED8', textTransform: 'uppercase', display: 'block' }}>
-                                Bước 2: Cộng hàng chục & cộng thêm số nhớ
-                              </Typography>
-                              <Typography variant="body2" sx={{ color: '#0F172A', mt: 1, fontSize: '0.95rem', lineHeight: 1.6 }}>
-                                Bé lấy <strong>4 + 7 = 11</strong>, thêm 1 (nhớ từ hàng đơn vị) là <strong>12</strong>. Viết <strong>2</strong> thẳng cột hàng chục, <strong>nhớ 1</strong> sang hàng trăm.
-                              </Typography>
-                              <Box sx={{ mt: 1.5, display: 'inline-flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, bgcolor: '#FFFFFF', borderRadius: 1.5, border: '1px solid #BFDBFE' }}>
-                                <Typography variant="caption" sx={{ color: '#1D4ED8', fontWeight: 800 }}>
-                                  Quy tắc: 11 + 1 (nhớ) = 12 ➔ Viết 2, nhớ 1 sang hàng trăm
-                                </Typography>
-                              </Box>
-                            </Box>
-                          )}
-
-                          {socraticStep === 2 && (
-                            <Box sx={{ p: 2.25, borderRadius: 2.5, bgcolor: '#FFFBEB', border: '1px solid #FDE68A' }}>
-                              <Typography variant="caption" sx={{ fontWeight: 800, color: '#B45309', textTransform: 'uppercase', display: 'block' }}>
-                                Bước 3: Cộng hàng trăm & hoàn thành
-                              </Typography>
-                              <Typography variant="body2" sx={{ color: '#0F172A', mt: 1, fontSize: '0.95rem', lineHeight: 1.6 }}>
-                                Bé lấy <strong>2 + 1 = 3</strong>, thêm 1 (nhớ từ hàng chục) là <strong>4</strong>. Viết chữ số <strong>4</strong> ở hàng trăm. Kết quả cuối cùng là <strong>423</strong>!
-                              </Typography>
-                              <Box sx={{ mt: 1.5, display: 'inline-flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, bgcolor: '#FFFFFF', borderRadius: 1.5, border: '1px solid #FDE68A' }}>
-                                <Typography variant="caption" sx={{ color: '#B45309', fontWeight: 800 }}>
-                                  Hoàn tất: 245 + 178 = 423 ⭐ Xuất sắc!
-                                </Typography>
-                              </Box>
-                            </Box>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          {socraticStep === 0 && (
-                            <Box sx={{ p: 2.25, borderRadius: 2.5, bgcolor: '#ECFDF5', border: '1px solid #A7F3D0' }}>
-                              <Typography variant="caption" sx={{ fontWeight: 800, color: '#047857', textTransform: 'uppercase', display: 'block' }}>
-                                Bước 1: Cộng hàng đơn vị
-                              </Typography>
-                              <Typography variant="body2" sx={{ color: '#0F172A', mt: 1, fontSize: '0.95rem', lineHeight: 1.6 }}>
-                                Bé lấy <strong>3 + 5 = 8</strong>. Viết chữ số <strong>8</strong> thẳng cột hàng đơn vị.
-                              </Typography>
-                            </Box>
-                          )}
-
-                          {socraticStep === 1 && (
-                            <Box sx={{ p: 2.25, borderRadius: 2.5, bgcolor: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                              <Typography variant="caption" sx={{ fontWeight: 800, color: '#1D4ED8', textTransform: 'uppercase', display: 'block' }}>
-                                Bước 2: Cộng hàng chục & có ngay kết quả
-                              </Typography>
-                              <Typography variant="body2" sx={{ color: '#0F172A', mt: 1, fontSize: '0.95rem', lineHeight: 1.6 }}>
-                                Bé lấy <strong>2 + 1 = 3</strong>. Viết chữ số <strong>3</strong> thẳng cột hàng chục. Kết quả là <strong>38</strong>!
-                              </Typography>
-                            </Box>
-                          )}
-                        </>
-                      )}
-                    </Box>
-
-                    {/* Mascot Note */}
-                    <Box sx={{ mt: 2.5, p: 2, borderRadius: 2.5, bgcolor: '#FFFBEB', border: '1px solid #FDE68A', display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <Box component="img" src="/ui/robot-mascot.webp" alt="Robot MathVisionKid" sx={{ width: 28, height: 28 }} />
-                      <Typography variant="caption" sx={{ color: '#92400E', fontWeight: 800 }}>
-                        💡 Robot MathVisionKid nhắc: "Bé hãy tự nhẩm từng bước trước khi điền số nhé, em làm rất tốt đấy!"
-                      </Typography>
-                    </Box>
-                  </Box>
-                )}</Box>
-              </Box>
-            </Grid>
-          </Grid>
-        </Container>
-      </Box>
-
-      {/* ========================================================================= */}
-      {/* 2. THE SOCRATIC DIFFERENCE — SCREEN-LED INTERACTIVE FLOW */}
-      {/* ========================================================================= */}
-      <Box id="socratic" sx={{ py: { xs: 8, md: 11 }, bgcolor: '#FFFFFF', borderBottom: '1px solid #E2E8F0' }}>
-        <Container maxWidth="xl" sx={{ px: { xs: 2.5, sm: 4, md: 6 } }}>
-          {/* Section Header */}
-          <Box sx={{ textAlign: 'center', maxWidth: 740, mx: 'auto', mb: 6 }}>
-            <Chip
-              label="PHƯƠNG PHÁP SOCRATIC ĐỘC BẢN"
-              size="small"
+          {/* Primary CTAs */}
+          <Box
+            className="mvk-rise mvk-d3"
+            sx={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}
+          >
+            <Button
+              component={RouterLink}
+              to={user ? getDestinationPath(user.role) : '/login'}
               sx={{
-                bgcolor: '#EFF6FF',
-                color: '#2563EB',
-                fontWeight: 900,
-                fontSize: '0.74rem',
-                letterSpacing: '0.04em',
-                borderRadius: 1.5,
-                mb: 2,
+                px: '34px',
+                py: '17px',
+                borderRadius: '999px',
+                bgcolor: '#0F1B3D',
+                color: '#FFFFFF',
+                fontWeight: 700,
+                fontSize: '18px',
+                textTransform: 'none',
+                width: { xs: '100%', sm: 'auto' },
+                boxShadow: '0 12px 30px rgba(15,27,61,0.28)',
+                transition: 'transform 250ms ease, box-shadow 250ms ease, background 250ms ease',
+                '&:hover': {
+                  transform: 'translateY(-3px)',
+                  boxShadow: '0 18px 40px rgba(37,99,235,0.4)',
+                  background: 'linear-gradient(100deg, #4F46E5, #2563EB)',
+                },
               }}
-            />
-            <Typography variant="h2" sx={{ mb: 2, fontSize: { xs: '2rem', md: '2.5rem' }, fontWeight: 900, letterSpacing: '-0.02em' }}>
-              Bé hiểu bài thật sâu thay vì chép bài thụ động
-            </Typography>
-            <Typography variant="body1" sx={{ color: '#475569', fontSize: '1.05rem', lineHeight: 1.68 }}>
-              Khác với ứng dụng giải hộ thương mại đưa sẵn đáp số, MathVision Kids là người gia sư kiên nhẫn chỉ ra đúng điểm nhầm lẫn và gợi mở để bé tự suy luận.
-            </Typography>
+            >
+              {user ? 'Vào lớp học' : 'Đăng nhập để bắt đầu'}
+            </Button>
+
+            <Button
+              component="a"
+              href="#bai-mau"
+              sx={{
+                px: '34px',
+                py: '17px',
+                borderRadius: '999px',
+                bgcolor: 'rgba(255,255,255,0.65)',
+                backdropFilter: 'blur(10px)',
+                color: '#0F1B3D',
+                fontWeight: 700,
+                fontSize: '18px',
+                textTransform: 'none',
+                width: { xs: '100%', sm: 'auto' },
+                boxShadow: 'inset 0 0 0 1.5px #CBD5EA',
+                '&:hover': {
+                  bgcolor: 'rgba(255,255,255,0.85)',
+                  boxShadow: 'inset 0 0 0 1.5px #2563EB',
+                },
+              }}
+            >
+              Xem cách hoạt động
+            </Button>
           </Box>
 
-          {/* Interactive Screen-Led Workflow Timeline */}
-          <Grid container spacing={4} sx={{ mb: 7, alignItems: 'stretch' }}>
-            {/* Left: Step Selection Cards */}
-            <Grid size={{ xs: 12, lg: 5 }}>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%', justifyContent: 'space-between' }}>
-                {WORKFLOW_STEPS.map((step, idx) => {
-                  const isActive = activeWorkflowStep === idx;
+          {/* Trust Chips */}
+          <Box
+            component="ul"
+            className="mvk-rise mvk-d3"
+            sx={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '12px 24px',
+              justifyContent: 'center',
+              mt: '28px',
+              p: 0,
+              listStyle: 'none',
+              fontSize: '16px',
+              fontWeight: 700,
+              color: '#4A5573',
+            }}
+          >
+            {[
+              'Nhận diện chữ số ô ly Việt Nam',
+              'Bảo vệ riêng tư học sinh',
+              'Gợi mở, không làm hộ',
+              'Chuẩn chương trình Toán 1–5',
+            ].map((item) => (
+              <Box component="li" key={item} sx={{ display: 'inline-flex', alignItems: 'center' }}>
+                <Box
+                  component="span"
+                  aria-hidden="true"
+                  sx={{
+                    display: 'inline-block',
+                    width: 10,
+                    height: 10,
+                    borderRadius: '50%',
+                    bgcolor: '#12A36B',
+                    mr: '9px',
+                    boxShadow: '0 0 0 4px #12A36B22',
+                  }}
+                />
+                {item}
+              </Box>
+            ))}
+          </Box>
+
+          {/* Interactive Device Stage: Left AI Hint Explanation + Right Compact Device */}
+          <Box
+            id="bai-mau"
+            ref={stageRef}
+            className="mvk-rise mvk-d4 mvk-feature-width"
+            sx={{
+              position: 'relative',
+              display: 'grid',
+              width: '100%',
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) clamp(420px, 40vw, 560px)' },
+              gap: { xs: '28px', md: 'clamp(28px, 4vw, 60px)' },
+              justifyItems: 'center',
+              alignItems: 'start',
+              perspective: '1400px',
+              mt: { xs: '34px', md: '52px' },
+              pb: { xs: '40px', md: '64px' },
+            }}
+          >
+            {/* Left Column: Clear Explanation of AI Socratic Hints */}
+            <Box sx={{ width: '100%', maxWidth: { xs: 'var(--mvk-demo-width)', md: 760 }, justifySelf: { xs: 'center', md: 'start' }, containerType: { xs: 'inline-size', md: 'normal' }, textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <Typography
+                variant="h2"
+                sx={{
+                  fontSize: { xs: 'clamp(18px, 8.4cqi, 36px)', md: 'clamp(44px, 5.2vw, 64px)' },
+                  lineHeight: 1.08,
+                  whiteSpace: { xs: 'nowrap', md: 'normal' },
+                  textWrap: { md: 'balance' },
+                  fontWeight: 800,
+                  letterSpacing: '-0.035em',
+                  color: '#0F1B3D',
+                }}
+              >
+                Gợi ý đúng chỗ bé nhầm
+              </Typography>
+              <Typography sx={{ maxWidth: '34em', fontSize: { xs: '19px', md: '21px' }, lineHeight: 1.65, color: '#4A5573', fontWeight: 600 }}>
+                Trợ lý đọc bài viết tay, che thông tin riêng tư và đặt câu hỏi giúp bé tự sửa từng bước.
+              </Typography>
+
+              <ol className="mvk-demo-explanation" aria-label="Các bước của bài mẫu">
+                {FLOW_STEPS.map(({ label, Icon }, index) => {
+                  const stepNumber = index + 1;
                   return (
-                    <Box
-                      key={step.step}
-                      component="button"
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => setActiveWorkflowStep(idx)}
+                    <li
+                      key={label}
+                      aria-current={stepNumber === step ? 'step' : undefined}
+                    >
+                      <span className="mvk-demo-explanation-icon" aria-hidden="true">
+                        <Icon />
+                        {stepNumber < step && <span className="mvk-demo-explanation-check">✓</span>}
+                      </span>
+                      <div>
+                        <strong>{label}</strong>
+                        <p>{stepDescriptions[index]}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </Box>
+
+            <div className="mvk-demo">
+              <Box
+                className="mvk-demo-grades"
+                role="tablist"
+                aria-label="Chọn bài mẫu theo lớp"
+              >
+                {[1, 2, 3, 4, 5].map((grade) => {
+                  const isSelected = selectedGrade === grade;
+                  return (
+                    <Button
+                      key={grade}
+                      role="tab"
+                      aria-selected={isSelected ? 'true' : 'false'}
+                      onClick={() => setSelectedGrade(grade)}
                       sx={{
-                        p: 2.5,
-                        font: 'inherit',
-                        textAlign: 'start',
-                        borderRadius: 3,
-                        cursor: 'pointer',
-                        border: '1.5px solid',
-                        borderColor: isActive ? '#2563EB' : '#E2E8F0',
-                        bgcolor: isActive ? '#F8FAFC' : '#FFFFFF',
-                        boxShadow: isActive ? '0 8px 24px -4px rgba(37, 99, 235, 0.12)' : 'none',
-                        transition: 'border-color 200ms ease, background-color 200ms ease, box-shadow 200ms ease',
-                        display: 'flex',
-                        gap: 2,
-                        alignItems: 'flex-start',
+                        fontWeight: 700,
+                        fontSize: 'clamp(12px, 1.6vw, 16px)',
+                        px: '4px',
+                        minHeight: 44,
+                        minWidth: 0,
+                        scrollMarginTop: 'var(--mvk-anchor-offset)',
+                        '&:focus-visible': { outline: '2px solid #2563EB', outlineOffset: '-2px' },
+                        borderRadius: '999px',
+                        textTransform: 'none',
+                        bgcolor: isSelected ? '#0F1B3D' : '#FFFFFF',
+                        color: isSelected ? '#FFFFFF' : '#4A5573',
+                        boxShadow: isSelected ? '0 6px 16px rgba(15,27,61,0.3)' : 'none',
+                        transition: 'background-color 250ms ease, color 250ms ease, box-shadow 250ms ease',
                         '&:hover': {
-                          borderColor: isActive ? '#2563EB' : '#CBD5E1',
-                          bgcolor: '#F8FAFC',
+                          bgcolor: isSelected ? '#0F1B3D' : '#EEF2FF',
+                          color: isSelected ? '#FFFFFF' : '#0F1B3D',
                         },
                       }}
                     >
-                      <Box component="span"
+                      Lớp {grade}
+                    </Button>
+                  );
+                })}
+              </Box>
+
+              {/* 4-Step Interactive Flow Pills */}
+              <Box
+                component="ol"
+                aria-label="Quy trình"
+                className="mvk-demo-progress"
+              >
+                {FLOW_STEPS.map(({ label }, idx) => {
+                  const stepNum = idx + 1;
+                  const isOn = stepNum === step;
+                  const isDone = stepNum < step;
+                  return (
+                    <Box
+                      component="li"
+                      key={label}
+                      aria-current={isOn ? 'step' : undefined}
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '4px',
+                        p: '5px 4px',
+                        borderRadius: '999px',
+                        bgcolor: isOn ? '#0F1B3D' : 'rgba(255,255,255,0.85)',
+                        fontWeight: 700,
+                        fontSize: '12px',
+                        lineHeight: 1.25,
+                        color: isOn ? '#FFFFFF' : isDone ? '#0F1B3D' : '#4A5573',
+                        boxShadow: isOn ? '0 8px 20px rgba(15,27,61,0.3)' : 'inset 0 0 0 1px #E3E8F3',
+                        transition: 'all 400ms ease',
+                      }}
+                    >
+                      <Box
+                        component="span"
+                        aria-hidden="true"
                         sx={{
-                          width: 44,
-                          height: 44,
-                          borderRadius: 2.5,
-                          bgcolor: step.badgeColor,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
+                          width: 18,
+                          height: 18,
                           flexShrink: 0,
+                          borderRadius: '50%',
+                          display: 'grid',
+                          placeItems: 'center',
+                          bgcolor: isOn ? '#F5B301' : isDone ? '#12A36B' : '#E6EBF7',
+                          color: isOn ? '#0F1B3D' : isDone ? '#FFFFFF' : '#0F1B3D',
+                          fontSize: '11px',
+                          fontWeight: 800,
+                          transition: 'all 400ms ease',
                         }}
                       >
-                        {step.icon}
+                        {isDone ? '✓' : stepNum}
                       </Box>
-                      <Box component="span" sx={{ flexGrow: 1 }}>
-                        <Box component="span" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-                          <Typography component="span" variant="subtitle2" sx={{ fontWeight: 900, color: isActive ? '#2563EB' : '#0F172A', fontSize: '0.98rem' }}>
-                            {step.step}. {step.title}
-                          </Typography>
-                          <Chip component="span"
-                            label={step.tag}
-                            size="small"
-                            sx={{
-                              height: 20,
-                              fontSize: '0.68rem',
-                              fontWeight: 800,
-                              bgcolor: isActive ? '#EFF6FF' : '#F1F5F9',
-                              color: isActive ? '#2563EB' : '#64748B',
-                            }}
-                          />
-                        </Box>
-                        <Typography component="span" variant="body2" sx={{ color: '#475569', fontSize: '0.86rem', lineHeight: 1.55 }}>
-                          {step.subtitle}
-                        </Typography>
-                      </Box>
+                      {label}
                     </Box>
                   );
                 })}
               </Box>
-            </Grid>
 
-            {/* Right: Live Step Spotlight Stage */}
-            <Grid size={{ xs: 12, lg: 7 }}>
-              <Card
+              <Box
+                aria-label="Minh họa quy trình: chụp ảnh, AI nhận diện, gợi ý, bé tự sửa bài"
                 sx={{
-                  height: '100%',
-                  p: { xs: 3.5, sm: 4.5 },
-                  borderRadius: 4,
-                  border: '1.5px solid #CBD5E1',
-                  bgcolor: '#F8FAFC',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  boxShadow: '0 12px 32px -4px rgba(15, 23, 42, 0.06)',
+                  borderRadius: '34px',
+                  bgcolor: '#FFFFFF',
+                  textAlign: 'left',
+                  overflow: 'hidden',
+                  boxShadow: '0 22px 48px rgba(15,27,61,0.16), 0 0 0 1px #D9E1F5',
+                  transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+                  transition: 'transform 200ms ease-out',
+                  position: 'relative',
                 }}
               >
-                <Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, mb: 3 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#10B981' }} />
-                      <Typography variant="caption" sx={{ fontWeight: 900, color: '#0F172A', letterSpacing: '0.04em', fontSize: '0.82rem' }}>
-                        CHI TIẾT TRẢI NGHIỆM · BƯỚC {WORKFLOW_STEPS[activeWorkflowStep].step}
-                      </Typography>
-                    </Box>
-                    <Chip
-                      label={WORKFLOW_STEPS[activeWorkflowStep].tag}
-                      size="small"
-                      sx={{ bgcolor: '#ECFDF5', color: '#047857', fontWeight: 800, border: '1px solid #A7F3D0', borderRadius: 1.5 }}
-                    />
-                  </Box>
-
-                  <Typography variant="h4" sx={{ fontWeight: 900, color: '#0F172A', mb: 1.5, fontSize: { xs: '1.4rem', sm: '1.8rem' } }}>
-                    {WORKFLOW_STEPS[activeWorkflowStep].title}
-                  </Typography>
-
-                  <Typography variant="body1" sx={{ color: '#334155', lineHeight: 1.7, mb: 3.5, fontSize: '1.02rem' }}>
-                    {WORKFLOW_STEPS[activeWorkflowStep].detail}
-                  </Typography>
-
-                  {/* Socratic Demonstration Box */}
-                  <Box
-                    sx={{
-                      p: 3,
-                      borderRadius: 3,
-                      bgcolor: '#FFFFFF',
-                      border: '1px solid #E2E8F0',
-                      boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)',
-                    }}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
-                      <Box component="img" src="/ui/robot-mascot.webp" alt="Robot MathVisionKid" sx={{ width: 32, height: 32 }} />
-                      <Typography variant="subtitle2" sx={{ fontWeight: 900, color: '#0F172A' }}>
-                        Lời khuyên của robot MathVisionKid
-                      </Typography>
-                    </Box>
-                    <Typography variant="body2" sx={{ color: '#475569', lineHeight: 1.6 }}>
-                      {activeWorkflowStep === 0 && '“Bé hãy giữ máy chụp song song với trang vở, trong phòng có đủ ánh sáng để trang vở hiện rõ nét nhất nhé!”'}
-                      {activeWorkflowStep === 1 && '“AI nhận diện theo đúng tỷ lệ ô ly 2x2mm và 5x5mm của các nhà xuất bản sách giáo khoa tại Việt Nam.”'}
-                      {activeWorkflowStep === 2 && '“Nếu bé quên cộng số nhớ ở hàng chục, hệ thống sẽ khoanh tròn nhẹ nhàng cột chục và hỏi: ‘Số nhớ 1 ở hàng đơn vị đâu rồi nhỉ?’.”'}
-                      {activeWorkflowStep === 3 && '“Mỗi lần bé tự mình tìm ra đáp án đúng, một ngôi sao vàng sẽ được tặng vào sổ tích lũy tiến bộ của bé!”'}
-                    </Typography>
-                  </Box>
-                </Box>
-
-                {/* Progress Indicators & Step Advancement */}
+                {/* Device Header */}
                 <Box
                   sx={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 2,
-                    mt: 4,
-                    pt: 2.5,
-                    borderTop: '1px solid #E2E8F0',
+                    gap: '10px',
+                    p: { xs: '17px 20px', md: '14px 18px' },
+                    color: '#FFFFFF',
+                    fontSize: '16px',
+                    fontWeight: 700,
+                    background: 'linear-gradient(100deg, #3730A3, #2563EB)',
                   }}
                 >
-                  <Box sx={{ display: 'flex', gap: 1, flex: 1, minWidth: 160 }}>
-                    {WORKFLOW_STEPS.map((_, idx) => (
-                      <Box
-                        key={idx}
-                        component="button"
-                        type="button"
-                        onClick={() => setActiveWorkflowStep(idx)}
-                        aria-label={`Xem bước ${idx + 1}`}
-                        aria-pressed={activeWorkflowStep === idx}
-                        sx={{
-                          flex: 1,
-                          minHeight: 24,
-                          p: 0,
-                          border: 0,
-                          bgcolor: 'transparent',
-                          cursor: 'pointer',
-                          '&::before': {
-                            content: '""',
-                            display: 'block',
-                            height: 6,
-                            borderRadius: 1,
-                            bgcolor: activeWorkflowStep === idx ? '#2563EB' : '#CBD5E1',
-                            transition: 'background-color 200ms ease',
-                          },
-                        }}
-                      />
-                    ))}
-                  </Box>
-                  <Button
-                    size="small"
-                    variant="text"
-                    endIcon={<ArrowForwardIcon />}
-                    onClick={() => setActiveWorkflowStep((prev) => (prev + 1) % WORKFLOW_STEPS.length)}
-                    sx={{ fontWeight: 800, color: '#2563EB', '&:hover': { bgcolor: '#EFF6FF' } }}
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+                  </svg>
+                  <span>Bài của bé · Lớp {selectedGrade}A</span>
+                  <Box
+                    key={starsCount}
+                    className={starsCount > 0 ? 'mvk-stars-pop' : undefined}
+                    sx={{
+                      ml: 'auto',
+                      bgcolor: '#FFFFFF',
+                      color: '#0F1B3D',
+                      borderRadius: '999px',
+                      px: '14px',
+                      py: '3px',
+                      fontSize: '14px',
+                      fontWeight: 800,
+                    }}
                   >
-                    {activeWorkflowStep === WORKFLOW_STEPS.length - 1 ? 'Xem lại từ đầu' : 'Bước tiếp theo'}
-                  </Button>
+                    ⭐ {starsCount}
+                  </Box>
                 </Box>
-              </Card>
-            </Grid>
-          </Grid>
 
-          {/* Socratic Contrast Comparison Box */}
+                {/* Grid Notebook Page */}
+                <Box
+                  sx={{
+                    position: 'relative',
+                    p: { xs: '18px 22px 16px', sm: '18px 56px 16px', md: '14px 22px 12px 42px' },
+                    fontFamily: "'Nunito', cursive, sans-serif",
+                    color: '#4F46E5',
+                    backgroundImage:
+                      'linear-gradient(#DAE4F8 1px, transparent 1px), linear-gradient(90deg, #DAE4F8 1px, transparent 1px)',
+                    backgroundSize: '26px 26px',
+                    backgroundPosition: '0 12px',
+                    overflow: 'hidden',
+                    minHeight: { xs: 244, md: 220 },
+                    '&::before': {
+                      content: '""',
+                      position: 'absolute',
+                      left: { xs: '14px', sm: '38px', md: '28px' },
+                      top: 0,
+                      bottom: 0,
+                      width: '2px',
+                      bgcolor: '#E5484D',
+                      opacity: 0.5,
+                    },
+                  }}
+                >
+                  {/* Viewfinder Corners (Step 1) */}
+                  <Box
+                    aria-hidden="true"
+                    sx={{
+                      position: 'absolute',
+                      inset: '10px',
+                      pointerEvents: 'none',
+                      opacity: step === 1 ? 1 : 0,
+                      transition: 'opacity 500ms ease',
+                      background:
+                        'linear-gradient(#F5B301,#F5B301) 0 0/26px 3px, linear-gradient(#F5B301,#F5B301) 0 0/3px 26px, linear-gradient(#F5B301,#F5B301) 100% 0/26px 3px, linear-gradient(#F5B301,#F5B301) 100% 0/3px 26px, linear-gradient(#F5B301,#F5B301) 0 100%/26px 3px, linear-gradient(#F5B301,#F5B301) 0 100%/3px 26px, linear-gradient(#F5B301,#F5B301) 100% 100%/26px 3px, linear-gradient(#F5B301,#F5B301) 100% 100%/3px 26px',
+                      backgroundRepeat: 'no-repeat',
+                    }}
+                  />
+                  {flashKey > 0 && <div key={flashKey} className="mvk-flash go" aria-hidden="true" />}
+                  <div className={`mvk-scan${scanGo ? ' go' : ''}`} aria-hidden="true" />
+
+                  <Typography sx={{ fontWeight: 700, fontSize: '15px', color: '#4A5573', mb: 0.5 }}>
+                    Họ và tên: Nguyễn B***
+                  </Typography>
+
+                  {/* Math Sum Grid */}
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: {
+                        xs: `minmax(0, 36px) repeat(${n}, minmax(0, 62px))`,
+                        md: `minmax(0, 32px) repeat(${n}, minmax(0, 65px))`,
+                      },
+                      justifyContent: 'center',
+                      gap: '4px',
+                      fontSize: { xs: 'clamp(32px, 9vw, 54px)', md: '48px' },
+                      fontWeight: 700,
+                      lineHeight: 1.2,
+                      my: '4px',
+                    }}
+                  >
+                    {/* Carry Row */}
+                    <span />
+                    {Array.from({ length: n }).map((_, i) => {
+                      const k = n - 1 - i;
+                      const isCarryCol = k === 1;
+                      return (
+                        <Box
+                          key={`carry-${i}`}
+                          component="b"
+                          sx={{
+                            fontWeight: 700,
+                            textAlign: 'center',
+                            fontSize: '24px',
+                            color: '#E5484D',
+                            height: { xs: '32px', md: '26px' },
+                            lineHeight: { xs: '32px', md: '26px' },
+                            opacity: isCarryCol && solved ? 1 : 0,
+                            transform: isCarryCol && solved ? 'none' : 'scale(0.3)',
+                            transition: 'all 500ms cubic-bezier(0.3,1.7,0.5,1)',
+                          }}
+                        >
+                          {isCarryCol ? '1' : ''}
+                        </Box>
+                      );
+                    })}
+
+                    {/* Row 1 */}
+                    <Box component="b" sx={{ fontWeight: 700, textAlign: 'center', fontSize: '36px' }} />
+                    {Array.from(aStr).map((ch, i) => {
+                      const k = n - 1 - i;
+                      const c = ch === ' ' ? '' : ch;
+                      const isHl = activeK !== null && k === activeK;
+                      return (
+                        <Box
+                          key={`r1-${i}`}
+                          component="b"
+                          data-testid={`demo-row1-col-${i}`}
+                          data-active={isHl ? 'true' : 'false'}
+                          sx={{
+                            fontWeight: 700,
+                            textAlign: 'center',
+                            borderRadius: '12px',
+                            bgcolor: isHl ? '#F5B30166' : 'transparent',
+                            outline: isHl
+                              ? '2px dashed #F5B301'
+                              : scanned && c
+                                ? '2px dashed #2563EB66'
+                                : '2px dashed transparent',
+                            outlineOffset: '-1px',
+                            transition: 'background-color 350ms ease, box-shadow 350ms ease',
+                          }}
+                        >
+                          {c}
+                        </Box>
+                      );
+                    })}
+
+                    {/* Row 2 */}
+                    <Box component="b" sx={{ fontWeight: 700, textAlign: 'center', fontSize: '36px' }}>
+                      +
+                    </Box>
+                    {Array.from(bStr).map((ch, i) => {
+                      const k = n - 1 - i;
+                      const c = ch === ' ' ? '' : ch;
+                      const isHl = activeK !== null && k === activeK;
+                      return (
+                        <Box
+                          key={`r2-${i}`}
+                          component="b"
+                          data-testid={`demo-row2-col-${i}`}
+                          data-active={isHl ? 'true' : 'false'}
+                          sx={{
+                            fontWeight: 700,
+                            textAlign: 'center',
+                            borderRadius: '12px',
+                            bgcolor: isHl ? '#F5B30166' : 'transparent',
+                            outline: isHl
+                              ? '2px dashed #F5B301'
+                              : scanned && c
+                                ? '2px dashed #2563EB66'
+                                : '2px dashed transparent',
+                            outlineOffset: '-1px',
+                            transition: 'background-color 350ms ease, box-shadow 350ms ease',
+                          }}
+                        >
+                          {c}
+                        </Box>
+                      );
+                    })}
+
+                    {/* Divider Bar */}
+                    <Box sx={{ gridColumn: '1 / -1', height: '4px', bgcolor: '#4F46E5', borderRadius: '4px' }} />
+
+                    {/* Result Row */}
+                    <Box component="b" sx={{ fontWeight: 700, textAlign: 'center', fontSize: '36px' }} />
+                    {Array.from(solved ? rightStr : wrongStr).map((ch, i) => {
+                      const q = n - 1 - i;
+                      const isTensCol = q === 1;
+                      const isHl = activeK !== null && q === activeK;
+                      return (
+                        <Box
+                          key={`res-${i}`}
+                          component="b"
+                          data-testid={`demo-result-col-${i}`}
+                          sx={{
+                            fontWeight: 700,
+                            textAlign: 'center',
+                            borderRadius: '12px',
+                            color: isTensCol ? (solved ? '#12A36B' : '#E5484D') : '#4F46E5',
+                            bgcolor: isHl ? '#F5B30166' : 'transparent',
+                            boxShadow: isTensCol
+                              ? solved
+                                ? 'inset 0 -4px 0 #12A36B'
+                                : 'inset 0 -4px 0 #E5484D'
+                              : 'none',
+                            outline: isHl
+                              ? '2px dashed #F5B301'
+                              : scanned
+                                ? '2px dashed #2563EB66'
+                                : '2px dashed transparent',
+                            outlineOffset: '-1px',
+                            transition: 'background-color 350ms ease, box-shadow 350ms ease, color 350ms ease',
+                          }}
+                        >
+                          {ch}
+                        </Box>
+                      );
+                    })}
+                  </Box>
+                </Box>
+
+                {/* 4-Stage Dock */}
+                <Box sx={{ minHeight: { xs: 186, md: 164 }, p: { xs: '18px 20px 20px', md: '14px 18px 16px' }, borderTop: '1px solid #E3E8F3', bgcolor: '#FFFFFF' }}>
+                  {step === 1 && (
+                    <Box className="mvk-rise" sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <Typography component="b" sx={{ fontSize: '16px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '9px', color: '#0F1B3D' }}>
+                        <span className="mvk-rec" aria-hidden="true" />
+                        Đang chụp trang vở…
+                      </Typography>
+                      <Typography component="small" sx={{ fontSize: '14.5px', color: '#4A5573', fontWeight: 600 }}>
+                        Giữ máy song song với vở, trong phòng đủ sáng để chữ hiện rõ nét.
+                      </Typography>
+                    </Box>
+                  )}
+
+                  {step === 2 && (
+                    <Box className="mvk-rise" sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <Typography component="b" sx={{ fontSize: '16px', fontWeight: 800, color: '#0F1B3D' }}>
+                        AI đã đọc được bài làm
+                      </Typography>
+                      <Box
+                        sx={{
+                          fontWeight: 700,
+                          fontSize: { xs: '20px', sm: '24px' },
+                          fontVariantNumeric: 'tabular-nums',
+                          color: '#4F46E5',
+                          bgcolor: '#EEF2FF',
+                          borderRadius: '14px',
+                          px: '12px',
+                          py: '6px',
+                          width: 'fit-content',
+                          maxWidth: '100%',
+                        }}
+                      >
+                        {a} + {b} = {res - 10}
+                      </Box>
+                      <Typography component="small" sx={{ fontSize: '14.5px', color: '#4A5573', fontWeight: 600 }}>
+                        Phát hiện: kết quả chưa khớp với phép tính.
+                      </Typography>
+                    </Box>
+                  )}
+
+                  {step === 3 && (
+                    <Box className="mvk-rise" sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <Typography component="b" sx={{ fontSize: '16px', fontWeight: 800, color: '#0F1B3D' }}>
+                        Gợi ý cho bé · không đưa đáp án
+                      </Typography>
+                      <Box
+                        className="mvk-pop"
+                        sx={{
+                          bgcolor: '#EEF2FF',
+                          borderLeft: '4px solid #4F46E5',
+                          borderRadius: '6px 14px 14px 6px',
+                          p: '10px 14px',
+                          fontSize: '15px',
+                          fontWeight: 600,
+                          lineHeight: 1.5,
+                          color: '#0F1B3D',
+                        }}
+                      >
+                        {hint1}
+                      </Box>
+                      <Box
+                        className="mvk-pop-delay"
+                        sx={{
+                          bgcolor: '#EEF2FF',
+                          borderLeft: '4px solid #4F46E5',
+                          borderRadius: '6px 14px 14px 6px',
+                          p: '10px 14px',
+                          fontSize: '15px',
+                          fontWeight: 600,
+                          lineHeight: 1.5,
+                          color: '#0F1B3D',
+                        }}
+                      >
+                        {hint2}
+                      </Box>
+                    </Box>
+                  )}
+
+                  {step === 4 && (
+                    <Box className="mvk-rise" sx={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <Typography component="b" sx={{ fontSize: '16px', fontWeight: 800, color: '#0F1B3D' }}>
+                        Bé tự tìm ra kết quả
+                      </Typography>
+                      <Box sx={{ fontWeight: 700, fontSize: '40px', color: '#12A36B', display: 'flex', alignItems: 'baseline', gap: '10px' }}>
+                        <span>{res}</span>
+                        <span>✓</span>
+                        <Typography component="em" sx={{ fontSize: '15px', color: '#4A5573', fontStyle: 'normal', fontWeight: 700 }}>
+                          Bé tự sửa trong vở
+                        </Typography>
+                      </Box>
+                    </Box>
+                  )}
+                </Box>
+              </Box>
+            </div>
+
+          </Box>
+        </Container>
+      </Box>
+
+      {/* ========================================================================= */}
+      {/* MARQUEE TICKER                                                            */}
+      {/* ========================================================================= */}
+      <div className="mvk-mq" aria-hidden="true">
+        <div className="mvk-mq-track">
+          {[0, 1].map((dup) =>
+            MARQUEE_ITEMS.map((expr, idx) => (
+              <React.Fragment key={`${dup}-${idx}`}>
+                <span>{expr}</span>
+                <span>✦</span>
+              </React.Fragment>
+            )),
+          )}
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 2. PHƯƠNG PHÁP SOCRATIC                                                   */}
+      {/* ========================================================================= */}
+      <Box
+        component="section"
+        id="phuong-phap"
+        sx={{
+          '--mvk-section-top': { xs: '40px', sm: '60px', md: '84px' },
+          py: 'var(--mvk-section-top)',
+          position: 'relative',
+        }}
+      >
+        <Container maxWidth={false} disableGutters className="mvk-page-width">
           <Box
             sx={{
-              p: { xs: 3, md: 4.5 },
-              borderRadius: 4,
-              bgcolor: '#F8FAFC',
-              border: '1.5px solid #E2E8F0',
+              display: 'grid',
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' },
+              alignItems: 'start',
+              gap: { xs: '24px', md: '48px' },
             }}
           >
-            <Box sx={{ mb: 3, textAlign: 'center' }}>
-              <Typography variant="overline" sx={{ fontWeight: 800, color: '#64748B', letterSpacing: '0.06em', fontSize: '0.75rem' }}>
-                SO SÁNH TRIẾT LÝ TIẾP CẬN
+            <Box>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontWeight: 800,
+                  fontSize: '14.5px',
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#2563EB',
+                  mb: '18px',
+                  '&::before': {
+                    content: '""',
+                    width: 11,
+                    height: 11,
+                    borderRadius: '3px',
+                    background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
+                    transform: 'rotate(45deg)',
+                  },
+                }}
+              >
+                Phương pháp Socratic
+              </Box>
+              <Typography
+                variant="h2"
+                sx={{
+                  fontSize: 'clamp(36px, 5.2vw, 64px)',
+                  maxWidth: '13em',
+                  lineHeight: 1.08,
+                  fontWeight: 800,
+                  letterSpacing: '-0.035em',
+                  color: '#0F1B3D',
+                }}
+              >
+                Bé hiểu bài thật sâu, thay vì chép bài thụ động
               </Typography>
-              <Typography variant="h5" sx={{ fontWeight: 900, color: '#0F172A', mt: 0.5 }}>
-                Tại sao gợi mở tư duy tốt hơn đưa sẵn đáp số?
+              <Typography
+                sx={{
+                  maxWidth: '34em',
+                  color: '#4A5573',
+                  mt: { xs: '12px', sm: '20px' },
+                  fontSize: { xs: '17px', sm: '21px' },
+                  fontWeight: 600,
+                  lineHeight: { xs: 1.5, sm: 1.65 },
+                }}
+              >
+                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>
+                  MathVisionKids chỉ ra chỗ bé nhầm và đặt câu hỏi để bé tự tìm cách sửa.
+                </Box>
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Khác với ứng dụng giải hộ chỉ đưa ra đáp số, MathVisionKids là người gia sư kiên nhẫn: chỉ ra đúng điểm nhầm lẫn và gợi mở để bé tự suy luận.
+                </Box>
               </Typography>
             </Box>
-            <Grid container spacing={3} sx={{ alignItems: 'stretch' }}>
-              <Grid size={{ xs: 12, md: 6 }}>
-                <Box
-                  sx={{
-                    p: 3,
-                    borderRadius: 3,
-                    bgcolor: '#FFFFFF',
-                    border: '1.5px solid #FECDD3',
-                    height: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 900, color: '#BE123C', display: 'flex', alignItems: 'center', gap: 1 }}>
-                        ✕ Giải bài hộ thương mại
-                      </Typography>
-                      <Chip label="Ăn xổi · Thụ động" size="small" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 800, bgcolor: '#FFF1F2', color: '#BE123C', border: '1px solid #FECDD3' }} />
-                    </Box>
-                    <Typography variant="body2" sx={{ color: '#475569', lineHeight: 1.65 }}>
-                      Đưa ngay đáp án số cuối cùng. Học sinh chỉ việc chép vào vở mà không hiểu bản chất bước tính hay quy tắc cộng số nhớ. Trẻ dần mất đi khả năng tự suy luận và tự giải quyết vấn đề khi gặp dạng đề mới.
-                    </Typography>
-                  </Box>
-                </Box>
-              </Grid>
-              <Grid size={{ xs: 12, md: 6 }}>
-                <Box
-                  sx={{
-                    p: 3,
-                    borderRadius: 3,
-                    bgcolor: '#FFFFFF',
-                    border: '2px solid #10B981',
-                    boxShadow: '0 8px 24px -4px rgba(16, 185, 129, 0.14)',
-                    height: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 900, color: '#047857', display: 'flex', alignItems: 'center', gap: 1 }}>
-                        ✓ Đồng hành Socratic (MathVision Kids)
-                      </Typography>
-                      <Chip label="Chuẩn Sư Phạm Việt Nam" size="small" sx={{ height: 20, fontSize: '0.68rem', fontWeight: 800, bgcolor: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0' }} />
-                    </Box>
-                    <Typography variant="body2" sx={{ color: '#334155', lineHeight: 1.65 }}>
-                      Phân tích từng bước đặt tính ô ly, khoanh vùng chính xác điểm nhầm lẫn (cột đơn vị, cột chục, số nhớ) và đặt câu hỏi gợi mở để bé tự nhẩm tính và tìm ra kết quả đúng. Trẻ nhớ lâu và hào hứng tự học.
-                    </Typography>
-                  </Box>
-                </Box>
-              </Grid>
-            </Grid>
-          </Box>
-        </Container>
-      </Box>
-
-      {/* ========================================================================= */}
-      {/* 4. PEDAGOGICAL & CHILD SAFETY ETHICS */}
-      {/* ========================================================================= */}
-      <Box id="principles" sx={{ py: { xs: 8, md: 11 }, bgcolor: '#FFFFFF', borderBottom: '1px solid #E2E8F0' }}>
-        <Container maxWidth="xl" sx={{ px: { xs: 2.5, sm: 4, md: 6 } }}>
-          <Box sx={{ mb: 6, maxWidth: 640 }}>
-            <Chip
-              label="TRÁCH NHIỆM & ĐẠO ĐỨC"
-              size="small"
+            <Box
+              component="img"
+              src="/ui/robot-socratic.webp"
+              alt=""
+              aria-hidden="true"
+              className="mvk-orb-1"
               sx={{
-                bgcolor: '#EFF6FF',
-                color: '#2563EB',
-                fontWeight: 900,
-                fontSize: '0.74rem',
-                letterSpacing: '0.04em',
-                borderRadius: 1.5,
-                mb: 1.5,
+                display: { xs: 'none', sm: 'block' },
+                alignSelf: 'center',
+                width: 'clamp(150px, 18vw, 320px)',
+                height: 'auto',
+                objectFit: 'contain',
+                mx: { xs: 'auto', md: 0 },
+                filter: 'drop-shadow(0 20px 36px rgba(37,99,235,0.18))',
               }}
             />
-            <Typography variant="h2" sx={{ mb: 1.5, fontSize: { xs: '2rem', md: '2.5rem' }, fontWeight: 900, letterSpacing: '-0.02em' }}>
-              Cam kết sư phạm và an toàn cho trẻ
-            </Typography>
-            <Typography variant="body1" sx={{ color: '#475569', fontSize: '1.05rem', lineHeight: 1.65 }}>
-              Chúng tôi xây dựng MathVision Kids với kim chỉ nam phục vụ giáo dục tiểu học Việt Nam chuẩn mực, nhân văn và an toàn.
-            </Typography>
           </Box>
 
-          <Grid container spacing={3.5}>
-            <Grid size={{ xs: 12, md: 4 }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' },
+              gap: { xs: '12px', sm: '18px' },
+              mt: { xs: '24px', sm: '64px' },
+            }}
+          >
+            {[
+              {
+                title: 'Chụp trang vở ô ly',
+                desc: 'Bé đặt điện thoại ngay ngắn, chụp trang vở bài làm mà không cần phụ huynh thao tác phức tạp.',
+                tag: 'Che thông tin riêng tư',
+                grad: 'linear-gradient(135deg, #2563EB, #60A5FA)',
+                icon: (
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                    <circle cx="12" cy="13" r="3" />
+                  </svg>
+                ),
+              },
+              {
+                title: 'Bóc tách nét viết tay',
+                desc: 'AI chuyên biệt cho chữ số tiểu học Việt Nam nhận diện từng chữ số, đặt đúng tính thẳng hàng.',
+                tag: 'Chuẩn ô ly Việt Nam',
+                grad: 'linear-gradient(135deg, #0EA5A4, #2DD4BF)',
+                icon: (
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+                  </svg>
+                ),
+              },
+              {
+                title: 'Gợi mở bằng câu hỏi',
+                desc: 'Phát hiện ngay vị trí nhầm hoặc quên nhớ, đặt câu hỏi gợi mở thay vì giải hộ.',
+                tag: 'Tuyệt đối không giải hộ',
+                grad: 'linear-gradient(135deg, #F5B301, #FB923C)',
+                icon: (
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+                    <path d="M9 18h6M10 22h4" />
+                  </svg>
+                ),
+              },
+              {
+                title: 'Bé hiểu sâu, tự tin',
+                desc: 'Bé tự sửa được bài, ghi nhớ phương pháp tư duy bền vững và hào hứng tích lũy sao học tập.',
+                tag: 'Ghi nhớ kiến thức lâu bền',
+                grad: 'linear-gradient(135deg, #4F46E5, #818CF8)',
+                icon: (
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />
+                  </svg>
+                ),
+              },
+            ].map((stepCard, index) => (
               <Box
-                className="hover-elevate"
+                key={stepCard.title}
                 sx={{
-                  p: 3.5,
-                  borderRadius: 4,
+                  display: 'grid',
+                  gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+                  gridTemplateRows: 'auto 1fr auto',
+                  containerType: 'inline-size',
+                  gap: { xs: '8px 10px', sm: '12px 10px', xl: '14px 12px' },
+                  borderRadius: { xs: '20px', sm: '32px' },
+                  p: { xs: '16px', xl: '24px' },
                   bgcolor: '#FFFFFF',
-                  border: '1.5px solid #E2E8F0',
-                  borderTop: '3.5px solid #2563EB',
-                  boxShadow: '0 4px 20px -4px rgba(15, 23, 42, 0.05)',
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  '&:hover': {
-                    transform: 'translateY(-4px)',
-                    boxShadow: '0 16px 32px -4px rgba(15, 23, 42, 0.08)',
-                    borderColor: '#CBD5E1',
-                  },
+                  boxShadow: '0 0 0 1px #E3E8F3',
                 }}
               >
-                <Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
-                    <Box sx={{ width: 44, height: 44, borderRadius: 2.5, bgcolor: '#EFF6FF', color: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <LightbulbIcon sx={{ fontSize: 24 }} />
-                    </Box>
-                    <Typography variant="h6" sx={{ fontWeight: 800, color: '#0F172A' }}>
-                      Không giải hộ bài tập
-                    </Typography>
-                  </Box>
-                  <Typography variant="body2" sx={{ color: '#475569', lineHeight: 1.68, mb: 2.5 }}>
-                    Khác với các ứng dụng chụp ảnh giải bài ăn xổi, MathVision Kids hướng tới bồi dưỡng tư duy toán học độc lập. Trẻ được gợi mở từng bước để tự tìm ra kết quả đúng.
-                  </Typography>
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    width: { xs: 40, xl: 48 },
+                    height: { xs: 40, xl: 48 },
+                    borderRadius: { xs: '12px', xl: '16px' },
+                    display: 'grid',
+                    placeItems: 'center',
+                    color: '#FFFFFF',
+                    background: stepCard.grad,
+                    boxShadow: '0 5px 12px rgba(15,27,61,0.14)',
+                    '& svg': { width: { xs: 22, xl: 26 }, height: { xs: 22, xl: 26 } },
+                  }}
+                >
+                  {stepCard.icon}
                 </Box>
-                <Box sx={{ pt: 2, borderTop: '1px solid #F1F5F9' }}>
-                  <Chip
-                    label="Không đưa đáp án sẵn"
-                    size="small"
-                    sx={{ height: 22, fontSize: '0.72rem', fontWeight: 800, bgcolor: '#EFF6FF', color: '#2563EB', border: '1px solid #BFDBFE', borderRadius: 1 }}
-                  />
+                <Typography
+                  variant="h3"
+                  sx={{
+                    alignSelf: 'center',
+                    fontSize: 'clamp(14px, 6.25cqi, 25px)',
+                    lineHeight: 1.2,
+                    fontWeight: 800,
+                    color: '#0F1B3D',
+                  }}
+                >
+                  {stepCard.title}
+                </Typography>
+                <Box
+                  component="span"
+                  aria-hidden="true"
+                  sx={{
+                    alignSelf: 'center',
+                    fontSize: { xs: '15px', md: 'clamp(21px, 9cqi, 26px)' },
+                    fontWeight: 800,
+                    fontVariantNumeric: 'tabular-nums',
+                    lineHeight: 1,
+                    color: '#4653C4',
+                  }}
+                >
+                  {String(index + 1).padStart(2, '0')}
+                </Box>
+                <Typography sx={{ gridColumn: '1 / -1', fontSize: { xs: '15.5px', sm: '17px' }, color: '#4A5573', fontWeight: 600, lineHeight: { xs: 1.45, sm: 1.6 } }}>
+                  {stepCard.desc}
+                </Typography>
+                <Box
+                  component="span"
+                  sx={{
+                    display: 'inline-block',
+                    gridColumn: '1 / -1',
+                    justifySelf: 'start',
+                    fontSize: { xs: '12.5px', sm: '14px' },
+                    fontWeight: 700,
+                    color: '#0D7F53',
+                    bgcolor: '#E2F6EE',
+                    borderRadius: '999px',
+                    px: { xs: '10px', sm: '15px' },
+                    py: { xs: '3px', sm: '5px' },
+                  }}
+                >
+                  {stepCard.tag}
                 </Box>
               </Box>
-            </Grid>
+            ))}
+          </Box>
 
-            <Grid size={{ xs: 12, md: 4 }}>
-              <Box
-                className="hover-elevate"
-                sx={{
-                  p: 3.5,
-                  borderRadius: 4,
-                  bgcolor: '#FFFFFF',
-                  border: '1.5px solid #E2E8F0',
-                  borderTop: '3.5px solid #059669',
-                  boxShadow: '0 4px 20px -4px rgba(15, 23, 42, 0.05)',
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  '&:hover': {
-                    transform: 'translateY(-4px)',
-                    boxShadow: '0 16px 32px -4px rgba(15, 23, 42, 0.08)',
-                    borderColor: '#CBD5E1',
-                  },
-                }}
-              >
-                <Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
-                    <Box sx={{ width: 44, height: 44, borderRadius: 2.5, bgcolor: '#ECFDF5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <VerifiedUserIcon sx={{ fontSize: 24 }} />
+          {/* Learning Flow Strip (.lf) */}
+          <Box
+            sx={{
+              mt: '26px',
+              borderRadius: '28px',
+              p: { xs: '24px 20px', md: '30px 40px' },
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '20px',
+              alignItems: 'center',
+              textAlign: 'center',
+              background: 'linear-gradient(135deg, #FFFFFF 0%, #EEF4FF 55%, #ECFEFF 100%)',
+              border: '1px solid #C7D7FE',
+              boxShadow: '0 18px 42px rgba(37,99,235,0.08)',
+              fontWeight: 700,
+            }}
+          >
+            <Typography
+              component="b"
+              sx={{
+                fontSize: '13.5px',
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                color: '#3730A3',
+                width: '100%',
+                fontWeight: 800,
+                textAlign: 'center',
+              }}
+            >
+              Học cùng MathVisionKids · Hiểu cách làm, tự tìm lời giải
+            </Typography>
+            <Box
+              sx={{
+                width: '100%',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                alignItems: 'center',
+                gap: { xs: '10px 12px', md: '14px 20px' },
+              }}
+            >
+              {[
+                { label: 'Hiểu đề', num: '1', bg: '#2563EB' },
+                { label: 'Chọn cách làm', num: '2', bg: '#4F46E5' },
+                { label: 'Tự tính', num: '3', bg: '#0EA5A4' },
+                { label: 'Kiểm tra lại', num: '4', bg: '#12A36B' },
+              ].map((pill, i) => (
+                <React.Fragment key={pill.label}>
+                  {i > 0 && (
+                    <Box component="i" aria-hidden="true" sx={{ fontStyle: 'normal', color: '#2563EB', fontWeight: 900, fontSize: '20px' }}>
+                      →
                     </Box>
-                    <Typography variant="h6" sx={{ fontWeight: 800, color: '#0F172A' }}>
-                      Thầy cô là người định đoạt
-                    </Typography>
-                  </Box>
-                  <Typography variant="body2" sx={{ color: '#475569', lineHeight: 1.68, mb: 2.5 }}>
-                    AI đóng vai trò người trợ giảng chấm sơ bộ. Mọi bài thi hoặc bài tập có độ tin cậy thấp đều được chuyển đến giáo viên để thẩm định và phê duyệt điểm số cuối cùng.
-                  </Typography>
-                </Box>
-                <Box sx={{ pt: 2, borderTop: '1px solid #F1F5F9' }}>
-                  <Chip
-                    label="Giáo viên phê duyệt 100%"
-                    size="small"
-                    sx={{ height: 22, fontSize: '0.72rem', fontWeight: 800, bgcolor: '#ECFDF5', color: '#059669', border: '1px solid #A7F3D0', borderRadius: 1 }}
-                  />
-                </Box>
-              </Box>
-            </Grid>
-
-            <Grid size={{ xs: 12, md: 4 }}>
-              <Box
-                className="hover-elevate"
-                sx={{
-                  p: 3.5,
-                  borderRadius: 4,
-                  bgcolor: '#FFFFFF',
-                  border: '1.5px solid #E2E8F0',
-                  borderTop: '3.5px solid #D97706',
-                  boxShadow: '0 4px 20px -4px rgba(15, 23, 42, 0.05)',
-                  height: '100%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  transition: 'all 200ms cubic-bezier(0.16, 1, 0.3, 1)',
-                  '&:hover': {
-                    transform: 'translateY(-4px)',
-                    boxShadow: '0 16px 32px -4px rgba(15, 23, 42, 0.08)',
-                    borderColor: '#CBD5E1',
-                  },
-                }}
-              >
-                <Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
-                    <Box sx={{ width: 44, height: 44, borderRadius: 2.5, bgcolor: '#FFFBEB', color: '#B45309', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <SecurityIcon sx={{ fontSize: 24 }} />
+                  )}
+                  <Box
+                    component="span"
+                    sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      bgcolor: '#FFFFFF',
+                      border: '1px solid #DCE5F7',
+                      borderRadius: '999px',
+                      pl: '10px',
+                      pr: '20px',
+                      py: '8px',
+                      fontSize: '16.5px',
+                      fontWeight: 800,
+                      color: '#0F1B3D',
+                      boxShadow: '0 8px 20px rgba(15,27,61,0.06)',
+                    }}
+                  >
+                    <Box
+                      component="span"
+                      aria-hidden="true"
+                      sx={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '50%',
+                        bgcolor: pill.bg,
+                        color: '#FFFFFF',
+                        fontSize: '13.5px',
+                        fontWeight: 800,
+                        display: 'inline-grid',
+                        placeItems: 'center',
+                      }}
+                    >
+                      {pill.num}
                     </Box>
-                    <Typography variant="h6" sx={{ fontWeight: 800, color: '#0F172A' }}>
-                      Bảo vệ dữ liệu học sinh
-                    </Typography>
+                    {pill.label}
                   </Box>
-                  <Typography variant="body2" sx={{ color: '#475569', lineHeight: 1.68, mb: 2.5 }}>
-                    Thông tin định danh của bé (tên, trường, lớp) được che an toàn trực tiếp từ thiết bị. Không chứa quảng cáo, không cơ chế ép streak hay gamification gây nghiện.
-                  </Typography>
-                </Box>
-                <Box sx={{ pt: 2, borderTop: '1px solid #F1F5F9' }}>
-                  <Chip
-                    label="Xem lại vùng che trước khi gửi"
-                    size="small"
-                    sx={{ height: 22, fontSize: '0.72rem', fontWeight: 800, bgcolor: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A', borderRadius: 1 }}
-                  />
-                </Box>
-              </Box>
-            </Grid>
-          </Grid>
+                </React.Fragment>
+              ))}
+            </Box>
+          </Box>
         </Container>
       </Box>
 
       {/* ========================================================================= */}
-      {/* 5. CONFIDENT CALL TO ACTION */}
+      {/* 3. SO SÁNH TRIẾT LÝ TIẾP CẬN                                              */}
+      {/* ========================================================================= */}
+      <Box
+        component="section"
+        id="so-sanh"
+        sx={{
+          '--mvk-section-top': { xs: '40px', md: '84px' },
+          py: 'var(--mvk-section-top)',
+          background: 'linear-gradient(180deg, #F6F8FD, #EBF0FD 50%, #F6F8FD)',
+        }}
+      >
+        <Container maxWidth={false} disableGutters className="mvk-page-width">
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '1fr auto' },
+              alignItems: 'start',
+              gap: { xs: '20px', md: '48px' },
+            }}
+          >
+            <Box>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontWeight: 800,
+                  fontSize: '14.5px',
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#2563EB',
+                  mb: { xs: '12px', md: '18px' },
+                  '&::before': {
+                    content: '""',
+                    width: 11,
+                    height: 11,
+                    borderRadius: '3px',
+                    background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
+                    transform: 'rotate(45deg)',
+                  },
+                }}
+              >
+                So sánh triết lý tiếp cận
+              </Box>
+              <Typography
+                variant="h2"
+                sx={{
+                  fontSize: { xs: 'clamp(30px, 7.5vw, 36px)', md: 'clamp(36px, 5.2vw, 64px)' },
+                  maxWidth: '13em',
+                  lineHeight: 1.08,
+                  fontWeight: 800,
+                  letterSpacing: '-0.035em',
+                  color: '#0F1B3D',
+                }}
+              >
+                Tại sao gợi mở tư duy tốt hơn đưa sẵn đáp số?
+              </Typography>
+
+              {/* Sliding Toggle Switch */}
+            <Box
+              role="tablist"
+              aria-label="So sánh phương pháp"
+              sx={{
+                position: 'relative',
+                display: { xs: 'grid', md: 'inline-grid' },
+                gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: '1fr 1fr' },
+                width: { xs: 'min(100%, 350px)', md: 'auto' },
+                mx: { xs: 'auto', md: 0 },
+                p: '6px',
+                borderRadius: '999px',
+                bgcolor: '#FFFFFF',
+                boxShadow: '0 10px 36px rgba(15,27,61,0.1), inset 0 0 0 1px #E3E8F3',
+                mt: { xs: '20px', md: '44px' },
+                mb: { xs: '16px', md: '32px' },
+                '&::before': {
+                  content: '""',
+                  position: 'absolute',
+                  top: '6px',
+                  bottom: '6px',
+                  left: '6px',
+                  width: 'calc(50% - 6px)',
+                  borderRadius: '999px',
+                  background:
+                    compareTab === 'p2'
+                      ? 'linear-gradient(100deg, #4F46E5, #2563EB)'
+                      : 'linear-gradient(100deg, #475569, #64748B)',
+                  transform: compareTab === 'p2' ? 'translateX(100%)' : 'none',
+                  transition: 'transform 450ms cubic-bezier(0.3,1.3,0.5,1), background 300ms ease',
+                },
+              }}
+            >
+              <Button
+                role="tab"
+                aria-selected={compareTab === 'p1' ? 'true' : 'false'}
+                onClick={() => setCompareTab('p1')}
+                sx={{
+                  position: 'relative',
+                  zIndex: 1,
+                  fontWeight: 800,
+                  fontSize: { xs: '15px', md: '17.5px' },
+                  minWidth: 0,
+                  minHeight: { xs: '44px', md: 0 },
+                  px: { xs: '7px', md: '30px' },
+                  py: { xs: '7px', md: '14px' },
+                  borderRadius: '999px',
+                  textTransform: 'none',
+                  color: compareTab === 'p1' ? '#FFFFFF' : '#4A5573',
+                  bgcolor: 'transparent',
+                  '&:hover': { bgcolor: 'transparent' },
+                }}
+              >
+                Giải bài hộ
+              </Button>
+              <Button
+                role="tab"
+                aria-selected={compareTab === 'p2' ? 'true' : 'false'}
+                onClick={() => setCompareTab('p2')}
+                sx={{
+                  position: 'relative',
+                  zIndex: 1,
+                  fontWeight: 800,
+                  fontSize: { xs: '15px', md: '17.5px' },
+                  minWidth: 0,
+                  minHeight: { xs: '44px', md: 0 },
+                  px: { xs: '7px', md: '30px' },
+                  py: { xs: '7px', md: '14px' },
+                  borderRadius: '999px',
+                  textTransform: 'none',
+                  color: compareTab === 'p2' ? '#FFFFFF' : '#4A5573',
+                  bgcolor: 'transparent',
+                  '&:hover': { bgcolor: 'transparent' },
+                }}
+              >
+                Đồng hành Socratic
+              </Button>
+            </Box>
+            </Box>
+            <Box
+              component="img"
+              src="/ui/robot-compare.webp"
+              alt=""
+              aria-hidden="true"
+              className="mvk-orb-2"
+              sx={{
+                display: { xs: 'none', md: 'block' },
+                alignSelf: 'center',
+                width: 240,
+                height: 240,
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 20px 36px rgba(14,165,164,0.18))',
+              }}
+            />
+          </Box>
+
+          {/* Panel 1 or Panel 2 */}
+          {compareTab === 'p1' ? (
+            <Box
+              className="mvk-rise"
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '1fr 1fr' },
+                gap: { xs: '16px', md: '40px' },
+                alignItems: 'center',
+                bgcolor: '#FFFFFF',
+                borderRadius: { xs: '24px', md: '40px' },
+                p: { xs: '18px', md: '48px' },
+                boxShadow: '0 40px 80px rgba(15,27,61,0.12), inset 0 0 0 1px #E3E8F3',
+              }}
+            >
+              <Box>
+                <Typography variant="h3" sx={{ fontSize: { xs: '25px', md: '36px' }, fontWeight: 800, mb: '6px', color: '#0F1B3D' }}>
+                  Giải bài hộ thương mại
+                </Typography>
+                <Typography component="small" sx={{ display: 'block', color: '#4A5573', fontWeight: 700, mb: { xs: '12px', md: '22px' }, fontSize: { xs: '14px', md: '15.5px' } }}>
+                  Ăn xổi, thụ động
+                </Typography>
+                <Box
+                  component="ul"
+                  sx={{
+                    listStyle: 'none',
+                    p: 0,
+                    my: { xs: 0, md: '1em' },
+                    display: 'grid',
+                    gap: { xs: '9px', md: '16px' },
+                    fontWeight: 600,
+                    fontSize: { xs: '16px', md: '18px' },
+                    lineHeight: { xs: 1.45, md: 'inherit' },
+                  }}
+                >
+                  {[
+                    'Đưa ngay đáp án số cuối cùng, bé chỉ việc chép vào vở.',
+                    'Bé không hiểu bản chất bước tính hay quy tắc cộng có nhớ.',
+                    'Dần mất khả năng suy luận và tự giải quyết vấn đề khi gặp dạng bài mới.',
+                  ].map((item) => (
+                    <Box
+                      component="li"
+                      key={item}
+                      sx={{
+                        pl: { xs: '28px', md: '40px' },
+                        position: 'relative',
+                        '&::before': {
+                          content: '"✕"',
+                          position: 'absolute',
+                          left: 0,
+                          top: 2,
+                          width: { xs: 20, md: 28 },
+                          height: { xs: 20, md: 28 },
+                          borderRadius: '50%',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontSize: { xs: '11px', md: '14px' },
+                          fontWeight: 800,
+                          color: '#FFFFFF',
+                          bgcolor: '#E5484D',
+                        },
+                      }}
+                    >
+                      {item}
+                    </Box>
+                  ))}
+                </Box>
+              </Box>
+              <Box
+                sx={{
+                  borderRadius: { xs: '18px', md: '28px' },
+                  p: { xs: '12px', md: '30px' },
+                  minHeight: { xs: 0, md: 290 },
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  gap: { xs: '10px', md: '16px' },
+                  background: 'linear-gradient(135deg, #F1F5F9, #E2E8F0)',
+                }}
+              >
+                <Box
+                  sx={{
+                    fontWeight: 700,
+                    fontSize: { xs: '34px', md: '60px' },
+                    bgcolor: '#FFFFFF',
+                    borderRadius: { xs: '14px', md: '22px' },
+                    px: { xs: '12px', md: '26px' },
+                    py: { xs: '8px', md: '14px' },
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    color: '#E5484D',
+                    boxShadow: '0 14px 30px rgba(15,27,61,0.1)',
+                  }}
+                >
+                  <span>423</span>
+                  <Typography component="em" sx={{ fontStyle: 'normal', fontWeight: 700, fontSize: '15.5px', color: '#4A5573' }}>
+                    chép vào vở
+                  </Typography>
+                </Box>
+                <Typography sx={{ fontSize: '15px', fontWeight: 700, color: '#4A5573', textAlign: 'center' }}>
+                  Bé chép xong, nhưng vẫn chưa hiểu vì sao.
+                </Typography>
+              </Box>
+            </Box>
+          ) : (
+            <Box
+              className="mvk-rise"
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '1fr 1fr' },
+                gap: { xs: '16px', md: '40px' },
+                alignItems: 'center',
+                bgcolor: '#FFFFFF',
+                borderRadius: { xs: '24px', md: '40px' },
+                p: { xs: '18px', md: '48px' },
+                boxShadow: '0 40px 80px rgba(15,27,61,0.12), inset 0 0 0 1px #E3E8F3',
+              }}
+            >
+              <Box>
+                <Typography variant="h3" sx={{ fontSize: { xs: '25px', md: '36px' }, fontWeight: 800, mb: '6px', color: '#0F1B3D' }}>
+                  Đồng hành Socratic
+                </Typography>
+                <Typography component="small" sx={{ display: 'block', color: '#4A5573', fontWeight: 700, mb: { xs: '12px', md: '22px' }, fontSize: { xs: '14px', md: '15.5px' } }}>
+                  Chuẩn sư phạm Việt Nam
+                </Typography>
+                <Box
+                  component="ul"
+                  sx={{
+                    listStyle: 'none',
+                    p: 0,
+                    my: { xs: 0, md: '1em' },
+                    display: 'grid',
+                    gap: { xs: '9px', md: '16px' },
+                    fontWeight: 600,
+                    fontSize: { xs: '16px', md: '18px' },
+                    lineHeight: { xs: 1.45, md: 'inherit' },
+                  }}
+                >
+                  {[
+                    'Phân tích từng bước đặt tính ở ô ly, khoanh vùng chính xác điểm nhầm lẫn: cột đơn vị, cột chục, số nhớ.',
+                    'Đặt câu hỏi gợi mở để bé tự nhẩm tính và tìm ra kết quả đúng.',
+                    'Trẻ nhớ lâu và hào hứng tự học.',
+                  ].map((item) => (
+                    <Box
+                      component="li"
+                      key={item}
+                      sx={{
+                        pl: { xs: '28px', md: '40px' },
+                        position: 'relative',
+                        '&::before': {
+                          content: '"✓"',
+                          position: 'absolute',
+                          left: 0,
+                          top: 2,
+                          width: { xs: 20, md: 28 },
+                          height: { xs: 20, md: 28 },
+                          borderRadius: '50%',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontSize: { xs: '11px', md: '14px' },
+                          fontWeight: 800,
+                          color: '#FFFFFF',
+                          bgcolor: '#12A36B',
+                        },
+                      }}
+                    >
+                      {item}
+                    </Box>
+                  ))}
+                </Box>
+              </Box>
+              <Box
+                sx={{
+                  borderRadius: { xs: '18px', md: '28px' },
+                  p: { xs: '12px', md: '30px' },
+                  minHeight: { xs: 0, md: 290 },
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  gap: { xs: '10px', md: '16px' },
+                  background: 'linear-gradient(135deg, #EEF2FF, #E0F2FE)',
+                }}
+              >
+                <Box
+                  sx={{
+                    fontWeight: 700,
+                    fontSize: { xs: '17px', md: '24px' },
+                    lineHeight: 1.4,
+                    bgcolor: '#FFFFFF',
+                    borderRadius: { xs: '6px 14px 14px 14px', md: '6px 22px 22px 22px' },
+                    p: { xs: '10px 12px', md: '18px 22px' },
+                    color: '#4F46E5',
+                    borderLeft: '5px solid #F5B301',
+                    boxShadow: '0 14px 30px rgba(37,99,235,0.14)',
+                  }}
+                >
+                  Gợi ý: “Số nhớ ở cột đơn vị đang ở đâu nhỉ?”
+                </Box>
+                <Box
+                  sx={{
+                    bgcolor: '#FFFFFF',
+                    borderRadius: { xs: '14px', md: '18px' },
+                    p: { xs: '8px 12px', md: '14px 22px' },
+                    fontWeight: 700,
+                    fontSize: { xs: '14px', md: '17px' },
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: { xs: '10px', md: '14px' },
+                    boxShadow: '0 14px 30px rgba(18,163,107,0.16)',
+                    color: '#0F1B3D',
+                  }}
+                >
+                  <Box component="span" sx={{ fontWeight: 700, fontSize: { xs: '30px', md: '38px' }, color: '#12A36B' }}>
+                    423
+                  </Box>
+                  Bé tự sửa lại trong vở ✓
+                </Box>
+                <Typography sx={{ fontSize: '15px', fontWeight: 700, color: '#4A5573', textAlign: 'center' }}>
+                  Bé đọc gợi ý, tự suy nghĩ rồi tự tìm ra kết quả.
+                </Typography>
+              </Box>
+            </Box>
+          )}
+        </Container>
+      </Box>
+
+      {/* ========================================================================= */}
+      {/* 4. TRÁCH NHIỆM VÀ ĐẠO ĐỨC                                                 */}
+      {/* ========================================================================= */}
+      <Box
+        component="section"
+        id="an-toan"
+        sx={{
+          '--mvk-section-top': { xs: '40px', sm: '60px', md: '88px' },
+          py: 'var(--mvk-section-top)',
+          background:
+            'radial-gradient(45% 60% at 10% 20%, #D5DCFF, transparent 70%), radial-gradient(40% 60% at 90% 80%, #CFF5F0, transparent 70%), radial-gradient(40% 50% at 60% 10%, #CDE8FF, transparent 70%), #F6F8FD',
+        }}
+      >
+        <Container maxWidth={false} disableGutters className="mvk-page-width">
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' },
+              alignItems: 'start',
+              gap: { xs: '24px', md: '48px' },
+            }}
+          >
+            <Box>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontWeight: 800,
+                  fontSize: '14.5px',
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#2563EB',
+                  mb: { xs: '12px', sm: '18px' },
+                  '&::before': {
+                    content: '""',
+                    width: 11,
+                    height: 11,
+                    borderRadius: '3px',
+                    background: 'linear-gradient(135deg, #4F46E5, #38BDF8)',
+                    transform: 'rotate(45deg)',
+                  },
+                }}
+              >
+                Trách nhiệm và đạo đức
+              </Box>
+              <Typography
+                variant="h2"
+                sx={{
+                  fontSize: { xs: 'clamp(30px, 7.5vw, 36px)', sm: 'clamp(36px, 5.2vw, 64px)' },
+                  maxWidth: '13em',
+                  lineHeight: 1.08,
+                  fontWeight: 800,
+                  letterSpacing: '-0.035em',
+                  color: '#0F1B3D',
+                }}
+              >
+                Cam kết sư phạm và an toàn cho trẻ
+              </Typography>
+              <Typography
+                sx={{
+                  maxWidth: '34em',
+                  color: '#4A5573',
+                  mt: { xs: '12px', sm: '20px' },
+                  fontSize: { xs: '17px', sm: '21px' },
+                  fontWeight: 600,
+                  lineHeight: { xs: 1.5, sm: 1.65 },
+                }}
+              >
+                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>
+                  MathVisionKids giúp bé học Toán an toàn và bảo vệ thông tin cá nhân.
+                </Box>
+                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                  Chúng tôi xây dựng MathVisionKids với kim chỉ nam phục vụ giáo dục tiểu học Việt Nam chuẩn mực, nhân văn và an toàn.
+                </Box>
+              </Typography>
+            </Box>
+            <Box
+              component="img"
+              src="/ui/robot-safety.webp"
+              alt=""
+              aria-hidden="true"
+              className="mvk-orb-3"
+              sx={{
+                display: { xs: 'none', sm: 'block' },
+                alignSelf: 'center',
+                width: 'clamp(150px, 18vw, 320px)',
+                height: 'auto',
+                objectFit: 'contain',
+                mx: { xs: 'auto', md: 0 },
+                filter: 'drop-shadow(0 20px 36px rgba(79,70,229,0.2))',
+              }}
+            />
+          </Box>
+
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' },
+              gap: { xs: '12px', sm: '22px' },
+              mt: { xs: '24px', sm: '60px' },
+            }}
+          >
+            {[
+              {
+                title: 'Không giải hộ bài tập',
+                shortDesc: 'Bé nhận gợi ý từng bước để tự tìm đáp án.',
+                desc: 'Khác với các ứng dụng chụp ảnh giải bài ăn xổi, MathVisionKids hướng tới bồi dưỡng tư duy toán học độc lập. Trẻ được gợi mở từng bước để tự tìm ra kết quả đúng.',
+                tag: 'Không đưa đáp án sẵn',
+                grad: 'linear-gradient(135deg, #F5B301, #FB923C)',
+                icon: (
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <circle cx="12" cy="12" r="6" />
+                    <circle cx="12" cy="12" r="2" />
+                  </svg>
+                ),
+              },
+              {
+                title: 'Thầy cô duyệt điểm',
+                shortDesc: 'AI chấm sơ bộ. Khi kết quả chưa đáng tin cậy, giáo viên sẽ xem lại và duyệt điểm.',
+                desc: 'AI đóng vai trò người trợ giảng chấm sơ bộ. Mọi bài thi hoặc bài tập có độ tin cậy thấp đều được chuyển đến giáo viên để thẩm định và phê duyệt điểm số cuối cùng.',
+                tag: 'Giáo viên phê duyệt 100%',
+                grad: 'linear-gradient(135deg, #0EA5A4, #2DD4BF)',
+                icon: (
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="m16 11 2 2 4-4" />
+                  </svg>
+                ),
+              },
+              {
+                title: 'Bảo vệ dữ liệu học sinh',
+                shortDesc: 'Tên, trường và lớp được che trước khi gửi. Ứng dụng không có quảng cáo hay ép bé dùng hằng ngày.',
+                desc: 'Thông tin định danh của bé (tên, trường, lớp) được che an toàn trước khi tiếp từ thiết bị. Không chứa quảng cáo, không cơ chế ép streak hay gamification gây nghiện.',
+                tag: 'Xem lại vùng che trước khi gửi',
+                grad: 'linear-gradient(135deg, #4F46E5, #2563EB)',
+                icon: (
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                ),
+              },
+            ].map((card) => (
+              <Box
+                key={card.title}
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: 'auto minmax(0, 1fr)',
+                  gridTemplateRows: 'auto 1fr auto',
+                  containerType: 'inline-size',
+                  gap: { xs: '8px 12px', sm: '12px', lg: '14px' },
+                  borderRadius: { xs: '20px', sm: '32px' },
+                  p: { xs: '16px', sm: '20px', lg: '28px' },
+                  bgcolor: 'rgba(255,255,255,0.72)',
+                  backdropFilter: { xs: 'none', sm: 'blur(18px)' },
+                  boxShadow: {
+                    xs: '0 6px 16px rgba(15,27,61,0.06), inset 0 0 0 1px #FFFFFF',
+                    sm: '0 24px 60px rgba(15,27,61,0.1), inset 0 0 0 1px #FFFFFF',
+                  },
+                  transition: 'transform 350ms ease',
+                  '&:hover': { transform: 'translateY(-8px)' },
+                }}
+              >
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    width: { xs: 40, sm: 42, lg: 52 },
+                    height: { xs: 40, sm: 42, lg: 52 },
+                    borderRadius: { xs: '12px', lg: '16px' },
+                    display: 'grid',
+                    placeItems: 'center',
+                    color: '#FFFFFF',
+                    background: card.grad,
+                    boxShadow: { xs: '0 5px 12px rgba(15,27,61,0.14)', sm: '0 14px 26px rgba(15,27,61,0.2)' },
+                    '& svg': { width: { xs: 22, lg: 28 }, height: { xs: 22, lg: 28 } },
+                  }}
+                >
+                  {card.icon}
+                </Box>
+                <Typography
+                  variant="h3"
+                  sx={{
+                    alignSelf: 'center',
+                    fontSize: 'clamp(14px, 6.25cqi, 25px)',
+                    lineHeight: 1.2,
+                    fontWeight: 800,
+                    color: '#0F1B3D',
+                  }}
+                >
+                  {card.title}
+                </Typography>
+                <Typography sx={{ gridColumn: '1 / -1', fontSize: { xs: '15.5px', sm: '17px' }, color: '#4A5573', fontWeight: 600, lineHeight: { xs: 1.45, sm: 1.6 } }}>
+                  <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>{card.shortDesc}</Box>
+                  <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{card.desc}</Box>
+                </Typography>
+                <Box
+                  component="span"
+                  sx={{
+                    display: 'inline-block',
+                    gridColumn: '1 / -1',
+                    justifySelf: 'start',
+                    fontSize: { xs: '12.5px', sm: '14px' },
+                    fontWeight: 700,
+                    color: '#0D7F53',
+                    bgcolor: '#E2F6EE',
+                    borderRadius: '999px',
+                    px: { xs: '10px', sm: '15px' },
+                    py: { xs: '3px', sm: '5px' },
+                  }}
+                >
+                  {card.tag}
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        </Container>
+      </Box>
+
+      {/* ========================================================================= */}
+      {/* 5. FINAL CTA BANNER                                                       */}
       {/* ========================================================================= */}
       <Box
         sx={{
-          py: { xs: 9, md: 12 },
-          color: '#FFFFFF',
-          position: 'relative',
-          overflow: 'hidden',
-          background: 'radial-gradient(ellipse 70% 60% at 50% -20%, rgba(37, 99, 235, 0.4), transparent 70%), #0F172A',
+          pb: { xs: '48px', md: '72px' },
         }}
       >
-        <Container maxWidth="md" sx={{ textAlign: 'center', position: 'relative', zIndex: 1 }}>
-          <Typography variant="h2" sx={{ fontWeight: 900, color: '#FFFFFF', mb: 2.5, fontSize: { xs: '2rem', sm: '2.75rem' }, lineHeight: 1.18, letterSpacing: '-0.02em' }}>
+        <Box
+          id="bat-dau"
+          className="mvk-page-width"
+          sx={{
+            borderRadius: { xs: '34px', md: '48px' },
+            textAlign: 'center',
+            py: { xs: '80px', md: '120px' },
+            px: { xs: '20px', md: '24px' },
+            position: 'relative',
+            overflow: 'hidden',
+            isolation: 'isolate',
+            color: '#FFFFFF',
+            boxShadow: '0 24px 60px rgba(15, 27, 61, 0.14)',
+            background:
+              'radial-gradient(500px 300px at 85% 0, #38BDF8aa, transparent), radial-gradient(500px 320px at 0 100%, #2DD4BF77, transparent), linear-gradient(135deg, #312E81, #2563EB)',
+            '&::before': {
+              content: '""',
+              position: 'absolute',
+              inset: 0,
+              backgroundImage:
+                'linear-gradient(#ffffff1a 1px, transparent 1px), linear-gradient(90deg, #ffffff1a 1px, transparent 1px)',
+              backgroundSize: '40px 40px',
+              maskImage: 'radial-gradient(circle, #000, transparent 75%)',
+              WebkitMaskImage: 'radial-gradient(circle, #000, transparent 75%)',
+            },
+          }}
+        >
+        <Box
+          className="mvk-orb-1"
+          aria-hidden="true"
+          sx={{
+            display: { xs: 'none', md: 'grid' },
+            placeItems: 'center',
+            position: 'absolute',
+            top: 44,
+            left: '9%',
+            width: 68,
+            height: 68,
+            borderRadius: '22px',
+            background: 'linear-gradient(135deg, #0EA5A4, #2DD4BF)',
+            fontSize: '38px',
+            fontWeight: 800,
+            color: '#FFFFFF',
+            transform: 'rotate(-12deg)',
+            boxShadow: '0 18px 36px rgba(0,0,0,0.2)',
+          }}
+        >
+          ÷
+        </Box>
+        <Box
+          className="mvk-orb-2"
+          aria-hidden="true"
+          sx={{
+            display: { xs: 'none', md: 'grid' },
+            placeItems: 'center',
+            position: 'absolute',
+            bottom: 50,
+            right: '10%',
+            width: 62,
+            height: 62,
+            borderRadius: '50%',
+            background: 'linear-gradient(135deg, #6366F1, #818CF8)',
+            fontSize: '34px',
+            fontWeight: 800,
+            color: '#FFFFFF',
+            boxShadow: '0 18px 36px rgba(0,0,0,0.2)',
+          }}
+        >
+          −
+        </Box>
+        <Box
+          className="mvk-orb-3"
+          aria-hidden="true"
+          sx={{
+            display: { xs: 'none', md: 'grid' },
+            placeItems: 'center',
+            position: 'absolute',
+            top: 70,
+            right: '18%',
+            width: 56,
+            height: 56,
+            borderRadius: '18px',
+            bgcolor: '#F5B301',
+            color: '#0F1B3D',
+            fontSize: '28px',
+            fontWeight: 800,
+            transform: 'rotate(10deg)',
+            boxShadow: '0 18px 36px rgba(0,0,0,0.2)',
+          }}
+        >
+          %
+        </Box>
+
+        <Box sx={{ position: 'relative', zIndex: 1 }}>
+          <Typography
+            variant="h2"
+            sx={{
+              mx: 'auto',
+              mb: '18px',
+              maxWidth: '12em',
+              fontSize: 'clamp(36px, 5.2vw, 64px)',
+              lineHeight: 1.08,
+              fontWeight: 800,
+              letterSpacing: '-0.035em',
+              color: '#FFFFFF',
+            }}
+          >
             Sẵn sàng đồng hành cùng bé chinh phục môn Toán?
           </Typography>
-          <Typography variant="body1" sx={{ color: '#CBD5E1', mb: 5, maxWidth: 620, mx: 'auto', fontSize: '1.1rem', lineHeight: 1.68 }}>
-            Đăng nhập bằng tài khoản MathVision của bạn.
+          <Typography sx={{ color: '#F8FAFC', opacity: 0.96, mb: '38px', fontSize: '21px', fontWeight: 600 }}>
+            Đăng nhập để bắt đầu hành trình học Toán thông minh cùng bé.
           </Typography>
-          <Box sx={{ display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap', alignItems: 'center' }}>
-            {user ? (
-              <>
-                <Button
-                  component={RouterLink}
-                  to={getDestinationPath(user.role)}
-                  variant="contained"
-                  size="large"
-                  endIcon={<ArrowForwardIcon />}
-                  sx={{
-                    bgcolor: isStudent ? '#2563EB' : user.role?.includes('TEACHER') ? '#059669' : '#0F172A',
-                    color: '#FFFFFF',
-                    px: 4.5,
-                    py: 1.6,
-                    fontSize: '1.05rem',
-                    fontWeight: 900,
-                    borderRadius: 3,
-                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.3)',
-                    border: user.role?.includes('ADMIN') ? '1px solid #334155' : undefined,
-                    '&:hover': {
-                      bgcolor: isStudent ? '#1D4ED8' : user.role?.includes('TEACHER') ? '#047857' : '#1E293B',
-                    },
-                  }}
-                >
-                  Tiếp tục
-                </Button>
-                <Button
-                  component={RouterLink}
-                  to="/logout"
-                  variant="outlined"
-                  size="large"
-                  sx={{
-                    borderColor: 'rgba(255, 255, 255, 0.35) !important',
-                    color: '#FFFFFF !important',
-                    bgcolor: 'rgba(255, 255, 255, 0.08) !important',
-                    px: 3.5,
-                    py: 1.6,
-                    fontSize: '1rem',
-                    fontWeight: 800,
-                    borderRadius: 3,
-                    backdropFilter: 'blur(8px)',
-                    '&:hover': {
-                      borderColor: '#FFFFFF !important',
-                      bgcolor: 'rgba(255, 255, 255, 0.18) !important',
-                      color: '#FFFFFF !important',
-                    },
-                  }}
-                >
-                  Đăng xuất
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  component={RouterLink}
-                  to="/login"
-                  variant="contained"
-                  size="large"
-                  endIcon={<ArrowForwardIcon />}
-                  sx={{
-                    bgcolor: '#2563EB',
-                    color: '#FFFFFF',
-                    px: 4.5,
-                    py: 1.6,
-                    fontSize: '1.05rem',
-                    fontWeight: 900,
-                    borderRadius: 3,
-                    boxShadow: '0 8px 24px rgba(37, 99, 235, 0.45)',
-                    '&:hover': { bgcolor: '#1D4ED8' },
-                  }}
-                >
-                  Đăng nhập
-                </Button>
-              </>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}>
+            <Button
+              component={RouterLink}
+              to={user ? getDestinationPath(user.role) : '/login'}
+              sx={{
+                px: '34px',
+                py: '17px',
+                borderRadius: '999px',
+                bgcolor: '#FFFFFF',
+                color: '#4F46E5',
+                fontWeight: 800,
+                fontSize: '18px',
+                textTransform: 'none',
+                width: { xs: '100%', sm: 'auto' },
+                boxShadow: '0 12px 30px rgba(15,27,61,0.22)',
+                '&:hover': { bgcolor: '#FFFFFF', color: '#0F1B3D' },
+              }}
+            >
+              {user ? 'Vào lớp học' : 'Đăng nhập'}
+            </Button>
+            {googleConfigured && !user && (
+              <Button
+                component={RouterLink}
+                to="/login"
+                sx={{
+                  px: '34px',
+                  py: '17px',
+                  borderRadius: '999px',
+                  bgcolor: 'transparent',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  fontSize: '18px',
+                  textTransform: 'none',
+                  width: { xs: '100%', sm: 'auto' },
+                  boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.75)',
+                  '&:hover': { bgcolor: 'rgba(255,255,255,0.14)' },
+                }}
+              >
+                Tiếp tục với Google
+              </Button>
             )}
+          </Box>
+        </Box>
+        </Box>
+      </Box>
+
+      {/* ========================================================================= */}
+      {/* 6. FOOTER                                                                 */}
+      {/* ========================================================================= */}
+      <Box
+        component="footer"
+        sx={{
+          position: 'relative',
+          overflow: 'hidden',
+          bgcolor: '#F6F8FD',
+          borderTop: '1px solid rgba(37, 99, 235, 0.12)',
+          pt: { xs: '48px', md: '64px' },
+          pb: { xs: '28px', md: '34px' },
+          color: '#475569',
+        }}
+      >
+        <div className="mvk-footer-aur" aria-hidden="true" />
+        <div className="mvk-footer-grid" aria-hidden="true" />
+        <Container maxWidth={false} disableGutters className="mvk-page-width" sx={{ position: 'relative', zIndex: 2 }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '1.35fr 1fr 1.15fr' },
+              gap: { xs: '34px', md: '56px', lg: '80px' },
+              alignItems: 'start',
+            }}
+          >
+            {/* Column 1: Brand + description + privacy badge */}
+            <Box>
+              <Box
+                component={RouterLink}
+                to="/"
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  textDecoration: 'none',
+                  mb: '16px',
+                  minHeight: 44,
+                }}
+              >
+                <Box
+                  component="img"
+                  src="/ui/robot-logo-badge.webp"
+                  alt="Robot MathVisionKids"
+                  sx={{ width: 46, height: 46, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                />
+                <Typography component="b" sx={{ fontSize: '22px', fontWeight: 900, letterSpacing: '-0.025em', color: '#0F1B3D' }}>
+                  MathVision
+                  <Box component="span" sx={{ color: '#2563EB' }}>
+                    Kids
+                  </Box>
+                </Typography>
+              </Box>
+              <Typography sx={{ maxWidth: '460px', fontSize: '15px', lineHeight: 1.7, fontWeight: 500, color: '#475569', mb: '20px' }}>
+                Nền tảng học toán số học và gợi mở tư duy trên trang vở ô ly, thiết kế chuyên biệt cho học sinh tiểu học Việt Nam từ Lớp 1 đến Lớp 5, đồng hành cùng thầy cô và phụ huynh.
+              </Typography>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  px: '14px',
+                  py: '7px',
+                  borderRadius: '999px',
+                  bgcolor: '#FFFFFF',
+                  border: '1px solid #DCE5F7',
+                  boxShadow: '0 2px 8px rgba(15,27,61,0.04)',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  color: '#1E293B',
+                }}
+              >
+                <Box component="span" aria-hidden="true" sx={{ display: 'inline-flex', color: '#2563EB' }}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
+                  </svg>
+                </Box>
+                <span>Bảo vệ quyền riêng tư học sinh theo chuẩn giáo dục</span>
+              </Box>
+            </Box>
+
+            {/* Column 2: NĂNG LỰC SƯ PHẠM */}
+            <Box>
+              <Typography
+                component="h3"
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  minHeight: 36,
+                  fontSize: '13px',
+                  fontWeight: 800,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#0F1B3D',
+                  mb: '16px',
+                }}
+              >
+                <Box component="span" aria-hidden="true" sx={{ width: 6, height: 14, borderRadius: '999px', bgcolor: '#2563EB' }} />
+                NĂNG LỰC SƯ PHẠM
+              </Typography>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {[
+                  'Nhận diện chữ số & phép tính ô ly',
+                  'Bảo vệ vùng thông tin cá nhân của bé',
+                  'Gợi mở từng bước tính · Không làm hộ',
+                  'Chấm bài theo đợt tự động cho giáo viên',
+                  'Hàng đợi rà soát sư phạm minh bạch',
+                ].map((item) => (
+                  <Box key={item} sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <Box
+                      component="span"
+                      aria-hidden="true"
+                      sx={{ display: 'inline-flex', color: '#0EA5A4', flexShrink: 0 }}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </Box>
+                    <Typography sx={{ fontSize: '14.5px', fontWeight: 500, color: '#334155', lineHeight: 1.45 }}>
+                      {item}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            </Box>
+
+            {/* Column 3: CAM KẾT GIÁO DỤC */}
+            <Box>
+              <Typography
+                component="h3"
+                sx={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  minHeight: 36,
+                  fontSize: '13px',
+                  fontWeight: 800,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#0F1B3D',
+                  mb: '16px',
+                }}
+              >
+                <Box component="span" aria-hidden="true" sx={{ width: 6, height: 14, borderRadius: '999px', bgcolor: '#0EA5A4' }} />
+                CAM KẾT GIÁO DỤC
+              </Typography>
+              <Box
+                sx={{
+                  borderLeft: '2.5px solid #2563EB',
+                  pl: '16px',
+                  mb: '18px',
+                }}
+              >
+                <Typography sx={{ fontSize: '14.5px', lineHeight: 1.7, fontWeight: 500, color: '#334155' }}>
+                  MathVision Kids kiên định nguyên tắc: AI là người bạn đồng hành gợi mở, không giải hộ để bé tự tư duy. Mọi thẩm định sư phạm chính thức luôn thuộc về thầy cô giáo.
+                </Typography>
+              </Box>
+              <Box
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  px: '12px',
+                  py: '6px',
+                  borderRadius: '999px',
+                  bgcolor: '#E2F6EE',
+                  color: '#0D7F53',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                }}
+              >
+                <Box component="span" aria-hidden="true" sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#0D7F53', flexShrink: 0 }} />
+                <span>Hỗ trợ trọn vẹn chương trình Toán Lớp 1 đến Lớp 5.</span>
+              </Box>
+            </Box>
+          </Box>
+
+          {/* Bottom divider & copyright bar */}
+          <Box
+            sx={{
+              mt: { xs: '34px', md: '48px' },
+              pt: '22px',
+              borderTop: '1px solid #E2E8F0',
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '10px 24px',
+            }}
+          >
+            <Typography sx={{ fontSize: '13.5px', fontWeight: 500, color: '#475569' }}>
+              © 2026 MathVision Kids. Tất cả các quyền được bảo lưu.
+            </Typography>
+            <Typography sx={{ fontSize: '13.5px', fontWeight: 500, color: '#475569' }}>
+              Nền tảng AI trợ lý toán học tiểu học Việt Nam
+            </Typography>
           </Box>
         </Container>
       </Box>
     </Box>
   );
 };
-
-export default LandingPage;

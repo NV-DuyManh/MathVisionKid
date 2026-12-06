@@ -82,6 +82,39 @@ UNIT_WORKSHEET = (
 
 
 @pytest.mark.asyncio
+async def test_standalone_time_conversion_keeps_units_and_checks_the_compound_value(monkeypatch):
+    provider = AsyncMock(side_effect=AssertionError('This conversion has an exact solution'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    source = 'Đổi 2 phút 15 giây ra giây.'
+    request = lesson.LessonRequest(owner=str(uuid4()), problemText=source, problemConfirmed=True)
+    result = await lesson.start_lesson(request)
+    try:
+        assert result.status == 'READY'
+        assert result.step.title == 'Đổi sang giây'
+        assert result.step.unit == 'giây'
+        assert '135' not in result.step.explanation
+        rejected = lesson.answer_lesson(lesson.TurnRequest(
+            owner=request.owner, sessionId=result.sessionId, revision=result.revision, answer='120'))
+        assert rejected.status == 'TRY_AGAIN'
+        complete = lesson.answer_lesson(lesson.TurnRequest(
+            owner=request.owner, sessionId=result.sessionId, revision=rejected.revision, answer='135'))
+        assert complete.status == 'COMPLETE'
+        assert complete.conclusion == 'Đáp số: 135 giây.'
+        assert lesson.calculate_exact(complete.completed[0].expression) == 135
+        provider.assert_not_awaited()
+    finally:
+        lesson._sessions.pop(result.sessionId, None)
+
+
+@pytest.mark.parametrize('source', [
+    'Đổi 2 phút 15 giây ra kg.',
+    'Đổi 2 phút 15 giây ra giây. Rồi cộng thêm 4 giây.',
+])
+def test_standalone_conversion_does_not_ignore_unmatched_requirements(source):
+    assert verified_plan(source) is None
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('source', [
     UNIT_WORKSHEET,
     UNIT_WORKSHEET.replace('\n', ' ').replace('²', '^2').replace('................', '…')
