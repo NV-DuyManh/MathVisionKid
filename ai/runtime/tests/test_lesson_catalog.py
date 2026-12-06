@@ -9,6 +9,7 @@ import time
 import wave
 from fractions import Fraction
 from unittest.mock import AsyncMock
+from uuid import uuid4
 import pytest
 from app.config import settings
 from app.tutoring import catalog,lesson,narration
@@ -37,16 +38,19 @@ def request(owner='pupil-a',source=SOURCE,**options):
 
 
 @pytest.mark.asyncio
-async def test_checked_exact_source_reused_after_reopening_without_model_call(enabled,monkeypatch):
+async def test_model_reviewed_plan_is_shared_before_any_answer(enabled,monkeypatch):
     cloud=mock_generation(monkeypatch,garden_candidate())
     first=await lesson.start_lesson(request())
-    second=await lesson.start_lesson(request(source=SOURCE.replace('Vườn cây','Vườn\n cây')))
+    assert first.completed == [] and not enabled.audit()['groups']
+    monkeypatch.setattr(lesson,'MAX_ACTIVE_PREPARATIONS',0)
+    second=await lesson.start_lesson(request(owner='another-child',source=SOURCE.replace('Vườn cây','Vườn\n cây'),
+        operationId=str(uuid4())))
     assert first.sessionId!=second.sessionId and cloud.await_count==2
     assert first.step.expression==second.step.expression and second.completed==[] and second.revision==0
     # A random session identifier may contain "60" without leaking the answer.
     # Inspect the pupil-facing payload, excluding only that opaque identifier.
-    assert second.stepIndex==0 and '60' not in second.model_dump_json(exclude={'sessionId'})
-    assert enabled.audit()['groups'][0]['hits']==1
+    assert not second.preparingMath and second.stepIndex==0 and '60' not in second.model_dump_json(exclude={'sessionId'})
+    assert catalog.store(shared=True).audit()['groups'][0]['hits']==1
 
 
 @pytest.mark.asyncio
@@ -61,7 +65,7 @@ async def test_fraction_division_keeps_checked_answer_after_persistent_catalog_r
     monkeypatch.setattr('app.tutoring.short_math.verified_plan', lambda _: pytest.fail('Catalog miss'))
     second = await lesson.checked_plan(req)
     assert second.steps[0].expression == first.steps[0].expression
-    assert catalog.load_plan(request(owner='another-child', source=source)) is None
+    assert catalog.load_plan(request(owner='another-child', source=source)).steps[0].expression == first.steps[0].expression
     assert cloud.await_count == 0
 
 
@@ -69,8 +73,8 @@ async def test_fraction_division_keeps_checked_answer_after_persistent_catalog_r
 async def test_other_owner_changed_number_unit_and_relation_do_not_reuse(enabled,monkeypatch):
     mock_generation(monkeypatch,garden_candidate());await lesson.checked_plan(request())
     for source in [SOURCE.replace('16','20'),SOURCE.replace('cây cam. Hỏi','quả cam. Hỏi'),SOURCE.replace('còn lại','nhiều hơn')]:
-        assert catalog.load_plan(request(source=source)) is None
-    assert catalog.load_plan(request(owner='another-child')) is None
+        assert catalog.load_plan(request(owner='another-child',source=source)) is None
+    assert catalog.load_plan(request(owner='another-child')) is not None
     assert catalog.normalized_source('2/3')!=catalog.normalized_source('2/5')
     assert catalog.normalized_source('1,25')!=catalog.normalized_source('125')
 
@@ -115,7 +119,7 @@ async def test_verified_arithmetic_reuses_plan_and_fixed_audio_between_accounts(
     lesson.remember_narration(lesson._sessions[first.sessionId], reply)
     private_turn = turn.model_copy(update={'paragraphs':reply})
     assert narration.narrate(private_turn) == sound
-    assert catalog.load_audio(private_turn, shared_source=source) == sound
+    assert catalog.load_audio(private_turn) == sound
     assert catalog.load_audio(other.model_copy(update={'paragraphs':reply}), shared_source=source) is None
     with pytest.raises(ValueError):
         narration.narrate(other.model_copy(update={'paragraphs':reply}))
@@ -129,9 +133,57 @@ async def test_verified_arithmetic_reuses_plan_and_fixed_audio_between_accounts(
     assert render.await_count == 0
 
 
-@pytest.mark.parametrize('source', ['2026-12-06', '090123-4567', '12:30', 'Lan có 15 + 7 nhãn', '0901234567 + 1', '15 + 7 = 22'])
-def test_shared_source_rejects_personal_or_completed_text(source):
-    assert not catalog.shared_arithmetic_source(source)
+@pytest.mark.parametrize('source', ['Bài này có ghi liên hệ test@example.test.', 'Xem đề tại https://example.test/.', 'Tính 15 + [?].'])
+def test_shared_source_obeys_existing_public_text_boundary(source):
+    from app.tutoring.plan_preparation import SourceDraft
+    draft = SourceDraft.model_construct(owner='qa-pupil',problemText=source,workText='')
+    assert not catalog.shared_problem_only(draft)
+
+
+@pytest.mark.asyncio
+async def test_verified_word_problem_is_shared_before_any_student_answer(enabled, monkeypatch):
+    from app.tutoring import media_preparation, short_math
+    from app.tutoring.plan_preparation import SourceDraft
+
+    source = (
+        'Một chuyến đi của trường cho 18 học sinh hết tổng cộng 900 bảng Anh, gồm tiền đi lại, ăn uống và khách sạn. '
+        'Tiền đi lại của mỗi học sinh là 21 bảng Anh và tiền ăn của mỗi học sinh là 14 bảng Anh. '
+        'Hỏi tiền khách sạn cho một học sinh là bao nhiêu bảng Anh?'
+    )
+    draft = SourceDraft(owner='pupil-a', problemText=source)
+    await lesson.checked_plan(draft)
+    assert not catalog.store(shared=True).path.exists()
+
+    first = await lesson.start_lesson(request(source=source))
+    assert first.revision == 0 and first.completed == []
+    assert {row['kind']: row['entries'] for row in catalog.store(shared=True).audit()['groups']} == {'plan': 1}
+    assert catalog.load_plan(request(owner='pupil-b', source=source.replace('900', '918'))) is None
+    assert catalog.load_plan(request(owner='pupil-b', source=source, workText='378', workConfirmed=True)) is None
+
+    def unexpected_solver(*args, **kwargs):
+        pytest.fail('The second account must use the saved word problem')
+    monkeypatch.setattr(short_math, 'verified_plan', unexpected_solver)
+    second = await lesson.start_lesson(request(owner='pupil-b', source=source))
+    assert second.sessionId != first.sessionId and second.revision == 0 and second.completed == []
+
+    part = media_preparation.script_for_step(first.step)
+    render_calls = []
+    sound = wav()
+    def render(parts, *args, **kwargs):
+        render_calls.append(parts)
+        return sound
+    monkeypatch.setattr(narration, 'render_audio', render)
+    speech = narration.NarrationRequest(owner='pupil-a', sessionId=first.sessionId, revision=0, paragraphs=part)
+    assert narration.narrate(speech) == sound
+    assert narration.narrate(speech.model_copy(update={'owner':'pupil-b','sessionId':second.sessionId})) == sound
+    assert render_calls == [part]
+
+    for opened, owner in ((first, 'pupil-a'), (second, 'pupil-b')):
+        for expected in ('378', '252', '270', '15'):
+            opened = lesson.answer_lesson(lesson.TurnRequest(owner=owner, sessionId=opened.sessionId,
+                revision=opened.revision, answer=expected))
+            assert opened.completed[-1].answer == expected
+        assert opened.status == 'COMPLETE'
 
 
 @pytest.mark.asyncio
@@ -139,8 +191,28 @@ async def test_work_and_unconfirmed_drafts_are_not_collected(enabled,monkeypatch
     mock_generation(monkeypatch,garden_candidate());plan=await lesson.checked_plan(request())
     assert catalog.load_plan(request(workText='1+1=2',workConfirmed=True)) is None
     from app.tutoring.plan_preparation import SourceDraft
-    catalog.save_plan(SourceDraft(owner='draft',problemText=SOURCE),plan)
-    assert catalog.load_plan(request(owner='draft')) is None
+    changed_source = SOURCE.replace('16', '20')
+    catalog.save_plan(SourceDraft(owner='draft',problemText=changed_source),plan)
+    assert catalog.load_plan(request(owner='draft',source=changed_source)) is None
+
+
+@pytest.mark.asyncio
+async def test_shared_worksheet_part_cannot_be_read_as_another_part_or_as_whole(enabled, monkeypatch):
+    from app.tutoring import short_math
+    from test_short_math import UNIT_WORKSHEET
+
+    original = request(source=UNIT_WORKSHEET, worksheetPart='a', operationId=str(uuid4()))
+    first, replay = await asyncio.gather(lesson.start_lesson(original), lesson.start_lesson(original))
+    assert replay.sessionId == first.sessionId
+    assert catalog.load_plan(request(owner='pupil-b',source=UNIT_WORKSHEET,worksheetPart='b')) is None
+    assert catalog.load_plan(request(owner='pupil-b',source=UNIT_WORKSHEET)) is None
+    def unexpected_solver(*args, **kwargs):
+        pytest.fail('The shared worksheet part should bypass the solver')
+    monkeypatch.setattr(short_math, 'unit_worksheet', unexpected_solver)
+    second = await lesson.start_lesson(request(owner='pupil-b',source=UNIT_WORKSHEET,worksheetPart='a'))
+    assert first.sessionId != second.sessionId and second.completed == []
+    assert second.step.title == first.step.title
+    assert lesson.answer_lesson(lesson.TurnRequest(owner='pupil-b',sessionId=second.sessionId,revision=0,answer='18,36')).status == 'COMPLETE'
 
 
 @pytest.mark.asyncio

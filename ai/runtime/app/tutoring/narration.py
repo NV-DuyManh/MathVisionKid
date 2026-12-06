@@ -411,14 +411,12 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             return _cache[key][1]
         if deadline is not None and time.monotonic()>=deadline: raise TutorUnavailable()
         pending = _inflight.get(key)
-        if pending is None:
-            joined = _join_cached(key)
-            if joined is not None:
-                check();_store_audio(key,session,joined)
-                _progress[key]=dict(phase='ready',percent=100,mode='offline' if request.useFallback else 'online',
-                    completedChunks=0,totalChunks=0,started=started,elapsedMs=int((time.monotonic()-started)*1000),expires=min(session.expires,time.monotonic()+900))
-                logger.info('Narration assembled from cached speech elapsed_ms=%d',(time.monotonic()-started)*1000)
-                return joined
+        joined = _join_cached(key) if pending is None else None
+        if joined is not None:
+            check();_store_audio(key,session,joined)
+            _progress[key]=dict(phase='ready',percent=100,mode='offline' if request.useFallback else 'online',
+                completedChunks=0,totalChunks=0,started=started,elapsedMs=int((time.monotonic()-started)*1000),expires=min(session.expires,time.monotonic()+900))
+            logger.info('Narration assembled from cached speech elapsed_ms=%d',(time.monotonic()-started)*1000)
         if pending is not None and pending.done() and pending.exception() is not None:
             # Its owner is still releasing the slot. Do not rejoin a completed failed turn.
             raise NarrationBusy()
@@ -426,7 +424,7 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             # The single lesson worker can warm another pupil/step while this
             # shared render runs. Foreground and public-job waiters still join it.
             raise NarrationBusy()
-        rendering = pending is None
+        rendering = pending is None and joined is None
         if rendering:
             if background and job is None and time.monotonic() < _background_pause_until: raise NarrationBusy()
             if not _render_slot.acquire(blocking=False):
@@ -445,8 +443,13 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
                     # byte and expiry limits; pruning metadata must not evict hot WAVs.
             _progress[key] = dict(phase='synthesizing', percent=10, mode='offline' if request.useFallback else 'online', completedChunks=0,
                                   totalChunks=0, started=started, elapsedMs=0, expires=min(session.expires, now+900))
-        elif not background:
+        elif pending is not None and not background:
             _foreground_waiters[key] = _foreground_waiters.get(key, 0)+1
+    if joined is not None:
+        if shared_source is not None:
+            catalog.save_audio(request, joined, shared_source=shared_source)
+        check()
+        return joined
     if not rendering:
         try:
             wait_seconds = min(RENDER_TIMEOUT_SECONDS+2, max(.001, deadline-time.monotonic())) if deadline is not None else RENDER_TIMEOUT_SECONDS+2
@@ -492,13 +495,15 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             raise TutorUnavailable() from None
         if check() is not session:
             raise lesson.LessonExpired('Em mở lại bài học nhé.')
+        catalog.save_audio(request,data,shared_source=shared_source)
+        if check() is not session:
+            raise lesson.LessonExpired('Em mở lại bài học nhé.')
         with _cache_lock:
             _checkpoints.pop(key, None)
             _store_audio(key,session,data)
             _progress[key].update(phase='ready', percent=100, elapsedMs=int((time.monotonic()-started)*1000))
             if job is not None:job.pop('resume_cancelled',None)
         pending.set_result(data)
-        catalog.save_audio(request,data,shared_source=shared_source)
         logger.info('Narration rendered elapsed_ms=%d bytes=%d voice=%s chars=%d parts=%d background=%s',
             (time.monotonic()-started)*1000,len(data),request.voice,sum(map(len,request.paragraphs)),len(request.paragraphs),background)
         return data
