@@ -175,13 +175,17 @@ def audio_text(request):
 
 def load_audio(request, *, shared_source=None):
     if shared_source is not None:
-        data = _load_audio(None, shared_audio_text(request, shared_source))
+        data = load_shared_audio(request, shared_source)
         if data is not None:
             return data
     data = _load_audio(request.owner, audio_text(request))
     if data is not None and shared_source is not None:
         save_audio(request, data, shared_source=shared_source)
     return data
+
+
+def load_shared_audio(request, source):
+    return _load_audio(None, shared_audio_text(request, source))
 
 
 def _load_audio(owner, key):

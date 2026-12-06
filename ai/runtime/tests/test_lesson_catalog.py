@@ -5,6 +5,7 @@ import importlib
 import importlib.util
 import json
 import sqlite3
+import threading
 import time
 import wave
 from fractions import Fraction
@@ -109,6 +110,12 @@ async def test_verified_arithmetic_reuses_plan_and_fixed_audio_between_accounts(
         return sound
     monkeypatch.setattr(narration, 'render_audio', render_audio)
     assert narration.narrate(turn) == narration.narrate(other) == sound
+    assert len(calls) == 1
+    narration._cache.clear()
+    monkeypatch.setattr(narration, '_prepare_slots', threading.BoundedSemaphore(0))
+    assert narration.prepare_narration(other)['phase'] == 'ready'
+    assert narration.narration_status(other)['phase'] == 'ready'
+    assert narration.narrate(other) == sound
     assert len(calls) == 1
     assert narration.narrate(other.model_copy(update={'voice':'vi-VN-HoaiMyNeural'})) == sound
     assert len(calls) == 2

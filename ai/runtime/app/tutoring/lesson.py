@@ -1572,12 +1572,13 @@ async def checked_plan(request):
     cached = catalog.load_curriculum_plan(request) or await asyncio.to_thread(catalog.load_plan,request)
     if cached is not None:return cached
     try:
+        from app.tutoring.curriculum import verified_plan as curriculum_plan
         from app.tutoring.fraction_remainder import verified_plan as fraction_plan
         from app.tutoring.digit_append import verified_plan as digit_plan
         from app.tutoring.mass_fraction import verified_plan as mass_plan
         from app.tutoring.short_math import verified_plan as short_plan
         source = request.problemText
-        exact = short_plan(source) or fraction_plan(source) or digit_plan(source) or mass_plan(source)
+        exact = curriculum_plan(source) or short_plan(source) or fraction_plan(source) or digit_plan(source) or mass_plan(source)
         if exact is not None and not request.workText:
             plan = Plan.model_validate(exact)
         else:

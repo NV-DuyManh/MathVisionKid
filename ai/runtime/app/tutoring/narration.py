@@ -200,6 +200,19 @@ def prepare_narration(request):
     global _background_pause_until
     session = owned(request)
     key = request_key(request)
+    source = shared_teaching_source(request, session)
+    if source is not None:
+        with _cache_lock:
+            cached = _cache.get(key)
+            ready_in_memory = cached is not None and cached[0] > time.monotonic()
+        if not ready_in_memory:
+            from app.tutoring import catalog
+            saved = catalog.load_shared_audio(request, source)
+            if saved is not None:
+                with _cache_lock:
+                    owned(request)
+                    _store_audio(key, session, saved)
+                return narration_status(request)
     with _cache_lock:
         now=time.monotonic()
         for old,job in list(_public_jobs.items()):
@@ -374,6 +387,16 @@ def prepare_private(request: NarrationRequest, session) -> bytes:
         background=True,projected_teaching=True)
 
 
+def shared_teaching_source(request, session, *, projected_teaching=False):
+    if (isinstance(session, lesson.Session) and isinstance(session.plan, lesson.Plan)
+        and session.plan._shared_teaching and (
+            projected_teaching or all(part in session.shared_narration_texts for part in request.paragraphs)
+        )
+    ):
+        return session.problem_text
+    return None
+
+
 def _narrate(request: NarrationRequest, session, check, background=False, deadline=None,job=None,*,projected_teaching=False) -> bytes:
     global _background_pause_until
     started = time.monotonic()
@@ -386,11 +409,7 @@ def _narrate(request: NarrationRequest, session, check, background=False, deadli
             return cached[1]
     # The session/issued-text check above remains mandatory even for a durable hit.
     from app.tutoring import catalog, curriculum_audio
-    shared_source = None
-    if isinstance(session, lesson.Session) and isinstance(session.plan, lesson.Plan) and session.plan._shared_teaching and (
-        projected_teaching or all(part in session.shared_narration_texts for part in request.paragraphs)
-    ):
-        shared_source = session.problem_text
+    shared_source = shared_teaching_source(request, session, projected_teaching=projected_teaching)
     saved=curriculum_audio.load_audio(request)
     if saved is None:
         saved=catalog.load_audio(request,shared_source=shared_source)
