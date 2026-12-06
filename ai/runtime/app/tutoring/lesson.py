@@ -317,6 +317,7 @@ def written_calculation_sides(row: str) -> list[str] | None:
         row = re.sub(r'^[^\d=＝+\-−×*÷/()]*[^\W\d_][^\d=＝+\-−×*÷/()]*[:：]\s*', '', row).strip()
     # Remove a trailing unit label, preserving numeric fraction parentheses.
     row = re.sub(r"\s*\([^()]*[^\W\d_][^()]*\)\s*\.?$", "", row).strip()
+    row = re.sub(r"(?<=[\d)])\s*(?:km|hm|dam|m|dm|cm|mm)\s*/\s*(?:giờ|phút|giây|h|min|s)\s*\.?$", "", row, flags=re.I)
     row = re.sub(r"(?<=[\d)])\s*(?:học sinh|cây|quyển sách|viên bi|viên kẹo|bông hoa|quả bóng|"
                  r"bút|hộp|quả|đồng|km|hm|dam|m|dm|cm|mm|kg|hg|dag|g|mg|ha|l|dl|cl|ml|tấn|tạ|yến|giờ|phút|giây)"
                  r"(?:[²³23])?\s*\.?$", "", row, flags=re.I)
