@@ -286,11 +286,30 @@
 .mvk-d1 { animation-delay: 0.1s; }
 .mvk-d2 { animation-delay: 0.2s; }
 .mvk-d3 { animation-delay: 0.3s; }
-.mvk-d4 { animation-delay: 0.45s; }
 
 @keyframes mvkRise {
   from { opacity: 0; transform: translateY(30px); }
   to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-scroll-reveal-ready] [data-scroll-reveal]:not([data-scroll-revealed]) {
+    opacity: 0;
+  }
+
+  [data-scroll-reveal-ready] [data-scroll-revealed] {
+    animation: mvkScrollReveal 420ms ease-out var(--mvk-reveal-delay, 0ms) backwards;
+  }
+
+  [data-scroll-reveal-ready] [data-scroll-reveal]:focus-within {
+    opacity: 1 !important;
+    translate: none !important;
+  }
+
+  @keyframes mvkScrollReveal {
+    from { opacity: 0; translate: 0 14px; }
+    to { opacity: 1; translate: none; }
+  }
 }
 
 .mvk-flash {
@@ -393,6 +412,16 @@
 .mvk-mq-track span:nth-child(4n+2) { color: #7DD3FC; }
 .mvk-mq-track span:nth-child(4n+3) { color: #5EEAD4; }
 .mvk-mq-track span:nth-child(4n) { color: #FCD34D; }
+
+@media (width < 900px) {
+  .mvk-mq {
+    padding-block: 14px;
+  }
+
+  .mvk-mq-track {
+    font-size: 26px;
+  }
+}
 
 @keyframes mvkMq {
   to { transform: translateX(-50%); }
