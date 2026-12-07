@@ -16,7 +16,7 @@ jobs:
   governance:
     name: Governance and review plan
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 12 || 5 }}
     outputs:
       web: ${{ steps.plan.outputs.web }}
       student: ${{ steps.plan.outputs.student }}
@@ -38,6 +38,23 @@ jobs:
       - run: npm run check:governance
       - id: plan
         run: node scripts/governance.mjs plan
+      - name: Verify Dependabot npm lockfile
+        if: >-
+          github.event.pull_request.user.login == 'dependabot[bot]' &&
+          github.event.pull_request.head.repo.id == github.event.repository.id &&
+          (steps.plan.outputs.web == 'true' || steps.plan.outputs.student == 'true' || steps.plan.outputs.launcher == 'true')
+        env:
+          npm_config_fetch_retries: '1'
+        run: npm ci --ignore-scripts --no-audit --dry-run=${{ steps.plan.outputs.student != 'true' }}
+      - name: Verify Dependabot Expo SDK compatibility
+        if: >-
+          github.event.pull_request.user.login == 'dependabot[bot]' &&
+          github.event.pull_request.head.repo.id == github.event.repository.id &&
+          steps.plan.outputs.student == 'true'
+        working-directory: apps/student-mobile
+        env:
+          EXPO_OFFLINE: '1'
+        run: npm exec --no -- expo install --check
 
   web:
     name: Web checks
@@ -101,6 +118,9 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Verify installed Student dependencies match the Expo SDK
+        if: >-
+          github.event.pull_request.user.login != 'dependabot[bot]' ||
+          github.event.pull_request.head.repo.id != github.event.repository.id
         working-directory: apps/student-mobile
         env:
           # Check the locked SDK's bundled compatibility table, not mutable online recommendations.

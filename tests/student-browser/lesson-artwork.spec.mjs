@@ -26,18 +26,19 @@ for (const { grade, chapters, lessons, lesson, query, foreign } of fixtures) {
     const lessonButtons = page.getByRole('button', { name: /^Mở bài: / });
     await expect(chapterButtons).toHaveCount(chapters);
     await expect(page.getByRole('button', { name: /^Chọn Lớp / })).toHaveCount(0);
-    const imageSources = async images => {
-      const count = await images.count();
-      await expect.poll(() => images.evaluateAll(items => items.filter(img => img.complete && img.naturalWidth > 0).length))
-        .toBe(count);
-      return images.evaluateAll(items => items.map(img => img.currentSrc));
+    const imageSources = async cards => {
+      await expect.poll(() => cards.evaluateAll(items => items.length > 0 && items.every(card => {
+        const image = card.querySelector('img');
+        return image?.complete && image.naturalWidth > 0;
+      }))).toBe(true);
+      return cards.locator('img').evaluateAll(items => items.map(img => img.currentSrc));
     };
-    const sources = await imageSources(chapterButtons.locator('img'));
+    const sources = await imageSources(chapterButtons);
     for (const chapter of await chapterButtons.all()) {
       await chapter.click();
       await expect(page.getByRole('button', { name: /^Chương \d+: /, expanded: true })).toHaveCount(1);
       await expect(lessonButtons.first()).toBeVisible();
-      sources.push(...await imageSources(lessonButtons.locator('img')));
+      sources.push(...await imageSources(lessonButtons));
     }
     expect(sources).toHaveLength(chapters + lessons);
     expect(new Set(sources).size).toBe(chapters + lessons);
