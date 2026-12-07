@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box, Button, Container, Typography } from '@mui/material';
 import PhotoCameraRoundedIcon from '@mui/icons-material/PhotoCameraRounded';
 import DocumentScannerRoundedIcon from '@mui/icons-material/DocumentScannerRounded';
@@ -48,6 +48,7 @@ export const LandingPage: React.FC = () => {
   const [starsCount, setStarsCount] = useState<number>(0);
   const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
 
+  const landingRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const runIdRef = useRef<number>(0);
 
@@ -86,6 +87,27 @@ export const LandingPage: React.FC = () => {
 
   const hint1 = `Cột đơn vị: ${a0} + ${b0} = ${u}. Con số này có mấy chữ số? Phần “nhớ” cần được ghi ở đâu?`;
   const hint2 = `Sang cột chục, bé đã cộng thêm số nhớ chưa? Thử tính lại ${a1} + ${b1} xem sao.`;
+
+  useLayoutEffect(() => {
+    const landing = landingRef.current;
+    if (!landing || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.setAttribute('data-scroll-revealed', '');
+        observer.unobserve(entry.target);
+      }
+    }, { rootMargin: '0px 0px -5% 0px' });
+
+    landing.querySelectorAll('[data-scroll-reveal]').forEach((element) => observer.observe(element));
+    landing.setAttribute('data-scroll-reveal-ready', '');
+
+    return () => {
+      observer.disconnect();
+      landing.removeAttribute('data-scroll-reveal-ready');
+    };
+  }, []);
 
   useEffect(() => {
     const id = ++runIdRef.current;
@@ -174,7 +196,7 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <Box component="div" className="mvk-landing">
+    <Box component="div" ref={landingRef} className="mvk-landing">
       {/* ========================================================================= */}
       {/* 1. HERO + INTERACTIVE 4-STEP STAGE                                        */}
       {/* ========================================================================= */}
@@ -334,7 +356,8 @@ export const LandingPage: React.FC = () => {
           <Box
             id="bai-mau"
             ref={stageRef}
-            className="mvk-rise mvk-d4 mvk-feature-width"
+            className="mvk-feature-width"
+            data-scroll-reveal
             sx={{
               position: 'relative',
               display: 'grid',
@@ -832,7 +855,7 @@ export const LandingPage: React.FC = () => {
       {/* ========================================================================= */}
       {/* MARQUEE TICKER                                                            */}
       {/* ========================================================================= */}
-      <div className="mvk-mq" aria-hidden="true">
+      <div className="mvk-mq" aria-hidden="true" data-scroll-reveal>
         <div className="mvk-mq-track">
           {[0, 1].map((dup) =>
             MARQUEE_ITEMS.map((expr, idx) => (
@@ -859,6 +882,7 @@ export const LandingPage: React.FC = () => {
       >
         <Container maxWidth={false} disableGutters className="mvk-page-width">
           <Box
+            data-scroll-reveal
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' },
@@ -998,6 +1022,7 @@ export const LandingPage: React.FC = () => {
             ].map((stepCard, index) => (
               <Box
                 key={stepCard.title}
+                data-scroll-reveal
                 sx={{
                   display: 'grid',
                   gridTemplateColumns: 'auto minmax(0, 1fr) auto',
@@ -1081,10 +1106,10 @@ export const LandingPage: React.FC = () => {
             sx={{
               mt: '26px',
               borderRadius: '28px',
-              p: { xs: '24px 20px', md: '30px 40px' },
+              p: { xs: '18px 12px', md: '30px 40px' },
               display: 'flex',
               flexDirection: 'column',
-              gap: '20px',
+              gap: { xs: '14px', md: '20px' },
               alignItems: 'center',
               textAlign: 'center',
               background: 'linear-gradient(135deg, #FFFFFF 0%, #EEF4FF 55%, #ECFEFF 100%)',
@@ -1095,6 +1120,7 @@ export const LandingPage: React.FC = () => {
           >
             <Typography
               component="b"
+              data-scroll-reveal
               sx={{
                 fontSize: '13.5px',
                 letterSpacing: '0.08em',
@@ -1110,38 +1136,55 @@ export const LandingPage: React.FC = () => {
             <Box
               sx={{
                 width: '100%',
+                maxWidth: { xs: '250px', md: 'none' },
                 display: 'flex',
-                flexWrap: 'wrap',
+                flexDirection: { xs: 'column', md: 'row' },
+                flexWrap: { xs: 'nowrap', md: 'wrap' },
                 justifyContent: 'center',
-                alignItems: 'center',
-                gap: { xs: '10px 12px', md: '14px 20px' },
+                alignItems: { xs: 'stretch', md: 'center' },
+                gap: { xs: '5px', md: '14px 20px' },
               }}
             >
               {[
                 { label: 'Hiểu đề', num: '1', bg: '#2563EB' },
                 { label: 'Chọn cách làm', num: '2', bg: '#4F46E5' },
-                { label: 'Tự tính', num: '3', bg: '#0EA5A4' },
-                { label: 'Kiểm tra lại', num: '4', bg: '#12A36B' },
+                { label: 'Tự tính', num: '3', bg: { xs: '#B45309', md: '#0EA5A4' } },
+                { label: 'Kiểm tra lại', num: '4', bg: { xs: '#047857', md: '#12A36B' } },
               ].map((pill, i) => (
                 <React.Fragment key={pill.label}>
                   {i > 0 && (
-                    <Box component="i" aria-hidden="true" sx={{ fontStyle: 'normal', color: '#2563EB', fontWeight: 900, fontSize: '20px' }}>
+                    <Box
+                      component="span"
+                      aria-hidden="true"
+                      data-scroll-reveal
+                      sx={{
+                        '--mvk-reveal-delay': `${i * 65}ms`,
+                        alignSelf: 'center',
+                        transform: { xs: 'rotate(90deg)', md: 'none' },
+                        color: '#2563EB',
+                        fontWeight: 900,
+                        fontSize: { xs: '17px', md: '20px' },
+                        lineHeight: { xs: 1, md: 'inherit' },
+                      }}
+                    >
                       →
                     </Box>
                   )}
                   <Box
                     component="span"
+                    data-scroll-reveal
                     sx={{
+                      '--mvk-reveal-delay': `${i * 65}ms`,
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '10px',
                       bgcolor: '#FFFFFF',
                       border: '1px solid #DCE5F7',
                       borderRadius: '999px',
-                      pl: '10px',
-                      pr: '20px',
-                      py: '8px',
-                      fontSize: '16.5px',
+                      pl: { xs: '12px', md: '10px' },
+                      pr: { xs: '12px', md: '20px' },
+                      py: { xs: '6px', md: '8px' },
+                      fontSize: { xs: '15.5px', md: '16.5px' },
                       fontWeight: 800,
                       color: '#0F1B3D',
                       boxShadow: '0 8px 20px rgba(15,27,61,0.06)',
@@ -1153,6 +1196,7 @@ export const LandingPage: React.FC = () => {
                       sx={{
                         width: 28,
                         height: 28,
+                        flexShrink: 0,
                         borderRadius: '50%',
                         bgcolor: pill.bg,
                         color: '#FFFFFF',
@@ -1185,7 +1229,7 @@ export const LandingPage: React.FC = () => {
           background: 'linear-gradient(180deg, #F6F8FD, #EBF0FD 50%, #F6F8FD)',
         }}
       >
-        <Container maxWidth={false} disableGutters className="mvk-page-width">
+        <Container maxWidth={false} disableGutters className="mvk-page-width" data-scroll-reveal>
           <Box
             sx={{
               display: 'grid',
@@ -1570,6 +1614,7 @@ export const LandingPage: React.FC = () => {
       >
         <Container maxWidth={false} disableGutters className="mvk-page-width">
           <Box
+            data-scroll-reveal
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' },
@@ -1703,6 +1748,7 @@ export const LandingPage: React.FC = () => {
             ].map((card) => (
               <Box
                 key={card.title}
+                data-scroll-reveal
                 sx={{
                   display: 'grid',
                   gridTemplateColumns: 'auto minmax(0, 1fr)',
@@ -1786,6 +1832,7 @@ export const LandingPage: React.FC = () => {
       >
         <Box
           id="bat-dau"
+          data-scroll-reveal
           className="mvk-page-width"
           sx={{
             borderRadius: { xs: '34px', md: '48px' },
@@ -1959,7 +2006,7 @@ export const LandingPage: React.FC = () => {
       >
         <div className="mvk-footer-aur" aria-hidden="true" />
         <div className="mvk-footer-grid" aria-hidden="true" />
-        <Container maxWidth={false} disableGutters className="mvk-page-width" sx={{ position: 'relative', zIndex: 2 }}>
+        <Container maxWidth={false} disableGutters className="mvk-page-width" data-scroll-reveal sx={{ position: 'relative', zIndex: 2 }}>
           <Box
             sx={{
               display: 'grid',
