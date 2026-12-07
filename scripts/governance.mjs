@@ -67,12 +67,6 @@ export function checkGate(results, plan) {
   if (results.governance !== 'success') throw new Error('Governance failed or was cancelled');
   for (const name of checkNames) {
     if (![true, false, 'true', 'false'].includes(plan?.[name])) throw new Error(`Missing or invalid ${name} check plan`);
-  }
-  const npmRequired = ['web', 'student', 'launcher'].some(name => isRequired(plan[name]));
-  if (results['npm-preflight'] !== 'success' && !(results['npm-preflight'] === 'skipped' && !npmRequired)) {
-    throw new Error('npm lockfile and Expo preflight did not pass');
-  }
-  for (const name of checkNames) {
     const required = isRequired(plan[name]);
     if (results[name] !== 'success' && !(results[name] === 'skipped' && !required)) throw new Error(`${name} checks did not pass`);
   }

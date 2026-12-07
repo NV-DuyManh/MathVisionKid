@@ -68,7 +68,6 @@ test('only the newest successful Quality gate for the current up-to-date Dependa
     { runs: [run, { ...run, id: 52, status: 'in_progress' }] },
     { current: { ...pr, head: { ...pr.head, sha: 'moved' } } },
     { current: { ...pr, base: { ...pr.base, sha: 'moved' } } },
-    { eventRun: { ...run, actor: { login: 'someone' } } },
     { eventRun: { ...run, head_repository: { id: 99 } } },
     { pulls: [{ ...pr, user: { login: 'someone' } }] },
   ]) {
@@ -76,6 +75,13 @@ test('only the newest successful Quality gate for the current up-to-date Dependa
     await ignored.result;
     assert.deepEqual(ignored.writes, []);
   }
+});
+
+test('reconciles CI for a bot-authored PR when a maintainer updated its branch', async () => {
+  const maintainerRun = { ...run, actor: { login: 'maintainer' } };
+  const options = fixture({ eventRun: maintainerRun, runs: [maintainerRun] });
+  assert.match(await options.result, /ready for review/);
+  assert.match(options.writes[0].body.query, /markPullRequestReadyForReview/);
 });
 
 test('pending and failed CI put bot PRs in draft, including reproducible install failures', async () => {

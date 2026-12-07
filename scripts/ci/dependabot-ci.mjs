@@ -8,7 +8,6 @@ const qualityGate = 'Quality gate';
 function isBotRun(run, repository, branch) {
   return run.event === 'pull_request' &&
     run.path === '.github/workflows/ci.yml' &&
-    run.actor?.login === bot &&
     run.head_branch === branch &&
     run.head_repository?.id === repository.id;
 }

@@ -123,17 +123,10 @@ test('PR workflow cannot execute with privileged trigger or movable action tags'
 });
 test('gate never turns failure, cancellation or unexpectedly skipped checks into success', () => {
   const plan = {web:true,student:false,backend:false,ai:false,launcher:false};
-  const results = {governance:'success','npm-preflight':'success',web:'success',student:'skipped',backend:'skipped',ai:'skipped',launcher:'skipped'};
+  const results = {governance:'success',web:'success',student:'skipped',backend:'skipped',ai:'skipped',launcher:'skipped'};
   checkGate(results, plan);
   for (const status of ['failure','cancelled','skipped']) assert.throws(() => checkGate({...results, web:status},plan), /web/);
   assert.throws(() => checkGate({...results,governance:'failure'},plan), /Governance/);
-  for (const status of ['failure', 'cancelled', 'skipped', undefined]) {
-    assert.throws(() => checkGate({...results, 'npm-preflight':status, web:'skipped'},plan), /preflight/);
-  }
-  checkGate(
-    {...results, 'npm-preflight':'skipped', web:'skipped'},
-    planChecks(['docs/engineering/github-settings.md']),
-  );
   for (const malformed of [{}, {...plan, web: undefined}, {...plan, launcher: 'yes'}, null]) {
     assert.throws(() => checkGate(results, malformed), /plan/);
   }
@@ -152,7 +145,6 @@ test('Student browser shards fill the runner budget and every scheduled shard mu
     plan.student_shards = String(shardCount);
     const results = {
       governance: 'success',
-      'npm-preflight': 'success',
       student: 'success',
       ...Object.fromEntries(otherChecks.map(name => [name, plan[name] === 'true' ? 'success' : 'skipped'])),
     };

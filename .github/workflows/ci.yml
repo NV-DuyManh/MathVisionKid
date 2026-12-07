@@ -8,10 +8,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-
-env:
-  # npm retries registry transport/5xx errors. Lockfile and test failures still fail immediately.
-  npm_config_fetch_retries: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && '1' || '2' }}
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -20,7 +16,7 @@ jobs:
   governance:
     name: Governance and review plan
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 12 || 5 }}
     outputs:
       web: ${{ steps.plan.outputs.web }}
       student: ${{ steps.plan.outputs.student }}
@@ -42,34 +38,27 @@ jobs:
       - run: npm run check:governance
       - id: plan
         run: node scripts/governance.mjs plan
-
-  npm-preflight:
-    name: npm lockfile and Expo compatibility
-    needs: governance
-    if: needs.governance.outputs.web == 'true' || needs.governance.outputs.student == 'true' || needs.governance.outputs.launcher == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: Verify the npm lockfile
-        run: npm ci --ignore-scripts --no-audit --dry-run=${{ needs.governance.outputs.student != 'true' }}
-      - name: Verify installed Student dependencies match the Expo SDK
-        if: needs.governance.outputs.student == 'true'
+      - name: Verify Dependabot npm lockfile
+        if: >-
+          github.event.pull_request.user.login == 'dependabot[bot]' &&
+          github.event.pull_request.head.repo.id == github.event.repository.id &&
+          (steps.plan.outputs.web == 'true' || steps.plan.outputs.student == 'true' || steps.plan.outputs.launcher == 'true')
+        env:
+          npm_config_fetch_retries: '1'
+        run: npm ci --ignore-scripts --no-audit --dry-run=${{ steps.plan.outputs.student != 'true' }}
+      - name: Verify Dependabot Expo SDK compatibility
+        if: >-
+          github.event.pull_request.user.login == 'dependabot[bot]' &&
+          github.event.pull_request.head.repo.id == github.event.repository.id &&
+          steps.plan.outputs.student == 'true'
         working-directory: apps/student-mobile
         env:
-          # Check the locked SDK's bundled compatibility table, not mutable online recommendations.
           EXPO_OFFLINE: '1'
         run: npm exec --no -- expo install --check
 
   web:
     name: Web checks
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -115,8 +104,8 @@ jobs:
           if-no-files-found: ignore
 
   student:
-    name: Student types, contracts and Jest
-    needs: [governance, npm-preflight]
+    name: Student SDK, types, contracts and Jest
+    needs: governance
     if: needs.governance.outputs.student == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -128,6 +117,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Verify installed Student dependencies match the Expo SDK
+        if: >-
+          github.event.pull_request.user.login != 'dependabot[bot]' ||
+          github.event.pull_request.head.repo.id != github.event.repository.id
+        working-directory: apps/student-mobile
+        env:
+          # Check the locked SDK's bundled compatibility table, not mutable online recommendations.
+          EXPO_OFFLINE: '1'
+        run: npx expo install --check
       - run: npm run typecheck --workspace=student-mobile
       - run: node scripts/generate-example-narration.cjs --check
       - run: npm run test:contracts --workspace=student-mobile
@@ -135,7 +133,7 @@ jobs:
 
   student-browser-1:
     name: Student browser (1/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 1
     runs-on: ubuntu-latest
     env:
@@ -169,7 +167,7 @@ jobs:
 
   student-browser-2:
     name: Student browser (2/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 2
     runs-on: ubuntu-latest
     env:
@@ -178,7 +176,7 @@ jobs:
 
   student-browser-3:
     name: Student browser (3/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 3
     runs-on: ubuntu-latest
     env:
@@ -187,7 +185,7 @@ jobs:
 
   student-browser-4:
     name: Student browser (4/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 4
     runs-on: ubuntu-latest
     env:
@@ -196,7 +194,7 @@ jobs:
 
   student-browser-5:
     name: Student browser (5/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 5
     runs-on: ubuntu-latest
     env:
@@ -205,7 +203,7 @@ jobs:
 
   student-browser-6:
     name: Student browser (6/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 6
     runs-on: ubuntu-latest
     env:
@@ -214,7 +212,7 @@ jobs:
 
   student-browser-7:
     name: Student browser (7/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 7
     runs-on: ubuntu-latest
     env:
@@ -223,7 +221,7 @@ jobs:
 
   student-browser-8:
     name: Student browser (8/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 8
     runs-on: ubuntu-latest
     env:
@@ -232,7 +230,7 @@ jobs:
 
   student-browser-9:
     name: Student browser (9/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 9
     runs-on: ubuntu-latest
     env:
@@ -241,7 +239,7 @@ jobs:
 
   student-browser-10:
     name: Student browser (10/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 10
     runs-on: ubuntu-latest
     env:
@@ -250,7 +248,7 @@ jobs:
 
   student-browser-11:
     name: Student browser (11/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 11
     runs-on: ubuntu-latest
     env:
@@ -259,7 +257,7 @@ jobs:
 
   student-browser-12:
     name: Student browser (12/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 12
     runs-on: ubuntu-latest
     env:
@@ -268,7 +266,7 @@ jobs:
 
   student-browser-13:
     name: Student browser (13/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 13
     runs-on: ubuntu-latest
     env:
@@ -277,7 +275,7 @@ jobs:
 
   student-browser-14:
     name: Student browser (14/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 14
     runs-on: ubuntu-latest
     env:
@@ -286,7 +284,7 @@ jobs:
 
   student-browser-15:
     name: Student browser (15/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 15
     runs-on: ubuntu-latest
     env:
@@ -295,7 +293,7 @@ jobs:
 
   student-browser-16:
     name: Student browser (16/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 16
     runs-on: ubuntu-latest
     env:
@@ -304,7 +302,7 @@ jobs:
 
   student-browser-17:
     name: Student browser (17/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 17
     runs-on: ubuntu-latest
     env:
@@ -313,7 +311,7 @@ jobs:
 
   student-browser-18:
     name: Student browser (18/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 18
     runs-on: ubuntu-latest
     env:
@@ -322,7 +320,7 @@ jobs:
 
   student-browser-19:
     name: Student browser (19/${{ needs.governance.outputs.student_shards }})
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.student_shards >= 19
     runs-on: ubuntu-latest
     env:
@@ -424,7 +422,7 @@ jobs:
 
   launcher:
     name: Windows launcher contracts
-    needs: [governance, npm-preflight]
+    needs: governance
     if: needs.governance.outputs.launcher == 'true'
     runs-on: windows-latest
     timeout-minutes: 8
@@ -464,7 +462,6 @@ jobs:
     if: ${{ always() }}
     needs:
       - governance
-      - npm-preflight
       - web
       - student
       - student-browser-1
