@@ -90,7 +90,7 @@ def _verified_plan(problem):
             [str(answer) for answer in (result, result - 1, result + 1, result + 2) if answer >= 0])
 
     sorting = re.fullmatch(r'(?:viet|sap xep) cac so (?:thap phan )?(' + _NUMBER +
-        r'(?:\s*;\s*' + _NUMBER + r'){1,9}) theo thu tu (tu lon den be|tu be den lon|tang dan|giam dan)[.]?', text)
+        r'(?:\s*;\s*' + _NUMBER + r'){1,9}) theo thu tu (tu lon den be|tu be den lon|tang dan|giam dan)(?: la)?[:.]?', text)
     if sorting:
         values = [_number(part) for part in sorting[1].split(';')]
         correct = sorted(values, reverse=sorting[2] in {'tu lon den be', 'giam dan'})

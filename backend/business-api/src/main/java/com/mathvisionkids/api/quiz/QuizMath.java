@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 /** Versioned validators form the supported taxonomy. Unrecognised prose fails closed. */
 public final class QuizMath {
-    public static final String VERSION = "confirmed-problem-v11";
+    public static final String VERSION = "confirmed-problem-v14";
     public static final String REMAINDER = "FRACTION_FIND_TOTAL_FROM_REMAINDER";
     public static final String DIGIT_APPEND = "DIGIT_APPEND_FIND_ORIGINAL_NUMBER";
     public static final String DIGIT_APPEND_SKILL = "RECOVER_ORIGINAL_NUMBER_FROM_DIGIT_APPEND";
