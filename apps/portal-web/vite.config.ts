@@ -98,7 +98,8 @@ export default defineConfig(({ command, mode }) => {
       strictPort: true,
       host: true,
       proxy: {
-        '/api/v1': { target: api.origin, changeOrigin: true,
+        // Preserve the browser origin for Spring's same-origin check on local preview ports.
+        '/api/v1': { target: api.origin, changeOrigin: false,
           rewrite: path => path.replace(/^\/api\/v1/, api.pathname.replace(/\/$/, '')) },
         '/actuator/health': { target: api.origin, changeOrigin: true },
       },
