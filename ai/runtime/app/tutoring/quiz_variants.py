@@ -13,6 +13,7 @@ from pydantic import Field
 
 from app.tutoring import catalog, lesson, plan_preparation
 from app.tutoring.choice_source import numeric_notation, split_choices
+from app.tutoring.fraction_remainder import alternate_tank_context
 from app.tutoring.service import TutorModel, TutorUnavailable, _generate
 
 _active_variants = 0
@@ -36,8 +37,8 @@ def exact_plan(text):
 
 def proof(plan):
     answers, units, operations, rows = [], [], [], []
-    if plan.finalAnswerStep is None and len(plan.steps) > 1 and not plan.steps[-1].choices:
-        raise ValueError('A single requested result is required to generate a quiz')
+    if not plan.finalAnswerSteps and plan.finalAnswerStep is None and len(plan.steps) > 1 and not plan.steps[-1].choices:
+        raise ValueError('A single requested result or a checked group of results is required')
     final = plan.finalAnswerStep if plan.finalAnswerStep is not None else len(plan.steps) - 1
     for index, step in enumerate(plan.steps):
         if step.kind != 'MATH':
@@ -76,8 +77,13 @@ def proof(plan):
             rows.append(f'{step.title}: {step.correctChoice}. {step.explanation}')
         answers.append(str(value))
         units.append(unit)
-    answer = Fraction(answers[final])
-    return answer, units[final], operations, rows, all(Fraction(item).denominator == 1 for item in answers)
+    selected = plan.finalAnswerSteps or (final,)
+    requested = tuple(Fraction(answers[index]) for index in selected)
+    requested_units = {units[index] for index in selected}
+    if len(requested_units) != 1:
+        raise ValueError('A Quiz with several results requires one common unit')
+    answer = requested[0] if len(requested) == 1 else requested
+    return answer, units[selected[0]], operations, rows, all(Fraction(item).denominator == 1 for item in answers)
 
 
 def checked_exact(text):
@@ -99,6 +105,10 @@ def candidates(stem, rng):
         values = [Fraction(original.numerator + offset, original.denominator) if '/' in token[0] else original + offset for offset in offsets]
         if '/' in token[0]:
             values += [Fraction(original.numerator, original.denominator + offset) for offset in [1, 2, 10]]
+        elif token[0].isdecimal():
+            trailing_zeroes = len(token[0]) - len(token[0].rstrip('0'))
+            if trailing_zeroes:
+                values.extend(original + offset * 10 ** trailing_zeroes for offset in offsets)
         for value in values:
             if value <= 0 or value == original:
                 continue
@@ -109,10 +119,45 @@ def candidates(stem, rng):
             yield stem[:token.start()] + replacement + stem[token.end():]
 
 
-def response(request, question, plan, rng, *, review=False):
+def question_stem(text):
+    multiple = split_choices(text, allow_statement=True)
+    stem = numeric_notation(multiple[0] if multiple else text).strip()
+    return re.sub(r'^(?:Giải Toán lớp [1-5]\s+trang\s+\d+\s+)?(?:Câu|Bài)\s+\d+\s*[.):]?\s*', '', stem, flags=re.I)
+
+
+def checked_answer(plan):
+    answer, unit, shape, _, _ = proof(plan)
+    if shape == [['CHOICE_TEXT']]:
+        choice = re.sub(r'^[A-D][.)]\s*', '', plan.steps[0].correctChoice, flags=re.I)
+        answer = re.sub(r'\s+', '', numeric_notation(choice)).casefold()
+    return answer, unit
+
+
+def result_choices(values, unit, excluded, rng):
+    positions = [index for index in range(1, 5) if str(index) not in excluded]
+    if not positions:
+        raise ValueError('No available answer position')
+    correct = rng.choice(positions)
+    wrong = []
+    for index in range(3):
+        group = list(values)
+        cycle, position = divmod(index, len(values))
+        group[position] += 1 + cycle
+        wrong.append(tuple(group))
+    rng.shuffle(wrong)
+    wrong.insert(correct - 1, values)
+    return correct, ['; '.join(f'{value} {unit}'.strip() for value in group) for group in wrong]
+
+
+def response(request, question, plan, rng):
     answer, unit, shape, rows, _ = proof(plan)
     text_choice = shape == [['CHOICE_TEXT']]
-    if text_choice:
+    if isinstance(answer, tuple):
+        answer, choices = result_choices(answer, unit, request.excludedAnswers, rng)
+        question += '\nChọn bộ đáp số theo thứ tự các kết quả đề hỏi.'
+        question += ''.join(f'\n{label}. {choice}' for label, choice in zip('ABCD', choices))
+        text_choice = True
+    elif text_choice:
         step = plan.steps[0]
         # Publish the exact alternatives the solver checked. The private answer
         # is their one-based position, while the learner sees the full text.
@@ -131,7 +176,7 @@ def response(request, question, plan, rng, *, review=False):
     fingerprint = request.sourceFingerprint or hashlib.sha256(re.sub(r'[ \t\r\n\f\v]+', ' ', request.problemText.strip()).encode()).hexdigest()
     return dict(sourceFingerprint=fingerprint, questionText=question, answer=str(answer), unit=unit,
                 solution='\n'.join(rows), topic=plan.topic,
-                review=review, verification='TUTOR_VERIFIED', answerFormat='CHOICE' if text_choice else 'NUMBER')
+                review=False, verification='TUTOR_VERIFIED', answerFormat='CHOICE' if text_choice else 'NUMBER')
 
 
 async def generate(request: VariantRequest):
@@ -141,13 +186,12 @@ async def generate(request: VariantRequest):
     lesson.safe_public(request.problemText)
     source_request = lesson.LessonRequest(owner=request.owner, problemText=request.problemText, problemConfirmed=True)
     multiple = split_choices(request.problemText, allow_statement=True)
-    stem = numeric_notation(multiple[0] if multiple else request.problemText)
-    stem = re.sub(r'^(?:Câu|Bài)\s+\d+\s*[.):]?\s*', '', stem, flags=re.I)
+    stem = question_stem(request.problemText)
     source = checked_exact(request.problemText)
     if source is not None and multiple:
         calculation = checked_exact(stem)
         if calculation is not None:
-            if proof(calculation)[:2] != proof(source)[:2]:
+            if checked_answer(calculation) != checked_answer(source):
                 raise ValueError('The original answer options contradict the source')
             source = calculation
     if source is None and not multiple:
@@ -167,9 +211,12 @@ async def generate(request: VariantRequest):
     source = deepcopy(source)
     lesson.validate_plan(source, source_request, lesson.formula_constants(request.problemText))
     original, original_unit, shape, _, integral = proof(source)
-    excluded = {Fraction(value) for value in request.excludedAnswers} | {original}
+    original_choice = checked_answer(source) if shape == [['CHOICE_TEXT']] else None
+    grouped = isinstance(original, tuple)
+    excluded = set() if grouped else {Fraction(value) for value in request.excludedAnswers}
+    excluded.add(original)
     rng = random.SystemRandom()
-    for question in candidates(stem, rng):
+    for question in candidates(alternate_tank_context(stem, rng), rng):
         try:
             plan = checked_exact(question)
             if plan is None and multiple:
@@ -178,7 +225,13 @@ async def generate(request: VariantRequest):
             if plan is None:
                 continue
             answer, unit, operations, _, all_integers = proof(plan)
-            if answer in excluded or answer <= 0 or unit != original_unit or operations != shape:
+            if grouped and plan.finalAnswerSteps != source.finalAnswerSteps:
+                continue
+            values = answer if isinstance(answer, tuple) else (answer,)
+            if (isinstance(answer, tuple) != grouped or answer in excluded or min(values) <= 0
+                    or unit != original_unit or operations != shape):
+                continue
+            if original_choice is not None and checked_answer(plan) == original_choice:
                 continue
             if integral and not all_integers:
                 continue
@@ -186,13 +239,9 @@ async def generate(request: VariantRequest):
         except (ValueError, ArithmeticError, SyntaxError, TypeError):
             continue
 
-    if shape in ([['CHOICE']], [['CHOICE_TEXT']]):
-        return response(request, request.problemText, source, rng, review=True)
-
-    # Bound speculative provider work per runtime. A checked review remains
-    # immediately available when other learners are already creating variants.
+    # Bound speculative provider work per runtime and let the caller retry.
     if _active_variants >= 2:
-        return response(request, request.problemText, source, rng, review=True)
+        raise TutorUnavailable('busy')
     _active_variants += 1
 
     # Other wording can use the same independent plan review as a lesson.
@@ -207,17 +256,23 @@ async def generate(request: VariantRequest):
                 max_output_tokens=1200, timeout_seconds=8,
                 response_schema={'type': 'object', 'properties': {'problemText': {'type': 'string'}}, 'required': ['problemText']})
             question = proposal.get('problemText', '')
+            if catalog.normalized_source(question_stem(question)).rstrip('.?:').casefold() == catalog.normalized_source(stem).rstrip('.?:').casefold():
+                raise ValueError('Variant repeats the confirmed problem')
             variant_request = lesson.LessonRequest(owner=request.owner, problemText=question, problemConfirmed=True)
             plan = await lesson.checked_plan(variant_request)
             answer, unit, operations, _, all_integers = proof(plan)
-            if question == stem or answer in excluded or answer <= 0 or unit != original_unit or operations != shape:
+            if grouped and plan.finalAnswerSteps != source.finalAnswerSteps:
+                raise ValueError('Variant changes the requested results')
+            values = answer if isinstance(answer, tuple) else (answer,)
+            if (isinstance(answer, tuple) != grouped or answer in excluded or min(values) <= 0
+                    or unit != original_unit or operations != shape):
                 raise ValueError('Variant does not preserve the checked task')
+            if original_choice is not None and checked_answer(plan) == original_choice:
+                raise ValueError('Variant repeats the checked answer')
             if integral and not all_integers:
                 raise ValueError('Variant changed integer arithmetic')
             return response(request, question, plan, rng)
-    except (TutorUnavailable, TimeoutError, ValueError, ArithmeticError, SyntaxError, TypeError):
-        # A provider outage does not replace a checked lesson with unrelated
-        # arithmetic. Offer an explicitly labelled review of that same source.
-        return response(request, request.problemText, source, rng, review=True)
+    except TimeoutError as error:
+        raise TutorUnavailable('timeout') from error
     finally:
         _active_variants -= 1

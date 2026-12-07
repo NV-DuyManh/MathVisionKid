@@ -73,6 +73,50 @@ class QuizIntegrationTest {
         }
     }
 
+    @Test void completedGardenLessonCanReplaceAnUnsupportedPreparationWithAGroupOfCheckedAnswers() throws Exception {
+        var http = (org.springframework.web.client.RestTemplate) org.springframework.test.util.ReflectionTestUtils.getField(generator, "http");
+        var factory = http.getRequestFactory();
+        var remote = org.springframework.test.web.client.MockRestServiceServer.bindTo(http).build();
+        String source = "Một mảnh vườn 120 m² dành 5/12 trồng dưa chuột, 3/10 trồng cà rốt, còn lại trồng bông cải xanh. Tính diện tích từng loại.";
+        UUID student = students.findByEmail(owner).orElseThrow().getId();
+        var stale = new QuizPreparation();
+        stale.studentId = student;
+        stale.workflowKey = UUID.randomUUID();
+        stale.revision = 1;
+        stale.fingerprint = QuizSources.fingerprint(source);
+        stale.confirmedProblemText = source;
+        stale.problemConfirmed = true;
+        stale.generatorVersion = "confirmed-problem-v12";
+        stale.status = "UNSUPPORTED";
+        stale.errorCode = "QUIZ_UNSUPPORTED";
+        prepared.saveAndFlush(stale);
+        var response = Map.of("sourceFingerprint", stale.fingerprint, "verification", "TUTOR_VERIFIED", "review", false,
+                "topic", "Diện tích theo phân số", "answerFormat", "CHOICE", "unit", "m²", "answer", "2",
+                "questionText", "Một mảnh vườn 240 m². Tính diện tích từng loại.\nA. 101 m²; 72 m²; 68 m²\nB. 100 m²; 72 m²; 68 m²\nC. 100 m²; 73 m²; 68 m²\nD. 100 m²; 72 m²; 69 m²",
+                "solution", "240 × 5/12 = 100 m²; 240 × 3/10 = 72 m²; 240 − 100 − 72 = 68 m².");
+        org.springframework.test.util.ReflectionTestUtils.setField(generator, "adaptiveEnabled", true);
+        try {
+            remote.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo("http://localhost:8000/internal/v1/tutor/quiz/variant"))
+                    .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(json.writeValueAsString(response), MediaType.APPLICATION_JSON));
+            sources.record(owner, "LESSON", "garden-quiz", source, false);
+            sources.complete(owner, "garden-quiz", false);
+            var request = new FromLearning("LESSON", "garden-quiz");
+            var invitation = service.fromLearning(owner, request);
+            var quiz = invitation.quiz();
+            assertTrue(invitation.offered());
+            assertEquals("CHOICE", quiz.answerFormat());
+            assertNull(quiz.correctAnswer());
+            assertEquals(quiz.quizId(), service.fromLearning(owner, request).quiz().quizId());
+            assertTrue(service.start(owner, quiz.quizId()).questionText().contains("100 m²; 72 m²; 68 m²"));
+            assertTrue(service.submit(owner, quiz.quizId(), new Submission(UUID.randomUUID(), "2")).attempt().correct());
+            remote.verify();
+        } finally {
+            remote.reset();
+            http.setRequestFactory(factory);
+            org.springframework.test.util.ReflectionTestUtils.setField(generator, "adaptiveEnabled", false);
+        }
+    }
+
     @Test void tutorVerifiedVariantIsPreparedPrivatelyThenPublishedOnlyForItsCompletedSource() throws Exception {
         var http=(org.springframework.web.client.RestTemplate)org.springframework.test.util.ReflectionTestUtils.getField(generator,"http");
         var originalFactory=http.getRequestFactory();
@@ -106,10 +150,13 @@ class QuizIntegrationTest {
             review.put("solution","15 + 2 / 10 = 76/5 dm");
             remote.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo("http://localhost:8000/internal/v1/tutor/quiz/variant"))
                     .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(json.writeValueAsString(review),MediaType.APPLICATION_JSON));
-            var replay=service.replay(owner,quiz.quizId(),"CHALLENGE");
-            assertEquals(QuizGenerator.REVIEW,replay.topicCode());
-            assertEquals("PRACTICE",replay.replayMode(),"Revisiting an unchanged source is practice, not a fresh challenge");
-            assertEquals(0,service.submit(owner,quiz.quizId(),new Submission(UUID.randomUUID(),"15.2")).attempt().stars());
+            assertEquals("QUIZ_VARIANTS_EXHAUSTED", assertThrows(ApiException.class,
+                    () -> service.replay(owner, quiz.quizId(), "CHALLENGE")).getCode());
+            assertEquals("COMPLETED", service.get(owner, quiz.quizId()).status());
+            var replay = service.replay(owner, quiz.quizId(), "PRACTICE");
+            assertEquals("PRACTICE", replay.replayMode());
+            assertEquals("16 dm 2 cm = ... dm", replay.questionText());
+            assertEquals(0, service.submit(owner, quiz.quizId(), new Submission(UUID.randomUUID(), "16.2")).attempt().stars());
             remote.verify();
         } finally {
             remote.reset();
@@ -119,7 +166,7 @@ class QuizIntegrationTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings={"confirmed-problem-v7","confirmed-problem-v9","confirmed-problem-v10"})
+    @org.junit.jupiter.params.provider.ValueSource(strings={"confirmed-problem-v7","confirmed-problem-v9","confirmed-problem-v10","confirmed-problem-v11","confirmed-problem-v12"})
     void reportedClassFractionRecoversThePreviouslyUnsupportedDraft(String oldVersion) {
         var preparation = prepareAndWait(owner, new Prepare(UUID.randomUUID(), 1, QuizMathTest.CLASS_EXAM, true));
         assertEquals("READY", preparation.status());
@@ -144,7 +191,9 @@ class QuizIntegrationTest {
         assertTrue(service.submit(owner, opened.quizId(), new Submission(UUID.randomUUID(), verified.answer().toString())).attempt().correct());
     }
 
-    @Test void confirmedPurchaseIsPreparedBeforeCompletionAndCanReplaceTheLegacyAddition() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={QuizMath.FOUNDATION_REVIEW, QuizGenerator.REVIEW})
+    void confirmedPurchasePublishesAFreshQuizAndPreservesCompletedLegacyReviews(String legacyTopic) {
         String question=QuizMathTest.PURCHASE_EXAM;
         var preparation=prepareAndWait(owner,new Prepare(UUID.randomUUID(),1,question,true));
         assertEquals("READY",preparation.status());
@@ -153,13 +202,16 @@ class QuizIntegrationTest {
         var legacy=new Quiz();
         legacy.studentId=student.getId(); legacy.sourceType="LESSON"; legacy.sourceId="purchase-exam";
         legacy.sourceFingerprint=QuizSources.fingerprint(question);
-        legacy.topicCode=QuizMath.FOUNDATION_REVIEW; legacy.topicName="Ôn phép cộng"; legacy.skillCode="COMPUTE_SUM";
-        legacy.gradeLevel=3; legacy.questionText="Tính: 368 + 469"; legacy.unit="";
-        legacy.answerSpec="837"; legacy.validatedSolution="368 + 469 = 837";
+        boolean sourceReview = QuizGenerator.REVIEW.equals(legacyTopic);
+        legacy.topicCode=legacyTopic; legacy.topicName="Ôn bài cũ"; legacy.skillCode="COMPUTE_SUM";
+        legacy.gradeLevel=3; legacy.questionText=sourceReview ? question : "Tính: 368 + 469"; legacy.unit="";
+        legacy.originalQuestionText=legacy.questionText;
+        legacy.answerSpec=sourceReview ? "53000" : "837";
+        legacy.validatedSolution=sourceReview ? "Đáp số: 53 000 đồng." : "368 + 469 = 837";
         legacy.createdAt=Instant.now(); legacy.updatedAt=legacy.createdAt;
         quizzes.saveAndFlush(legacy);
         service.start(owner,legacy.id);
-        service.submit(owner,legacy.id,new Submission(UUID.randomUUID(),"837"));
+        service.submit(owner,legacy.id,new Submission(UUID.randomUUID(),legacy.answerSpec));
         sources.record(owner,"LESSON","purchase-exam",question,false);
         var request=new FromLearning("LESSON","purchase-exam");
         assertThrows(ApiException.class,() -> service.fromLearning(owner,request));

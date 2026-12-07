@@ -1,4 +1,5 @@
 """Practice generation uses independent arithmetic checks, with providers mocked."""
+import re
 from fractions import Fraction
 from unittest.mock import AsyncMock
 
@@ -12,6 +13,12 @@ from app.tutoring.service import TutorUnavailable
 
 RICE_SOURCE = ('Câu 4. Một cửa hàng trong 2 ngày bán được 620 kg gạo. Hỏi trong 7 ngày cửa hàng bán được bao nhiêu ki-lô-gam gạo? '
                '(Biết số gạo mỗi ngày bán được là như nhau).\nA. 4340 kg\nB. 434 kg\nC. 217 kg\nD. 2170 kg')
+GARDEN_SOURCE = ('Bài 1. Một mảnh vườn có diện tích 120 m², người ta dành (5)/(12) diện tích trồng dưa chuột, '
+                 '(3)/(10) diện tích trồng cà rốt, còn lại là diện tích trồng bông cải xanh. '
+                 'Tính diện tích trồng mỗi loại cây ở mảnh vườn đó?')
+TANK_SOURCE = ('Bài 5.\nNgười ta cho một vòi nước chảy vào bể chứa nước. '
+               'Lần thứ nhất chảy vào (1)/(2) bể, lần thứ 2 chảy vào thêm (2)/(7) bể. '
+               'Hỏi còn mấy phần bể chưa có nước?')
 
 
 @pytest.mark.asyncio
@@ -26,7 +33,9 @@ async def test_decimal_order_offers_checked_text_choices_without_a_provider(sour
     monkeypatch.setattr(quiz, '_generate', provider)
     result = await quiz.generate(quiz.VariantRequest(owner='sequence-fixture', problemText=source))
     assert result['answerFormat'] == 'CHOICE'
+    assert result['review'] is False
     stem, choices = quiz.split_choices(result['questionText'], allow_statement=True)
+    assert stem != quiz.question_stem(source)
     selected = choices[int(result['answer']) - 1]
     values = [Fraction(part.strip().replace(',', '.')) for part in selected.split(';')]
     assert values == sorted(values)
@@ -51,7 +60,7 @@ def checked_rice_plan():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('final_step', [None, 1, 2])
-async def test_reported_checked_lesson_with_a_final_labelled_choice_can_offer_review(monkeypatch, final_step):
+async def test_checked_lesson_with_a_final_labelled_choice_waits_for_a_new_variant(monkeypatch, final_step):
     source = checked_rice_plan()
     source.finalAnswerStep = final_step
     request = quiz.VariantRequest(owner='rice-fixture', problemText=RICE_SOURCE)
@@ -59,11 +68,9 @@ async def test_reported_checked_lesson_with_a_final_labelled_choice_can_offer_re
     monkeypatch.setattr(quiz.catalog, 'load_plan', lambda request: source)
     monkeypatch.setattr(quiz, 'exact_plan', lambda text: None)
     monkeypatch.setattr(quiz, '_generate', AsyncMock(side_effect=TutorUnavailable('provider')))
-    result = await quiz.generate(request)
-    assert result['review'] is True
-    assert result['answer'] == '2170' and result['unit'] == 'kg'
-    assert quiz.proof(source)[2] == [['Div'], ['Mult']]
-    assert result['questionText'].endswith('D. 2170 kg')
+    with pytest.raises(TutorUnavailable):
+        await quiz.generate(request)
+    assert quiz.proof(source)[:3] == (2170, 'kg', [['Div'], ['Mult']])
 
 
 @pytest.mark.parametrize('selected', ['B. 434 kg', 'D. 2170 tấn', 'D. có 2170 kg'])
@@ -104,6 +111,84 @@ async def test_exact_variants_keep_the_operations_units_and_integral_work(source
 
 
 @pytest.mark.asyncio
+async def test_garden_quiz_checks_three_new_areas_and_preserves_the_full_question(monkeypatch):
+    provider = AsyncMock(side_effect=AssertionError('The crop areas can be checked exactly'))
+    monkeypatch.setattr(quiz, '_generate', provider)
+    assert quiz.proof(quiz.checked_exact(GARDEN_SOURCE))[:2] == ((50, 36, 34), 'm²')
+
+    result = await quiz.generate(quiz.VariantRequest(owner='garden-quiz', problemText=GARDEN_SOURCE,
+                                                    excludedAnswers=['1', '2', '3']))
+    question, options = quiz.split_choices(result['questionText'], allow_statement=True)
+    assert 'Tính diện tích trồng mỗi loại cây' in question
+    assert result['answerFormat'] == 'CHOICE' and result['answer'] == '4' and result['review'] is False
+    total, first, second = re.findall(r'\d+/\d+|\d+', question)
+    first_area = Fraction(total) * Fraction(first)
+    second_area = Fraction(total) * Fraction(second)
+    expected = (first_area, second_area, Fraction(total) - first_area - second_area)
+    assert expected != (50, 36, 34)
+    assert options[3] == '; '.join(f'{value} m²' for value in expected)
+    assert len(set(options)) == 4
+    assert all(str(value) in result['solution'] for value in expected)
+    provider.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_tank_quiz_changes_one_share_and_context_without_model_or_cache(monkeypatch):
+    unexpected = AsyncMock(side_effect=AssertionError('Tank fractions can be verified directly from the source'))
+    monkeypatch.setattr(quiz, '_generate', unexpected)
+    monkeypatch.setattr(quiz.plan_preparation, 'prepared_plan', unexpected)
+    monkeypatch.setattr(quiz.catalog, 'load_plan', unexpected)
+    assert quiz.proof(quiz.checked_exact(TANK_SOURCE))[:2] == (Fraction(3, 14), 'phần')
+
+    result = await quiz.generate(quiz.VariantRequest(owner='tank-quiz', problemText=TANK_SOURCE))
+    question = result['questionText']
+    assert question.partition('.')[0] != quiz.question_stem(TANK_SOURCE).partition('.')[0]
+    assert question.endswith('Hỏi còn mấy phần bể chưa có nước?')
+    first, second = map(Fraction, re.findall(r'\d+/\d+', question))
+    assert (first == Fraction(1, 2)) != (second == Fraction(2, 7))
+    assert first > 0 and second > 0 and first + second < 1
+    assert Fraction(result['answer']) == 1 - first - second != Fraction(3, 14)
+    assert result['unit'] == 'phần' and result['answerFormat'] == 'NUMBER' and result['review'] is False
+    unexpected.assert_not_called()
+
+
+@pytest.mark.parametrize('modified', [
+    TANK_SOURCE.replace('(2)/(7)', '(2)/(0)'),
+    TANK_SOURCE.replace('(2)/(7)', '(3)/(5)'),
+    TANK_SOURCE.replace('chảy vào thêm', 'chảy ra'),
+    TANK_SOURCE.replace('thêm (2)/(7) bể', 'thêm (2)/(7) phần bể còn trống'),
+])
+def test_tank_exact_solver_does_not_apply_to_different_or_impossible_relations(modified):
+    assert quiz.checked_exact(modified) is None
+
+
+@pytest.mark.asyncio
+async def test_reported_square_area_generates_new_dimensions_and_the_correct_hectares_without_ai(monkeypatch):
+    from fastapi import FastAPI
+    from app.api import tutor
+
+    source = ('Giải Toán lớp 5 trang 55 Bài 2: Người ta vừa xây dựng một nhà máy xử lí rác thải trên một '
+              'khu đất hình vuông cạnh 200 m. Hỏi khu đất đó có diện tích là bao nhiêu héc-ta?')
+    provider = AsyncMock(side_effect=AssertionError('The square area and conversion can be checked exactly'))
+    monkeypatch.setattr(quiz, '_generate', provider)
+    monkeypatch.setattr(tutor.settings, 'internal_api_key', 'quiz-test-internal')
+    app = FastAPI()
+    app.include_router(tutor.router, prefix='/internal/v1/tutor')
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+        response = await client.post('/internal/v1/tutor/quiz/variant', json={'owner': 'square-area', 'problemText': source},
+                                     headers={'X-Internal-API-Key': 'quiz-test-internal'})
+    assert response.status_code == 200
+    result = response.json()
+    side = int(re.search(r'cạnh (\d+) m', result['questionText'])[1])
+    assert side != 200
+    assert 'trang 55' not in result['questionText']
+    assert result['unit'] == 'ha' and result['review'] is False
+    assert Fraction(result['answer']) == Fraction(side * side, 10000) != 4
+    assert Fraction(result['answer']).denominator == 1
+    provider.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_reviewed_source_remains_available_when_a_provider_is_down(monkeypatch):
     source = 'Câu 1. Cho các phân số sau 18/10; 32/500; 99/100; 51/1000. Có .... phân số thập phân. A. 1 B. 2 C. 3 D. 4'
     monkeypatch.setattr(quiz, '_generate', AsyncMock(side_effect=TutorUnavailable('provider')))
@@ -115,19 +200,39 @@ async def test_reviewed_source_remains_available_when_a_provider_is_down(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_unverified_proposal_cannot_replace_a_previously_checked_source(monkeypatch):
+@pytest.mark.parametrize('question, expected', [('Tính: 1 + 1', None), ('Tính: (18 + 12) / 5', '6')])
+async def test_provider_variant_must_preserve_the_checked_operations(monkeypatch, question, expected):
     source = 'Tính: (12 + 8) / 4'
     checked_source = quiz.checked_exact(source)
-    wrong_proposal = quiz.checked_exact('Tính: 1 + 1')
+    checked_proposal = quiz.checked_exact(question)
     monkeypatch.setattr(quiz, 'exact_plan', lambda text: None)
     monkeypatch.setattr(quiz.catalog, 'load_plan', lambda request: checked_source)
-    monkeypatch.setattr(quiz, '_generate', AsyncMock(return_value={'problemText': 'Tính: 1 + 1'}))
-    proposal_check = AsyncMock(return_value=wrong_proposal)
+    monkeypatch.setattr(quiz, '_generate', AsyncMock(return_value={'problemText': question}))
+    proposal_check = AsyncMock(return_value=checked_proposal)
     monkeypatch.setattr(lesson, 'checked_plan', proposal_check)
-    result = await quiz.generate(quiz.VariantRequest(owner='review-fixture', problemText=source))
-    assert result['review'] is True
-    assert result['answer'] == '5'
+    request = quiz.VariantRequest(owner='review-fixture', problemText=source)
+    if expected is None:
+        with pytest.raises(ValueError, match='does not preserve'):
+            await quiz.generate(request)
+    else:
+        variant = await quiz.generate(request)
+        assert variant['questionText'] == question
+        assert variant['answer'] == expected and variant['review'] is False
     proposal_check.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_provider_cannot_repeat_the_same_problem_with_a_new_exercise_heading(monkeypatch):
+    source = 'Tính: (12 + 8) / 4'
+    checked_source = quiz.checked_exact(source)
+    monkeypatch.setattr(quiz, 'exact_plan', lambda text: None)
+    monkeypatch.setattr(quiz.catalog, 'load_plan', lambda request: checked_source)
+    monkeypatch.setattr(quiz, '_generate', AsyncMock(return_value={'problemText': 'Bài 2:  Tính: (12 + 8) / 4'}))
+    check = AsyncMock()
+    monkeypatch.setattr(lesson, 'checked_plan', check)
+    with pytest.raises(ValueError, match='repeats'):
+        await quiz.generate(quiz.VariantRequest(owner='review-fixture', problemText=source))
+    check.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -142,7 +247,7 @@ async def test_new_source_never_borrows_another_owners_plan_or_invents_an_answer
 
 
 @pytest.mark.asyncio
-async def test_provider_capacity_and_outages_keep_a_checked_review_available(monkeypatch):
+async def test_provider_capacity_and_outages_remain_retryable_without_reusing_the_source(monkeypatch):
     source = 'Tính: (12 + 8) / 4'
     checked_source = quiz.checked_exact(source)
     monkeypatch.setattr(quiz, 'exact_plan', lambda text: None)
@@ -150,13 +255,14 @@ async def test_provider_capacity_and_outages_keep_a_checked_review_available(mon
     provider = AsyncMock(side_effect=TutorUnavailable('provider'))
     monkeypatch.setattr(quiz, '_generate', provider)
     request = quiz.VariantRequest(owner='review-fixture', problemText=source)
-    result = await quiz.generate(request)
-    assert result['review'] is True and result['answer'] == '5'
+    with pytest.raises(TutorUnavailable):
+        await quiz.generate(request)
     assert quiz._active_variants == 0
     provider.assert_awaited_once()
     monkeypatch.setattr(quiz, '_active_variants', 2)
-    result = await quiz.generate(request)
-    assert result['review'] is True and result['answer'] == '5'
+    with pytest.raises(TutorUnavailable) as failure:
+        await quiz.generate(request)
+    assert failure.value.reason == 'busy'
     provider.assert_awaited_once()
 
 

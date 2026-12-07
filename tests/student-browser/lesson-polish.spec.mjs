@@ -176,6 +176,12 @@ test('orchard lesson opens each calculation on hint two and checks an exact retr
   const denominator = page.getByRole('textbox', { name: 'Mẫu số câu trả lời', exact: true });
   const check = page.getByRole('button', { name: 'Kiểm tra bước này', exact: true });
   await numerator.fill('1');
+  await expect(numerator).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)');
+  await expect(numerator).toHaveCSS('box-shadow', /inset/);
+  await numerator.press('Tab');
+  await expect(denominator).toBeFocused();
+  await expect(denominator).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)');
+  await expect(denominator).toHaveCSS('box-shadow', /inset/);
   await denominator.fill('0');
   await expect(check).toBeDisabled();
   await denominator.fill('2');
