@@ -25,7 +25,7 @@ export function validatePullRequestLabels(labels) {
 }
 
 export function planChecks(paths, full = false) {
-  const shared = full || paths.some(p => /^(?:package(?:-lock)?\.json$|\.nvmrc$|\.github\/|infra\/|scripts\/(?:governance|skills)|vendor\/|packages\/)/.test(p));
+  const shared = full || paths.some(p => /^(?:package(?:-lock)?\.json$|\.nvmrc$|\.github\/|infra\/|scripts\/(?:ci\/|governance|skills)|vendor\/|packages\/)/.test(p));
   return {
     web: shared || paths.some(p => /^apps\/(?:portal|teacher|admin)-web\/|^scripts\/deploy\/|^tests\/browser\/|^playwright\.config\.mjs$/.test(p)),
     student: shared || paths.some(p => /^apps\/student-mobile\/|^tests\/(?:student-browser\/|browser\/fixtures\.mjs$|browser\/sites\.mjs$)|^playwright(?:\.student)?\.config\.mjs$/.test(p)),
@@ -67,6 +67,12 @@ export function checkGate(results, plan) {
   if (results.governance !== 'success') throw new Error('Governance failed or was cancelled');
   for (const name of checkNames) {
     if (![true, false, 'true', 'false'].includes(plan?.[name])) throw new Error(`Missing or invalid ${name} check plan`);
+  }
+  const npmRequired = ['web', 'student', 'launcher'].some(name => isRequired(plan[name]));
+  if (results['npm-preflight'] !== 'success' && !(results['npm-preflight'] === 'skipped' && !npmRequired)) {
+    throw new Error('npm lockfile and Expo preflight did not pass');
+  }
+  for (const name of checkNames) {
     const required = isRequired(plan[name]);
     if (results[name] !== 'success' && !(results[name] === 'skipped' && !required)) throw new Error(`${name} checks did not pass`);
   }
