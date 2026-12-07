@@ -876,7 +876,8 @@ export const LandingPage: React.FC = () => {
         id="phuong-phap"
         sx={{
           '--mvk-section-top': { xs: '40px', sm: '60px', md: '84px' },
-          py: 'var(--mvk-section-top)',
+          pt: 'var(--mvk-section-top)',
+          pb: { xs: '30px', sm: '42px', md: '56px' },
           position: 'relative',
         }}
       >
@@ -1224,8 +1225,9 @@ export const LandingPage: React.FC = () => {
         component="section"
         id="so-sanh"
         sx={{
-          '--mvk-section-top': { xs: '40px', md: '84px' },
-          py: 'var(--mvk-section-top)',
+          '--mvk-section-top': { xs: '28px', sm: '40px', md: '56px' },
+          pt: 'var(--mvk-section-top)',
+          pb: { xs: '40px', md: '84px' },
           background: 'linear-gradient(180deg, #F6F8FD, #EBF0FD 50%, #F6F8FD)',
         }}
       >
