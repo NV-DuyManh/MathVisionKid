@@ -267,7 +267,9 @@ function ReviewSession({
       {result?.status === 'CORRECT' ? <View style={styles.photoBadge} accessibilityLabel="Bài đã được kiểm tra đúng"><Ionicons name="ribbon" size={27} color="#B47C14" /></View> : null}
     </View>
   );
-  const photo = webResult && (workPhoto || (problemImageUri && problemImageUri !== imageUri)) ? <WorkReviewReference
+  const showReference = webResult && (workPhoto || (problemImageUri && problemImageUri !== imageUri)
+    || (!photoCurrent && result.status === 'CORRECT'));
+  const reference = showReference ? <WorkReviewReference
     compact={isCompactStudentWeb(width)} problemText={problemText} workText={workText} problemImage={problemImageUri} workImage={imageUri}
     workPhoto={workPhoto} section={photoSection} onSelect={setPhotoSection} /> : workPhoto;
 
@@ -446,7 +448,7 @@ function ReviewSession({
       </View>
     </View>
 
-    {!desktopResult ? photo : null}
+    {!desktopResult ? reference : null}
 
     {!result && !busy ? <Text style={styles.body}>Mình sẽ kiểm tra các phép tính em đã viết.</Text> : null}
     {!enabled ? <Text style={styles.notice}>Em xác nhận đề và bài làm đã đọc đúng ở phía trên trước nhé.</Text> : null}
@@ -463,7 +465,7 @@ function ReviewSession({
     ]} /> : null}
 
     {desktopResult ? <View style={styles.desktopColumns}>
-      {photo ? <View testID="work-review-photo-column" style={styles.desktopPhotoColumn}>{photo}</View> : null}
+      {reference ? <View testID="work-review-photo-column" style={styles.desktopPhotoColumn}>{reference}</View> : null}
       <View testID="work-review-result-column" style={styles.desktopResult}>
         {resultStatus}
         <View style={styles.desktopActions}>

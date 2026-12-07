@@ -38,11 +38,13 @@ public class QuizService {
                 .filter(s -> s.completed && !s.problemText.contains("[?]") && !s.problemText.contains("\uFFFD"))
                 .orElseThrow(() -> error("QUIZ_SOURCE_NOT_COMPLETE", "Bài học chưa được xác nhận hoàn tất. Em có thể quay lại bài học hoặc trang chủ.", HttpStatus.CONFLICT));
         var previous=quizzes.findFirstByStudentIdAndSourceFingerprintOrderByCreatedAtAsc(student,source.fingerprint);
-        var legacyReview = previous.filter(q -> QuizMath.FOUNDATION_REVIEW.equals(q.topicCode));
-        var related = previous.filter(q -> !QuizMath.FOUNDATION_REVIEW.equals(q.topicCode));
+        var legacyReview = previous.filter(q -> QuizMath.FOUNDATION_REVIEW.equals(q.topicCode)
+                || (QuizGenerator.REVIEW.equals(q.topicCode) && (q.firstCompletedAt == null
+                || q.originalQuestionText == null || QuizMath.plain(q.originalQuestionText).equals(QuizMath.plain(source.problemText)))));
+        var related = legacyReview.isPresent() ? Optional.<Quiz>empty() : previous;
         if (related.isPresent() && !"INVALIDATED".equals(related.get().status)) return new Invitation(false, view(related.get(),false));
         QuizMath.Verified prepared=preparations.forSource(source);
-        if (prepared==null && previous.filter(q -> "INVALIDATED".equals(q.status)).isPresent())
+        if (prepared==null && related.filter(q -> "INVALIDATED".equals(q.status)).isPresent())
             throw error("QUIZ_SOURCE_CHANGED","Đề đã được sửa. Em xác nhận và hoàn tất phần học theo đề mới nhé.",HttpStatus.CONFLICT);
         if (related.isPresent()) {
             // Returning to the same confirmed text may reuse unfinished work, never reset its timer/attempts.
@@ -176,7 +178,7 @@ public class QuizService {
             q.validatedSolution = variant.solution();
             q.unit = variant.unit();
             q.topicCode=variant.code(); q.topicName=variant.name(); q.skillCode=variant.skill();
-            q.replayMode = QuizGenerator.REVIEW.equals(variant.code()) ? "PRACTICE" : "CHALLENGE";
+            q.replayMode = "CHALLENGE";
             if (QuizGenerator.isAdaptive(variant.code())) { q.verificationStatus="TUTOR_VERIFIED"; q.confidencePercent=0; }
         }
         q.status = "IN_PROGRESS";

@@ -47,8 +47,8 @@ class QuizGenerator {
                     "excludedAnswers", excludedAnswers.stream().limit(200).toList()), headers), JsonNode.class);
             if (body == null || !QuizSources.fingerprint(confirmedProblem).equals(body.path("sourceFingerprint").asText())
                     || !"TUTOR_VERIFIED".equals(body.path("verification").asText()) || !body.path("review").isBoolean()) throw new IllegalArgumentException();
-            var result = new QuizMath.Verified(body.path("review").asBoolean() ? REVIEW : ADAPTIVE,
-                    body.path("review").asBoolean() ? "Ôn lại bài vừa học" : body.path("topic").asText(),
+            if (body.path("review").asBoolean()) throw new QuizMath.UnsupportedProblem();
+            var result = new QuizMath.Verified(ADAPTIVE, body.path("topic").asText(),
                     "CHOICE".equals(body.path("answerFormat").asText()) ? CHOICE_SKILL : "APPLY_CHECKED_LESSON_METHOD", owner.getGradeLevel() == null ? 4 : owner.getGradeLevel(),
                     body.path("questionText").asText(), body.path("unit").asText(), Rational.parse(body.path("answer").asText()),
                     body.path("solution").asText(), List.of(body.path("sourceFingerprint").asText(), "TUTOR_VERIFIED"));
@@ -58,7 +58,8 @@ class QuizGenerator {
         } catch (HttpStatusCodeException ex) {
             if (ex.getStatusCode().value() == 422) throw new QuizMath.UnsupportedProblem();
             throw unavailable();
-        } catch (RestClientException | IllegalArgumentException ex) { throw unavailable(); }
+        } catch (QuizMath.UnsupportedProblem ex) { throw ex; }
+        catch (RestClientException | IllegalArgumentException ex) { throw unavailable(); }
     }
 
     static boolean isAdaptive(String code) { return ADAPTIVE.equals(code) || REVIEW.equals(code); }
@@ -70,6 +71,8 @@ class QuizGenerator {
                 || draft.solution().isBlank() || draft.solution().length() > 16000 || draft.unit().length() > 30
                 || draft.name().isBlank() || draft.name().length() > 120 || draft.grade() < 1 || draft.grade() > 5
                 || draft.answer().numerator().abs().compareTo(java.math.BigInteger.TEN.pow(12)) > 0) throw new IllegalArgumentException("Invalid private Quiz draft");
+        if (ADAPTIVE.equals(draft.code()) && QuizMath.plain(draft.question()).equals(QuizMath.plain(source)))
+            throw new IllegalArgumentException("Quiz variant repeats its source");
         if (CHOICE_SKILL.equals(draft.skill())) {
             var matches = java.util.regex.Pattern.compile("(?m)^([A-D])\\. (.+)$").matcher(draft.question());
             int count = 0;

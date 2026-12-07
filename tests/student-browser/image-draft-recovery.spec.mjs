@@ -565,7 +565,8 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   test.setTimeout(90000);
   if (!isMobile) await page.setViewportSize({ width: 1280, height: 660 });
   const problemText = 'Một giỏ có 30 kg táo, đã bán 15 kg. Hỏi còn lại bao nhiêu kg táo?';
-  const work = needsCorrection ? '30 - 15 = 20 (kg)' : '30 - 15 = 15 (kg)';
+  const correctedWork = '30 - 15 = 15 (kg)';
+  const work = needsCorrection ? '30 - 15 = 20 (kg)' : correctedWork;
   const inspect = Promise.withResolvers();
   if (needsCorrection) inspect.resolve();
   app.responses.set('POST /student/tutor/inspect', async ({ json }) => {
@@ -576,15 +577,36 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   const review = Promise.withResolvers();
   app.responses.set('POST /student/tutor/work-review', async ({ body, json }) => {
     await review.promise;
+    expect([work, correctedWork]).toContain(body.workText);
+    const correct = body.workText === correctedWork;
     return json({ sourceId: body.sourceId,
-    status: needsCorrection ? 'NEEDS_REVISION' : 'CORRECT', summary: 'Em đã trả lời câu hỏi.', praise: needsCorrection ? '' : 'Em đã đổi đơn vị đo chính xác và thực hiện các bước tính toán rất tốt.', nextAction: needsCorrection ? 'Em sửa phép trừ nhé.' : 'Em giữ cách làm này nhé.', alternative: '',
-    complete: true, completionVersion: 2, missingParts: [], arithmeticVerified: !needsCorrection,
-    rows: [{ lineIndex: 0, sourceText: work, status: needsCorrection ? 'FIX' : 'OK', errorKind: needsCorrection ? 'CALCULATION' : 'NONE', rowKind: 'CALCULATION', arithmeticCorrect: !needsCorrection,
-      feedback: 'Kiểm tra lại phép tính.', hints: [] }] });
+      status: correct ? 'CORRECT' : 'NEEDS_REVISION', summary: 'Em đã trả lời câu hỏi.',
+      praise: correct ? 'Em đã tính đúng và ghi đúng đơn vị.' : '',
+      nextAction: correct ? 'Em giữ cách làm này nhé.' : 'Em sửa phép trừ nhé.', alternative: '',
+      complete: true, completionVersion: 2, missingParts: [], arithmeticVerified: correct,
+      rows: [{ lineIndex: 0, sourceText: body.workText, status: correct ? 'OK' : 'FIX',
+        errorKind: correct ? 'NONE' : 'CALCULATION', rowKind: 'CALCULATION', arithmeticCorrect: correct,
+        feedback: 'Kiểm tra lại phép tính.', hints: [] }] });
   });
   app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
-  app.responses.set('POST /student/quizzes/from-learning', ({ json }) => json({ offered: true,
-    quiz: { quizId: 'work-review-practice', status: 'READY', topicCode: 'CHECKED_SOURCE_REVIEW' } }));
+  const quizRequested = Promise.withResolvers();
+  const quizPrepared = Promise.withResolvers();
+  app.responses.set('POST /student/quizzes/from-learning', async ({ json }) => {
+    quizRequested.resolve();
+    await quizPrepared.promise;
+    return json({ offered: true, quiz: { quizId: 'work-review-practice', status: 'READY', topicCode: 'CHECKED_SOURCE_REVIEW' } });
+  });
+  async function expectQuizWithoutLoading() {
+    try {
+      await quizRequested.promise;
+      const result = page.getByTestId('student-work-review');
+      await expect(result.getByText(/Đang chuẩn bị Quiz/)).toHaveCount(0);
+      await expect(result.getByRole('button', { name: 'Hoàn tất nhận xét', exact: true })).toBeEnabled();
+    } finally {
+      quizPrepared.resolve();
+    }
+    await expect(page.getByRole('button', { name: 'Ôn lại bài vừa học', exact: true })).toBeVisible();
+  }
   await start(page); await openCrop(page, { mode: 'MATH_TUTOR', masks: false, file: await picture(page, 'portrait.png', 'image/png', 500, 1400) });
   const controls = page.getByRole('combobox', { name: 'Cạnh cần chỉnh', exact: true });
   await expect(controls).toHaveCount(0);
@@ -700,6 +722,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   }
   const result = page.getByText(needsCorrection ? 'Kiểm tra lại phép tính.' : 'Em làm đúng rồi!', { exact: true });
   await expect(result).toBeVisible();
+  if (!needsCorrection) await expectQuizWithoutLoading();
   await expect(page.getByText('Các phép tính em cần sửa', { exact: true })).toHaveCount(0);
   const photo = page.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame');
   await expect(photo).toBeVisible();
@@ -820,6 +843,30 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   await reviewBack.press('Enter');
   await expect(preparation).toBeVisible();
   await expect(headerBack).toBeVisible();
+
+  if (needsCorrection) {
+    await page.getByRole('button', { name: 'Bài đã làm', exact: true }).click();
+    await page.getByRole('button', { name: 'Em nhập dòng vừa sửa', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Dòng em vừa sửa', exact: true }).fill(correctedWork);
+    await page.getByRole('button', { name: 'Nhận xét lại bài', exact: true }).click();
+    const success = page.getByText('Em làm đúng rồi!', { exact: true });
+    await expect(success).toBeVisible();
+    await expectQuizWithoutLoading();
+    await expect(reference.getByRole('button', { name: 'Bài làm', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(photoBody.getByText(correctedWork, { exact: true })).toBeVisible();
+    await expect(photoBody.getByText(work, { exact: true })).toHaveCount(0);
+    await expect(photoBody.getByRole('img')).toHaveCount(0);
+    await problemTab.press('Enter');
+    await expect(photoBody.getByText(problemText, { exact: true })).toBeVisible();
+    if (!isMobile) {
+      const [left, right] = await Promise.all([reference.boundingBox(), page.getByTestId('work-review-result-column').boundingBox()]);
+      expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+    }
+    await reference.getByRole('button', { name: 'Bài làm', exact: true }).click();
+    await page.screenshot({ path: info.outputPath('corrected-work-result.png') });
+    await page.getByRole('button', { name: 'Hoàn tất nhận xét', exact: true }).click();
+    await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  }
 });
 
 test('Work Review locates only the source-bound correction and keeps both cards keyboard operable', async ({ page, app }) => {

@@ -1,4 +1,4 @@
-"""Complete-source proofs for rectangle and remaining-land area tasks.
+"""Complete-source proofs for geometry and remaining-land area tasks.
 
 Only these explicit relationships are supported. Added conditions, unknown
 units, multiple requested quantities or unclear shares retain reviewed AI.
@@ -12,6 +12,48 @@ def verified_plan(text, options):
     from app.tutoring.math_knowledge import normalized_units
     text = normalized_units(text)
     length_unit = r'(km|m|dm|cm|mm)'
+    square = re.fullmatch(
+        r'(?:nguoi ta vua xay dung mot nha may xu li rac thai tren |co )?'
+        r'mot khu dat (?:dang )?hinh vuong canh\s+(' + _NUMBER + r')\s*m\. '
+        r'hoi (?:khu dat do co dien tich|dien tich khu dat do) la bao nhieu ha\?', text)
+    if square and not options:
+        side = square[1].replace(',', '.')
+        if Fraction(side) <= 0:
+            return None
+        area = _plan('Tính diện tích khu đất', 'Diện tích hình vuông bằng cạnh nhân với cạnh.',
+                     'Dùng chiều dài cạnh tính theo mét để tìm diện tích theo mét vuông.',
+                     expression=f'{side}*{side}', unit='m²')['steps'][0]
+        hectares = _plan('Đổi diện tích sang héc-ta', 'Một héc-ta bằng mười nghìn mét vuông.',
+                         'Chia diện tích theo mét vuông cho mười nghìn.',
+                         expression='{s0}/10000', unit='ha')['steps'][0]
+        area['solutionSentence'] = 'Diện tích khu đất theo mét vuông là:'
+        hectares['solutionSentence'] = 'Diện tích khu đất theo héc-ta là:'
+        return dict(topic='Diện tích hình vuông', goal='Tính diện tích khu đất theo héc-ta.',
+                    steps=[area, hectares], finalAnswerStep=1)
+
+    garden = re.fullmatch(
+        r'mot manh vuon co dien tich (' + _NUMBER + r')\s*m², nguoi ta danh '
+        r'(\d{1,3}/[1-9]\d{0,2}) dien tich trong dua chuot, '
+        r'(\d{1,3}/[1-9]\d{0,2}) dien tich trong ca rot, con lai la dien tich trong bong cai xanh\. '
+        r'tinh dien tich trong moi loai cay o manh vuon do\?', text)
+    if garden and not options:
+        total, first, second = [value.replace(',', '.') for value in garden.groups()]
+        if Fraction(total) <= 0 or min(Fraction(first), Fraction(second)) <= 0 or Fraction(first) + Fraction(second) >= 1:
+            return None
+        steps = []
+        for crop, expression, method in [
+            ('dưa chuột', f'{total}*({first})', 'Nhân diện tích cả vườn với phân số dành cho dưa chuột.'),
+            ('cà rốt', f'{total}*({second})', 'Nhân diện tích cả vườn với phân số dành cho cà rốt.'),
+            ('bông cải xanh', f'{total}-{{s0}}-{{s1}}', 'Lấy diện tích cả vườn trừ hai phần đất đã tính.'),
+        ]:
+            title = f'Tính diện tích trồng {crop}'
+            step = _plan(title, method, 'Ghi kết quả theo mét vuông.',
+                         expression=expression, unit='m²')['steps'][0]
+            step['solutionSentence'] = f'Diện tích trồng {crop} là:'
+            steps.append(step)
+        return dict(topic='Diện tích theo phân số', goal='Tính diện tích trồng từng loại cây.',
+                    steps=steps, finalAnswerSteps=(0, 1, 2))
+
     rectangle = re.fullmatch(r'hinh chu nhat dai (' + _NUMBER + r') ' + length_unit +
         r', rong (' + _NUMBER + r') \2\. tinh (chu vi|dien tich) hinh chu nhat theo (\2²?)\.', text)
     if rectangle:

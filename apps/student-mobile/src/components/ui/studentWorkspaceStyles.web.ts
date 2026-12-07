@@ -1,7 +1,18 @@
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 
+const fractionField = '.student-workspace input:is([aria-label="Tử số câu trả lời"], [aria-label="Mẫu số câu trả lời"])';
+
 export const studentWorkspaceStyles = `
   .student-workspace :is(button, a):focus-visible { outline:2px solid ${STUDENT_WEB.brand}; outline-offset:3px; }
+  ${fractionField}:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 0;
+    background-color: ${STUDENT_WEB.soft};
+    box-shadow: inset 3px 0 ${STUDENT_WEB.primary};
+  }
+  @media (forced-colors: active) {
+    ${fractionField}:focus-visible { outline-color: Highlight; }
+  }
   .student-workspace, .student-workspace-main, .student-workspace-page {
     display:flex; flex:1; min-width:0; min-height:0;
   }
