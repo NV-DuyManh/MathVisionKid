@@ -21,7 +21,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       actions: write
-      contents: read
+      # GitHub GraphQL requires this for both Draft/Ready mutations.
+      contents: write
       pull-requests: write
     steps:
       # workflow_run runs trusted default-branch code. Never check out the bot's
