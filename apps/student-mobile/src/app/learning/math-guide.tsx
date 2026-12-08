@@ -59,6 +59,7 @@ import { downloadExampleNarration } from '../../features/tutoring/narrationApi';
 import type { NarrationVoice } from '../../features/tutoring/narrationVoices';
 
 const MASCOT = require('../../../assets/illustrations/robot-mascot.png');
+const PHOTO_BUSY_MESSAGE = 'Đang có nhiều yêu cầu đọc ảnh. Ảnh vẫn được giữ. Em đợi một chút rồi thử lại nhé.';
 
 function SolutionLine({ item }: { item: CompletedLessonStep }) {
   const [expanded, setExpanded] = useState(false);
@@ -79,6 +80,17 @@ function retryAfterMs(header?: string) {
   if (!header) return 0;
   const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
   return Number.isFinite(delay) ? Math.max(0, delay) : 0;
+}
+
+type TutorRequestFailure = {
+  code?: string;
+  response?: { status?: number; headers?: Record<string, string>; data?: { error?: { code?: string } } };
+};
+
+function recoverableTutorRequest({ code, response }: TutorRequestFailure) {
+  return !['LESSON_VALIDATION_FAILED', 'TUTOR_CONFIGURATION'].includes(response?.data?.error?.code ?? '')
+    && ([408, 429, 500, 502, 503, 504].includes(response?.status ?? 0)
+      || !response && ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET'].includes(code ?? ''));
 }
 
 function checkedStudentAnswer(step: Pick<CompletedLessonStep, 'answer' | 'choices'>, entered?: string): string {
@@ -295,6 +307,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const imageUri = !initialEdit && draft?.mode === 'MATH_TUTOR' ? draft.croppedImageUri ?? '' : '';
   const photoWorkspace = Platform.OS === 'web' && !isCompactStudentWeb(width) && draft?.mode === 'MATH_TUTOR';
   const photoAllowed = !!imageUri && draft?.privacyConfirmed === true && !!draft.privacyImageUri;
+  const restoredPhotoRetryAt = photoAllowed ? checkpoint?.photoRetryAt ?? 0 : 0;
   const [reading, setReading] = useState<NotebookRead | null>(checkpoint ? checkpoint.reading : supplied || suppliedWork ? {
     kind: suppliedWork ? 'MIXED' : 'PROBLEM', problemText: supplied,
     lines: savedDivision(suppliedWork) ? [{ text: suppliedWork, box: null, uncertain: true, division: savedDivision(suppliedWork) }] : [], needsProblem: !supplied,
@@ -363,17 +376,17 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [tool, setTool] = useState<'audio' | 'ask' | 'menu' | 'work' | 'summary' | 'hint' | 'parent' | null>(null);
   const [busy, setBusy] = useState<GuideTask | null>(null);
   const [finishing, setFinishing] = useState<{ kind: 'read' | 'lesson'; id: number } | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(restoredPhotoRetryAt ? PHOTO_BUSY_MESSAGE : '');
   const [problemRejected, setProblemRejected] = useState(false);
-  const [failedTask, setFailedTask] = useState<GuideTask | 'save' | null>(null);
+  const [failedTask, setFailedTask] = useState<GuideTask | 'save' | null>(restoredPhotoRetryAt ? 'read' : null);
   const [photoNeedsCrop, setPhotoNeedsCrop] = useState(false);
-  const photoRetryAt = useRef(0);
-  const [photoRetrySeconds, setPhotoRetrySeconds] = useState(0);
+  const [photoRetryAt, setPhotoRetryAt] = useState(restoredPhotoRetryAt);
+  const [photoRetrySeconds, setPhotoRetrySeconds] = useState(() => Math.max(0, Math.ceil((restoredPhotoRetryAt - Date.now()) / 1000)));
   useEffect(() => {
     if (!photoRetrySeconds) return;
-    const timer = setTimeout(() => setPhotoRetrySeconds(Math.max(0, Math.ceil((photoRetryAt.current - Date.now()) / 1000))), 1000);
+    const timer = setTimeout(() => setPhotoRetrySeconds(Math.max(0, Math.ceil((photoRetryAt - Date.now()) / 1000))), 1000);
     return () => clearTimeout(timer);
-  }, [photoRetrySeconds]);
+  }, [photoRetryAt, photoRetrySeconds]);
   const [expired, setExpired] = useState(false);
   const [editing, setEditing] = useState<EditableField | null>(checkpoint ? checkpoint.editing : initialEdit ?? null);
   const [reviewFocused, setReviewFocused] = useState(checkpoint?.reviewFocused ?? false);
@@ -384,14 +397,16 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [saved, setSaved] = useState(checkpoint?.savedToHistory ?? false);
   const [saving, setSaving] = useState(false);
   const [restoring,setRestoring]=useState(true),[progressNotice,setProgressNotice]=useState('');
+  const [resumeRetry, setResumeRetry] = useState(0);
   const progressDraft=useRef<LearningProgress|null>(null);
   const [lessonId,setLessonId] = useState(() => checkpoint?.lessonId || context?.lessonId || (typeof params.lessonId === 'string' ? params.lessonId : `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`));
   const requestId = useRef(0);
   const controller = useRef<AbortController | null>(null);
   const running = useRef(false);
   const active = useRef(true);
-  const initialized = useRef(!!checkpoint?.reading || !!checkpoint?.editing);
+  const initialized = useRef(!!checkpoint?.reading || !!checkpoint?.editing || !!restoredPhotoRetryAt);
   const resumeProgress = useRef(checkpoint?.progress ?? null);
+  const resumeRetryAt = useRef(0);
   const resumeController = useRef<AbortController | null>(null);
   const preparationController = useRef<AbortController | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -402,7 +417,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   useEffect(()=>{
     const control = new AbortController();
     resumeController.current = control;
-    const savedProgress = checkpointScope && !params.lessonId
+    const savedProgress = resumeRetry ? Promise.resolve(resumeProgress.current)
+      : checkpointScope && !params.lessonId
       ? Promise.resolve(checkpoint?.progress ?? null)
       : checkpoint ? Promise.resolve(checkpoint.progress) : loadLearningProgress(owner);
     void savedProgress.then(async saved=>{
@@ -411,7 +427,14 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       setProblemConfirmed(true);setWorkConfirmed(!!work);
       setLessonId(saved.lessonId);
       try{
-        const result=await TutorService.resumeLesson(saved.sessionId,problem,control.signal);
+        const resume = () => TutorService.resumeLesson(saved.sessionId, problem, control.signal);
+        const result = await resume().catch(async (failure: TutorRequestFailure) => {
+          const delay = Math.max(1000, retryAfterMs(failure.response?.headers?.['retry-after']));
+          if (Platform.OS !== 'web' || control.signal.aborted || !recoverableTutorRequest(failure) || delay > 1500) throw failure;
+          await quizWait(delay, control.signal);
+          if (control.signal.aborted) throw failure;
+          return resume();
+        });
         if (control.signal.aborted) return;
         resumeProgress.current = null;
         const sameStep = result.sessionId === saved.sessionId
@@ -443,15 +466,21 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         setProgressNotice('Đã khôi phục bước đang học của em.');
       } catch (failure) {
         if (control.signal.aborted) return;
-        const status = (failure as { response?: { status?: number } })?.response?.status;
-        if (status === 404 || status === 409 || status === 410) resumeProgress.current = null;
-        setProgressNotice('Đề và bài làm đã được giữ. Em bắt đầu lại để mở phiên học mới nhé.');
+        const error = failure as TutorRequestFailure;
+        if (Platform.OS === 'web' && recoverableTutorRequest(error)) {
+          resumeProgress.current = saved;
+          resumeRetryAt.current = Date.now() + retryAfterMs(error.response?.headers?.['retry-after']);
+          setProgressNotice('Chưa kết nối được với bài đang học. Em bấm Bắt đầu từng bước để tiếp tục.');
+        } else {
+          resumeProgress.current = null;
+          setProgressNotice('Đề và bài làm đã được giữ. Em bắt đầu lại để mở phiên học mới nhé.');
+        }
       }
     }).finally(() => { if (!control.signal.aborted) setRestoring(false); });
     return () => control.abort();
     // Initial source only; edits create a new lesson rather than restoring the old source.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[owner]);
+  },[owner,resumeRetry]);
   useEffect(()=>{
     if(restoring||!lesson||!owner||editing||worksheet)return;
     const row:LearningProgress={version:1,at:Date.now(),lessonId,sessionId:lesson.sessionId,revision:lesson.revision,stepIndex:lesson.stepIndex,
@@ -474,14 +503,15 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   }, [lessonSessionId, lessonStepIndex]);
   useLayoutEffect(() => {
     if (restoring || !checkpointScope || mathGuideScope(owner) !== checkpointScope) return;
-    if (!reading && !problem && !work && !editing) return;
+    if (!reading && !problem && !work && !editing && !photoRetryAt) return;
     const progress: LearningProgress | null = lesson ? {
       version: 1, at: Date.now(), lessonId, sessionId: lesson.sessionId, revision: lesson.revision, stepIndex: lesson.stepIndex,
       problemText: problem, workText: work, attempt: reviewedStep?.studentAnswer || attempt,
       question: questionDraft, reviewing: !!reviewedStep, completedAnswers: submittedAnswers, summaryStage,
     } : resumeProgress.current;
     const savedCheckpoint = saveMathGuideCheckpoint(checkpointScope, checkpointRoute, {
-      lessonId, quizPreparationKey, initialStart, reading, problem, work, workLines, problemConfirmed, sourceNeedsReview,
+      lessonId, quizPreparationKey, initialStart, photoRetryAt: photoRetryAt || undefined,
+      reading, problem, work, workLines, problemConfirmed, sourceNeedsReview,
       workConfirmed, workImageCurrent, uncertainWork, problemPhoto: !!imageUri && problemImage === imageUri,
       workPhoto: !!imageUri && workImage === imageUri, editing, reviewStarted, reviewFocused,
       progress, historyIndex, hintOpen, hintPage, fractionInput, answerEdited, pendingAnswer: attempt, savedToHistory: saved,
@@ -489,7 +519,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       worksheet: worksheet ?? undefined,
     });
     if (!savedCheckpoint) setProgressNotice('Chưa lưu được tiến độ trên thiết bị. Em dùng nút lưu bài nhé.');
-  }, [restoring, checkpointScope, checkpointRoute, owner, lesson, lessonId, quizPreparationKey, initialStart, reading, problem, work,
+  }, [restoring, checkpointScope, checkpointRoute, owner, lesson, lessonId, quizPreparationKey, initialStart, photoRetryAt, reading, problem, work,
     workLines, problemConfirmed, sourceNeedsReview, workConfirmed, workImageCurrent, uncertainWork,
     imageUri, problemImage, workImage, editing, reviewStarted, reviewFocused, attempt, questionDraft, reviewedStep,
     submittedAnswers, summaryStage, historyIndex, hintOpen, hintPage, fractionInput, answerEdited, saved, workReviewCheckpoint, worksheet]);
@@ -614,7 +644,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       } else if (timedOut || status === 504) {
         setError('Đọc ảnh lâu hơn dự kiến. Ảnh vẫn được giữ để em thử lại hoặc nhập đề bằng chữ.');
       } else if (status === 429 || code === 'TUTOR_RATE_LIMITED' || code === 'TUTOR_BUSY') {
-        setError('Đang có nhiều yêu cầu đọc ảnh. Ảnh vẫn được giữ. Em đợi một chút rồi thử lại nhé.');
+        setError(PHOTO_BUSY_MESSAGE);
       } else {
         setError('Chưa đọc được ảnh lúc này. Ảnh của em vẫn được giữ để em thử lại hoặc nhập đề bằng chữ.');
       }
@@ -716,11 +746,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         }
       } catch (failure) {
         if (abort.signal.aborted || !active.current) return;
-        const error = failure as { code?: string; response?: { status?: number; headers?: Record<string, string> } };
-        const transient = [408, 429, 500, 502, 503, 504].includes(error.response?.status || 0)
-          || !error.response && ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET'].includes(error.code || '');
+        const error = failure as TutorRequestFailure;
         const delay = Math.max(retryAfterMs(error.response?.headers?.['retry-after']), Math.min(4000, 1000 * ++transientFailures));
-        if (transient) {
+        if (recoverableTutorRequest(error)) {
           if (Date.now() + delay < deadline) timer = setTimeout(() => void poll(retry), delay);
         } else {
           clearTimeout(timeout);
@@ -745,7 +773,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       const retryDelay = result.retryAfterSeconds || 0;
       preparationState.current = { status: result.status, retryDelay };
       acceptLesson(result);
-      if (web && retryDelay > 0 && result.preparingMath) {
+      if (web && retryDelay > 0 && result.status === 'UNAVAILABLE') {
         setPreparationPaused(true);
         return;
       }
@@ -761,7 +789,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     });
   };
   const inspectPhoto = useCallback(async () => {
-    if (!photoAllowed || (web && Date.now() < photoRetryAt.current)) return;
+    if (!photoAllowed || (web && Date.now() < photoRetryAt)) return;
     await run('read', async signal => {
       if (draft) await imageDraftPersistence.beginProcessing(draft);
       if (signal.aborted) throw new Error('Cancelled');
@@ -779,7 +807,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           if (signal.aborted || !retryable) throw failure;
           const retryAfter = retryAfterMs(response.headers?.['retry-after']);
           if (web && retryAfter > 0) {
-            photoRetryAt.current = Date.now() + retryAfter;
+            setPhotoRetryAt(Date.now() + retryAfter);
             setPhotoRetrySeconds(Math.ceil(retryAfter / 1000));
           }
           const delay = Math.max(1000 + Math.random() * 250, retryAfter);
@@ -789,6 +817,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         }
       }
     }, result => {
+      setPhotoRetryAt(0);
+      setPhotoRetrySeconds(0);
       recognitionDraftStore.updateDraft({ processingStarted: false, recoveredAfterReload: false });
       // The Web checkpoint stores text only; the existing masked-photo store retains the preview.
       if (Platform.OS !== 'web') void imageDraftPersistence.complete();
@@ -819,7 +849,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         if (result.problemText) setProblemImage(imageUri);
       }
     });
-  }, [photoAllowed, imageUri, context?.purpose, draft, run, setError, setWorkConfirmed, web]);
+  }, [photoAllowed, photoRetryAt, imageUri, context?.purpose, draft, run, setError, setWorkConfirmed, web]);
 
   useFocusEffect(useCallback(() => {
     active.current = true;
@@ -841,6 +871,17 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   };
   const start = (part?: string, resumedDeadline?: number) => {
     if (restoring || running.current || needsSourceClarification || problem.trim().length < 3 || problem.includes('[?]') || !problemConfirmed) return;
+    const pendingResume = resumeProgress.current;
+    if (web && !lesson && !worksheet && pendingResume?.problemText === problem && pendingResume.workText === work) {
+      const seconds = Math.ceil((resumeRetryAt.current - Date.now()) / 1000);
+      if (seconds > 0) {
+        setProgressNotice(`Đề và phần em đã làm vẫn được giữ. Em có thể thử lại sau ${seconds} giây.`);
+        return;
+      }
+      setRestoring(true);
+      setResumeRetry(value => value + 1);
+      return;
+    }
     const selected = worksheetParts.find(item => item.label === (part ?? worksheet?.active));
     if (worksheet && (!selected || !worksheet.order.includes(selected.label))) return;
     resumeProgress.current = null;
@@ -871,14 +912,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         try {
           return await TutorService.startLesson(problem, confirmedWork, confirmation, signal, Math.min(remaining, 9000), identity);
         } catch (error) {
-          const failure = error as { code?: string; response?: { status: number; headers?: Record<string, string>; data?: { error?: { code?: string } } } };
-          const status = failure.response?.status;
-          const code = failure.response?.data?.error?.code;
-          const transient = [408, 429, 500, 502, 503, 504].includes(status ?? 0)
-            || !failure.response && ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET'].includes(failure.code ?? '');
-          if (signal.aborted || !transient || ['LESSON_VALIDATION_FAILED', 'TUTOR_CONFIGURATION'].includes(code ?? '')) throw error;
-          const header = failure.response?.headers?.['retry-after'];
-          const retryAfter = header == null ? 0 : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+          const failure = error as TutorRequestFailure;
+          if (signal.aborted || !recoverableTutorRequest(failure)) throw error;
+          const retryAfter = retryAfterMs(failure.response?.headers?.['retry-after']);
           if (retryAfter > 0) setInitialStart(current => current?.id === operation.id
             ? { ...current, retryAt: Date.now() + retryAfter } : current);
           const wait = Math.min(operation.deadline - Date.now(), Math.max(delay + Math.random() * 250, retryAfter || 0));
@@ -901,7 +937,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     if (restoring || !initialRecovery.current || !problemConfirmed || editing) return;
     const pending = initialRecovery.current;
     initialRecovery.current = undefined;
-    if (!lesson) start(pending.part, pending.deadline);
+    if (!lesson && !resumeProgress.current) start(pending.part, pending.deadline);
   });
   const leaveWorksheetPart = (paused: boolean) => {
     if (!worksheet) return;

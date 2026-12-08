@@ -13,6 +13,12 @@ CROSSING = (
     'Một ao hình tam giác nằm ngoài lối đi, đáy 8,4 m, cao 7,5 m. '
     'Tính diện tích đất còn lại để trồng cây.'
 )
+CROSSING_OCR = (
+    'Bài 4. Một mảnh vườn hình chữ nhật có kích thước 37,5 × 24,8 m. '
+    'Trong vườn có hai lối đi rộng 1,2 m cắt nhau, một lối chạy suốt chiều dài, một lối chạy suốt chiều rộng. '
+    'Ao hình tam giác nằm ngoài hai lối đi, có đáy 8,4 m và chiều cao 7,5 m. '
+    'Tính diện tích đất còn lại để trồng cây'
+)
 WELL_WITH_OCR_DIAGRAM = (
     '4 Một giếng nước có miệng giếng là một hình tròn bán kính 8 dm. Người ta xây thành giếng trên phần đất '
     'rộng 3 dm bao quanh miệng giếng (như hình dưới đây). Tính diện tích phần đất xây thành giếng đó.\n'
@@ -23,6 +29,19 @@ TRAVEL = (
     'Quãng đường AB dài 156 km. Xe A đi từ A lúc 7:10 với vận tốc 36 km/h. '
     'Xe B đi từ B về A lúc 8:00 với vận tốc 48 km/h. '
     'Hỏi hai xe gặp nhau lúc mấy giờ và cách A bao xa?'
+)
+TRAVEL_OCR = (
+    'Bài 3. Quãng đường A–B dài 156 km. Xe A xuất phát từ A lúc 7 : 10, với vận tốc 36 km / giờ. '
+    'Xe B đi từ B đến A lúc 8 giờ, với vận tốc 48 km/giờ. Hỏi hai xe gặp nhau lúc mấy giờ và cách A bao xa'
+)
+SIMULTANEOUS_TRAVEL = (
+    'Hai thành phố cách nhau 205 km. Một xe máy rời A và đi về B với vận tốc 38 km/giờ. '
+    'Cùng lúc đó, một ô tô rời B về A với vận tốc 44 km/giờ. Hai xe gặp nhau sau bao nhiêu giờ?'
+)
+PURSUIT = (
+    'Một xe đạp chạy từ A về B với vận tốc 12 km/giờ. '
+    'Ba giờ sau, một xe máy cũng xuất phát từ A với vận tốc 36 km/giờ. '
+    'Tính từ lúc xe máy khởi hành, bao lâu thì xe máy đuổi kịp xe đạp?'
 )
 TANK = (
     'Một bể đang chứa một lượng nước. Buổi sáng lấy ra 2/7 lượng nước ban đầu. '
@@ -85,6 +104,12 @@ def test_well_does_not_use_conflicting_ocr_diagram(diagram):
     ('Lúc đầu cửa hàng có 500 hộp sữa bột. Cửa hàng đã bán được 150 hộp sữa bột đó. '
      'Hỏi tỉ số phần trăm của số hộp sữa đã bán được và số hộp sữa cửa hàng có lúc đầu là bao nhiêu ?',
      ['30'], '30%'),
+    ('Một cửa hàng có 500 hộp sữa bột. Cửa hàng đã bán được 150 hộp. '
+     'Hỏi cửa hàng đã bán bao nhiêu phần trăm số hộp sữa có lúc đầu?',
+     ['30'], '30%'),
+    ('Một thửa ruộng hình thang có hai đáy là 56 m và 34 m, chiều cao 20 m. '
+     'Cứ 100 m² thu được 70 kg thóc. Hỏi trên cả thửa ruộng thu được bao nhiêu tấn thóc?',
+     ['900', '630', '0,63'], '0,63 tấn'),
     ('Một bút bi giá 4 500 đồng, một quyển vở giá 7 000 đồng. Nam mua 2 bút bi và 7 quyển vở. '
      'Nam đưa cho cô bán hàng tờ tiền 100 000 đồng. Hỏi cô bán hàng trả lại Nam bao nhiêu tiền?',
      ['9000', '49000', '42000'], '42.000 đồng'),
@@ -128,16 +153,17 @@ async def test_confirmed_public_problems_finish_without_preparation_provider(
     generate.assert_not_called()
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('problem', [CROSSING, CROSSING_OCR], ids=['transcribed', 'ocr-variant'])
 @pytest.mark.parametrize(('expression', 'answer', 'expected'), [
     ('930 − (45 + 29,76) − 31,5', '823,74', 'NEEDS_REVISION'),
     ('37,5 × 24,8 − (37,5 × 1,2 + 24,8 × 1,2 − 1,2 × 1,2) − 8,4 × 7,5 : 2',
      '825,18', 'CORRECT'),
 ])
-async def test_triangular_pond_work_checked_against_the_problem(monkeypatch, expression, answer, expected):
+async def test_triangular_pond_work_checked_against_the_problem(monkeypatch, expression, answer, expected, problem):
     provider = AsyncMock(side_effect=work_review.TutorUnavailable('busy'))
     monkeypatch.setattr(work_review, '_generate', provider)
     request = work_review.WorkReviewRequest(sourceId='source-integrity-sample',
-        problemText=CROSSING, workText=f'Diện tích đất còn lại: {expression} = {answer} (m²)\nĐáp số: {answer} m².',
+        problemText=problem, workText=f'Diện tích đất còn lại: {expression} = {answer} (m²)\nĐáp số: {answer} m².',
         problemConfirmed=True, workConfirmed=True)
     result = await work_review.review_work(request)
     assert result.status == expected
@@ -145,6 +171,11 @@ async def test_triangular_pond_work_checked_against_the_problem(monkeypatch, exp
     if expected == 'NEEDS_REVISION':
         assert 'phần giao' in result.rows[0].feedback.lower()
     provider.assert_not_called()
+
+
+def test_intersecting_paths_still_need_verified_placement():
+    assert lesson.exact_plan_for_source(CROSSING_OCR.replace('nằm ngoài hai lối đi', 'nằm trong hai lối đi')) is None
+    assert lesson.exact_plan_for_source(CROSSING_OCR.replace('một lối chạy suốt chiều rộng', 'một lối chưa rõ chiều dài')) is None
 
 
 @pytest.mark.asyncio
@@ -162,10 +193,60 @@ async def test_sequential_removal_uses_remaining_water(monkeypatch, source, expe
 
 
 @pytest.mark.asyncio
-async def test_staggered_start_has_checked_meeting_time_and_location(monkeypatch):
+@pytest.mark.parametrize(('source', 'answers'), [
+    (SIMULTANEOUS_TRAVEL, ['82', '2,5']),
+    ('Hai thành phố cách nhau 205 km, một xe máy đi từ Thành phố A đến Thành phố B với vận tốc là 38 km/h. '
+     'Một ô tô khởi hành cùng lúc với xe máy đi từ Thành phố B đến Thành phố A với vận tốc 44 km/h. '
+     'Hỏi sau mấy giờ xe máy và ô tô gặp nhau ?', ['82', '2,5']),
+    (PURSUIT, ['36', '24', '1,5']),
+    ('Một người đi xe đạp từ A đến B với vận tốc 12km/giờ. Sau 3 giờ một xe máy cũng đi từ A đến B với vận tốc 36 km/giờ. '
+     'Hỏi kể từ lúc xe máy bắt đầu đi, sau bao lâu xe máy đuổi kịp xe đạp', ['36', '24', '1,5']),
+])
+async def test_complete_motion_statement_opens_and_finishes_during_provider_rate_limit(monkeypatch, source, answers):
+    monkeypatch.setattr('app.tutoring.catalog.load_plan', lambda request: None)
+    monkeypatch.setattr('app.tutoring.catalog.save_plan', lambda *args: None)
+    provider = AsyncMock(side_effect=lesson.TutorUnavailable('rate_limit', retry_after=60))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    request = lesson.LessonRequest(owner='motion-proof', problemText=source, problemConfirmed=True,
+                                   guidedUnderstanding=True, startWithReading=True)
+    result = await lesson.start_lesson(request)
+    session = lesson._sessions[result.sessionId]
+    for step in session.plan.steps[:result.understandingSteps]:
+        result = lesson.answer_lesson(lesson.TurnRequest(owner=request.owner, sessionId=result.sessionId,
+                                                        revision=result.revision, answer=step.correctChoice))
+    if session.preparation_task:
+        await session.preparation_task
+    result = lesson.lesson_preparation(lesson.PreparationRequest(owner=request.owner, sessionId=result.sessionId,
+                                                                 revision=result.revision))
+    assert result.status == 'READY'
+    for answer in answers:
+        result = lesson.answer_lesson(lesson.TurnRequest(owner=request.owner, sessionId=result.sessionId,
+                                                        revision=result.revision, answer=answer))
+    assert result.status == 'COMPLETE'
+    assert result.completed[-1].unit == 'giờ'
+    provider.assert_not_called()
+
+
+@pytest.mark.parametrize('source', [
+    SIMULTANEOUS_TRAVEL.replace('rời B về A', 'rời A về B'),
+    SIMULTANEOUS_TRAVEL.replace('Cùng lúc đó, ', ''),
+    SIMULTANEOUS_TRAVEL.replace('44 km/giờ', '44 m/giờ'),
+    PURSUIT.replace('36 km/giờ', '12 km/giờ'),
+    PURSUIT.replace('Ba giờ sau, ', 'Ba giờ chiều, '),
+    PURSUIT.replace('Tính từ lúc xe máy khởi hành', 'Tính từ lúc xe đạp khởi hành'),
+    PURSUIT.replace('36 km/giờ.', '36 km/giờ rồi nghỉ 15 phút.'),
+])
+def test_motion_statement_without_grounded_relationships_does_not_get_an_exact_plan(source):
+    assert lesson.exact_plan_for_source(source) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('problem', [TRAVEL, TRAVEL.rstrip('?'), TRAVEL.replace('8:00', '8 giờ'), TRAVEL_OCR],
+                         ids=['transcribed', 'missing-question-mark', 'whole-hour', 'ocr-variant'])
+async def test_staggered_start_has_checked_meeting_time_and_location(monkeypatch, problem):
     generator=AsyncMock(side_effect=AssertionError('Complete exact problem should not call a provider'))
     monkeypatch.setattr(lesson, 'generate_plan', generator)
-    request=lesson.LessonRequest(owner='source-integrity-travel',problemText=TRAVEL,problemConfirmed=True)
+    request=lesson.LessonRequest(owner='source-integrity-travel',problemText=problem,problemConfirmed=True)
     plan=await lesson.checked_plan(request)
     math_answers=[]
     for step in plan.steps:
@@ -199,6 +280,9 @@ async def test_handwritten_rice_transcription_grades_against_the_question(work, 
 @pytest.mark.parametrize('problem', [
     RICE,
     RICE.replace('hàng bán gạo', 'hàng gạo').replace('bao nhiêu kg', 'bao kg'),
+    'Một cửa hàng gạo trong 2 ngày bán được 10 kg gạo. '
+    'Hỏi trong 7 ngày, cửa hàng đó bán được bao nhiêu kg gạo? '
+    'Biết số ki-lô-gam gạo bán mỗi ngày như nhau.',
 ])
 async def test_handwritten_rice_problem_only(problem):
     request = lesson.LessonRequest(owner='rice-problem-only', problemText=problem, problemConfirmed=True)
@@ -212,7 +296,8 @@ async def test_handwritten_rice_problem_only(problem):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('run', range(3))
-async def test_staggered_trip_finishes_nine_steps_on_an_empty_catalog(monkeypatch, tmp_path, run):
+@pytest.mark.parametrize('problem', [TRAVEL, TRAVEL_OCR], ids=['transcribed', 'ocr-variant'])
+async def test_staggered_trip_finishes_nine_steps_on_an_empty_catalog(monkeypatch, tmp_path, run, problem):
     from time import monotonic
     from uuid import uuid4
     from app.config import settings
@@ -220,7 +305,7 @@ async def test_staggered_trip_finishes_nine_steps_on_an_empty_catalog(monkeypatc
 
     monkeypatch.setattr(settings, 'lesson_catalog_enabled', True)
     monkeypatch.setattr(settings, 'lesson_catalog_path', str(tmp_path / 'catalog.sqlite3'))
-    request = lesson.LessonRequest(owner=f'travel-fresh-{run}', problemText=TRAVEL, problemConfirmed=True,
+    request = lesson.LessonRequest(owner=f'travel-fresh-{run}', problemText=problem, problemConfirmed=True,
         operationId=str(uuid4()), startWithReading=True, guidedUnderstanding=True)
     assert catalog.load_ready_plan(request) is None
     start = monotonic()

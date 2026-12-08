@@ -653,6 +653,16 @@ public class MathTutorService {
                 String message = path.equals("/internal/v1/tutor/inspect") ? "Chưa đọc được ảnh. Ảnh của em vẫn được giữ."
                         : path.equals("/internal/v1/tutor/work-review") ? "Chưa nhận xét được bài. Bài làm của em vẫn được giữ."
                         : "Chưa chuẩn bị được phần hướng dẫn. Đề bài vẫn được giữ.";
+                if (path.equals("/internal/v1/tutor/inspect") && ex.getResponseHeaders() != null) {
+                    String retryAfter = ex.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+                    if (retryAfter != null && retryAfter.matches("[0-9]{1,9}")) {
+                        int seconds = Integer.parseInt(retryAfter);
+                        if (seconds > 0) {
+                            throw new ApiException(code, message, HttpStatus.SERVICE_UNAVAILABLE,
+                                    Map.of("retryAfterSeconds", seconds));
+                        }
+                    }
+                }
                 throw new ApiException(code, message, HttpStatus.SERVICE_UNAVAILABLE);
             }
             throw unavailable();

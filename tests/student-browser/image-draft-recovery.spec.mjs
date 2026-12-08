@@ -561,6 +561,39 @@ test('Reload after a lost upload response never automatically submits the same p
   await expect(page.getByLabel('Ảnh bài toán em đã chọn')).toBeVisible();
 });
 
+test('reload keeps the same approved photo and OCR cooldown', async ({ page, app }) => {
+  const problemText = 'Một giỏ có 30 kg táo, đã bán 15 kg. Hỏi còn lại bao nhiêu kg táo?';
+  app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'ready' }));
+  let reads = 0;
+  app.responses.set('POST /student/tutor/inspect', ({ route, json }) => {
+    if (++reads === 1) return route.fulfill({
+      status: 503,
+      headers: { 'retry-after': '90' },
+      json: { error: { code: 'TUTOR_RATE_LIMITED' } },
+    });
+    return json({ kind: 'PROBLEM', problemText, needsProblem: false, lines: [] });
+  });
+  await start(page);
+  await openCrop(page, { mode: 'MATH_TUTOR', masks: false });
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' });
+  const retry = dialog.getByRole('button', { name: 'Đọc lại ảnh', exact: true });
+  await expect(retry).toBeDisabled();
+
+  await page.reload();
+  await expect(retry).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Nhập đề bằng chữ' })).toBeEnabled();
+  await page.clock.fastForward(60000);
+  await expect(retry).toBeDisabled();
+  expect(reads).toBe(1);
+  await page.clock.fastForward(31000);
+  await expect(retry).toBeEnabled();
+  await retry.click();
+  await expect(page.getByText(problemText, { exact: true }).first()).toBeVisible();
+  expect(reads).toBe(2);
+});
+
 for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a ${needsCorrection ? 'correctable' : 'correct'} Work Review result`, async ({ page, app, browserName, isMobile }, info) => {
   test.setTimeout(90000);
   if (!isMobile) await page.setViewportSize({ width: 1280, height: 660 });

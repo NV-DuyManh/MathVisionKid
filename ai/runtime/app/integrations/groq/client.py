@@ -70,6 +70,9 @@ async def _execute_chat_completion(
                 pass
         if not generation_failed or attempt:
             break
+        if payload.get("response_format", {}).get("type") == "json_schema":
+            # The tutor still parses and checks the result against the source.
+            payload = {**payload, "response_format": {"type": "json_object"}}
         logger.info("Groq retrying invalid generated JSON once within the existing deadline")
 
     elapsed = time.time() - t0
