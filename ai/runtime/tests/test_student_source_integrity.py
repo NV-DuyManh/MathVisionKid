@@ -13,6 +13,12 @@ CROSSING = (
     'Một ao hình tam giác nằm ngoài lối đi, đáy 8,4 m, cao 7,5 m. '
     'Tính diện tích đất còn lại để trồng cây.'
 )
+WELL_WITH_OCR_DIAGRAM = (
+    '4 Một giếng nước có miệng giếng là một hình tròn bán kính 8 dm. Người ta xây thành giếng trên phần đất '
+    'rộng 3 dm bao quanh miệng giếng (như hình dưới đây). Tính diện tích phần đất xây thành giếng đó.\n'
+    'Hình vẽ hai hình tròn đồng tâm: hình tròn nhỏ bên trong màu xanh nhạt có bán kính 8 dm; '
+    'vành khăn ở ngoài đại diện cho thành giếng rộng 3 dm.'
+)
 TRAVEL = (
     'Quãng đường AB dài 156 km. Xe A đi từ A lúc 7:10 với vận tốc 36 km/h. '
     'Xe B đi từ B về A lúc 8:00 với vận tốc 48 km/h. '
@@ -39,6 +45,7 @@ TANK = (
      'Hỏi trên cả thửa ruộng đó người ta thu được bao nhiêu tấn thóc?', [('63/100', 'tấn')]),
     ('Một giếng nước có miệng giếng là một hình tròn bán kính 8 dm. Người ta xây thành giếng trên phần đất '
      'rộng 3 dm bao quanh miệng giếng (như hình dưới đây). Tính diện tích phần đất xây thành giếng đó.', [('8949/50', 'dm²')]),
+    (WELL_WITH_OCR_DIAGRAM, [('8949/50', 'dm²')]),
     ('Bài 152 : Một ca nô xuôi dòng từ A đến B hết 5 giờ và ngược dòng từ B về A hết 6 giờ. '
      'Tính khoảng cách AB biết vận tốc dòng nước là 3 km/giờ.', [('180', 'km')]),
     ('4. Bác Năm thu hoạch được 1 tấn 250 kg cam. Số cam đó được chia thành cam loại I và cam loại II. '
@@ -58,6 +65,15 @@ def test_confirmed_public_hard_exercises_calculate_every_requested_answer(proble
         answers.append(str(lesson.calculate_exact(lesson.expression_at(step, answers))))
     indices = plan.finalAnswerSteps or (plan.finalAnswerStep,)
     assert [(answers[index], plan.steps[index].unit) for index in indices] == values
+
+
+@pytest.mark.parametrize('diagram', [
+    'bán kính 9 dm;',
+    'bán kính 8 cm;',
+    'bán kính 8 dm; thêm lối đi rộng 1 dm;',
+])
+def test_well_does_not_use_conflicting_ocr_diagram(diagram):
+    assert lesson.exact_plan_for_source(WELL_WITH_OCR_DIAGRAM.replace('bán kính 8 dm;', diagram)) is None
 
 
 @pytest.mark.asyncio
