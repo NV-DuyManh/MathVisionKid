@@ -39,13 +39,16 @@ export const LandingPage: React.FC = () => {
 
   const [selectedGrade, setSelectedGrade] = useState<number>(3);
   const [compareTab, setCompareTab] = useState<'p1' | 'p2'>('p2');
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [reducedMotion] = useState(() =>
+    typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)
+  );
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(reducedMotion ? 4 : 1);
   const [flashKey, setFlashKey] = useState<number>(0);
   const [scanGo, setScanGo] = useState<boolean>(false);
-  const [scanned, setScanned] = useState<boolean>(false);
+  const [scanned, setScanned] = useState<boolean>(reducedMotion);
   const [activeK, setActiveK] = useState<number | null>(null);
-  const [solved, setSolved] = useState<boolean>(false);
-  const [starsCount, setStarsCount] = useState<number>(0);
+  const [solved, setSolved] = useState<boolean>(reducedMotion);
+  const [starsCount, setStarsCount] = useState<number>(reducedMotion ? 1 : 0);
   const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
 
   const landingRef = useRef<HTMLDivElement>(null);
@@ -110,26 +113,12 @@ export const LandingPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (reducedMotion) return;
     const id = ++runIdRef.current;
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     const wait = (ms: number) =>
       new Promise<void>((resolve) => {
         setTimeout(resolve, ms);
       });
-
-    if (reducedMotion) {
-      setStep(4);
-      setScanned(true);
-      setSolved(true);
-      setActiveK(null);
-      setScanGo(false);
-      setStarsCount((c) => (c === 0 ? 1 : c));
-      return;
-    }
 
     const loopSequence = async () => {
       while (id === runIdRef.current) {
@@ -174,7 +163,7 @@ export const LandingPage: React.FC = () => {
     return () => {
       runIdRef.current++;
     };
-  }, [selectedGrade]);
+  }, [selectedGrade, reducedMotion]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
     if (
