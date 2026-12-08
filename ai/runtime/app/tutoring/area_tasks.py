@@ -73,11 +73,80 @@ def _stadium_area(text):
     ])
 
 
+def _garden_crop_percentages(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    match = re.fullmatch(
+        rf'(?:\d{{1,2}}[.)]?\s+)?(?:giai bai toan sau\s*:\s*)?mot manh vuon hinh chu nhat co chieu dai '
+        rf'({_NUMBER})\s*m va chieu rong ({_NUMBER})\s*m\. nguoi ta danh '
+        rf'({_NUMBER})% dien tich manh vuon de trong ([a-z ]{{2,30}}), ({_NUMBER})% dien tich de trong ([a-z ]{{2,30}})\. '
+        r'tinh dien tich phan dat trong \4, dien tich phan dat trong \6[.?]', text)
+    if not match:
+        return None
+    length, width, first, first_crop, second, second_crop = (value.replace(',', '.') for value in match.groups())
+    if first_crop == second_crop or min(map(Fraction, (length, width, first, second))) <= 0:
+        return None
+    if Fraction(first) + Fraction(second) > 100:
+        return None
+    return _word_problem_plan('Diện tích từng phần của vườn', 'Tính diện tích hai phần theo tỉ lệ tương ứng.', [
+        ('Tìm diện tích cả vườn', 'Mảnh vườn có dạng hình chữ nhật.',
+         'Nhân chiều dài với chiều rộng.', f'{length}*{width}', 'm²'),
+        ('Tìm diện tích phần thứ nhất', 'Tỉ lệ thứ nhất được tính trên diện tích cả vườn.',
+         'Nhân diện tích cả vườn với tỉ lệ thứ nhất rồi chia cho một trăm.', f'{{s0}}*{first}/100', 'm²'),
+        ('Tìm diện tích phần thứ hai', 'Tỉ lệ thứ hai cũng được tính trên diện tích cả vườn.',
+         'Nhân diện tích cả vườn với tỉ lệ thứ hai rồi chia cho một trăm.', f'{{s0}}*{second}/100', 'm²'),
+    ], final_steps=(1, 2))
+
+
+def _trapezoid_harvest(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    match = re.fullmatch(
+        rf'(?:\d{{1,2}}[.)]?\s+)?mot thua ruong dang hinh thang co do dai hai day la ({_NUMBER})\s*m va ({_NUMBER})\s*m, '
+        rf'chieu cao la ({_NUMBER})\s*m\. nguoi ta thu hoach tren thua ruong do, cu ({_NUMBER})\s*m² thu duoc ({_NUMBER})\s*kg thoc\. '
+        r'hoi tren ca thua ruong do nguoi ta thu duoc bao nhieu tan thoc\s*\?', text)
+    if not match:
+        return None
+    a, b, height, area_unit, yield_kg = (value.replace(',', '.') for value in match.groups())
+    if min(map(Fraction, (a, b, height, area_unit, yield_kg))) <= 0:
+        return None
+    return _word_problem_plan('Sản lượng trên thửa ruộng', 'Tính tổng sản lượng theo tấn.', [
+        ('Tìm diện tích ruộng', 'Thửa ruộng là hình thang.',
+         'Cộng hai đáy, nhân với chiều cao rồi chia hai.', f'({a}+{b})*{height}/2', 'm²'),
+        ('Tìm khối lượng thu hoạch', 'Đề cho năng suất theo một phần diện tích mẫu.',
+         'Chia diện tích cả ruộng cho diện tích mẫu rồi nhân với khối lượng của một phần.', f'{{s0}}/{area_unit}*{yield_kg}', 'kg'),
+        ('Đổi sản lượng sang tấn', 'Một tấn bằng một nghìn ki-lô-gam.',
+         'Chia số ki-lô-gam cho một nghìn để tìm số tấn.', '{s1}/1000', 'tấn'),
+    ])
+
+
+def _well_rim_area(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    match = re.fullmatch(
+        rf'mot gieng nuoc co mieng gieng la mot hinh tron ban kinh ({_NUMBER})\s*(m|dm|cm|mm)\. '
+        rf'nguoi ta xay thanh gieng tren phan dat rong ({_NUMBER})\s*\2 bao quanh mieng gieng'
+        r'(?: \(nhu hinh duoi day\))?\. tinh dien tich phan dat xay thanh gieng do[.?]', text)
+    if not match:
+        return None
+    radius, unit, width = (value.replace(',', '.') for value in match.groups())
+    if min(Fraction(radius), Fraction(width)) <= 0:
+        return None
+    return _word_problem_plan('Diện tích thành giếng', 'Tìm phần diện tích giữa hai đường tròn cùng tâm.', [
+        ('Tìm bán kính đến mép ngoài', 'Bán kính ngoài gồm bán kính miệng giếng và bề rộng thành giếng.',
+         'Cộng bán kính miệng giếng với bề rộng thành.', f'{radius}+{width}', unit),
+        ('Tìm diện tích thành giếng', 'Diện tích phần thành là diện tích hình tròn ngoài trừ diện tích miệng giếng.',
+         'Tính hiệu hai bình phương bán kính rồi nhân với 3,14.',
+         f'({{s0}}*{{s0}}-{radius}*{radius})*3.14', unit + '²'),
+    ])
+
+
 def verified_plan(text, options):
     from app.tutoring.short_math import _NUMBER, _result, _plan, _measurement_expression
     from app.tutoring.math_knowledge import normalized_units
     text = normalized_units(text)
-    if not options and (plan := crossing_paths_plan(text) or _stadium_area(text)):
+    if not options and (plan := crossing_paths_plan(text) or _stadium_area(text) or _garden_crop_percentages(text)
+                        or _trapezoid_harvest(text) or _well_rim_area(text)):
         return plan
     length_unit = r'(km|m|dm|cm|mm)'
     garden = re.fullmatch(

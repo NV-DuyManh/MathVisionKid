@@ -554,13 +554,74 @@ def _spoken_integer(words):
 
 
 
-def _word_problem_plan(topic, goal, rows):
+def _word_problem_plan(topic, goal, rows, *, final_steps=()):
     steps = []
     for title, why, how, expression, unit in rows:
         step = _plan(title, why, how, expression=expression, unit=unit, fraction=not unit)['steps'][0]
         step['solutionSentence'] = title.removeprefix('Tìm ').removeprefix('Đổi ') + ' là:'
         steps.append(step)
-    return dict(topic=topic, goal=goal, finalAnswerStep=len(steps) - 1, steps=steps, readingFirst=True)
+    return dict(topic=topic, goal=goal, finalAnswerStep=None if final_steps else len(steps) - 1,
+                finalAnswerSteps=final_steps, steps=steps, readingFirst=True)
+
+
+def _production_percentage(text):
+    match = re.fullmatch(
+        r'theo ke hoach, nam vua qua mot xuong phai san xuat ([1-9]\d{0,8}) chiec [a-z ]{2,30}\. '
+        r'den het nam xuong do da san xuat duoc ([1-9]\d{0,8}) chiec\. hoi\s*:\s*'
+        r'a[.)] den het nam, xuong do da thuc hien duoc bao nhieu phan tram ke hoach ca nam\s*\? '
+        r'b[.)] den het nam, xuong do da thuc hien vuot muc ke hoach bao nhieu phan tram\s*\?', text)
+    if not match:
+        return None
+    target, actual = match.groups()
+    if int(actual) < int(target):
+        return None
+    return _word_problem_plan('Tỉ lệ hoàn thành kế hoạch', 'Tính tỉ lệ hoàn thành và phần trăm vượt kế hoạch.', [
+        ('Tìm tỉ lệ đã hoàn thành', 'Kế hoạch là mốc để so với số sản phẩm thực tế.',
+         'Chia số đã sản xuất cho số theo kế hoạch rồi nhân với một trăm.', f'{actual}/{target}*100', '%'),
+        ('Tìm tỉ lệ vượt kế hoạch', 'Hoàn thành đúng kế hoạch tương ứng với một trăm phần trăm.',
+         'Lấy tỉ lệ đã hoàn thành trừ một trăm phần trăm.', '{s0}-100', '%'),
+    ], final_steps=(0, 1))
+
+
+def _canoe_round_trip(text):
+    match = re.fullmatch(
+        rf'mot ca no xuoi dong tu a den b het ({_NUMBER}) gio va nguoc dong tu b ve a het ({_NUMBER}) gio\. '
+        rf'tinh khoang cach ab biet van toc dong nuoc la ({_NUMBER}) km/gio[.?]', normalized_units(text))
+    if not match:
+        return None
+    downstream, upstream, current = (value.replace(',', '.') for value in match.groups())
+    if not 0 < Fraction(downstream) < Fraction(upstream) or Fraction(current) <= 0:
+        return None
+    return _word_problem_plan('Quãng đường ca nô', 'Tính quãng đường chung của hai lượt đi.', [
+        ('Tìm thời gian đi ngược dòng lâu hơn', 'Hai lượt đi cùng quãng đường. Ca nô đi ngược dòng chậm hơn.',
+         'Lấy thời gian ngược dòng trừ thời gian xuôi dòng.', f'{upstream}-{downstream}', 'giờ'),
+        ('Tìm vận tốc ngược dòng', 'Vận tốc xuôi dòng hơn vận tốc ngược dòng hai lần vận tốc dòng nước.',
+         'Nhân hiệu vận tốc với thời gian xuôi dòng rồi chia cho thời gian đi lâu hơn.',
+         f'2*{current}*{downstream}/{{s0}}', 'km/giờ'),
+        ('Tìm quãng đường', 'Vận tốc vừa tìm và thời gian ngược dòng ứng với cùng một lượt đi.',
+         'Nhân vận tốc ngược dòng với thời gian ngược dòng.', f'{{s1}}*{upstream}', 'km'),
+    ])
+
+
+def _harvest_share(text):
+    match = re.fullmatch(
+        rf'(?:\d{{1,3}}[.)]?\s+)?bac [a-z]{{1,20}} thu hoach duoc ({_NUMBER} tan\s+{_NUMBER} kg) ([a-z]{{2,18}})\. '
+        r'so \2 do duoc chia thanh \2 loai i va \2 loai ii\. biet rang so \2 loai i chiem '
+        r'(\d{1,6}/[1-9]\d{0,5}) tong so \2 thu hoach\. tinh so kg \2 moi loai[.?]', normalized_units(text))
+    if not match:
+        return None
+    amount, _, share = match.groups()
+    total = _measurement_expression(amount, 'kg')
+    if total is None or not 0 < Fraction(share) < 1:
+        return None
+    return _word_problem_plan('Khối lượng thu hoạch theo loại', 'Tìm khối lượng mỗi loại từ tổng và phân số đã cho.', [
+        ('Đổi tổng khối lượng sang ki-lô-gam', 'Khối lượng được cho theo tấn và ki-lô-gam.',
+         'Đổi phần tấn sang ki-lô-gam rồi cộng với phần ki-lô-gam.', total, 'kg'),
+        ('Tìm khối lượng loại I', 'Phân số trong đề chỉ phần loại I so với cả lượng thu hoạch.',
+         'Nhân tổng khối lượng với phân số đã cho.', f'{{s0}}*({share})', 'kg'),
+        ('Tìm khối lượng loại II', 'Hai loại cộng lại bằng toàn bộ khối lượng đã thu hoạch.',
+         'Trừ khối lượng loại I khỏi tổng khối lượng.', '{s0}-{s1}', 'kg'),
+    ], final_steps=(1, 2))
 
 
 def _sales_percentage(text):
@@ -865,6 +926,7 @@ def _verified_plan(problem):
         word_problem = (_sum_animal_counts(text) or _class_fraction(text) or _warehouse_ratio(text) or _speed_from_duration(text)
                         or tank_after_removals_plan(text) or _staggered_meeting(text) or rice_sales_plan(text)
                         or _sales_percentage(text) or _shopping_change(text)
+                        or _production_percentage(text) or _canoe_round_trip(text) or _harvest_share(text)
                         or _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text))
         if word_problem:
             return word_problem
