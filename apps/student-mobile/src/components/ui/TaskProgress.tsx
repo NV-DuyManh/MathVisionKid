@@ -9,7 +9,7 @@ export type TaskProgressProps = { steps: readonly string[]; activeStep?: number;
 
 /** MFILM-style visual estimate: creep below 85%, finish only on real readiness.
  * Server milestones are a lower bound. Timeout is never a denominator. */
-export function TaskProgress({ steps, activeStep = 0, complete = false, percent, detail, timeoutSeconds = 45, deadline, onTimeout, onComplete, compact = false,
+export function TaskProgress({ steps, activeStep = 0, complete = false, percent, detail, timeoutSeconds = 60, deadline, onTimeout, onComplete, compact = false,
   accessibilityLabel = 'Tiến độ chuẩn bị' }: TaskProgressProps) {
   const [mountedAt] = useState(Date.now);
   const limitSeconds = timeoutSeconds;

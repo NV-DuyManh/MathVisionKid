@@ -255,6 +255,84 @@ def _one_step_count(source):
     return None
 
 
+def _sum_animal_counts(text):
+    match = re.fullmatch(
+        r'co (\d{1,6}) con ([a-z]{2,16}) va (\d{1,6}) con ([a-z]{2,16})\. '
+        r'hoi ca \2 va \4 co (?:tat ca )?bao nhieu con\s*\?', text)
+    if not match or match[2] == match[4]:
+        return None
+    return _result('Tính số con có tất cả', 'Đề cho số con của hai nhóm riêng.',
+                   'Cộng số con của hai nhóm rồi ghi kết quả theo đơn vị con.',
+                   f'{match[1]}+{match[3]}', (), 'con', reading_first=True)
+
+
+def _class_fraction(text):
+    match = re.fullmatch(
+        r'(?:mot )?lop(?: hoc)? co ([1-9]\d{0,4}) hoc sinh, trong do co '
+        r'(\d{1,4}/[1-9]\d{0,3}) so hoc sinh duoc xep loai (gioi|kha|trung binh)\. '
+        r'(?:tinh so hoc sinh xep loai \3(?: cua lop(?: hoc)? do)?[.?]|'
+        r'hoi lop co bao nhieu hoc sinh xep loai \3\?)', text)
+    if not match:
+        return None
+    total, share = match.groups()[:2]
+    fraction = Fraction(share)
+    if not 0 <= fraction <= 1 or (int(total) * fraction).denominator != 1:
+        return None
+    return _result('Tính số học sinh trong nhóm', 'Phân số trong đề chỉ một phần số học sinh của cả lớp.',
+                   'Nhân số học sinh cả lớp với phân số của nhóm cần tìm.',
+                   f'{total}*({share})', (), 'học sinh', reading_first=True)
+
+
+def _warehouse_ratio(text):
+    match = re.fullmatch(
+        r'hai kho gao, kho thu nhat nhieu hon kho thu hai ([1-9]\d{0,6}) tan\. '
+        r'biet (\d{1,3}/[1-9]\d{0,2}) so gao kho thu nhat bang (\d{1,3}/[1-9]\d{0,2}) so gao kho thu hai\. '
+        r'a\) tinh so gao moi kho[.?] b\) tinh tong so gao cua hai kho[.?]', text)
+    if not match:
+        return None
+    difference, first, second = match.groups()
+    if not 0 < Fraction(first) < Fraction(second) <= 1:
+        return None
+    rows = [
+        ('Tìm tỉ số hai kho', 'Hai phân số của hai kho cho cùng một lượng gạo.',
+         'Lấy phân số của kho thứ hai chia cho phân số của kho thứ nhất để tìm tỉ số.',
+         f'({second})/({first})', ''),
+        ('Tìm số gạo ứng với một phần', 'Hiệu hai kho ứng với hiệu số phần bằng nhau.',
+         'Chia số tấn chênh lệch cho hiệu giữa tử số và mẫu số của tỉ số đã rút gọn.',
+         f'{difference}/({{s0_numerator}}-{{s0_denominator}})', 'tấn'),
+        ('Tìm lượng gạo kho thứ nhất', 'Tử số là số phần của kho thứ nhất.',
+         'Lấy lượng gạo của một phần nhân với số phần của kho thứ nhất.',
+         '{s1}*{s0_numerator}', 'tấn'),
+        ('Tìm lượng gạo kho thứ hai', 'Mẫu số là số phần của kho thứ hai.',
+         'Lấy lượng gạo của một phần nhân với số phần của kho thứ hai.',
+         '{s1}*{s0_denominator}', 'tấn'),
+        ('Tìm tổng lượng gạo', 'Câu cuối hỏi lượng gạo của cả hai kho.',
+         'Cộng số tấn gạo hai kho vừa tính.',
+         '{s2}+{s3}', 'tấn'),
+    ]
+    plan = _word_problem_plan('Tìm hai số khi biết hiệu và tỉ số', 'Tìm lượng gạo của từng kho và tổng hai kho.', rows)
+    plan.pop('finalAnswerStep')
+    plan['finalAnswerSteps'] = (2, 3, 4)
+    return plan
+
+
+def _speed_from_duration(text):
+    match = re.fullmatch(
+        rf'(?P<subject>[a-z]{{2,20}}(?: [a-z]{{2,20}}){{0,2}})'
+        rf'(?: khi can co the)? (?:chay|di) duoc ({_NUMBER})\s*(km|m) trong ({_NUMBER}) (gio|phut|giay)\. '
+        r'tinh van toc(?: (?:chay|di))? cua (?:con |chiec )?(?P=subject)[.?]',
+        re.sub(r'^(?:mot )?(?:con |chiec )?', '', normalized_units(text)))
+    if not match:
+        return None
+    _, distance, length_unit, duration, time_unit = match.groups()
+    if _number(duration) <= 0:
+        return None
+    return _result('Tính vận tốc', 'Đề cho quãng đường và thời gian di chuyển.',
+                   'Chia quãng đường cho thời gian, giữ nguyên các đơn vị của đề.',
+                   f'{distance.replace(",", ".")}/{duration.replace(",", ".")}', (),
+                   f'{length_unit}/{_UNIT_LABELS[time_unit]}', reading_first=True)
+
+
 def _remaining_amount(text):
     grouped = re.fullmatch(r'(?:mot )?thung co (\d{1,6}) tui bi, moi tui (\d{1,6}) vien\. '
                            r'[a-z ]+ lay ra (\d{1,6}) vien\. hoi trong thung con bao nhieu vien bi\?', text)
@@ -650,7 +728,8 @@ def _verified_plan(problem):
         conversion = _standalone_conversion(normalized_units(text))
         if conversion:
             return conversion
-        word_problem = _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text)
+        word_problem = (_sum_animal_counts(text) or _class_fraction(text) or _warehouse_ratio(text) or _speed_from_duration(text)
+                        or _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text))
         if word_problem:
             return word_problem
         for solve in (_mass_difference, _tower_height, _school_trip_cost, _weekly_cycling_distance, _equal_value_coin_mass):
@@ -685,7 +764,7 @@ def _verified_plan(problem):
     if area is not None:
         return area
 
-    percent = re.fullmatch(r'tinh\s*:?\s*(' + _NUMBER + r')% cua (' + _NUMBER + r')(?:\s*(' + _UNITS + r'))?\.?', normalized_units(text))
+    percent = re.fullmatch(r'(?:tinh|tim)\s*:?\s*(' + _NUMBER + r')% cua (' + _NUMBER + r')(?:\s*(' + _UNITS + r'))?\.?', normalized_units(text))
     if percent:
         rate, amount, unit = percent.groups()
         return _result('Tìm giá trị phần trăm', 'Tỉ lệ phần trăm cho biết lấy bao nhiêu phần trong một trăm phần bằng nhau.',
