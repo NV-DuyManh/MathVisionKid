@@ -325,7 +325,8 @@ async def _call_groq(system_prompt: str, user_text: str, image_b64: ImageInput, 
     for _ in range(3):
         entry = pool.acquire() if pool else None
         if entry is None:
-            raise TutorUnavailable('POOL_UNAVAILABLE')
+            cooldown = pool.remaining_cooldown() if pool else 0
+            raise TutorUnavailable('rate_limit' if cooldown else 'configuration', retry_after=cooldown)
         content = [{"type": "text", "text": user_text}]
         for image in _image_inputs(image_b64):
             content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}})
@@ -355,9 +356,10 @@ async def _call_groq(system_prompt: str, user_text: str, image_b64: ImageInput, 
         except GroqError as exc:
             logger.info("Math tutor primary unavailable (%s)", exc.error_class)
             pool.report_failure(entry, exc.error_class, exc.retry_after)
+            if exc.error_class == 'RATE_LIMIT':
+                raise TutorUnavailable('rate_limit', retry_after=pool.remaining_cooldown(entry)) from None
             if exc.error_class not in {"AUTH_INVALID", "AUTH_FORBIDDEN"}:
-                raise TutorUnavailable('rate_limit' if exc.error_class == 'RATE_LIMIT' else
-                    'timeout' if exc.error_class in {'TIMEOUT', 'CONNECT_TIMEOUT', 'READ_TIMEOUT'} else 'unavailable',
+                raise TutorUnavailable('timeout' if exc.error_class in {'TIMEOUT', 'CONNECT_TIMEOUT', 'READ_TIMEOUT'} else 'unavailable',
                     retry_after=exc.retry_after) from None
         except httpx.TimeoutException:
             pool.report_failure(entry, 'RESPONSE_VALIDATION_ERROR')
@@ -410,7 +412,8 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
                 retry_delays.append(exc.retry_after if isinstance(exc, TutorUnavailable) else 0.0)
                 logger.info('Math tutor provider unavailable source=%s reason=%s; trying configured fallback',name,reason)
         reason = next((kind for kind in ('rate_limit', 'timeout', 'unavailable', 'configuration') if kind in failures), 'configuration')
-        raise TutorUnavailable(reason, retry_after=min(retry_delays, default=0.0))
+        retry_after = min((delay for kind, delay in zip(failures, retry_delays) if kind == reason), default=0.0)
+        raise TutorUnavailable(reason, retry_after=retry_after)
 
     acquired = False
     try:
