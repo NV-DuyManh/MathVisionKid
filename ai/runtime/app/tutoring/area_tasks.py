@@ -80,7 +80,7 @@ def _garden_crop_percentages(text):
         rf'(?:\d{{1,2}}[.)]?\s+)?(?:giai bai toan sau\s*:\s*)?mot manh vuon hinh chu nhat co chieu dai '
         rf'({_NUMBER})\s*m va chieu rong ({_NUMBER})\s*m\. nguoi ta danh '
         rf'({_NUMBER})% dien tich manh vuon de trong ([a-z ]{{2,30}}), ({_NUMBER})% dien tich de trong ([a-z ]{{2,30}})\. '
-        r'tinh dien tich phan dat trong \4, dien tich phan dat trong \6[.?]', text)
+        r'tinh dien tich phan dat trong \4, dien tich phan dat trong \6\s*[.?]?', text)
     if not match:
         return None
     length, width, first, first_crop, second, second_crop = (value.replace(',', '.') for value in match.groups())
@@ -104,7 +104,7 @@ def _trapezoid_harvest(text):
     match = re.fullmatch(
         rf'(?:\d{{1,2}}[.)]?\s+)?mot thua ruong dang hinh thang co do dai hai day la ({_NUMBER})\s*m va ({_NUMBER})\s*m, '
         rf'chieu cao la ({_NUMBER})\s*m\. nguoi ta thu hoach tren thua ruong do, cu ({_NUMBER})\s*m² thu duoc ({_NUMBER})\s*kg thoc\. '
-        r'hoi tren ca thua ruong do nguoi ta thu duoc bao nhieu tan thoc\s*\?', text)
+        r'hoi tren ca thua ruong do nguoi ta thu duoc bao nhieu tan thoc\s*[.?]?', text)
     if not match:
         return None
     a, b, height, area_unit, yield_kg = (value.replace(',', '.') for value in match.groups())
@@ -126,7 +126,7 @@ def _well_rim_area(text):
     match = re.fullmatch(
         rf'mot gieng nuoc co mieng gieng la mot hinh tron ban kinh ({_NUMBER})\s*(m|dm|cm|mm)\. '
         rf'nguoi ta xay thanh gieng tren phan dat rong ({_NUMBER})\s*\2 bao quanh mieng gieng'
-        r'(?: \(nhu hinh duoi day\))?\. tinh dien tich phan dat xay thanh gieng do[.?]', text)
+        r'(?: \(nhu hinh duoi day\))?\. tinh dien tich phan dat xay thanh gieng do\s*[.?]?', text)
     if not match:
         return None
     radius, unit, width = (value.replace(',', '.') for value in match.groups())

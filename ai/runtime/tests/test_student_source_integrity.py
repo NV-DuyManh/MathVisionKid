@@ -25,6 +25,7 @@ TANK = (
 )
 
 
+@pytest.mark.parametrize('keep_punctuation', [True, False], ids=['printed', 'ocr-without-final-punctuation'])
 @pytest.mark.parametrize(('problem', 'values'), [
     ('Theo kế hoạch, năm vừa qua một xưởng phải sản xuất 3000 chiếc xe đạp. '
      'Đến hết năm xưởng đó đã sản xuất được 3510 chiếc. Hỏi : '
@@ -44,7 +45,9 @@ TANK = (
      'Biết rằng số cam loại I chiếm (3)/(10) tổng số cam thu hoạch. '
      'Tính số ki-lô-gam cam mỗi loại.', [('375', 'kg'), ('875', 'kg')]),
 ])
-def test_confirmed_public_hard_exercises_calculate_every_requested_answer(problem, values):
+def test_confirmed_public_hard_exercises_calculate_every_requested_answer(problem, values, keep_punctuation):
+    if not keep_punctuation:
+        problem = problem.rstrip(' .?')
     request = lesson.LessonRequest(owner='hard-photo-source', problemText=problem, problemConfirmed=True)
     exact = lesson.exact_plan_for_source(problem)
     assert exact is not None
@@ -58,7 +61,11 @@ def test_confirmed_public_hard_exercises_calculate_every_requested_answer(proble
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('keep_punctuation', [True, False], ids=['printed', 'ocr-without-final-punctuation'])
 @pytest.mark.parametrize(('problem', 'answers', 'conclusion'), [
+    ('Bài 152 : Một ca nô xuôi dòng từ A đến B hết 5 giờ và ngược dòng từ B về A hết 6 giờ. '
+     'Tính khoảng cách AB biết vận tốc dòng nước là 3 km/giờ.',
+     ['1', '30', '180'], '180 km'),
     ('Lúc đầu cửa hàng có 500 hộp sữa bột. Cửa hàng đã bán được 150 hộp sữa bột đó. '
      'Hỏi tỉ số phần trăm của số hộp sữa đã bán được và số hộp sữa cửa hàng có lúc đầu là bao nhiêu ?',
      ['30'], '30%'),
@@ -78,7 +85,11 @@ def test_confirmed_public_hard_exercises_calculate_every_requested_answer(proble
      'Số đo trên hình: bán kính 70 m, chiều dài hình chữ nhật 100 m.',
      ['14000', '15386', '29386'], '29.386 m²'),
 ])
-async def test_confirmed_public_problems_finish_without_preparation_provider(monkeypatch, problem, answers, conclusion):
+async def test_confirmed_public_problems_finish_without_preparation_provider(
+    monkeypatch, problem, answers, conclusion, keep_punctuation,
+):
+    if not keep_punctuation:
+        problem = problem.rstrip(' .?')
     generate = AsyncMock(side_effect=lesson.TutorUnavailable('rate_limit', retry_after=60))
     monkeypatch.setattr(lesson, 'generate_plan', generate)
     request = lesson.LessonRequest(owner='public-preparation', problemText=problem, problemConfirmed=True,
