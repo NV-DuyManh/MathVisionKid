@@ -1799,3 +1799,56 @@ it.each([
     expect(button('Bắt đầu lại bài học')).toBeDefined();
   } finally { jest.useRealTimers(); }
 });
+
+it('keeps a restored source and its lesson ID independent when the confirmed problem changes', async () => {
+  const previous = { ...LESSON, revision: 1, stepIndex: 1, status: 'COMPLETE', step: null, outline: ['Ancien'],
+    completed: [{ ...LESSON.step, unit: 'km', answer: '84', expression: '36+48', kind: 'MATH' }], conclusion: 'Đáp số: 84 km.' };
+  const source = {version: 1 as const, at: Date.now(), lessonId: 'original-saved-lesson', sessionId: previous.sessionId,
+    revision: 1, stepIndex: 1, problemText: PROBLEM, workText: '', attempt: '84'};
+  const next = 'Một bể đang chứa 56 lít nước. Hỏi trong bể có bao nhiêu lít nước?';
+  const load = jest.spyOn(progressStore, 'loadLearningProgress').mockResolvedValue(source);
+  const save = jest.spyOn(progressStore, 'saveLearningProgress').mockResolvedValue(undefined);
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  (TutorService.resumeLesson as jest.Mock).mockResolvedValue(previous);
+  (useLocalSearchParams as jest.Mock).mockReturnValue({ problemText: PROBLEM, lessonId: source.lessonId });
+  const auth = {user: {id: 'pupil-source'}, isAuthenticated: true, isLoading: false, login: jest.fn(), logout: jest.fn()};
+  try {
+    await act(async () => { view = TestRenderer.create(<AuthContext.Provider value={auth}><MathGuideScreen /></AuthContext.Provider>); });
+    expect(readText()).toContain('Đã khôi phục bước đang học');
+    expect(readText()).toContain('84');
+    act(() => button('Chỉnh đề bài').props.onPress());
+    act(() => input('Nội dung đề bài').props.onChangeText(next));
+    act(() => button('Dùng nội dung này').props.onPress());
+    expect(readText()).not.toContain('84');
+    expect(readText()).not.toContain('Đã khôi phục bước đang học');
+    await act(async () => button('Bắt đầu từng bước').props.onPress());
+    act(() => view.unmount());
+    const saved = save.mock.calls.at(-1)?.[1];
+    expect(saved).toMatchObject({ problemText: next });
+    expect(saved?.lessonId).not.toBe(source.lessonId);
+  } finally {
+    os.restore(); load.mockRestore(); save.mockRestore();
+  }
+});
+
+
+it('honors an upstream OCR cooldown across retries and never replaces text after switching modes', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  jest.useFakeTimers();
+  try {
+    photo();
+    (TutorService.inspect as jest.Mock).mockRejectedValueOnce({
+      response: { status: 503, headers: { 'retry-after': '90' }, data: { error: { code: 'TUTOR_BUSY' } } },
+    });
+    await render(false);
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
+    expect(button('Đọc lại ảnh').props.disabled).toBe(true);
+    expect(readText()).toContain('90');
+    act(() => button('Nhập đề bằng chữ').props.onPress());
+    act(() => input('Nội dung đề bài').props.onChangeText('Tính 5 + 8.'));
+    act(() => button('Dùng nội dung này').props.onPress());
+    await act(async () => jest.advanceTimersByTimeAsync(91000));
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
+    expect(readText()).toContain('Tính 5 + 8.');
+  } finally { os.restore(); jest.useRealTimers(); }
+});

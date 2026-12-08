@@ -2,6 +2,8 @@
 
 import secrets
 import logging
+from math import ceil
+from time import monotonic
 import hashlib
 import os
 import re
@@ -283,13 +285,20 @@ async def guide_endpoint(request: GuideRequest):
 
 @router.post("/inspect", response_model=NotebookRead, dependencies=[Depends(require_internal_key)])
 async def inspect_endpoint(request: Request):
+    started = monotonic()
     try:
-        return await inspect_notebook(await image_body(request))
+        result = await inspect_notebook(await image_body(request))
+        logger.info('Notebook inspection finished kind=%s elapsed_ms=%d', result.kind, (monotonic() - started) * 1000)
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     except TutorUnavailable as exc:
+        headers = {'X-Tutor-Failure': exc.reason}
+        if exc.retry_after > 0:
+            headers['Retry-After'] = str(ceil(exc.retry_after))
+        logger.info('Notebook inspection failed category=%s elapsed_ms=%d', exc.reason, (monotonic() - started) * 1000)
         raise HTTPException(status_code=503, detail="Chưa đọc được bài. Em hãy giữ ảnh và thử lại nhé.",
-                            headers={'X-Tutor-Failure': exc.reason}) from None
+                            headers=headers) from None
 
 
 @router.post("/coach", response_model=GuideResponse, dependencies=[Depends(require_internal_key)])

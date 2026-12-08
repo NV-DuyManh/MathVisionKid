@@ -633,7 +633,7 @@ test('unavailable preparation offers a manual retry only after the 60-second wai
   expect(app.requests.filter(request => request.path === '/student/tutor/lesson/preparation')).toHaveLength(1);
 });
 
-test('manual preparation retry remains available during a long server cooldown', async ({ page, app }) => {
+test('manual preparation retry respects a long server cooldown', async ({ page, app }) => {
   app.realStudent = true;
   lessonFixtures(app);
   const titles = ['Dữ kiện', 'Câu hỏi', 'Đối chiếu'];
@@ -668,10 +668,11 @@ test('manual preparation retry remains available during a long server cooldown',
   await dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true }).click();
   await expect.poll(() => phase).toBe('cooldown-elapsed');
   const retry = dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true });
-  await expect(retry).toBeEnabled();
-  await expect(page.getByText(/tự động thử lại sau/)).toHaveCount(0);
+  await expect(retry).toBeDisabled();
+  await expect(dialog.getByText(/thử lại sau 55 giây/)).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Xem lại đề' })).toBeEnabled();
-  await page.clock.fastForward(55500);
+  await page.clock.fastForward(56000);
+  await expect(retry).toBeEnabled();
   await retry.click();
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   await expect(dialog).toHaveCount(0);
@@ -1494,4 +1495,59 @@ test('skipped worksheet cards can all be restored individually or together after
   await expect.poll(order).toEqual(['c', 'b', 'a']);
   await expect(tile('b')).toBeFocused();
   await expect(undoAll).toHaveCount(0);
+});
+
+test('editing after Home resume opens a new source and reload keeps only its lesson', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  const original = 'Quãng đường AB dài 156 km. Xe A xuất phát trước xe B. Hai xe gặp nhau cách A bao xa?';
+  const edited = 'Một bể đang chứa một lượng nước. Buổi sáng lấy ra 2/7 lượng nước ban đầu. Buổi chiều lấy ra 3/5 lượng nước còn lại sau buổi sáng. Trong bể còn 48 lít. Hỏi lúc đầu bể có bao nhiêu lít nước?';
+  const oldStep = { ...firstStep, title: 'Tìm quãng đường xe A', question: 'Hai xe gặp nhau cách A bao xa?', unit: 'km' };
+  const newStep = { ...firstStep, title: 'Tìm lượng nước ban đầu', question: 'Lúc đầu có bao nhiêu lít nước?', unit: 'lít', answerFormat: 'INTEGER' };
+  const oldId = 'home-resume-old-source-0001';
+  const newId = 'edited-source-new-session-01';
+  const ready = (sessionId, step) => ({ sessionId, revision: 0, topic: step.title, goal: 'Giải theo đề đã xác nhận.',
+    outline: [step.title], stepIndex: 0, completed: [], step: { ...step, expression: '' },
+    status: 'READY', feedback: '', hintLevel: 0, hintCount: 0, revealedHints: [] });
+  const done = (sessionId, step, answer) => ({ ...ready(sessionId, step), revision: 1,
+    stepIndex: 1, step: null, completed: [{ ...step, answer, expression: '' }],
+    status: 'COMPLETE', conclusion: 'Đáp số: ' + answer + ' ' + step.unit + '.' });
+  app.responses.set('POST /student/tutor/lesson', ({ body, json }) =>
+    json(body.problemText === original ? ready(oldId, oldStep) : ready(newId, newStep)));
+  app.responses.set('POST /student/tutor/lesson/answer', ({ body, json }) =>
+    json(body.sessionId === oldId ? done(oldId, oldStep, '84') : done(newId, newStep, '168')));
+  app.responses.set('POST /student/tutor/lesson/resume', ({ body, json }) => {
+    expect(body.problemText).toBe(body.sessionId === oldId ? original : edited);
+    return json(body.sessionId === oldId ? done(oldId, oldStep, '84') : done(newId, newStep, '168'));
+  });
+  await login(page, 'STUDENT');
+  await expect(page).toHaveURL(/\/study\//);
+  await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText: original }));
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  const submit = async value => {
+    await page.getByRole('textbox', { name: 'Câu trả lời của em', exact: true }).fill(value);
+    await page.getByRole('button', { name: 'Kiểm tra bước này', exact: true }).click();
+    await page.getByRole('button', { name: 'Xem bài giải', exact: true }).click();
+  };
+  await submit('84');
+  await expect(page.getByText('Đáp số: 84 km.', { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Object.values(localStorage).some(value =>
+    value.includes('home-resume-old-source-0001') && value.includes('"stepIndex":1')))).toBe(true);
+  await page.goto(sites.portal.origin + '/study/');
+  await page.getByRole('button', { name: 'Tiếp tục bài đang học' }).click();
+  const restored = page.getByText('Đã khôi phục bước đang học của em.', { exact: true });
+  await expect(restored).toBeVisible();
+  await page.getByRole('button', { name: 'Chỉnh đề bài' }).first().click();
+  await page.getByRole('textbox', { name: 'Nội dung đề bài' }).fill(edited);
+  await page.getByRole('button', { name: 'Dùng nội dung này' }).click();
+  await expect(restored).toHaveCount(0);
+  await expect(page.getByText(/84 km/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await submit('168');
+  await expect(page.getByText('Đáp số: 168 lít.', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(restored).toBeVisible();
+  await expect(page.getByText('Đáp số: 168 lít.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/84 km/)).toHaveCount(0);
 });
