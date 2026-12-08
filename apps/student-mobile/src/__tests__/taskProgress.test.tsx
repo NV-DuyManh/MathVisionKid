@@ -24,6 +24,7 @@ afterEach(() => { act(() => view?.unmount()); jest.restoreAllMocks(); jest.useRe
 
 it('fills to 100 only after actual readiness and marks the last task complete', () => {
   render(2);
+  expect(text().replace(/,/g, '')).toContain('Thời gian chờ tối đa 60s');
   expect(progress().props.accessibilityValue.now).toBeLessThan(100);
   expect(progress().props['aria-busy']).toBe(true);
   expect(view.root.findAllByProps({ accessibilityLabel: 'Mở bài học. Đang làm' }).length).toBeGreaterThan(0);

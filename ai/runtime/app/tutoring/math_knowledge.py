@@ -77,7 +77,7 @@ def average_quantities(problem):
     text = ' '.join(_fold(problem).split())
     count_words = {'hai': 2, 'ba': 3, 'bon': 4, 'nam': 5, 'sau': 6, 'bay': 7, 'tam': 8}
     words = '|'.join(count_words)
-    average = re.fullmatch(r'tinh trung binh cong cua (?:(' + words + r') so|cac so) (.+?)\.?', text)
+    average = re.fullmatch(r'(?:tinh|tim) (?:so )?trung binh cong cua (?:(?:(' + words + r') so|cac so) )?(.+?)\.?', text)
     daily = re.fullmatch(r'(?:mot ban|[a-z]+) doc duoc (.+?) trang trong (' + words + r') ngay\. '
                          r'hoi trung binh moi ngay doc bao nhieu trang\?', text)
     travel = re.fullmatch(r'(' + words + r'|[2-8]) ban di den truong moi ngay voi cac quang duong lan luot la (.+?)\. '

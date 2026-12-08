@@ -180,7 +180,9 @@ it('stops automatic lesson preparation polling for an expired session', async ()
     (TutorService.lessonPreparation as jest.Mock).mockReset().mockRejectedValue({ response: { status: 410 } });
     await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
     await act(async () => jest.advanceTimersByTime(500));
-    expect(button('Thử chuẩn bị lại')).toBeDefined();
+    expect(button('Bắt đầu lại bài học')).toBeDefined();
+    expect(readText()).toContain('Bài học đã hết phiên');
+    expect(readText()).toContain(PROBLEM);
     await act(async () => jest.advanceTimersByTime(10000));
     expect(TutorService.lessonPreparation).toHaveBeenCalledTimes(1);
   } finally { jest.useRealTimers(); }
@@ -199,19 +201,15 @@ it('keeps the full preparation progress screen visible during initial deferred p
   } finally { jest.useRealTimers(); }
 });
 
-it('waits for the server cooldown before enabling one preparation retry', async () => {
+it('waits for the server cooldown before automatically retrying the same preparation', async () => {
   jest.useFakeTimers();
   try {
     (TutorService.startLesson as jest.Mock).mockResolvedValue({ ...LESSON, status: 'RETRYABLE', preparingMath: true, step: null, retryAfterSeconds: 5 });
     (TutorService.lessonPreparation as jest.Mock).mockReset().mockResolvedValue(LESSON);
     await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
-    expect(button('Thử chuẩn bị lại').props.disabled).toBe(true);
-    expect(readText()).toContain('5');
-    await act(async () => button('Thử chuẩn bị lại').props.onPress());
+    await act(async () => jest.advanceTimersByTime(4999));
     expect(TutorService.lessonPreparation).not.toHaveBeenCalled();
-    await act(async () => jest.advanceTimersByTime(5000));
-    expect(button('Thử chuẩn bị lại').props.disabled).toBe(false);
-    await act(async () => button('Thử chuẩn bị lại').props.onPress());
+    await act(async () => jest.advanceTimersByTime(1));
     expect(TutorService.lessonPreparation).toHaveBeenCalledTimes(1);
     expect(TutorService.lessonPreparation).toHaveBeenCalledWith(expect.objectContaining({ sessionId: LESSON.sessionId }), true, expect.any(AbortSignal));
     expect(readText()).toContain(LESSON.step.question);
@@ -238,8 +236,7 @@ it.each(['PREPARING', 'RETRYABLE', 'UNAVAILABLE'])('keeps reading progress and o
     expect(readText()).not.toContain('Đây là các bước em đã tự tính');
     expect(quizApi.fromLearning).not.toHaveBeenCalled();
     act(() => button('Tiếp tục').props.onPress());
-    if (status === 'PREPARING') await act(async () => jest.advanceTimersByTime(500));
-    else await act(async () => button('Thử chuẩn bị lại').props.onPress());
+    await act(async () => jest.advanceTimersByTime(status === 'PREPARING' ? 500 : 1000));
     expect(readText()).toContain('Tóm tắt bài toán');
     act(() => button('Bắt đầu giải').props.onPress());
     expect(readText()).toContain('Em tự tính số bút.');
@@ -553,7 +550,7 @@ it('shows lesson preparation by itself immediately, then replaces it with the re
   expect(button('Chụp bài khác')).toBeUndefined();
   expect(button('Mở máy tính bỏ túi')).toBeUndefined();
   expect(button('Dừng chờ')).toBeDefined();
-  act(() => begin());
+  await act(async () => begin());
   expect(TutorService.startLesson).toHaveBeenCalledTimes(1);
   await act(async () => finish(LESSON));
   expect(view.root.findAllByProps({ testID: 'lesson-preparation-screen' })).toHaveLength(0);
@@ -566,7 +563,7 @@ it('returns from preparation to the confirmed photo, ignores a late response, an
   (TutorService.inspect as jest.Mock).mockResolvedValue({ kind: 'PROBLEM', problemText: PROBLEM, needsProblem: false, lines: [] });
   (TutorService.startLesson as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   await render();
-  act(() => button('Bắt đầu từng bước').props.onPress());
+  await act(async () => button('Bắt đầu từng bước').props.onPress());
   const signal = (TutorService.startLesson as jest.Mock).mock.calls[0][3];
   act(() => button('Dừng chờ').props.onPress());
   expect(signal.aborted).toBe(true);
@@ -716,13 +713,35 @@ it.each([
   [413, 'IMAGE_TOO_LARGE', 'Ảnh hơi lớn', 'Chọn lại vùng bài toán'],
   [400, 'TUTOR_INPUT_INVALID', 'Mình chưa mở được ảnh này', 'Chọn lại vùng bài toán'],
 ])('shows the right photo recovery for %s / %s', async (status, code, message, action) => {
-  photo();
-  (TutorService.inspect as jest.Mock).mockRejectedValue({ response: { status, data: { error: { code } } } });
-  await render(false);
-  expect(readText()).toContain(message);
-  expect(button(action)).toBeDefined();
-  if (action !== 'Đọc lại ảnh') expect(button('Đọc lại ảnh')).toBeUndefined();
-  expect(recognitionDraftStore.getDraft()?.croppedImageUri).toBe('file:///masked-crop.jpg');
+  jest.useFakeTimers();
+  try {
+    photo();
+    (TutorService.inspect as jest.Mock).mockRejectedValue({ response: { status, data: { error: { code } } } });
+    await render(false);
+    await act(async () => jest.advanceTimersByTimeAsync(1500));
+    expect(readText()).toContain(message);
+    expect(button(action)).toBeDefined();
+    if (action !== 'Đọc lại ảnh') expect(button('Đọc lại ảnh')).toBeUndefined();
+    expect(recognitionDraftStore.getDraft()?.croppedImageUri).toBe('file:///masked-crop.jpg');
+  } finally { jest.useRealTimers(); }
+});
+
+it('reads the same confirmed photo after an upstream timeout without asking for another upload', async () => {
+  jest.useFakeTimers();
+  try {
+    photo();
+    (TutorService.inspect as jest.Mock)
+      .mockRejectedValueOnce({ response: { status: 503, data: { error: { code: 'TUTOR_TIMEOUT' } } } })
+      .mockResolvedValue({ kind: 'PROBLEM', problemText: PROBLEM, needsProblem: false, lines: [] });
+    await render(false);
+    await act(async () => jest.advanceTimersByTimeAsync(1500));
+    const [first, retry] = (TutorService.inspect as jest.Mock).mock.calls;
+    expect(first.slice(0, 4)).toEqual(retry.slice(0, 4));
+    expect(retry[4]).toBeLessThan(first[4]);
+    expect(readText()).toContain(PROBLEM);
+    expect(button('Đọc lại ảnh')).toBeUndefined();
+    expect(button('Em đã kiểm tra đề bài và các số').props['aria-checked']).toBe(false);
+  } finally { jest.useRealTimers(); }
 });
 
 it('offers to type the missing work if reading an added work photo fails', async () => {
@@ -953,7 +972,8 @@ it('asks for a smaller crop without starting a lesson from an incomplete page', 
 it('starts meaningful reasoning steps without displaying the answer key', async () => {
   await render();
   await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
-  expect(TutorService.startLesson).toHaveBeenCalledWith(PROBLEM, '', { problemConfirmed: true, workConfirmed: false, guidedUnderstanding: true, startWithReading: true }, expect.anything());
+  expect(TutorService.startLesson).toHaveBeenCalledWith(PROBLEM, '', expect.objectContaining({ problemConfirmed: true, workConfirmed: false, guidedUnderstanding: true,
+    startWithReading: true, operationId: expect.any(String) }), expect.any(AbortSignal), expect.any(Number), expect.any(String));
   expect(readText()).toContain('Em tìm gì trước?');
   expect(readText()).not.toContain('138');
   expect(button('Xem bước tiếp')).toBeUndefined();
@@ -1545,7 +1565,8 @@ it('keeps a disputed original question for editing and cannot start until the pu
   act(() => button('Dùng nội dung này').props.onPress());
   expect(button('Em đã kiểm tra đề bài và các số').props['aria-checked']).toBe(true);
   await act(async () => button('Bắt đầu từng bước').props.onPress());
-  expect(TutorService.startLesson).toHaveBeenCalledWith(PROBLEM, '', { problemConfirmed: true, workConfirmed: false, guidedUnderstanding: true, startWithReading: true }, expect.anything());
+  expect(TutorService.startLesson).toHaveBeenCalledWith(PROBLEM, '', expect.objectContaining({ problemConfirmed: true, workConfirmed: false, guidedUnderstanding: true,
+    startWithReading: true, operationId: expect.any(String) }), expect.any(AbortSignal), expect.any(Number), expect.any(String));
 });
 
 it('preserves a wrong written value and uses work only after explicit source review', async () => {
@@ -1572,17 +1593,21 @@ it('shows the explanation before the pupil answers, rather than a generic extra 
 });
 
 it('distinguishes lesson generation failure from a network error and offers a concrete retry', async () => {
-  (TutorService.startLesson as jest.Mock).mockRejectedValue({ response: { status: 503, data: { message: 'provider secret' } } });
-  await render();
-  await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
-  expect(readText()).toContain('Mình chưa chuẩn bị được hướng dẫn lúc này.');
-  expect(readText()).not.toContain('em kiểm tra đề đầy đủ');
-  expect(readText()).not.toContain('Chưa kết nối được');
-  expect(readText()).not.toContain('provider secret');
-  expect(view.root.findAllByProps({ testID: 'lesson-preparation-screen' })).toHaveLength(0);
-  expect(readText()).toContain(PROBLEM);
-  expect(button('Bắt đầu lại bài học')).toBeDefined();
-  expect(button('Nhận một gợi ý để bắt đầu')).toBeUndefined();
+  jest.useFakeTimers();
+  try {
+    (TutorService.startLesson as jest.Mock).mockRejectedValue({ response: { status: 503, data: { message: 'provider secret' } } });
+    await render();
+    await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
+    await act(async () => jest.advanceTimersByTimeAsync(60000));
+    expect(readText()).toContain('Mình chưa chuẩn bị được hướng dẫn lúc này.');
+    expect(readText()).not.toContain('em kiểm tra đề đầy đủ');
+    expect(readText()).not.toContain('Chưa kết nối được');
+    expect(readText()).not.toContain('provider secret');
+    expect(view.root.findAllByProps({ testID: 'lesson-preparation-screen' })).toHaveLength(0);
+    expect(readText()).toContain(PROBLEM);
+    expect(button('Bắt đầu lại bài học')).toBeDefined();
+    expect(button('Nhận một gợi ý để bắt đầu')).toBeUndefined();
+  } finally { jest.useRealTimers(); }
 });
 
 it('offers source comprehension choices and fraction exploration without advancing the server lesson locally', async () => {
@@ -1761,12 +1786,16 @@ it.each([
   ['TUTOR_TIMEOUT', 'chưa kịp chuẩn bị trong thời gian chờ'],
   ['LESSON_VALIDATION_FAILED', 'chưa đạt kiểm tra'],
 ])('explains %s while preserving source and hiding raw provider errors', async (code, message) => {
-  (TutorService.startLesson as jest.Mock).mockRejectedValue({ response: { status: 503, data: { error: { code, message: 'private provider response' } } } });
-  await render();
-  await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
-  expect(readText()).toContain(message);
-  expect(readText()).toContain(PROBLEM);
-  expect(readText()).not.toContain('private provider response');
-  expect(readText()).not.toContain('kiểm tra đề đầy đủ');
-  expect(button('Bắt đầu lại bài học')).toBeDefined();
+  jest.useFakeTimers();
+  try {
+    (TutorService.startLesson as jest.Mock).mockRejectedValue({ response: { status: 503, data: { error: { code, message: 'private provider response' } } } });
+    await render();
+    await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
+    await act(async () => jest.advanceTimersByTimeAsync(60000));
+    expect(readText()).toContain(message);
+    expect(readText()).toContain(PROBLEM);
+    expect(readText()).not.toContain('private provider response');
+    expect(readText()).not.toContain('kiểm tra đề đầy đủ');
+    expect(button('Bắt đầu lại bài học')).toBeDefined();
+  } finally { jest.useRealTimers(); }
 });
