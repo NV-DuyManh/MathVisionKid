@@ -145,7 +145,7 @@ def contextual_facts(problem):
         (r'hinh thang','trapezoid',['2'],'Hình thang: diện tích bằng tổng hai đáy nhân chiều cao rồi chia 2, sau khi thống nhất đơn vị độ dài.'),
         (r'hinh lap phuong','cube',['4','6'],'Hình lập phương có 6 mặt vuông bằng nhau, 4 mặt bên; thể tích bằng cạnh nhân cạnh nhân cạnh.'),
         (r'hinh hop chu nhat','cuboid',['2'],'Hình hộp chữ nhật: thể tích bằng dài nhân rộng nhân cao; diện tích toàn phần bằng tổng diện tích ba cặp mặt.'),
-        (r'hai nua hinh tron(?:\s+\w+){0,4}\s+ban kinh\b','semicircles',['3.14'],
+        (r'hai nua hinh tron[\s\S]{0,140}\bban kinh\b','semicircles',['3.14'],
          'Hai nửa hình tròn cùng bán kính ghép thành một hình tròn, có diện tích bằng bán kính nhân bán kính nhân 3,14.'),
     ]:
         if re.search(pattern,text):facts.append(dict(id=identity,constants=constants,statement=statement))
