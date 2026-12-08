@@ -93,9 +93,14 @@ async def test_handwritten_rice_transcription_grades_against_the_question(work, 
 
 
 @pytest.mark.asyncio
-async def test_handwritten_rice_problem_only():
-    request = lesson.LessonRequest(owner='rice-problem-only', problemText=RICE, problemConfirmed=True)
+@pytest.mark.parametrize('problem', [
+    RICE,
+    RICE.replace('hàng bán gạo', 'hàng gạo').replace('bao nhiêu kg', 'bao kg'),
+])
+async def test_handwritten_rice_problem_only(problem):
+    request = lesson.LessonRequest(owner='rice-problem-only', problemText=problem, problemConfirmed=True)
     result = await lesson.start_lesson(request)
+    assert result.status == 'READY'
     for answer in ('5', '35'):
         result = lesson.answer_lesson(lesson.TurnRequest(owner=request.owner, sessionId=result.sessionId,
             revision=result.revision, answer=answer))
