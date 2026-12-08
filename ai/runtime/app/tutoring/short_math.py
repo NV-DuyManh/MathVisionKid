@@ -569,7 +569,7 @@ def _production_percentage(text):
         r'theo ke hoach, nam vua qua mot xuong phai san xuat ([1-9]\d{0,8}) chiec [a-z ]{2,30}\. '
         r'den het nam xuong do da san xuat duoc ([1-9]\d{0,8}) chiec\. hoi\s*:\s*'
         r'a[.)] den het nam, xuong do da thuc hien duoc bao nhieu phan tram ke hoach ca nam\s*\? '
-        r'b[.)] den het nam, xuong do da thuc hien vuot muc ke hoach bao nhieu phan tram\s*\?', text)
+        r'b[.)] den het nam, xuong do da thuc hien vuot muc ke hoach bao nhieu phan tram\s*[.?]?', text)
     if not match:
         return None
     target, actual = match.groups()
@@ -586,7 +586,7 @@ def _production_percentage(text):
 def _canoe_round_trip(text):
     match = re.fullmatch(
         rf'mot ca no xuoi dong tu a den b het ({_NUMBER}) gio va nguoc dong tu b ve a het ({_NUMBER}) gio\. '
-        rf'tinh khoang cach ab biet van toc dong nuoc la ({_NUMBER}) km/gio[.?]', normalized_units(text))
+        rf'tinh khoang cach ab biet van toc dong nuoc la ({_NUMBER}) km/gio\s*[.?]?', normalized_units(text))
     if not match:
         return None
     downstream, upstream, current = (value.replace(',', '.') for value in match.groups())
@@ -607,7 +607,7 @@ def _harvest_share(text):
     match = re.fullmatch(
         rf'(?:\d{{1,3}}[.)]?\s+)?bac [a-z]{{1,20}} thu hoach duoc ({_NUMBER} tan\s+{_NUMBER} kg) ([a-z]{{2,18}})\. '
         r'so \2 do duoc chia thanh \2 loai i va \2 loai ii\. biet rang so \2 loai i chiem '
-        r'(\d{1,6}/[1-9]\d{0,5}) tong so \2 thu hoach\. tinh so kg \2 moi loai[.?]', normalized_units(text))
+        r'(\d{1,6}/[1-9]\d{0,5}) tong so \2 thu hoach\. tinh so kg \2 moi loai\s*[.?]?', normalized_units(text))
     if not match:
         return None
     amount, _, share = match.groups()
@@ -628,7 +628,7 @@ def _sales_percentage(text):
     match = re.fullmatch(
         r'luc dau cua hang co ([1-9]\d{0,8}) ([a-z ]{2,35})\. '
         r'cua hang da ban duoc (\d{1,9}) \2(?: do)?\. '
-        r'hoi ti so phan tram cua so ([a-z ]{2,25}) da ban duoc va so \4 cua hang co luc dau la bao nhieu\s*\?',
+        r'hoi ti so phan tram cua so ([a-z ]{2,25}) da ban duoc va so \4 cua hang co luc dau la bao nhieu\s*[.?]?',
         text,
     )
     if not match:
@@ -646,7 +646,7 @@ def _shopping_change(text):
         r'mot ([a-z ]{2,30}) gia ([1-9]\d{0,8}) dong, mot ([a-z ]{2,30}) gia ([1-9]\d{0,8}) dong\. '
         r'([a-z]{1,20}) mua ([1-9]\d{0,5}) \1 va ([1-9]\d{0,5}) \3\. '
         r'\5 dua cho (?:co|chu|nguoi) ban hang (?:to tien|so tien) ([1-9]\d{0,8}) dong\. '
-        r'hoi (?:co|chu|nguoi) ban hang tra lai \5 bao nhieu tien\s*\?',
+        r'hoi (?:co|chu|nguoi) ban hang tra lai \5 bao nhieu tien\s*[.?]?',
         text,
     )
     if not match:
