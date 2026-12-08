@@ -235,6 +235,30 @@ def test_groq_quota_sets_cooldown_without_sweeping_keys(monkeypatch):
     assert pool._entries[1].failure_count == 0
 
 
+@pytest.mark.parametrize(('header', 'expected'), [(None, 60), (21, 21)])
+def test_groq_preparation_reports_remaining_cooldown_without_resending(monkeypatch, header, expected):
+    from app.integrations.groq import key_pool
+
+    clock = [100.]
+    pool = GroqKeyPool('single-test-key', cooldown_seconds=60)
+    monkeypatch.setattr(key_pool.time, 'time', lambda: clock[0])
+    monkeypatch.setattr(service, 'get_pool', lambda: pool)
+    provider = AsyncMock(side_effect=GroqError('RATE_LIMIT', 'mock quota', retry_after=header))
+    monkeypatch.setattr(service, '_execute_chat_completion', provider)
+
+    with pytest.raises(service.TutorUnavailable) as limited:
+        run(service._call_groq('policy', 'confirmed source', None))
+    assert limited.value.reason == 'rate_limit'
+    assert limited.value.retry_after == expected
+
+    clock[0] += 5.
+    with pytest.raises(service.TutorUnavailable) as cooling:
+        run(service._call_groq('policy', 'confirmed source', None))
+    assert cooling.value.reason == 'rate_limit'
+    assert cooling.value.retry_after == expected - 5
+    provider.assert_awaited_once()
+
+
 @pytest.mark.parametrize('provider_code,error_class', [
     ('json_validate_failed', 'JSON_GENERATION_FAILED'),
     ('invalid_parameter', 'BAD_REQUEST'),
@@ -344,6 +368,11 @@ def test_provider_rate_limit_uses_fallback_then_reports_the_earliest_recovery(mo
         run(service._generate('lesson', 'source'))
     assert blocked.value.reason == 'rate_limit' and blocked.value.retry_after == 27
     assert primary.await_count == fallback.await_count == 2
+
+    fallback.side_effect = service.TutorUnavailable('unavailable')
+    with pytest.raises(service.TutorUnavailable) as blocked:
+        run(service._generate('lesson', 'source'))
+    assert blocked.value.reason == 'rate_limit' and blocked.value.retry_after == 49
 
 
 def test_last_fallback_uses_requested_latency_budget_inside_the_shared_deadline(monkeypatch):

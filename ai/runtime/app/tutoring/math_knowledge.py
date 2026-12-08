@@ -133,6 +133,9 @@ def contextual_facts(problem):
     if re.search(r'(?:viet\s+them|them).*(?:chu\s+)?so|hang\s+(?:don vi|chuc|tram)',text):
         facts.append(dict(id='decimal-place-value',constants=['9','10'],
                           statement='Dịch các chữ số sang trái một hàng nhân giá trị với 10; so với giá trị ban đầu thì có 10 − 1 phần.'))
+    if len(re.findall(r'(?<!\d)(?:[01]?\d|2[0-3])(?::[0-5]\d\b| gio\b)', text)) >= 2 and 'van toc' in text:
+        facts.append(dict(id='clock-minutes', constants=['0', '60'],
+                          statement='Đổi giờ sang phút bằng cách nhân số giờ với 60 rồi cộng số phút.'))
     if '%' in text or 'phan tram' in text:
         facts.append(dict(id='percent',constants=['100'],statement='Phần trăm là số phần trong 100 phần bằng nhau của toàn bộ.'))
     for pattern,identity,constants,statement in [
@@ -142,6 +145,10 @@ def contextual_facts(problem):
         (r'hinh thang','trapezoid',['2'],'Hình thang: diện tích bằng tổng hai đáy nhân chiều cao rồi chia 2, sau khi thống nhất đơn vị độ dài.'),
         (r'hinh lap phuong','cube',['4','6'],'Hình lập phương có 6 mặt vuông bằng nhau, 4 mặt bên; thể tích bằng cạnh nhân cạnh nhân cạnh.'),
         (r'hinh hop chu nhat','cuboid',['2'],'Hình hộp chữ nhật: thể tích bằng dài nhân rộng nhân cao; diện tích toàn phần bằng tổng diện tích ba cặp mặt.'),
+        (r'hai nua hinh tron[\s\S]{0,140}\bban kinh\b','semicircles',['3.14'],
+         'Hai nửa hình tròn cùng bán kính ghép thành một hình tròn, có diện tích bằng bán kính nhân bán kính nhân 3,14.'),
+        (r'hinh tron ban kinh[\s\S]{0,180}\bbao quanh\b','ring-area',['3.14'],
+         'Diện tích phần vành bằng diện tích hình tròn ngoài trừ hình tròn trong. Dùng bán kính nhân bán kính nhân 3,14.'),
     ]:
         if re.search(pattern,text):facts.append(dict(id=identity,constants=constants,statement=statement))
     return facts

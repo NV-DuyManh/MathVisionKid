@@ -157,7 +157,10 @@ def plan_payload(plan):
     data=plan.model_dump()
     if plan.finalAnswerSteps:
         data['finalAnswerSteps'] = list(plan.finalAnswerSteps)
-    for output,step in zip(data['steps'],plan.steps):output['initialGuidance']=step.initialGuidance
+    for output,step in zip(data['steps'],plan.steps):
+        output['initialGuidance']=step.initialGuidance
+        if step.clockTime:
+            output['clockTime']=True
     return data
 
 
