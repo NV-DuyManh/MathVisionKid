@@ -14,6 +14,7 @@ from app.tutoring.service import _fold
 
 
 _NUMBER = r'\d{1,9}(?:[.,]\d{1,9})?'
+_KM_PER_HOUR = r'km\s*/\s*(?:h|gio)'
 _UNITS = r'(?:km|hm|dam|m|dm|cm|mm)(?:[²³])?|ha|kg|hg|dag|g|mg|tan|ta|yen|l|dl|cl|ml|dong|tuan|ngay|gio|phut|giay'
 _UNIT_LABELS = {'tan': 'tấn', 'ta': 'tạ', 'yen': 'yến', 'dong': 'đồng',
                 'tuan': 'tuần', 'ngay': 'ngày', 'gio': 'giờ', 'phut': 'phút', 'giay': 'giây'}
@@ -361,8 +362,8 @@ def tank_after_removals_plan(text):
 def rice_sales_plan(text):
     match = re.fullmatch(
         rf'mot cua hang(?: ban gao| gao)? trong ([1-9]\d{{0,3}}) ngay ban duoc ({_NUMBER}) kg gao[.,] '
-        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay (?:thi )?cua hang (?:do )?ban duoc bao (?:nhieu )?kg gao\? '
-        r'biet so kg gao (?:ban duoc moi ngay|moi ngay ban duoc) la (?:nhu nhau|bang nhau)\.?',
+        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay,? (?:thi )?cua hang (?:do )?ban duoc bao (?:nhieu )?kg gao\? '
+        r'biet so kg gao (?:ban (?:duoc )?moi ngay|moi ngay ban(?: duoc)?) (?:la )?(?:nhu nhau|bang nhau)\.?',
         normalized_units(_fold(re.sub(r'\s+', ' ', text)).strip()),
     )
     if not match:
@@ -379,15 +380,15 @@ def rice_sales_plan(text):
 
 
 def _staggered_meeting(text):
-    text = re.sub(r'\b(\d{1,2}) gio(?: (\d{1,2})(?: phut)?)?(?= (?:voi )?van toc)',
+    text = re.sub(r'\b(\d{1,2})\s*(?:gio|h)(?:\s*(\d{1,2})(?:\s*phut)?)?(?=\s*[,;]?\s*(?:voi )?van toc)',
                   lambda match: f'{match[1]}:{int(match[2] or 0):02d}', normalized_units(text))
-    clock = r'([01]?\d|2[0-3]):([0-5]\d)'
+    clock = r'([01]?\d|2[0-3])\s*:\s*([0-5]\d)'
     match = re.fullmatch(
         rf'(?:quang duong |doan duong )?a\s*[-––]?\s*b dai ({_NUMBER})\s*km[.,] '
-        rf'xe a (?:di|xuat phat) (?:tu a (?:(?:ve|den) b )?)?luc {clock} (?:voi )?van toc ({_NUMBER})\s*km/(?:h|gio)[.,] '
-        rf'xe b (?:di|xuat phat) tu b (?:ve|den) a luc {clock} (?:voi )?van toc ({_NUMBER})\s*km/(?:h|gio)\. '
+        rf'xe a (?:di|xuat phat) (?:tu a (?:(?:ve|den) b )?)?luc {clock}\s*[,;]?\s+(?:voi )?van toc ({_NUMBER})\s*km\s*/\s*(?:h|gio)[.,] '
+        rf'xe b (?:di|xuat phat) tu b (?:ve|den) a luc {clock}\s*[,;]?\s+(?:voi )?van toc ({_NUMBER})\s*km\s*/\s*(?:h|gio)\. '
         r'(?:hoi|tinh) (?:hai xe )?(?:gap nhau )?luc (?:may|bao nhieu) gio'
-        r'(?: va|\? (?:cho|diem|vi tri) gap(?: nhau)?) cach a (?:bao xa|bao nhieu km)\?',
+        r'(?:,? va|\? (?:cho|diem|vi tri) gap(?: nhau)?) cach a (?:bao xa|bao nhieu km)\s*[.?]?',
         text)
     if not match:
         return None
@@ -405,9 +406,11 @@ def _staggered_meeting(text):
     # Use exact same-day minutes to keep the clock separate from elapsed time.
     early_hour, early_minute, late_hour, late_minute = (
         str(int(value)) for value in (early_hour, early_minute, late_hour, late_minute))
+    early_clock = f'{early_hour}*60' + (f'+{early_minute}' if early_minute != '0' else '')
+    late_clock = f'{late_hour}*60' + (f'+{late_minute}' if late_minute != '0' else '')
     plan = _word_problem_plan('Hai xe đi ngược chiều', 'Tìm giờ gặp nhau và vị trí gặp tính từ A.', [
         ('Tìm thời gian xe A đi trước', 'Xe A khởi hành trước xe B.', 'Đổi hai mốc giờ sang phút rồi lấy hiệu.',
-         f'({late_hour}*60+{late_minute})-({early_hour}*60+{early_minute})', 'phút'),
+         f'({late_clock})-({early_clock})', 'phút'),
         ('Tìm quãng đường xe A đi trước', 'Vận tốc xe A tính theo ki-lô-mét mỗi giờ.',
          'Đổi thời gian đi trước sang giờ, rồi nhân với vận tốc xe A.', f'{first}*{{s0}}/60', 'km'),
         ('Tìm khoảng cách khi xe B xuất phát', 'Xe A đã đi được một phần đường trước khi xe B xuất phát.',
@@ -416,7 +419,7 @@ def _staggered_meeting(text):
          'Chia khoảng cách còn lại cho tổng hai vận tốc, rồi đổi ra phút.', f'{{s2}}/({first}+{second})*60', 'phút'),
         ('Tìm giờ gặp nhau', 'Mốc gặp tính từ khi xe B xuất phát.',
          'Đổi giờ xe B xuất phát ra phút tính từ nửa đêm rồi cộng thời gian cùng đi.',
-         f'{late_hour}*60+{late_minute}+{{s3}}', 'phút'),
+         f'{late_clock}+{{s3}}', 'phút'),
         ('Tìm khoảng cách từ A đến chỗ gặp', 'Xe A đi cả thời gian đi trước và thời gian cùng đi.',
          'Cộng hai khoảng thời gian, đổi về giờ rồi nhân với vận tốc xe A.', f'{first}*({{s0}}+{{s3}})/60', 'km'),
     ])
@@ -425,6 +428,58 @@ def _staggered_meeting(text):
     plan['steps'][4]['clockTime'] = True
     plan['steps'][4]['question'] = 'Hai xe gặp nhau lúc mấy giờ? Em nhập số phút tính từ nửa đêm.'
     return plan
+
+
+def _simultaneous_meeting(text):
+    match = re.fullmatch(
+        rf'(?:hai thanh pho cach nhau|(?:quang duong|doan duong) a\s*[-–]?\s*b dai) ({_NUMBER})\s*km[.,] '
+        r'(?:mot )?xe may (?:roi a(?: va di)? (?:ve|den) b|(?:di|xuat phat) tu (?:thanh pho )?a (?:ve|den) (?:thanh pho )?b)'
+        rf' voi van toc (?:la )?({_NUMBER})\s*{_KM_PER_HOUR}\. '
+        r'(?:cung luc(?: do)?,? (?:mot )?o to (?:roi b (?:ve|den) a|di tu b (?:ve|den) a)|'
+        r'(?:mot )?o to khoi hanh cung luc voi xe may di tu (?:thanh pho )?b (?:ve|den) (?:thanh pho )?a)'
+        rf' voi van toc (?:la )?({_NUMBER})\s*{_KM_PER_HOUR}\. '
+        r'(?:hoi )?(?:hai xe gap nhau sau (?:may|bao nhieu) gio|'
+        r'sau (?:may|bao nhieu) gio (?:hai xe|xe may va o to) gap nhau)\s*[.?]?',
+        normalized_units(text),
+    )
+    if not match or min(map(_number, match.groups())) <= 0:
+        return None
+    distance, first, second = (value.replace(',', '.') for value in match.groups())
+    return _word_problem_plan('Hai xe xuất phát cùng lúc', 'Tìm thời gian đi đến khi hai xe gặp nhau.', [
+        ('Tìm tổng vận tốc hai xe', 'Hai xe đi ngược chiều nên cùng làm khoảng cách ban đầu giảm đi.',
+         'Cộng hai vận tốc cùng đơn vị ki-lô-mét mỗi giờ.', f'{first}+{second}', 'km/giờ'),
+        ('Tìm thời gian đến khi gặp nhau', 'Hai xe xuất phát cùng lúc và đi hết khoảng cách ban đầu khi gặp nhau.',
+         'Chia khoảng cách ban đầu cho tổng vận tốc.', f'{distance}/{{s0}}', 'giờ'),
+    ])
+
+
+def _catch_up_time(text):
+    duration = rf'(?:{_NUMBER}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)'
+    match = re.fullmatch(
+        r'(?:mot )?(?:nguoi di )?xe dap (?:di |chay )?tu a (?:den|ve) b'
+        rf' voi van toc (?:la )?(?P<bicycle>{_NUMBER})\s*{_KM_PER_HOUR}\. '
+        rf'(?:(?P<before>{duration}) gio sau|sau (?P<after>{duration}) gio),? '
+        r'(?:mot )?xe may cung (?:di|xuat phat|khoi hanh) tu a(?: (?:den|ve) b)?'
+        rf' voi van toc (?:la )?(?P<motorbike>{_NUMBER})\s*{_KM_PER_HOUR}\. '
+        r'(?:hoi )?(?:tinh tu|ke tu|tu) luc xe may (?:bat dau di|khoi hanh|xuat phat),? '
+        r'(?:sau )?bao lau (?:thi )?xe may duoi kip xe dap\s*[.?]?',
+        normalized_units(text),
+    )
+    if not match:
+        return None
+    duration_text = match['before'] or match['after']
+    hours = str(_spoken_integer(duration_text)) if duration_text.isalpha() else duration_text.replace(',', '.')
+    bicycle, motorbike = (match[key].replace(',', '.') for key in ('bicycle', 'motorbike'))
+    if _number(hours) <= 0 or not 0 < _number(bicycle) < _number(motorbike):
+        return None
+    return _word_problem_plan('Hai xe đi cùng chiều', 'Tìm thời gian xe máy đi đến khi đuổi kịp xe đạp.', [
+        ('Tìm quãng đường xe đạp đi trước', 'Khi xe máy khởi hành, xe đạp đã đi được một đoạn đường.',
+         'Nhân vận tốc xe đạp với thời gian đi trước.', f'{bicycle}*{hours}', 'km'),
+        ('Tìm hiệu vận tốc hai xe', 'Hai xe đi cùng chiều nên khoảng cách giảm theo hiệu hai vận tốc.',
+         'Lấy vận tốc xe máy trừ vận tốc xe đạp.', f'{motorbike}-{bicycle}', 'km/giờ'),
+        ('Tìm thời gian đuổi kịp', 'Xe máy cần rút ngắn hết khoảng cách ban đầu kể từ lúc khởi hành.',
+         'Chia khoảng cách ban đầu cho hiệu vận tốc.', '{s0}/{s1}', 'giờ'),
+    ])
 
 
 def _remaining_amount(text):
@@ -631,10 +686,21 @@ def _sales_percentage(text):
         r'hoi ti so phan tram cua so ([a-z ]{2,25}) da ban duoc va so \4 cua hang co luc dau la bao nhieu\s*[.?]?',
         text,
     )
-    if not match:
-        return None
-    total, item, sold, question_item = match.groups()
-    if int(sold) > int(total) or not (item == question_item or item.startswith(question_item + ' ')):
+    if match:
+        total, item, sold, question_item = match.groups()
+        sold_item = item
+    else:
+        match = re.fullmatch(
+            r'mot cua hang co ([1-9]\d{0,8}) ([a-z ]{2,35})\. '
+            r'cua hang da ban(?: duoc)? (\d{1,9}) ([a-z ]{2,35})\. '
+            r'hoi cua hang da ban bao nhieu phan tram so ([a-z ]{2,35}) co luc dau\s*[.?]?',
+            text,
+        )
+        if not match:
+            return None
+        total, item, sold, sold_item, question_item = match.groups()
+    if int(sold) > int(total) or any(
+            label != item and not item.startswith(label + ' ') for label in (sold_item, question_item)):
         return None
     return _result('Tìm tỉ số phần trăm đã bán', 'Số đã bán là một phần của số hàng có lúc đầu.',
                    'Chia số đã bán cho số có lúc đầu, rồi nhân với một trăm để viết theo phần trăm.',
@@ -924,7 +990,8 @@ def _verified_plan(problem):
         if conversion:
             return conversion
         word_problem = (_sum_animal_counts(text) or _class_fraction(text) or _warehouse_ratio(text) or _speed_from_duration(text)
-                        or tank_after_removals_plan(text) or _staggered_meeting(text) or rice_sales_plan(text)
+                        or tank_after_removals_plan(text) or _staggered_meeting(text)
+                        or _simultaneous_meeting(text) or _catch_up_time(text) or rice_sales_plan(text)
                         or _sales_percentage(text) or _shopping_change(text)
                         or _production_percentage(text) or _canoe_round_trip(text) or _harvest_share(text)
                         or _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text))

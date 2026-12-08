@@ -107,6 +107,30 @@ def test_pool_09_no_infinite_retry():
         assert pool.acquire() is None
 
 
+@pytest.mark.parametrize("failure", ["RATE_LIMIT", "AUTH_INVALID"])
+def test_late_success_cannot_reopen_a_blocked_key(failure):
+    pool = make_pool("K1")
+    earlier = pool.acquire()
+    newer = pool.acquire()
+    pool.report_failure(newer, failure, retry_after_seconds=90)
+    pool.report_success(earlier)
+
+    assert pool.acquire() is None
+    if failure == "RATE_LIMIT":
+        assert pool.remaining_cooldown() > 89
+
+
+@pytest.mark.parametrize("later_failure", ["RATE_LIMIT", "PROVIDER_TRANSIENT"])
+def test_in_flight_failures_cannot_shorten_provider_cooldown(later_failure):
+    pool = make_pool("K1")
+    earlier = pool.acquire()
+    newer = pool.acquire()
+    pool.report_failure(newer, "RATE_LIMIT", retry_after_seconds=90)
+    pool.report_failure(earlier, later_failure, retry_after_seconds=5)
+
+    assert pool.remaining_cooldown() > 89
+
+
 def test_pool_10_safe_id_only_in_logs(caplog):
     """POOL-10: logs contain safe_id not raw key"""
     pool = make_pool("real_secret_key_12345")

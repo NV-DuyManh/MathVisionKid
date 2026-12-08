@@ -12,6 +12,7 @@ export type MathGuideCheckpoint = {
   lessonId: string;
   quizPreparationKey: string;
   initialStart?: { id: string; deadline: number; retryAt?: number; part?: string };
+  photoRetryAt?: number;
   reading: NotebookRead | null;
   problem: string;
   work: string;
@@ -71,6 +72,9 @@ export function readMathGuideCheckpoint(scope: string, route: string): MathGuide
     if (initial && (!/^[a-f0-9-]{36}$/.test(initial.id) || !Number.isFinite(initial.deadline)
       || initial.deadline > saved.savedAt + 60000 || (initial.retryAt !== undefined && !Number.isFinite(initial.retryAt))
       || (initial.part !== undefined && !/^[a-h]$/.test(initial.part)))) delete row.initialStart;
+    if (row.photoRetryAt !== undefined && (!Number.isFinite(row.photoRetryAt) || row.photoRetryAt <= Date.now())) {
+      delete row.photoRetryAt;
+    }
     const drafts = row.answerModeDrafts;
     if (drafts && (typeof drafts.number !== 'string' || drafts.number.length > 500
         || typeof drafts.fraction !== 'string' || drafts.fraction.length > 500

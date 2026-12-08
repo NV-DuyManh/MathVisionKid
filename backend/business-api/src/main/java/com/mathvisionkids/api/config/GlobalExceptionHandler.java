@@ -3,6 +3,7 @@ package com.mathvisionkids.api.config;
 import com.mathvisionkids.api.common.ApiErrorResponse;
 import com.mathvisionkids.api.common.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -41,9 +42,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleApiException(ApiException ex, HttpServletRequest request) {
         if(request.getRequestURI().startsWith("/api/v1/student/quizzes"))
             org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).info("quiz_error request={} code={} status={}",getRequestId(request).replaceAll("[^a-zA-Z0-9_-]",""),ex.getCode(),ex.getStatus().value());
-        return ResponseEntity.status(ex.getStatus())
-                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .body(buildError(ex.getCode(), ex.getMessage(), getRequestId(request), ex.getDetails()));
+        var response = ResponseEntity.status(ex.getStatus()).contentType(org.springframework.http.MediaType.APPLICATION_JSON);
+        if (ex.getStatus() == HttpStatus.SERVICE_UNAVAILABLE && ex.getDetails() != null
+                && ex.getDetails().get("retryAfterSeconds") instanceof Integer seconds && seconds > 0) {
+            response.header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds));
+        }
+        return response.body(buildError(ex.getCode(), ex.getMessage(), getRequestId(request), ex.getDetails()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

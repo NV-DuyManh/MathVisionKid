@@ -449,7 +449,7 @@ test('initial lesson reconnects with the same operation and waits for an empty p
   expect(new Set(operationIds).size).toBe(1);
 });
 
-test('reloading during initial preparation resumes the existing lesson', async ({ page, app }) => {
+for (const failures of [0, 1, 2]) test(`reloading during initial preparation resumes the existing lesson after ${failures} connection failures`, async ({ page, app }) => {
   app.realStudent = true;
   lessonFixtures(app);
   const source = 'Tính 17 + 23.';
@@ -465,10 +465,10 @@ test('reloading during initial preparation resumes the existing lesson', async (
     return json(pending);
   });
   app.responses.set('POST /student/tutor/lesson/preparation', ({ json }) => json(pending));
-  app.responses.set('POST /student/tutor/lesson/resume', ({ body, json }) => {
+  app.responses.set('POST /student/tutor/lesson/resume', ({ body, json, reject }) => {
     expect(body).toEqual({ sessionId: ready.sessionId, problemText: source });
     resumes++;
-    return json(ready);
+    return resumes <= failures ? reject(503) : json(ready);
   });
   await login(page, 'STUDENT');
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
@@ -478,9 +478,13 @@ test('reloading during initial preparation resumes the existing lesson', async (
   await expect(page.getByTestId('lesson-preparation-screen')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Chuẩn bị các bước học' })).toBeVisible();
   await page.reload();
+  if (failures === 2) {
+    await expect(page.getByText('Chưa kết nối được với bài đang học. Em bấm Bắt đầu từng bước để tiếp tục.')).toBeVisible();
+    await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  }
   await expect(page.getByText('Tổng bằng bao nhiêu?', { exact: true })).toBeVisible();
   expect(starts).toBe(1);
-  expect(resumes).toBe(1);
+  expect(resumes).toBe(failures + 1);
 });
 
 test('persistent initial transport failure offers recovery only after 60 seconds', async ({ page, app }) => {
@@ -627,7 +631,7 @@ test('unavailable preparation offers a manual retry only after the 60-second wai
   expect(app.requests.filter(request => request.path === '/student/tutor/lesson/preparation')).toHaveLength(1);
 });
 
-test('manual preparation retry respects a long server cooldown', async ({ page, app }) => {
+for (const queued of [false, true]) test(`manual preparation retry ${queued ? 'keeps polling a queued session' : 'respects a long server cooldown'}`, async ({ page, app }) => {
   app.realStudent = true;
   lessonFixtures(app);
   const titles = ['Dữ kiện', 'Câu hỏi', 'Đối chiếu'];
@@ -635,7 +639,7 @@ test('manual preparation retry respects a long server cooldown', async ({ page, 
     outline: [...titles, firstStep.title], stepIndex: 3, completed: titles.map(title => ({ kind: 'UNDERSTAND', title, expression: '', unit: '', answer: 'Đã kiểm tra', explanation: 'Em đọc đề.' })),
     step: { ...firstStep, expression: '' }, status: 'READY', feedback: '', preparingMath: false, retryAfterSeconds: 0, hintCount: 2, hintLevel: 0, revealedHints: [] };
   const preparing = { ...ready, outline: titles, status: 'PREPARING', preparingMath: true, retryAfterSeconds: 0, step: null };
-  const unavailable = { ...preparing, status: 'UNAVAILABLE', retryAfterSeconds: 55 };
+  const deferred = { ...preparing, status: queued ? 'RETRYABLE' : 'UNAVAILABLE', retryAfterSeconds: queued ? 2 : 55 };
   let phase = 'initial';
   app.responses.set('POST /student/tutor/lesson', ({ json }) => json(preparing));
   app.responses.set('POST /student/tutor/lesson/preparation', ({ body, json }) => {
@@ -643,7 +647,7 @@ test('manual preparation retry respects a long server cooldown', async ({ page, 
     if (phase === 'cooldown-response') {
       expect(body.retry).toBe(true);
       phase = 'cooldown-elapsed';
-      return json(unavailable);
+      return json(deferred);
     }
     expect(body.retry).toBe(true);
     return json(ready);
@@ -661,6 +665,12 @@ test('manual preparation retry respects a long server cooldown', async ({ page, 
   phase = 'cooldown-response';
   await dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true }).click();
   await expect.poll(() => phase).toBe('cooldown-elapsed');
+  if (queued) {
+    await expect(dialog).toHaveCount(0);
+    await page.clock.fastForward(2100);
+    await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
+    return;
+  }
   const retry = dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true });
   await expect(retry).toBeDisabled();
   await expect(dialog.getByText(/thử lại sau 55 giây/)).toBeVisible();

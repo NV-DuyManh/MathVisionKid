@@ -273,17 +273,23 @@ def test_groq_distinguishes_generation_failure_from_invalid_request(monkeypatch,
     assert caught.value.error_class == error_class
 
 
-def test_groq_retries_invalid_generated_json_once_on_the_same_key(monkeypatch):
+@pytest.mark.parametrize('strict', [False, True])
+def test_groq_retries_invalid_generated_json_once_on_the_same_key(monkeypatch, strict):
+    from app.tutoring.lesson import REVIEW_SCHEMA
     pool = GroqKeyPool('first-key,second-key')
     monkeypatch.setattr(service, 'get_pool', lambda: pool)
+    monkeypatch.setattr(settings, 'groq_primary_vision_model', 'qwen/qwen3.8-27b')
     invalid = httpx.Response(400, json={'error': {'code': 'json_validate_failed'}})
     valid = httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(safe_response())}}]})
     transport = AsyncMock(side_effect=[invalid, valid])
     monkeypatch.setattr(httpx.AsyncClient, 'post', transport)
-    assert run(service._call_groq('policy', 'source', None)) == safe_response()
+    assert run(service._call_groq('policy', 'source', None, response_schema=REVIEW_SCHEMA if strict else None)) == safe_response()
     assert transport.await_count == 2
     first, retry = transport.await_args_list
-    assert first == retry
+    assert first.kwargs['headers'] == retry.kwargs['headers']
+    assert first.kwargs['json']['response_format']['type'] == ('json_schema' if strict else 'json_object')
+    assert retry.kwargs['json']['response_format'] == {'type': 'json_object'}
+    assert first.kwargs['json']['messages'] == retry.kwargs['json']['messages']
     assert pool._entries[1].success_count == 0
 
 
@@ -624,6 +630,23 @@ def test_concurrency_rejects_busy_requests_without_waiting_full_inference(monkey
     monkeypatch.setattr(service, "_cloud_slots", asyncio.Semaphore(0))
     with pytest.raises(service.TutorUnavailable):
         run(service._generate("prompt", "data"))
+
+
+def test_lesson_review_waits_for_a_briefly_busy_provider_slot(monkeypatch):
+    async def check_review():
+        slot = asyncio.Semaphore(0)
+        provider = AsyncMock(return_value={"ready": True})
+        monkeypatch.setattr(service, "_cloud_slots", slot)
+        monkeypatch.setattr(service, "_call_groq", provider)
+        monkeypatch.setattr(service.settings, "groq_enabled", True)
+        monkeypatch.setattr(service.settings, "groq_api_keys", "test-key")
+        monkeypatch.setattr(service.settings, "gemini_enabled", False)
+        asyncio.get_running_loop().call_later(0.35, slot.release)
+
+        assert await service._generate("review", "candidate", slot_wait_seconds=2) == {"ready": True}
+        provider.assert_awaited_once()
+
+    run(check_review())
 
 
 def endpoint(path, json=None, content=None, headers=None):
