@@ -21,6 +21,19 @@ def run(value):
     return asyncio.run(value)
 
 
+def test_stadium_measurement_from_a_diagram_requires_correction_before_use(monkeypatch):
+    text = ('Một sân vận động được xây dựng trên mảnh đất tạo bởi một hình chữ nhật và hai nửa hình tròn '
+            'có kích thước như hình bên. Diện tích mảnh đất đó là ? m².\n'
+            'Hình vẽ cho thấy hình chữ nhật dài 100 m, rộng 70 m. Hai nửa hình tròn có đường kính 70 m.')
+    cloud = AsyncMock(return_value={'kind': 'PROBLEM', 'problemText': text, 'lines': []})
+    monkeypatch.setattr(notebook, '_generate', cloud)
+    result = run(notebook.inspect_notebook(image_bytes()))
+    assert result.problemNeedsReview
+    assert '[?]' in result.problemText
+    assert 'đường kính 70 m' not in result.problemText
+    assert 'Diện tích mảnh đất' in result.problemText
+
+
 def cow_reading():
     return {
         "kind": "WORK", "problemText": "", "needsProblem": True,

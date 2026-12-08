@@ -24,6 +24,42 @@ TANK = (
     'Hỏi lúc đầu bể có bao nhiêu lít nước?'
 )
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'answers', 'conclusion'), [
+    ('Lúc đầu cửa hàng có 500 hộp sữa bột. Cửa hàng đã bán được 150 hộp sữa bột đó. '
+     'Hỏi tỉ số phần trăm của số hộp sữa đã bán được và số hộp sữa cửa hàng có lúc đầu là bao nhiêu ?',
+     ['30'], '30%'),
+    ('Một bút bi giá 4 500 đồng, một quyển vở giá 7 000 đồng. Nam mua 2 bút bi và 7 quyển vở. '
+     'Nam đưa cho cô bán hàng tờ tiền 100 000 đồng. Hỏi cô bán hàng trả lại Nam bao nhiêu tiền?',
+     ['9000', '49000', '42000'], '42.000 đồng'),
+    ('Một sân vận động được xây dựng trên mảnh đất tạo bởi một hình chữ nhật và hai nửa hình tròn '
+     'có kích thước như hình bên. Diện tích mảnh đất đó là bao nhiêu mét vuông? '
+     'Hai nửa hình tròn có bán kính 70 m. Khoảng cách giữa hai đường kính là 100 m.',
+     ['14000', '15386', '29386'], '29.386 m²'),
+])
+async def test_confirmed_public_problems_finish_without_preparation_provider(monkeypatch, problem, answers, conclusion):
+    generate = AsyncMock(side_effect=lesson.TutorUnavailable('rate_limit', retry_after=60))
+    monkeypatch.setattr(lesson, 'generate_plan', generate)
+    request = lesson.LessonRequest(owner='public-preparation', problemText=problem, problemConfirmed=True,
+                                  guidedUnderstanding=True, startWithReading=True)
+    result = await lesson.start_lesson(request)
+    session = lesson._sessions[result.sessionId]
+    for step in session.plan.steps[:result.understandingSteps]:
+        result = lesson.answer_lesson(lesson.TurnRequest(owner=request.owner, sessionId=result.sessionId,
+                                                        revision=result.revision, answer=step.correctChoice))
+    if session.preparation_task:
+        await session.preparation_task
+    result = lesson.lesson_preparation(lesson.PreparationRequest(owner=request.owner, sessionId=result.sessionId,
+                                                                 revision=result.revision))
+    assert result.status == 'READY'
+    for value in answers:
+        result = lesson.answer_lesson(lesson.TurnRequest(owner=request.owner, sessionId=result.sessionId,
+                                                        revision=result.revision, answer=value))
+    assert result.status == 'COMPLETE'
+    assert ''.join(conclusion.replace('.', '').split()) in ''.join(result.conclusion.replace('.', '').split())
+    generate.assert_not_called()
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(('expression', 'answer', 'expected'), [
     ('930 − (45 + 29,76) − 31,5', '823,74', 'NEEDS_REVISION'),
