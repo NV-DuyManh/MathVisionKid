@@ -563,6 +563,46 @@ def _word_problem_plan(topic, goal, rows):
     return dict(topic=topic, goal=goal, finalAnswerStep=len(steps) - 1, steps=steps, readingFirst=True)
 
 
+def _sales_percentage(text):
+    match = re.fullmatch(
+        r'luc dau cua hang co ([1-9]\d{0,8}) ([a-z ]{2,35})\. '
+        r'cua hang da ban duoc (\d{1,9}) \2(?: do)?\. '
+        r'hoi ti so phan tram cua so ([a-z ]{2,25}) da ban duoc va so \4 cua hang co luc dau la bao nhieu\s*\?',
+        text,
+    )
+    if not match:
+        return None
+    total, item, sold, question_item = match.groups()
+    if int(sold) > int(total) or not (item == question_item or item.startswith(question_item + ' ')):
+        return None
+    return _result('Tìm tỉ số phần trăm đã bán', 'Số đã bán là một phần của số hàng có lúc đầu.',
+                   'Chia số đã bán cho số có lúc đầu, rồi nhân với một trăm để viết theo phần trăm.',
+                   f'{sold}/{total}*100', [], '%', reading_first=True)
+
+
+def _shopping_change(text):
+    match = re.fullmatch(
+        r'mot ([a-z ]{2,30}) gia ([1-9]\d{0,8}) dong, mot ([a-z ]{2,30}) gia ([1-9]\d{0,8}) dong\. '
+        r'([a-z]{1,20}) mua ([1-9]\d{0,5}) \1 va ([1-9]\d{0,5}) \3\. '
+        r'\5 dua cho (?:co|chu|nguoi) ban hang (?:to tien|so tien) ([1-9]\d{0,8}) dong\. '
+        r'hoi (?:co|chu|nguoi) ban hang tra lai \5 bao nhieu tien\s*\?',
+        text,
+    )
+    if not match:
+        return None
+    first, first_price, second, second_price, _, first_quantity, second_quantity, paid = match.groups()
+    if first == second or int(paid) < int(first_price)*int(first_quantity) + int(second_price)*int(second_quantity):
+        return None
+    return _word_problem_plan('Tính tiền trả lại', 'Tính tiền từng loại hàng rồi tìm tiền thừa.', [
+        ('Tìm tiền mua loại hàng thứ nhất', 'Mỗi món loại thứ nhất có cùng đơn giá.',
+         'Nhân đơn giá loại thứ nhất với số món đã mua.', f'{first_price}*{first_quantity}', 'đồng'),
+        ('Tìm tiền mua loại hàng thứ hai', 'Mỗi món loại thứ hai có cùng đơn giá.',
+         'Nhân đơn giá loại thứ hai với số món đã mua.', f'{second_price}*{second_quantity}', 'đồng'),
+        ('Tìm tiền trả lại', 'Tiền đưa gồm tiền mua cả hai loại hàng và tiền thừa.',
+         'Lấy tiền đã đưa trừ tổng tiền mua hai loại hàng.', f'{paid}-({{s0}}+{{s1}})', 'đồng'),
+    ])
+
+
 def _mass_difference(text):
     match = re.fullmatch(
         rf'hop thu nhat nang (\d{{1,6}}) (\d{{1,6}})/([1-9]\d{{0,5}}) kg\. '
@@ -824,6 +864,7 @@ def _verified_plan(problem):
             return conversion
         word_problem = (_sum_animal_counts(text) or _class_fraction(text) or _warehouse_ratio(text) or _speed_from_duration(text)
                         or tank_after_removals_plan(text) or _staggered_meeting(text) or rice_sales_plan(text)
+                        or _sales_percentage(text) or _shopping_change(text)
                         or _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text))
         if word_problem:
             return word_problem

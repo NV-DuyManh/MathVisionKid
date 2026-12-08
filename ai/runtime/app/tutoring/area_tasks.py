@@ -49,12 +49,35 @@ def crossing_paths_plan(source):
     return _word_problem_plan('Diện tích đất trồng cây', 'Tính diện tích còn lại sau khi trừ hai lối đi và ao.', rows)
 
 
+def _stadium_area(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    match = re.fullmatch(
+        r'(?:\d+\s+so\s*\?\s*)?mot san van dong duoc xay dung tren manh dat tao boi mot hinh chu nhat '
+        r'va hai nua hinh tron co kich thuoc nhu hinh ben\. dien tich manh dat do la '
+        rf'(?:bao nhieu m²\s*\?|\? m²\.) hai nua hinh tron co ban kinh ({_NUMBER})\s*m\. '
+        rf'khoang cach giua hai duong kinh la ({_NUMBER})\s*m\.', text)
+    if not match:
+        return None
+    radius, length = (item.replace(',', '.') for item in match.groups())
+    if min(Fraction(radius), Fraction(length)) <= 0:
+        return None
+    return _word_problem_plan('Diện tích sân vận động', 'Cộng diện tích phần chữ nhật và hai nửa hình tròn.', [
+        ('Tìm diện tích phần chữ nhật', 'Chiều rộng của hình chữ nhật bằng đường kính của nửa hình tròn.',
+         'Nhân hai lần bán kính với khoảng cách giữa hai đường kính.', f'{radius}*2*{length}', 'm²'),
+        ('Tìm diện tích hai nửa hình tròn', 'Hai nửa hình tròn ghép thành một hình tròn.',
+         'Nhân bán kính với chính nó rồi nhân với 3,14.', f'{radius}*{radius}*3.14', 'm²'),
+        ('Tìm diện tích sân vận động', 'Hai phần diện tích ghép lại vừa đủ phủ cả sân.',
+         'Cộng diện tích phần chữ nhật với diện tích hai nửa hình tròn.', '{s0}+{s1}', 'm²'),
+    ])
+
+
 def verified_plan(text, options):
     from app.tutoring.short_math import _NUMBER, _result, _plan, _measurement_expression
     from app.tutoring.math_knowledge import normalized_units
     text = normalized_units(text)
-    if not options and (paths := crossing_paths_plan(text)):
-        return paths
+    if not options and (plan := crossing_paths_plan(text) or _stadium_area(text)):
+        return plan
     length_unit = r'(km|m|dm|cm|mm)'
     garden = re.fullmatch(
         r'mot manh vuon co dien tich (' + _NUMBER + r')\s*m², nguoi ta danh '
