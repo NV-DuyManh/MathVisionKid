@@ -24,6 +24,11 @@ from _lesson_test_data import step, mock_generation
 
 
 @pytest.mark.parametrize(('source', 'answers'), [
+    ('Có 18 con gà và 5 con vịt. Hỏi cả gà và vịt có bao nhiêu con?', ['23']),
+    ('Một lớp học có 35 học sinh, trong đó có 3/5 số học sinh được xếp loại khá. '
+     'Tính số học sinh xếp loại khá của lớp học đó.', ['21']),
+    ('Một con đà điểu khi cần có thể chạy được 5250 m trong 5 phút. Tính vận tốc chạy của đà điểu.', ['1050']),
+    ('Hình tam giác có độ dài đáy là 10 m và chiều cao là 7 m. Tính diện tích tam giác.', ['35']),
     ('Sáu bạn đi đến trường mỗi ngày với các quãng đường lần lượt là 1,5 km; 2 km; 2,4 km; 3 km; 2,1 km và 4 km. '
      'Hỏi trung bình mỗi bạn đi bao nhiêu ki-lô-mét đến trường mỗi ngày?', ['5/2']),
     ('Lan mua bốn món với ba giá đã biết là 2,30 bảng, 1,20 bảng và 1,80 bảng. Món còn lại là sữa. '
@@ -50,6 +55,21 @@ async def test_official_word_problem_patterns_solve_locally_and_keep_the_full_so
     assert [item.kind for item in guided.steps[:3]] == ['UNDERSTAND'] * 3
     assert len(guided.steps) == 3 + len(answers)
     assert verified_plan(source + ' Hỏi còn mấy cái?') is None
+    provider.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_warehouse_ratio_checks_both_warehouses_and_the_total(monkeypatch):
+    source = ('Hai kho gạo, kho thứ nhất nhiều hơn kho thứ hai 90 tấn. Biết 3/7 số gạo kho thứ nhất bằng '
+              '3/4 số gạo kho thứ hai. a) Tính số gạo mỗi kho. b) Tính tổng số gạo của hai kho.')
+    provider = AsyncMock(side_effect=AssertionError('The ratio and difference determine both amounts'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    plan = await lesson.checked_plan(lesson.LessonRequest(owner=str(uuid4()), problemText=source, problemConfirmed=True))
+    values = []
+    for step in plan.steps:
+        values.append(str(lesson.calculate_exact(lesson.expression_at(step, values))))
+    assert [values[index] for index in plan.finalAnswerSteps] == ['210', '120', '330']
+    assert verified_plan(source.replace('nhiều hơn', 'ít hơn')) is None
     provider.assert_not_awaited()
 
 
@@ -206,6 +226,8 @@ CASES = [
     ('Câu 3. Viết số thập phân thích hợp vào chỗ chấm. 14 cm² 6 mm² = ………… cm²', '14.06'),
     ('Câu 3. Viết số thập phân thích hợp vào chỗ chấm. 382 mm² = ………… dm²', '0.0382'),
     ('1 + 1 = ?', '2'),
+    ('Tìm 15% của 320 kg.', '48'),
+    ('Tìm số trung bình cộng của 35; 25 và 42.', '34'),
     ('Tính: 7,5 + 9,86', '17.36'),
     ('Tính (12-3)*2 = ?', '18'),
     ('Tính 1/3 + 2/5', '11/15'),

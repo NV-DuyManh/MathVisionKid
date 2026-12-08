@@ -7,10 +7,45 @@ import re
 from fractions import Fraction
 
 
+def crossing_paths_plan(source):
+    from app.tutoring.choice_source import numeric_notation
+    from app.tutoring.math_knowledge import normalized_units
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    text = normalized_units(re.sub(r'\s+', ' ', numeric_notation(source)).strip())
+    match = re.fullmatch(
+        rf'(?:mot )?manh dat hinh chu nhat (?:chieu )?dai ({_NUMBER})\s*m, (?:chieu )?rong ({_NUMBER})\s*m\. '
+        rf'hai loi di rong ({_NUMBER})\s*m, mot loi chay suot chieu dai va mot loi chay suot chieu rong\. '
+        rf'(?:mot )?ao co dien tich ({_NUMBER})\s*m² va khong lan vao loi di\. '
+        r'(?:tinh|hoi) dien tich dat con lai de trong cay(?: la bao nhieu)?[.?]', text)
+    if not match:
+        return None
+    length, width, path, pond = (value.replace(',', '.') for value in match.groups())
+    length_value, width_value, path_width, pond_area = map(Fraction, (length, width, path, pond))
+    if not 0 < path_width < min(length_value, width_value):
+        return None
+    if not 0 < pond_area < (length_value - path_width) * (width_value - path_width):
+        return None
+    return _word_problem_plan('Diện tích đất trồng cây', 'Tính diện tích còn lại sau khi trừ hai lối đi và ao.', [
+        ('Tìm diện tích mảnh đất', 'Mảnh đất có dạng hình chữ nhật.',
+         'Nhân chiều dài với chiều rộng.', f'{length}*{width}', 'm²'),
+        ('Tìm phần hai lối đi giao nhau', 'Hai lối đi vuông góc và có cùng bề rộng.',
+         'Phần giao là hình vuông có cạnh bằng bề rộng lối đi.', f'{path}*{path}', 'm²'),
+        ('Tìm diện tích hai lối đi', 'Phần giao đã được tính trong mỗi lối.',
+         'Cộng diện tích hai lối rồi trừ đi phần giao một lần.',
+         f'({length}+{width})*{path}-{{s1}}', 'm²'),
+        ('Tìm diện tích đất trồng cây', 'Ao nằm ngoài hai lối đi.',
+         'Lấy diện tích mảnh đất trừ diện tích hai lối đi và diện tích ao.',
+         f'{{s0}}-{{s2}}-{pond}', 'm²'),
+    ])
+
+
 def verified_plan(text, options):
     from app.tutoring.short_math import _NUMBER, _result, _plan, _measurement_expression
     from app.tutoring.math_knowledge import normalized_units
     text = normalized_units(text)
+    if not options and (paths := crossing_paths_plan(text)):
+        return paths
     length_unit = r'(km|m|dm|cm|mm)'
     square = re.fullmatch(
         r'(?:nguoi ta vua xay dung mot nha may xu li rac thai tren |co )?'
@@ -68,6 +103,20 @@ def verified_plan(text, options):
             'Cộng chiều dài với chiều rộng rồi nhân tổng với hai.' if perimeter else
             'Lấy chiều dài nhân chiều rộng. Đáp số có đơn vị đo diện tích.',
             f'({length}+{width})*2' if perimeter else f'{length}*{width}', options, target, reading_first=True)
+
+    triangle = re.fullmatch(
+        rf'(?:mot )?hinh tam giac co (?:do dai )?day (?:la )?({_NUMBER})\s*{length_unit}'
+        rf' va chieu cao (?:la )?({_NUMBER})\s*\2\. '
+        r'(?:tinh dien tich (?:cua )?(?:hinh )?tam giac[.?]|'
+        r'(?:vay |hoi )?dien tich (?:cua )?(?:hinh )?tam giac la(?: bao nhieu\?|:))', text)
+    if triangle:
+        base, unit, height = triangle.groups()
+        base, height = (value.replace(',', '.') for value in (base, height))
+        if min(Fraction(base), Fraction(height)) <= 0:
+            return None
+        return _result('Tính diện tích tam giác', 'Đáy và chiều cao trong đề đã cùng đơn vị.',
+                       'Nhân độ dài đáy với chiều cao tương ứng rồi chia cho hai.',
+                       f'{base}*{height}/2', options, unit + '²', reading_first=True)
 
     cube = re.fullmatch(r'hinh lap phuong canh (' + _NUMBER + r') ' + length_unit + r'\. tinh the tich theo \2³\.', text)
     box = re.fullmatch(r'(?:mot )?(?:hinh )?hop chu nhat dai (' + _NUMBER + r') ' + length_unit +
@@ -167,7 +216,7 @@ def verified_plan(text, options):
         r'b\. nguoi ta trong san tren manh ruong do, biet rang cu (' + _NUMBER + r')m² thi thu hoach duoc (' + _NUMBER +
         r')kg san\. hoi tren ca manh ruong do thu hoach duoc bao nhieu ta san\?', text)
     wood = re.fullmatch(r'chu ([a-z]{1,20}) thue mot so nguoi tho lat san go cho nen nha hinh chu nhat dai (' + _NUMBER +
-        r') m va chieu rong (' + _NUMBER + r')m\. cu (' + _NUMBER + r')m² san go (?:chu )?phai tra (' + _NUMBER +
+        r')\s*m va chieu rong (' + _NUMBER + r')\s*m\. cu (' + _NUMBER + r')\s*m² san go (?:chu )?phai tra (' + _NUMBER +
         r') dong \(gom ca tien san go va tien cong\)\. hoi chu \1 can tra bao nhieu tien de lat nen can nha do\.', text)
     if floor or harvest or wood:
         if (floor or harvest) and options:

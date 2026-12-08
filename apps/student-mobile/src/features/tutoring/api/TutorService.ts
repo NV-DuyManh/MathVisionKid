@@ -79,6 +79,8 @@ export interface TutorGuideRequest {
 }
 const STAGES: TutorStage[] = ['UNDERSTAND', 'PLAN', 'NEXT_STEP', 'CHECK_WORK'];
 const TIMEOUT = 45000;
+export const LESSON_WAIT_SECONDS = 60;
+export const LESSON_WAIT_MS = LESSON_WAIT_SECONDS * 1000;
 const INVALID_RESPONSE = 'Chưa đọc được hướng dẫn. Em hãy thử lại nhé.';
 
 function readLessonReply(data: LessonReply): LessonReply {
@@ -197,11 +199,11 @@ export const TutorService = {
   },
   async askLesson(request: { sessionId: string; revision: number; stepIndex: number; question: string }, signal?: AbortSignal): Promise<LessonReply> {
     if (!request.question.trim() || request.question.length > 500) throw new Error('Em viết một câu hỏi ngắn nhé.');
-    const { data } = await apiClient.post<LessonReply>('/student/tutor/lesson/ask', request, { timeout: TIMEOUT, signal });
+    const { data } = await apiClient.post<LessonReply>('/student/tutor/lesson/ask', request, { timeout: LESSON_WAIT_MS, signal });
     return readLessonReply(data);
   },
   async askExample(request: { lessonId: string; level: 'easy' | 'advanced'; part: ExampleNarrationPart; question: string }, signal?: AbortSignal): Promise<LessonReply> {
-    const { data } = await apiClient.post<LessonReply>('/student/tutor/lesson/example/ask', request, { timeout: TIMEOUT, signal });
+    const { data } = await apiClient.post<LessonReply>('/student/tutor/lesson/example/ask', request, { timeout: LESSON_WAIT_MS, signal });
     return readLessonReply(data);
   },
   async transcribeQuestion(uri: string, signal?: AbortSignal): Promise<string> {
@@ -213,7 +215,7 @@ export const TutorService = {
     } else form.append('file', { uri, name: 'question.m4a', type: 'audio/mp4' } as any);
     form.append('audioConsent', 'true');
     const { data } = await apiClient.post<{ text: string }>('/student/tutor/transcribe', form, {
-      transformRequest: [value => value], headers: { 'Content-Type': undefined }, timeout: TIMEOUT, signal });
+      transformRequest: [value => value], headers: { 'Content-Type': undefined }, timeout: LESSON_WAIT_MS, signal });
     if (typeof data?.text !== 'string' || !data.text.trim() || data.text.length > 500) throw new Error('Chưa nghe rõ câu hỏi. Em thử lại nhé.');
     return data.text;
   },
