@@ -2,10 +2,11 @@
 import asyncio
 from collections import OrderedDict
 import time
+from weakref import WeakKeyDictionary
 
 from pydantic import Field, model_validator
 
-from app.tutoring.service import TutorModel
+from app.tutoring.service import TutorModel, TutorUnavailable
 from app.tutoring import lesson
 
 
@@ -23,6 +24,7 @@ class SourceDraft(TutorModel):
 
 
 _jobs: OrderedDict[tuple, tuple] = OrderedDict()
+_retry_at: WeakKeyDictionary = WeakKeyDictionary()
 
 
 def source_key(request):
@@ -46,7 +48,11 @@ def prune():
 def launch(request):
     task = asyncio.create_task(lesson.checked_plan(request))
     # Observe failures without exposing a draft, answer, or raw provider error.
-    task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+    def remember_failure(done):
+        if not done.cancelled() and isinstance(error := done.exception(), TutorUnavailable) and error.retry_after:
+            _retry_at[done] = time.monotonic() + error.retry_after
+
+    task.add_done_callback(remember_failure)
     _jobs[source_key(request)] = time.monotonic() + 300, task
     return task
 
@@ -85,8 +91,14 @@ async def prepared_plan(request, *, start_missing=False):
     if entry is None:
         return None
     task = entry[1]
-    if task.done() and (task.cancelled() or task.exception()):
-        # The explicit Start action may retry once; concurrent requests share it.
+    if task.done() and not task.cancelled() and (error := task.exception()):
+        if isinstance(error, TutorUnavailable) and error.retry_after:
+            retry_at = _retry_at.setdefault(task, time.monotonic() + error.retry_after)
+            remaining = retry_at - time.monotonic()
+            if remaining > 0:
+                raise TutorUnavailable(error.reason, retry_after=remaining)
+        task = launch(request)
+    elif task.cancelled():
         task = launch(request)
     plan = await asyncio.shield(task)
     return plan.model_copy(deep=True)

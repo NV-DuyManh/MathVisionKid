@@ -333,6 +333,100 @@ def _speed_from_duration(text):
                    f'{length_unit}/{_UNIT_LABELS[time_unit]}', reading_first=True)
 
 
+def tank_after_removals_plan(text):
+    text = _fold(re.sub(r'\s+', ' ', text)).strip()
+    match = re.fullmatch(
+        rf'(?:mot )?be (?:dang )?chua (?:mot )?luong nuoc\. '
+        r'buoi sang lay ra (\d{1,3}/[1-9]\d{0,2}) luong nuoc ban dau\. '
+        r'buoi chieu lay ra (\d{1,3}/[1-9]\d{0,2}) luong nuoc con lai sau buoi sang\. '
+        rf'trong be con ({_NUMBER}) l\. hoi luc dau be co bao nhieu l nuoc\?', normalized_units(text))
+    if not match:
+        return None
+    first, second, litres = match.groups()
+    litres = litres.replace(',', '.')
+    if not all(0 < Fraction(value) < 1 for value in (first, second)) or Fraction(litres) <= 0:
+        return None
+    return _word_problem_plan('Rút nước theo phân số', 'Tìm lượng nước ban đầu từ phần còn lại.', [
+        ('Tìm phần còn sau buổi sáng', 'Buổi sáng lấy một phần của lượng ban đầu.',
+         'Coi lượng nước ban đầu là một đơn vị rồi trừ phần đã lấy.', f'1-({first})', 'phần'),
+        ('Tìm phần còn sau buổi chiều', 'Tỉ lệ buổi chiều tính trên lượng còn sau buổi sáng.',
+         'Tìm phần giữ lại so với lượng có trước buổi chiều.', f'1-({second})', 'phần'),
+        ('Tìm phần nước cuối ngày', 'Phần còn buổi chiều chỉ tính trên phần còn từ buổi sáng.',
+         'Nhân hai phân số để đổi về cùng lượng nước ban đầu.', '{s0}*{s1}', 'phần'),
+        ('Tìm lượng nước ban đầu', 'Số lít còn cuối ngày ứng với phân số vừa tìm.',
+         'Chia số lít còn lại cho phân số của lượng ban đầu.', f'{litres}/{{s2}}', 'lít'),
+    ])
+
+
+def rice_sales_plan(text):
+    match = re.fullmatch(
+        rf'mot cua hang(?: ban gao| gao)? trong ([1-9]\d{{0,3}}) ngay ban duoc ({_NUMBER}) kg gao[.,] '
+        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay (?:thi )?cua hang (?:do )?ban duoc bao nhieu kg gao\? '
+        r'biet so kg gao (?:ban duoc moi ngay|moi ngay ban duoc) la (?:nhu nhau|bang nhau)\.?',
+        normalized_units(_fold(re.sub(r'\s+', ' ', text)).strip()),
+    )
+    if not match:
+        return None
+    days, mass, target = (value.replace(',', '.') for value in match.groups())
+    if Fraction(mass) <= 0:
+        return None
+    return _word_problem_plan('Lượng gạo bán được', 'Tính số ki-lô-gam gạo bán trong số ngày đề hỏi.', [
+        ('Tìm lượng gạo bán mỗi ngày', 'Lượng gạo bán mỗi ngày như nhau.',
+         'Chia số ki-lô-gam đã bán cho số ngày tương ứng.', f'{mass}/{days}', 'kg'),
+        ('Tìm lượng gạo bán trong số ngày đề hỏi', 'Mỗi ngày bán cùng một lượng gạo.',
+         'Nhân lượng gạo mỗi ngày với số ngày đề hỏi.', f'{{s0}}*{target}', 'kg'),
+    ])
+
+
+def _staggered_meeting(text):
+    text = re.sub(r'\b(\d{1,2}) gio(?: (\d{1,2})(?: phut)?)?(?= (?:voi )?van toc)',
+                  lambda match: f'{match[1]}:{int(match[2] or 0):02d}', normalized_units(text))
+    clock = r'([01]?\d|2[0-3]):([0-5]\d)'
+    match = re.fullmatch(
+        rf'(?:quang duong |doan duong )?a\s*[-––]?\s*b dai ({_NUMBER})\s*km[.,] '
+        rf'xe a (?:di|xuat phat) (?:tu a (?:(?:ve|den) b )?)?luc {clock} (?:voi )?van toc ({_NUMBER})\s*km/(?:h|gio)[.,] '
+        rf'xe b (?:di|xuat phat) tu b (?:ve|den) a luc {clock} (?:voi )?van toc ({_NUMBER})\s*km/(?:h|gio)\. '
+        r'(?:hoi|tinh) (?:hai xe )?(?:gap nhau )?luc (?:may|bao nhieu) gio'
+        r'(?: va|\? (?:cho|diem|vi tri) gap(?: nhau)?) cach a (?:bao xa|bao nhieu km)\?',
+        text)
+    if not match:
+        return None
+    length, early_hour, early_minute, first, late_hour, late_minute, second = (
+        value.replace(',', '.') for value in match.groups())
+    distance, speed_a, speed_b = map(Fraction, (length, first, second))
+    early = 60 * int(early_hour) + int(early_minute)
+    late = 60 * int(late_hour) + int(late_minute)
+    if not 0 <= early < late or min(distance, speed_a, speed_b) <= 0:
+        return None
+    gap = distance - speed_a * (late - early) / 60
+    meeting = late + 60 * gap / (speed_a + speed_b)
+    if gap <= 0 or not late < meeting < 1440 or meeting.denominator != 1:
+        return None
+    # Use exact same-day minutes to keep the clock separate from elapsed time.
+    early_hour, early_minute, late_hour, late_minute = (
+        str(int(value)) for value in (early_hour, early_minute, late_hour, late_minute))
+    plan = _word_problem_plan('Hai xe đi ngược chiều', 'Tìm giờ gặp nhau và vị trí gặp tính từ A.', [
+        ('Tìm thời gian xe A đi trước', 'Xe A khởi hành trước xe B.', 'Đổi hai mốc giờ sang phút rồi lấy hiệu.',
+         f'({late_hour}*60+{late_minute})-({early_hour}*60+{early_minute})', 'phút'),
+        ('Tìm quãng đường xe A đi trước', 'Vận tốc xe A tính theo ki-lô-mét mỗi giờ.',
+         'Đổi thời gian đi trước sang giờ, rồi nhân với vận tốc xe A.', f'{first}*{{s0}}/60', 'km'),
+        ('Tìm khoảng cách khi xe B xuất phát', 'Xe A đã đi được một phần đường trước khi xe B xuất phát.',
+         'Trừ quãng đường xe A đi trước khỏi độ dài đoạn đường.', f'{length}-{{s1}}', 'km'),
+        ('Tìm thời gian hai xe cùng đi', 'Hai xe tiến lại gần nhau với tổng hai vận tốc.',
+         'Chia khoảng cách còn lại cho tổng hai vận tốc, rồi đổi ra phút.', f'{{s2}}/({first}+{second})*60', 'phút'),
+        ('Tìm giờ gặp nhau', 'Mốc gặp tính từ khi xe B xuất phát.',
+         'Đổi giờ xe B xuất phát ra phút tính từ nửa đêm rồi cộng thời gian cùng đi.',
+         f'{late_hour}*60+{late_minute}+{{s3}}', 'phút'),
+        ('Tìm khoảng cách từ A đến chỗ gặp', 'Xe A đi cả thời gian đi trước và thời gian cùng đi.',
+         'Cộng hai khoảng thời gian, đổi về giờ rồi nhân với vận tốc xe A.', f'{first}*({{s0}}+{{s3}})/60', 'km'),
+    ])
+    plan.pop('finalAnswerStep')
+    plan['finalAnswerSteps'] = (4, 5)
+    plan['steps'][4]['clockTime'] = True
+    plan['steps'][4]['question'] = 'Hai xe gặp nhau lúc mấy giờ? Em nhập số phút tính từ nửa đêm.'
+    return plan
+
+
 def _remaining_amount(text):
     grouped = re.fullmatch(r'(?:mot )?thung co (\d{1,6}) tui bi, moi tui (\d{1,6}) vien\. '
                            r'[a-z ]+ lay ra (\d{1,6}) vien\. hoi trong thung con bao nhieu vien bi\?', text)
@@ -729,6 +823,7 @@ def _verified_plan(problem):
         if conversion:
             return conversion
         word_problem = (_sum_animal_counts(text) or _class_fraction(text) or _warehouse_ratio(text) or _speed_from_duration(text)
+                        or tank_after_removals_plan(text) or _staggered_meeting(text) or rice_sales_plan(text)
                         or _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text))
         if word_problem:
             return word_problem

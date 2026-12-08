@@ -77,6 +77,7 @@ class Step(TutorModel):
     workExcerpt: str = Field(default="", max_length=500)
     hints: list[str] = Field(default_factory=list, max_length=3)
     fractionNotation: StrictBool = False
+    clockTime: StrictBool = Field(default=False, exclude=True)
     solutionSentence: str = Field(default="", max_length=220)
     intro: str = Field(default="", max_length=500)
     guidance: list[str] = Field(default_factory=list, max_length=6)
@@ -314,7 +315,7 @@ def written_calculation_sides(row: str) -> list[str] | None:
     # Strip an optional Vietnamese prose label before ':' when an equality follows
     # (e.g. "Nửa chu vi mảnh vườn là: 160 : 2 = 80 (m)"), never a numeric division.
     if '=' in row or '＝' in row:
-        row = re.sub(r'^[^\d=＝+\-−×*÷/()]*[^\W\d_][^\d=＝+\-−×*÷/()]*[:：]\s*', '', row).strip()
+        row = re.sub(r'^\s*[^\W\d_][^\d=＝+\-−×*÷/():：]*(?:\([^\d=＝+\-−×*÷/():：]+\)[^\d=＝+\-−×*÷/():：]*)?[:：]\s*', '', row).strip()
     # Remove a trailing unit label, preserving numeric fraction parentheses.
     row = re.sub(r"\s*\([^()]*[^\W\d_][^()]*\)\s*\.?$", "", row).strip()
     row = re.sub(r"(?<=[\d)])\s*(?:km|hm|dam|m|dm|cm|mm)\s*/\s*(?:giờ|phút|giây|h|min|s)\s*\.?$", "", row, flags=re.I)
@@ -983,7 +984,10 @@ def remember_narration(session: Session, paragraphs: list[str]):
 def completed_step(step: Step, session: Session, answer: str) -> CompletedStep:
     expression = expression_at(step, session.answers)
     shown = answer
-    if step.expression and not step.fractionNotation and step.unit == 'bảng':
+    if step.clockTime:
+        hour, minute = divmod(int(answer), 60)
+        shown = f'{hour} giờ {minute:02d} phút'
+    elif step.expression and not step.fractionNotation and step.unit == 'bảng':
         shown = _display_pounds(answer)
     elif step.expression and not step.fractionNotation and (
             '.' in expression or (len(session.plan.steps) == 1 and step.unit)
@@ -1002,8 +1006,11 @@ def completed_step(step: Step, session: Session, answer: str) -> CompletedStep:
             scaled = abs(value.numerator) * 10 ** places // value.denominator
             digits = str(scaled).zfill(places + 1)
             shown = ('-' if value < 0 else '') + (digits[:-places] + ',' + digits[-places:] if places else digits)
-    return CompletedStep(kind=step.kind, title=step.title, expression=expression_at(step, session.answers, for_display=True),
-        answer=shown, unit=step.unit, explanation=step.explanation, solutionSentence=solution_sentence(step),
+    displayed_expression = expression_at(step, session.answers, for_display=True)
+    if step.clockTime:
+        displayed_expression = f'({displayed_expression}) phút'
+    return CompletedStep(kind=step.kind, title=step.title, expression=displayed_expression,
+        answer=shown, unit='' if step.clockTime else step.unit, explanation=step.explanation, solutionSentence=solution_sentence(step),
         calculationDetails=fraction_working(expression, solved=True)[-5:] if step.expression and step.fractionNotation else [],
         guidance=guidance_at(step, session.answers), question=step.question, choices=list(step.choices))
 
@@ -1093,7 +1100,8 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
     conclusion = ""
     waiting = isinstance(session.plan, ReadingPlan) and step is None
     if waiting:
-        status = ('UNAVAILABLE' if session.preparation_attempts >= 3 else 'RETRYABLE') if session.preparation_failure else 'PREPARING'
+        status = ('UNAVAILABLE' if session.preparation_attempts >= 3 or session.preparation_failure == 'configuration'
+                  else 'RETRYABLE') if session.preparation_failure else 'PREPARING'
         feedback = preparation_feedback(session)
     if step is None and not waiting and choice_index is not None:
         conclusion = f"Đáp số: {multiple[1][choice_index].rstrip('.')}. Chọn {'ABCD'[choice_index]}."
@@ -1563,6 +1571,16 @@ async def generate_plan(request: LessonRequest) -> Plan:
 
 
 
+def exact_plan_for_source(problem):
+    from app.tutoring.curriculum import verified_plan as curriculum_plan
+    from app.tutoring.digit_append import verified_plan as digit_plan
+    from app.tutoring.fraction_remainder import verified_plan as fraction_plan
+    from app.tutoring.mass_fraction import verified_plan as mass_plan
+    from app.tutoring.short_math import verified_plan as short_plan
+
+    return curriculum_plan(problem) or short_plan(problem) or fraction_plan(problem) or digit_plan(problem) or mass_plan(problem)
+
+
 async def checked_plan(request):
     from app.tutoring.source_clarification import require_clear_source
     require_clear_source(request.problemText)
@@ -1573,13 +1591,7 @@ async def checked_plan(request):
     cached = catalog.load_curriculum_plan(request) or await asyncio.to_thread(catalog.load_plan,request)
     if cached is not None:return cached
     try:
-        from app.tutoring.curriculum import verified_plan as curriculum_plan
-        from app.tutoring.fraction_remainder import verified_plan as fraction_plan
-        from app.tutoring.digit_append import verified_plan as digit_plan
-        from app.tutoring.mass_fraction import verified_plan as mass_plan
-        from app.tutoring.short_math import verified_plan as short_plan
-        source = request.problemText
-        exact = curriculum_plan(source) or short_plan(source) or fraction_plan(source) or digit_plan(source) or mass_plan(source)
+        exact = exact_plan_for_source(request.problemText)
         if exact is not None and not request.workText:
             plan = Plan.model_validate(exact)
         else:
@@ -1627,7 +1639,7 @@ def plan_with_understanding(plan, request, comprehension):
 async def _prepare_session_math(key, session, comprehension):
     started=time.monotonic()
     try:
-        async with asyncio.timeout(60):
+        async with asyncio.timeout(60) as budget:
             for attempt in range(2):
                 try:
                     plan=await reviewed_plan(session.preparation_request,comprehension)
@@ -1635,7 +1647,9 @@ async def _prepare_session_math(key, session, comprehension):
                 except TutorUnavailable as error:
                     # A failed checked draft need not make the pupil restart.
                     # Preserve every review; never retry credentials or quota errors.
-                    if attempt or error.retry_after > 0 or error.reason not in {'validation','busy','timeout'}: raise
+                    if (attempt or error.retry_after > 0 or error.reason not in {'validation','busy','timeout'}
+                            or budget.when() - asyncio.get_running_loop().time() < 10):
+                        raise
                     logger.info('Lesson background preparation recovering category=%s',error.reason)
                     await asyncio.sleep(.15)
         if _sessions.get(key) is not session or session.expires<=time.monotonic():return False
@@ -1654,7 +1668,7 @@ async def _prepare_session_math(key, session, comprehension):
     except Exception as exc:
         session.preparation_failure = exc.reason if isinstance(exc, TutorUnavailable) else 'timeout' if isinstance(exc, TimeoutError) else 'INTERNAL_ERROR'
         retry_after = exc.retry_after if isinstance(exc, TutorUnavailable) else 0
-        session.preparation_retry_at = time.monotonic() + max(retry_after, 5)
+        session.preparation_retry_at = time.monotonic() + (0 if session.preparation_failure == 'configuration' else max(retry_after, 5))
         logger.info('Lesson mathematics preparation stopped session=%s revision=%d attempt=%d category=%s reason=%s',
                     key[:8], session.revision, session.preparation_attempts, type(exc).__name__, session.preparation_failure)
         return False
@@ -1743,8 +1757,11 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
     from app.tutoring.source_clarification import require_clear_source
     require_clear_source(request.problemText)
     ready_plan = None
+    exact = None
     if (request.operationId or request.startWithReading) and not request.worksheetPart:
         ready_plan = await asyncio.to_thread(catalog.load_ready_plan, request)
+        if ready_plan is not None:
+            logger.info('Lesson preparation admission source=catalog')
     superseded = None
     if request.operationId:
         if replay := replay_lesson(request):
@@ -1761,11 +1778,28 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
                 len(active) - int(superseded is not None) >= MAX_ACTIVE_PREPARATIONS
                 or (previous and superseded is None)
             ):
-                raise TutorUnavailable('busy')
+                # The admission cap is for cloud work. A complete exact proof
+                # can open under load without asking the provider for a slot.
+                if not request.startWithReading or request.workText.strip():
+                    raise TutorUnavailable('busy')
+                exact = exact_plan_for_source(request.problemText)
+                if exact is None:
+                    raise TutorUnavailable('busy')
+                try:
+                    ready_plan = Plan.model_validate(exact)
+                    validate_plan(ready_plan, request, formula_constants(request.problemText))
+                except (ValueError, SyntaxError, ArithmeticError, TypeError):
+                    raise TutorUnavailable('busy') from None
+                ready_plan._shared_teaching = catalog.shared_problem_only(request)
+                await asyncio.to_thread(catalog.save_plan, request, ready_plan)
+                if replay := replay_lesson(request):
+                    return replay
+                logger.info('Lesson preparation admission source=exact')
     comprehension = []
     if request.guidedUnderstanding and request.worksheetPart is None:
-        from app.tutoring.short_math import verified_plan as short_plan
-        exact = short_plan(request.problemText)
+        if exact is None:
+            from app.tutoring.short_math import verified_plan as short_plan
+            exact = short_plan(request.problemText)
         # A verified word problem can still teach reading before calculation.
         # Standalone calculations and choices open directly at their math step.
         if exact is None or exact.get('readingFirst'):
@@ -1854,6 +1888,8 @@ def answer_lesson(request: TurnRequest) -> LessonResponse:
     if not step.choices:
         # A single number only, not an equation containing the answer somewhere.
         numeric = answer.replace(",", ".")
+        if step.clockTime and (clock := re.fullmatch(r'([01]?\d|2[0-3])\s*[:h]\s*([0-5]\d)', numeric)):
+            numeric = str(int(clock[1]) * 60 + int(clock[2]))
         if re.fullmatch(r"-?\d{1,12}(?:\.\d{1,8})?(?:\s*/\s*\d{1,12})?", numeric):
             try:
                 entered = Fraction(numeric.replace(" ", ""))
