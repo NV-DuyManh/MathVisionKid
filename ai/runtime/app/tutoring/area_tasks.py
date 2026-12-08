@@ -124,13 +124,19 @@ def _well_rim_area(text):
     from app.tutoring.short_math import _NUMBER, _word_problem_plan
 
     match = re.fullmatch(
-        rf'mot gieng nuoc co mieng gieng la mot hinh tron ban kinh ({_NUMBER})\s*(m|dm|cm|mm)\. '
+        rf'(?:\d{{1,3}}[.)]?\s+)?mot gieng nuoc co mieng gieng la mot hinh tron ban kinh ({_NUMBER})\s*(m|dm|cm|mm)\. '
         rf'nguoi ta xay thanh gieng tren phan dat rong ({_NUMBER})\s*\2 bao quanh mieng gieng'
-        r'(?: \(nhu hinh duoi day\))?\. tinh dien tich phan dat xay thanh gieng do\s*[.?]?', text)
+        r'(?: \(nhu hinh duoi day\))?\. tinh dien tich phan dat xay thanh gieng do\s*[.?]?'
+        r'(?: hinh ve hai hinh tron dong tam:\s*hinh tron nho ben trong(?: mau [a-z ]{1,24})?'
+        rf' co ban kinh ({_NUMBER})\s*\2\s*;\s*vanh khan o ngoai dai dien cho thanh gieng rong ({_NUMBER})\s*\2\s*\.?)?',
+        text)
     if not match:
         return None
-    radius, unit, width = (value.replace(',', '.') for value in match.groups())
-    if min(Fraction(radius), Fraction(width)) <= 0:
+    radius, unit, width = (value.replace(',', '.') for value in match.groups()[:3])
+    dimensions = (Fraction(radius), Fraction(width))
+    if min(dimensions) <= 0:
+        return None
+    if match[4] and tuple(Fraction(value.replace(',', '.')) for value in match.groups()[3:]) != dimensions:
         return None
     return _word_problem_plan('Diện tích thành giếng', 'Tìm phần diện tích giữa hai đường tròn cùng tâm.', [
         ('Tìm bán kính đến mép ngoài', 'Bán kính ngoài gồm bán kính miệng giếng và bề rộng thành giếng.',
