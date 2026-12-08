@@ -1852,3 +1852,44 @@ it('honors an upstream OCR cooldown across retries and never replaces text after
     expect(readText()).toContain('Tính 5 + 8.');
   } finally { os.restore(); jest.useRealTimers(); }
 });
+
+it('checks the existing job without launching another one near the 60-second deadline', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  jest.useFakeTimers();
+  try {
+    const pending = { ...LESSON, status: 'PREPARING', preparingMath: true, step: null };
+    (TutorService.startLesson as jest.Mock).mockResolvedValue(pending);
+    (TutorService.lessonPreparation as jest.Mock).mockReset()
+      .mockResolvedValueOnce({ ...pending, status: 'RETRYABLE', retryAfterSeconds: 51 })
+      .mockResolvedValueOnce(LESSON);
+    await render();
+    await act(async () => button('Bắt đầu từng bước').props.onPress());
+    await act(async () => jest.advanceTimersByTimeAsync(500));
+    await act(async () => jest.advanceTimersByTimeAsync(51000));
+    expect(readText()).toContain(LESSON.step.question);
+    expect((TutorService.lessonPreparation as jest.Mock).mock.calls.map(call => call[1])).toEqual([false, false]);
+    expect(TutorService.startLesson).toHaveBeenCalledTimes(1);
+  } finally { os.restore(); jest.useRealTimers(); }
+});
+
+it('shows recovery promptly for a terminal preparation failure and preserves the same retryable session', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  jest.useFakeTimers();
+  try {
+    const pending = { ...LESSON, status: 'PREPARING', preparingMath: true, step: null };
+    (TutorService.startLesson as jest.Mock).mockResolvedValue(pending);
+    (TutorService.lessonPreparation as jest.Mock).mockReset()
+      .mockResolvedValueOnce({ ...pending, status: 'UNAVAILABLE', feedback: 'Đề đã được giữ lại.' })
+      .mockResolvedValueOnce(LESSON);
+    await render();
+    await act(async () => button('Bắt đầu từng bước').props.onPress());
+    await act(async () => jest.advanceTimersByTimeAsync(500));
+    expect(readText()).toContain('Đề đã được giữ lại.');
+    await act(async () => jest.advanceTimersByTimeAsync(5000));
+    expect(TutorService.lessonPreparation).toHaveBeenCalledTimes(1);
+    await act(async () => button('Thử chuẩn bị lại').props.onPress());
+    expect(readText()).toContain(LESSON.step.question);
+    expect((TutorService.lessonPreparation as jest.Mock).mock.calls.map(call => call[1])).toEqual([false, true]);
+    expect(TutorService.startLesson).toHaveBeenCalledTimes(1);
+  } finally { os.restore(); jest.useRealTimers(); }
+});
