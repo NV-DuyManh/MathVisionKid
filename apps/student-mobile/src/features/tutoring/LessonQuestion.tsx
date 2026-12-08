@@ -177,7 +177,7 @@ function QuestionSession(props: Props) {
     </> : null : phase === 'asking' || phase === 'transcribing' ? <View style={styles.progressPanel}>
       <Text style={styles.intro}>{phase === 'asking' ? 'Mình cùng tìm hiểu nhé' : 'Mình đang nghe lại câu hỏi'}</Text>
       <TaskProgress steps={phase === 'asking' ? ['Câu hỏi đã nhập', 'Soạn lời giải thích', 'Mở câu trả lời'] : ['Lưu câu hỏi vừa nói', 'Chuyển lời nói thành chữ', 'Mở phần kiểm tra']}
-        key={phase} timeoutSeconds={45} activeStep={phase === 'asking' ? 1 : transcribingStep} />
+        key={phase} activeStep={phase === 'asking' ? 1 : transcribingStep} />
     </View> : <View style={styles.waiting} accessibilityLiveRegion="polite" aria-busy><ActivityIndicator color={COLORS.primaryDark} /><Text style={styles.waitingText}>{phase === 'stopping' ? 'Đang dừng mic…' : 'Đang mở mic…'}</Text></View>}
     {phase !== 'idle' && phase !== 'stopping' ? <AppButton title={phase === 'recording' ? 'Hủy ghi âm' : 'Dừng'} variant="ghost" onPress={cancel} /> : null}
     {notice && !noticeError ? <View style={styles.notice}><Ionicons name="information-circle-outline" size={18} color="#765793" accessible={false}/><Text nativeID={noticeId} accessibilityLiveRegion="polite" style={styles.noticeText}>{notice}</Text></View> : null}

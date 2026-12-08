@@ -929,6 +929,41 @@ def _completion_text(text: str, problem: str):
     _safe_review_text(checked)
 
 
+def _crossing_path_conflict(problem: str, rows: list[ReviewedRow]) -> list[ReviewedRow] | None:
+    from app.tutoring.area_tasks import crossing_paths_plan
+    from app.tutoring.lesson import Plan, expression_at
+
+    proof = crossing_paths_plan(problem)
+    if proof is None:
+        return None
+    values = []
+    for step in Plan.model_validate(proof).steps:
+        values.append(str(calculate_exact(expression_at(step, values))))
+    expected = Fraction(values[-1])
+    overlap = Fraction(values[1])
+
+    corrected = rows.copy()
+    for row, written in zip(rows, _written_comparison_rows([row.sourceText for row in rows], problem)):
+        amount = None
+        if row.rowKind == 'ANSWER' and (answer := _ANSWER_LINE.match(written)):
+            amount = _answer_amount(written, answer)
+        elif row.rowKind == 'CALCULATION' and row.arithmeticCorrect is True and re.search(
+                r'\bdien tich (?:dat )?(?:con lai|trong cay)\b', _fold(written)):
+            amount = _written_quantity(re.split(r'[=＝]', written)[-1])
+        if amount is None or amount.quantity is not None and amount.quantity[0] != 'area':
+            continue
+        value = amount.quantity[1] if amount.quantity else amount.scalar
+        if value == expected:
+            continue
+        feedback = ('Phần giao của hai lối đi đã được tính trong cả hai lối. Khi cộng diện tích hai lối, chỉ tính phần giao một lần.'
+                    if value == expected - overlap else 'Kết quả chưa khớp với diện tích còn lại của mảnh đất sau khi trừ các phần đã sử dụng.')
+        corrected[row.lineIndex] = row.model_copy(update={
+            'status': 'FIX', 'errorKind': 'EXPLANATION', 'feedback': feedback,
+            'hints': ['Em tìm diện tích phần giao rồi đối chiếu diện tích hai lối đi trước khi trừ phần ao.'],
+        })
+    return corrected if corrected != rows else None
+
+
 async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
     rows = source_rows(request.workText)
     checked = _local_rows(rows, request.problemText)
@@ -940,6 +975,8 @@ async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
         if result.status == 'NEEDS_REVIEW':
             return result.model_copy(update={'nextAction': _DOT_CLARIFICATION})
         return result
+    if conflicts := _crossing_path_conflict(request.problemText, checked):
+        return _fallback(request, conflicts)
     arithmetic_verified = any(row.arithmeticCorrect is True for row in checked) and all(row.status == 'OK' for row in checked)
     goals = requirements(request.problemText)
     initial = missing_parts(request.problemText, checked, goals,

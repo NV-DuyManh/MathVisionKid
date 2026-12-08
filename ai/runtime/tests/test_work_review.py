@@ -47,6 +47,36 @@ def cloud(monkeypatch, first, second=None):
     return mock
 
 
+CROSSING_PATHS = (
+    'Mảnh đất hình chữ nhật dài 37,5 m, rộng 24,8 m. Hai lối đi rộng 1,2 m, '
+    'một lối chạy suốt chiều dài và một lối chạy suốt chiều rộng. '
+    'Ao có diện tích 31,5 m² và không lấn vào lối đi. Tính diện tích đất còn lại để trồng cây.'
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('path_area', 'remaining', 'expects'), [
+    ('74,76', '823,74', 'NEEDS_REVISION'),
+    ('73,32', '825,18', 'CORRECT'),
+])
+async def test_cannot_approve_a_double_counted_path_even_if_both_reviewers_agree(monkeypatch, path_area, remaining, expects):
+    paths = '37,5 × 1,2 + 24,8 × 1,2'
+    if expects == 'CORRECT':
+        paths += ' − 1,2 × 1,2'
+    source = request(problemText=CROSSING_PATHS, workText=(
+        f'37,5 × 24,8 = 930 (m²)\n{paths} = {path_area} (m²)\n'
+        f'930 − {path_area} − 31,5 = {remaining} (m²)\nĐáp số: {remaining} m².'
+    ))
+    generator = cloud(monkeypatch, assessment(source))
+    result = await review.review_work(source)
+    assert result.status == expects
+    if expects == 'NEEDS_REVISION':
+        assert result.rows[-1].status == 'FIX'
+        assert 'phần giao' in result.rows[-1].feedback
+        assert not result.arithmeticVerified
+        generator.assert_not_awaited()
+
+
 def cold_calculations():
     rng = Random(62537)
     for index in range(100):
