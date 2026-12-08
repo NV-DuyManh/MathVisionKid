@@ -37,6 +37,10 @@ TANK = (
      'có kích thước như hình bên. Diện tích mảnh đất đó là bao nhiêu mét vuông? '
      'Hai nửa hình tròn có bán kính 70 m. Khoảng cách giữa hai đường kính là 100 m.',
      ['14000', '15386', '29386'], '29.386 m²'),
+    ('3 Số ?\nMột sân vận động được xây dựng trên mảnh đất tạo bởi một hình chữ nhật và hai nửa hình tròn '
+     'có kích thước như hình bên. Diện tích mảnh đất đó là ? m².\n'
+     'Số đo trên hình: bán kính 70 m, chiều dài hình chữ nhật 100 m.',
+     ['14000', '15386', '29386'], '29.386 m²'),
 ])
 async def test_confirmed_public_problems_finish_without_preparation_provider(monkeypatch, problem, answers, conclusion):
     generate = AsyncMock(side_effect=lesson.TutorUnavailable('rate_limit', retry_after=60))

@@ -55,8 +55,9 @@ def _stadium_area(text):
     match = re.fullmatch(
         r'(?:\d+\s+so\s*\?\s*)?mot san van dong duoc xay dung tren manh dat tao boi mot hinh chu nhat '
         r'va hai nua hinh tron co kich thuoc nhu hinh ben\. dien tich manh dat do la '
-        rf'(?:bao nhieu m²\s*\?|\? m²\.) hai nua hinh tron co ban kinh ({_NUMBER})\s*m\. '
-        rf'khoang cach giua hai duong kinh la ({_NUMBER})\s*m\.', text)
+        rf'(?:bao nhieu m²\s*\?|\? m²\.) (?:so do tren hinh:\s*)?'
+        rf'(?:hai nua hinh tron co )?ban kinh ({_NUMBER})\s*m[.,;]\s*'
+        rf'(?:khoang cach giua hai duong kinh|chieu dai hinh chu nhat) (?:la )?({_NUMBER})\s*m\.?', text)
     if not match:
         return None
     radius, length = (item.replace(',', '.') for item in match.groups())
