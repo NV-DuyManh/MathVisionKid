@@ -15,18 +15,23 @@ def crossing_paths_plan(source):
     text = normalized_units(re.sub(r'\s+', ' ', numeric_notation(source)).strip())
     match = re.fullmatch(
         rf'(?:mot )?manh dat hinh chu nhat (?:chieu )?dai ({_NUMBER})\s*m, (?:chieu )?rong ({_NUMBER})\s*m\. '
-        rf'hai loi di rong ({_NUMBER})\s*m, mot loi chay suot chieu dai va mot loi chay suot chieu rong\. '
-        rf'(?:mot )?ao co dien tich ({_NUMBER})\s*m² va khong lan vao loi di\. '
+        rf'hai loi di (?:vuong goc )?(?:deu )?rong ({_NUMBER})\s*m, mot loi chay suot chieu dai va mot loi chay suot chieu rong\. '
+        rf'(?:mot )?ao (?:co dien tich ({_NUMBER})\s*m² va khong lan vao loi di|'
+        rf'hinh tam giac (?:nam ngoai|khong lan vao) (?:hai )?loi di, '
+        rf'day (?:la )?({_NUMBER})\s*m, (?:chieu )?cao (?:la )?({_NUMBER})\s*m)\. '
         r'(?:tinh|hoi) dien tich dat con lai de trong cay(?: la bao nhieu)?[.?]', text)
     if not match:
         return None
-    length, width, path, pond = (value.replace(',', '.') for value in match.groups())
-    length_value, width_value, path_width, pond_area = map(Fraction, (length, width, path, pond))
+    length, width, path, pond, base, height = (value.replace(',', '.') if value else None for value in match.groups())
+    length_value, width_value, path_width = map(Fraction, (length, width, path))
     if not 0 < path_width < min(length_value, width_value):
         return None
+    if pond is None and min(Fraction(base), Fraction(height)) <= 0:
+        return None
+    pond_area = Fraction(pond) if pond else Fraction(base) * Fraction(height) / 2
     if not 0 < pond_area < (length_value - path_width) * (width_value - path_width):
         return None
-    return _word_problem_plan('Diện tích đất trồng cây', 'Tính diện tích còn lại sau khi trừ hai lối đi và ao.', [
+    rows = [
         ('Tìm diện tích mảnh đất', 'Mảnh đất có dạng hình chữ nhật.',
          'Nhân chiều dài với chiều rộng.', f'{length}*{width}', 'm²'),
         ('Tìm phần hai lối đi giao nhau', 'Hai lối đi vuông góc và có cùng bề rộng.',
@@ -34,9 +39,105 @@ def crossing_paths_plan(source):
         ('Tìm diện tích hai lối đi', 'Phần giao đã được tính trong mỗi lối.',
          'Cộng diện tích hai lối rồi trừ đi phần giao một lần.',
          f'({length}+{width})*{path}-{{s1}}', 'm²'),
-        ('Tìm diện tích đất trồng cây', 'Ao nằm ngoài hai lối đi.',
-         'Lấy diện tích mảnh đất trừ diện tích hai lối đi và diện tích ao.',
-         f'{{s0}}-{{s2}}-{pond}', 'm²'),
+    ]
+    if pond is None:
+        rows.append(('Tìm diện tích ao tam giác', 'Ao có hình tam giác và đề cho đáy, chiều cao.',
+                     'Nhân đáy với chiều cao tương ứng rồi chia cho hai.', f'{base}*{height}/2', 'm²'))
+        pond = '{s3}'
+    rows.append(('Tìm diện tích đất trồng cây', 'Ao nằm ngoài hai lối đi.',
+                 'Lấy diện tích mảnh đất trừ diện tích hai lối đi và diện tích ao.', f'{{s0}}-{{s2}}-{pond}', 'm²'))
+    return _word_problem_plan('Diện tích đất trồng cây', 'Tính diện tích còn lại sau khi trừ hai lối đi và ao.', rows)
+
+
+def _stadium_area(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    match = re.fullmatch(
+        r'(?:(?:\d{1,3}[.)]?\s+)?so\s*\?\s*)?mot san van dong duoc xay dung tren manh dat tao boi mot hinh chu nhat '
+        r'va hai nua hinh tron co kich thuoc nhu hinh ben\. dien tich manh dat do la '
+        rf'(?:bao nhieu m²\s*\?|\? m²\.) (?:so do tren hinh:\s*)?'
+        rf'(?:hai nua hinh tron co )?ban kinh ({_NUMBER})\s*m[.,;]\s*'
+        rf'(?:khoang cach giua hai duong kinh|chieu dai hinh chu nhat) (?:la )?({_NUMBER})\s*m\.?', text)
+    if not match:
+        return None
+    radius, length = (item.replace(',', '.') for item in match.groups())
+    if min(Fraction(radius), Fraction(length)) <= 0:
+        return None
+    return _word_problem_plan('Diện tích sân vận động', 'Cộng diện tích phần chữ nhật và hai nửa hình tròn.', [
+        ('Tìm diện tích phần chữ nhật', 'Chiều rộng của hình chữ nhật bằng đường kính của nửa hình tròn.',
+         'Nhân hai lần bán kính với khoảng cách giữa hai đường kính.', f'{radius}*2*{length}', 'm²'),
+        ('Tìm diện tích hai nửa hình tròn', 'Hai nửa hình tròn ghép thành một hình tròn.',
+         'Nhân bán kính với chính nó rồi nhân với 3,14.', f'{radius}*{radius}*3.14', 'm²'),
+        ('Tìm diện tích sân vận động', 'Hai phần diện tích ghép lại vừa đủ phủ cả sân.',
+         'Cộng diện tích phần chữ nhật với diện tích hai nửa hình tròn.', '{s0}+{s1}', 'm²'),
+    ])
+
+
+def _garden_crop_percentages(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    match = re.fullmatch(
+        rf'(?:\d{{1,2}}[.)]?\s+)?(?:giai bai toan sau\s*:\s*)?mot manh vuon hinh chu nhat co chieu dai '
+        rf'({_NUMBER})\s*m va chieu rong ({_NUMBER})\s*m\. nguoi ta danh '
+        rf'({_NUMBER})% dien tich manh vuon de trong ([a-z ]{{2,30}}), ({_NUMBER})% dien tich de trong ([a-z ]{{2,30}})\. '
+        r'tinh dien tich phan dat trong \4, dien tich phan dat trong \6[.?]', text)
+    if not match:
+        return None
+    length, width, first, first_crop, second, second_crop = (value.replace(',', '.') for value in match.groups())
+    if first_crop == second_crop or min(map(Fraction, (length, width, first, second))) <= 0:
+        return None
+    if Fraction(first) + Fraction(second) > 100:
+        return None
+    return _word_problem_plan('Diện tích từng phần của vườn', 'Tính diện tích hai phần theo tỉ lệ tương ứng.', [
+        ('Tìm diện tích cả vườn', 'Mảnh vườn có dạng hình chữ nhật.',
+         'Nhân chiều dài với chiều rộng.', f'{length}*{width}', 'm²'),
+        ('Tìm diện tích phần thứ nhất', 'Tỉ lệ thứ nhất được tính trên diện tích cả vườn.',
+         'Nhân diện tích cả vườn với tỉ lệ thứ nhất rồi chia cho một trăm.', f'{{s0}}*{first}/100', 'm²'),
+        ('Tìm diện tích phần thứ hai', 'Tỉ lệ thứ hai cũng được tính trên diện tích cả vườn.',
+         'Nhân diện tích cả vườn với tỉ lệ thứ hai rồi chia cho một trăm.', f'{{s0}}*{second}/100', 'm²'),
+    ], final_steps=(1, 2))
+
+
+def _trapezoid_harvest(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    match = re.fullmatch(
+        rf'(?:\d{{1,2}}[.)]?\s+)?mot thua ruong dang hinh thang co do dai hai day la ({_NUMBER})\s*m va ({_NUMBER})\s*m, '
+        rf'chieu cao la ({_NUMBER})\s*m\. nguoi ta thu hoach tren thua ruong do, cu ({_NUMBER})\s*m² thu duoc ({_NUMBER})\s*kg thoc\. '
+        r'hoi tren ca thua ruong do nguoi ta thu duoc bao nhieu tan thoc\s*\?', text)
+    if not match:
+        return None
+    a, b, height, area_unit, yield_kg = (value.replace(',', '.') for value in match.groups())
+    if min(map(Fraction, (a, b, height, area_unit, yield_kg))) <= 0:
+        return None
+    return _word_problem_plan('Sản lượng trên thửa ruộng', 'Tính tổng sản lượng theo tấn.', [
+        ('Tìm diện tích ruộng', 'Thửa ruộng là hình thang.',
+         'Cộng hai đáy, nhân với chiều cao rồi chia hai.', f'({a}+{b})*{height}/2', 'm²'),
+        ('Tìm khối lượng thu hoạch', 'Đề cho năng suất theo một phần diện tích mẫu.',
+         'Chia diện tích cả ruộng cho diện tích mẫu rồi nhân với khối lượng của một phần.', f'{{s0}}/{area_unit}*{yield_kg}', 'kg'),
+        ('Đổi sản lượng sang tấn', 'Một tấn bằng một nghìn ki-lô-gam.',
+         'Chia số ki-lô-gam cho một nghìn để tìm số tấn.', '{s1}/1000', 'tấn'),
+    ])
+
+
+def _well_rim_area(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    match = re.fullmatch(
+        rf'mot gieng nuoc co mieng gieng la mot hinh tron ban kinh ({_NUMBER})\s*(m|dm|cm|mm)\. '
+        rf'nguoi ta xay thanh gieng tren phan dat rong ({_NUMBER})\s*\2 bao quanh mieng gieng'
+        r'(?: \(nhu hinh duoi day\))?\. tinh dien tich phan dat xay thanh gieng do[.?]', text)
+    if not match:
+        return None
+    radius, unit, width = (value.replace(',', '.') for value in match.groups())
+    if min(Fraction(radius), Fraction(width)) <= 0:
+        return None
+    return _word_problem_plan('Diện tích thành giếng', 'Tìm phần diện tích giữa hai đường tròn cùng tâm.', [
+        ('Tìm bán kính đến mép ngoài', 'Bán kính ngoài gồm bán kính miệng giếng và bề rộng thành giếng.',
+         'Cộng bán kính miệng giếng với bề rộng thành.', f'{radius}+{width}', unit),
+        ('Tìm diện tích thành giếng', 'Diện tích phần thành là diện tích hình tròn ngoài trừ diện tích miệng giếng.',
+         'Tính hiệu hai bình phương bán kính rồi nhân với 3,14.',
+         f'({{s0}}*{{s0}}-{radius}*{radius})*3.14', unit + '²'),
     ])
 
 
@@ -44,8 +145,9 @@ def verified_plan(text, options):
     from app.tutoring.short_math import _NUMBER, _result, _plan, _measurement_expression
     from app.tutoring.math_knowledge import normalized_units
     text = normalized_units(text)
-    if not options and (paths := crossing_paths_plan(text)):
-        return paths
+    if not options and (plan := crossing_paths_plan(text) or _stadium_area(text) or _garden_crop_percentages(text)
+                        or _trapezoid_harvest(text) or _well_rim_area(text)):
+        return plan
     length_unit = r'(km|m|dm|cm|mm)'
     square = re.fullmatch(
         r'(?:nguoi ta vua xay dung mot nha may xu li rac thai tren |co )?'

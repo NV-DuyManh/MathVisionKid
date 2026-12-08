@@ -416,6 +416,7 @@ jobs:
           tests/test_curriculum_audio.py tests/test_voice_content_polish.py
           tests/test_lesson_catalog.py tests/test_published_catalog.py
           tests/test_work_review.py tests/test_math_tutor.py tests/test_initial_lesson_preparation.py
+          tests/test_student_source_integrity.py
       - run: python ai/runtime/scripts/test_catalog_store.py -v
       - run: python ai/runtime/scripts/test_catalog_bot.py -v
       - run: python -m unittest scripts/test/test_runtime_tutor_auth.py

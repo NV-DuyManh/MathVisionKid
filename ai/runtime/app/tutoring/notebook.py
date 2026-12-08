@@ -204,6 +204,9 @@ Ignore school headers, watermarks, blank answer lines, social-media interface an
 clipped neighbouring fragments. Never add missing units or choose an answer.
 If a diagram supplies data, append a factual VIETNAMESE description of ONLY its visible
 shapes, shading/parts and labels to that question; do not infer its answer.
+Start this description with "Hình vẽ". For dimension arrows, name both marked
+endpoints. A rim-to-center arrow is a radius, even alongside a full diameter.
+If an endpoint is unclear, use [?] instead of guessing the dimension.
 Place this diagram description BEFORE the A/B/C/D choices, never inside choice D.
 For tables preserve EVERY column heading and each visible row. Do not omit a
 decimal-number column just because its answer cells are blank. A shaded shape
@@ -408,6 +411,19 @@ def _reading_images(oriented: Image.Image):
     return tuple(views)
 
 
+def _unconfirmed_stadium_source(text: str) -> str | None:
+    folded = _fold(text)
+    if not all(term in folded for term in ('san van dong', 'hinh chu nhat', 'hai nua hinh tron', 'nhu hinh ben')):
+        return None
+    # A vision interpretation can silently turn a radius into a diameter.
+    # Keep the printed question and require the student to transcribe the dimensions.
+    explanation = re.search(r'(?im)(?:^|(?<=[.!?])\s+)(?:hình vẽ|mô tả hình vẽ)\b', text)
+    stem = text[:explanation.start()].rstrip() if explanation else text.rstrip()
+    choices = re.search(r'(?m)^\s*A[.)]\s', text[explanation.end():]) if explanation else None
+    source = stem if '[?]' in stem else f'{stem}\nSố đo trên hình: [?]'
+    return f'{source}\n{text[explanation.end()+choices.start():].lstrip()}' if choices else source
+
+
 async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
     started = time.monotonic()
     oriented = decode_tutor_image(image_bytes)
@@ -504,6 +520,10 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
         remaining = min(7., 26.-(time.monotonic()-started))
         if remaining > 1:
             result.questions = await clarify_diagrams(result.questions, pixels, remaining)
+        for question in result.questions:
+            if (source := _unconfirmed_stadium_source(question.problemText)) is not None:
+                question.problemText = source
+                question.uncertain = True
         return NotebookRead(kind="MULTIPLE", questions=result.questions)
     if (result.kind in ("UNREADABLE", "MULTIPLE") or result.needsCrop) and (isolated or fraction_expression(pixels)):
         # A single fraction need not contain an original sentence. Retry only a
@@ -588,6 +608,9 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
     if result.problemText and not result.lines:
         result.kind = "PROBLEM"
     result.needsProblem = not bool(result.problemText.strip())
+    if (source := _unconfirmed_stadium_source(result.problemText)) is not None:
+        result.problemText = source
+        result.problemNeedsReview = True
     if not result.lines:
         remaining = min(4., 26.-(time.monotonic()-started))
         if len(result.problemText.strip()) >= 3 and remaining > 1:

@@ -338,3 +338,24 @@ async def test_rate_limited_preparation_waits_for_provider_and_resumes_same_sess
     assert await session.preparation_task
     ready = lesson.lesson_preparation(status)
     assert calls == 2 and ready.status == 'READY' and ready.sessionId == receipt.sessionId
+
+@pytest.mark.asyncio
+async def test_configuration_failure_exits_preparation_without_waiting_or_copying_progress(monkeypatch):
+    from app.tutoring import plan_preparation
+
+    monkeypatch.setattr(lesson, '_sessions', OrderedDict())
+    monkeypatch.setattr(plan_preparation, '_jobs', OrderedDict())
+
+    async def unavailable(request):
+        raise TutorUnavailable('configuration')
+
+    monkeypatch.setattr(lesson, 'checked_plan', unavailable)
+    request = lesson.LessonRequest(owner='configuration-failed', problemText='Một số có hai chữ số. Tìm số đó.',
+                                   problemConfirmed=True, operationId=str(uuid4()))
+    opened = await lesson.start_lesson(request)
+    assert await lesson._sessions[opened.sessionId].preparation_task is False
+    result = lesson.lesson_preparation(lesson.PreparationRequest(owner=request.owner,
+        sessionId=opened.sessionId, revision=opened.revision))
+    assert result.status == 'UNAVAILABLE'
+    assert result.revision == opened.revision and result.sessionId == opened.sessionId
+    assert result.retryAfterSeconds == 0

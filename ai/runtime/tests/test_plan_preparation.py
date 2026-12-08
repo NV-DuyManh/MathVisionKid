@@ -179,3 +179,20 @@ async def test_preparation_route_is_internal_and_returns_only_phase(monkeypatch)
         result=await client.post('/internal/v1/tutor/lesson/prepare',headers={'X-Internal-API-Key':'test-internal'},json=payload)
         assert result.status_code == 200 and result.json() == {'phase':'preparing'}
         assert result.headers['cache-control'] == 'no-store' and not lesson._sessions
+
+@pytest.mark.asyncio
+async def test_provider_cooldown_from_warmup_is_preserved_on_confirmed_start(monkeypatch):
+    checked = AsyncMock(side_effect=[TutorUnavailable('rate_limit', retry_after=30),
+                                     lesson.Plan.model_validate(candidate())])
+    monkeypatch.setattr(lesson, 'checked_plan', checked)
+    await preparation.prepare(draft())
+    await asyncio.sleep(0)
+    with pytest.raises(TutorUnavailable) as failure:
+        await lesson.reviewed_plan(confirmed(), [])
+    assert failure.value.reason == 'rate_limit'
+    assert 28 <= failure.value.retry_after <= 30
+    assert checked.await_count == 1
+    _, task = preparation._jobs[preparation.source_key(draft())]
+    preparation._retry_at[task] = 0
+    assert await lesson.reviewed_plan(confirmed(), [])
+    assert checked.await_count == 2

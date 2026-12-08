@@ -9,6 +9,7 @@ States: HEALTHY → COOLING_DOWN → HEALTHY (transient)
 
 import hashlib
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass, field
@@ -111,6 +112,13 @@ class GroqKeyPool:
             entry.last_error_class = ""
             entry.success_count += 1
 
+    def remaining_cooldown(self, entry: KeyEntry | None = None) -> float:
+        with self._lock:
+            now = time.time()
+            entries = (entry,) if entry is not None else self._entries
+            return min((key.cooldown_until - now for key in entries
+                        if key.state == KeyState.COOLING_DOWN and key.cooldown_until > now), default=0.0)
+
     def report_failure(self, entry: KeyEntry, error_class: str, retry_after_seconds: Optional[float] = None) -> None:
         """Update key state based on error class."""
         with self._lock:
@@ -124,7 +132,9 @@ class GroqKeyPool:
 
             elif error_class == "RATE_LIMIT":
                 # Respect Retry-After; do NOT chain to next key by default
-                cooldown = retry_after_seconds if retry_after_seconds else self._cooldown_seconds
+                cooldown = (retry_after_seconds
+                            if retry_after_seconds and math.isfinite(retry_after_seconds) and retry_after_seconds > 0
+                            else self._cooldown_seconds)
                 entry.state = KeyState.COOLING_DOWN
                 entry.cooldown_until = now + cooldown
                 entry.consecutive_failures += 1

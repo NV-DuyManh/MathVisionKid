@@ -929,39 +929,132 @@ def _completion_text(text: str, problem: str):
     _safe_review_text(checked)
 
 
-def _crossing_path_conflict(problem: str, rows: list[ReviewedRow]) -> list[ReviewedRow] | None:
+def _review_crossing_paths(request: WorkReviewRequest, problem: str,
+                           rows: list[ReviewedRow]) -> WorkReviewResponse | None:
     from app.tutoring.area_tasks import crossing_paths_plan
-    from app.tutoring.lesson import Plan, expression_at
+    from app.tutoring.lesson import Plan, expression_at, numeric_values, source_numbers
 
     proof = crossing_paths_plan(problem)
     if proof is None:
+        folded = _fold(problem)
+        if all(phrase in folded for phrase in ('hai loi di', 'ao', 'dien tich dat con lai')):
+            return _fallback(request, rows, 'Cần đủ kích thước và vị trí ao, lối đi để kiểm tra cách làm theo đề.')
         return None
+    steps = Plan.model_validate(proof).steps
     values = []
-    for step in Plan.model_validate(proof).steps:
+    for step in steps:
         values.append(str(calculate_exact(expression_at(step, values))))
-    expected = Fraction(values[-1])
-    overlap = Fraction(values[1])
-
+    expected, overlap, paths = (Fraction(values[index]) for index in (-1, 1, 2))
     corrected = rows.copy()
+    amounts: list[tuple[ReviewedRow, str, _WrittenAmount]] = []
     for row, written in zip(rows, _written_comparison_rows([row.sourceText for row in rows], problem)):
         amount = None
         if row.rowKind == 'ANSWER' and (answer := _ANSWER_LINE.match(written)):
             amount = _answer_amount(written, answer)
-        elif row.rowKind == 'CALCULATION' and row.arithmeticCorrect is True and re.search(
-                r'\bdien tich (?:dat )?(?:con lai|trong cay)\b', _fold(written)):
+        elif row.rowKind == 'CALCULATION' and row.arithmeticCorrect is True:
             amount = _written_quantity(re.split(r'[=＝]', written)[-1])
-        if amount is None or amount.quantity is not None and amount.quantity[0] != 'area':
+        if amount is not None:
+            amounts.append((row, written, amount))
+    calculations = [row.lineIndex for row, _, _ in amounts if row.rowKind == 'CALCULATION']
+    answers_written = any(row.rowKind == 'ANSWER' for row in rows)
+    intermediates = {Fraction(value) for value in values[:-1]}
+    for row, written, amount in amounts:
+        if amount.quantity is None or amount.quantity[0] != 'area':
             continue
-        value = amount.quantity[1] if amount.quantity else amount.scalar
-        if value == expected:
+        value = amount.quantity[1]
+        label = _fold(written.split(':', 1)[0])
+        path_line = 'loi di' in label and 'phan giao' not in label and value == paths + overlap
+        final_line = row.rowKind == 'ANSWER' or (answers_written and row.lineIndex == calculations[-1]) or (
+            row.lineIndex == calculations[-1] and value == expected - overlap and value not in intermediates) or (
+            'dien tich' in label and ('con lai' in label or 'trong cay' in label))
+        if not path_line and (not final_line or value == expected):
             continue
         feedback = ('Phần giao của hai lối đi đã được tính trong cả hai lối. Khi cộng diện tích hai lối, chỉ tính phần giao một lần.'
-                    if value == expected - overlap else 'Kết quả chưa khớp với diện tích còn lại của mảnh đất sau khi trừ các phần đã sử dụng.')
+                    if path_line or value == expected - overlap else
+                    'Kết quả chưa khớp với diện tích còn lại sau khi trừ phần ao và hai lối đi.')
         corrected[row.lineIndex] = row.model_copy(update={
             'status': 'FIX', 'errorKind': 'EXPLANATION', 'feedback': feedback,
             'hints': ['Em tìm diện tích phần giao rồi đối chiếu diện tích hai lối đi trước khi trừ phần ao.'],
         })
-    return corrected if corrected != rows else None
+    if corrected != rows:
+        return _fallback(request, corrected)
+
+    if not calculations or any(row.status != 'OK' for row in rows):
+        return None
+    # Each calculation must show its work with given numbers or previous
+    # verified results. A bare correct answer alone does not prove the method.
+    known = {Fraction(value) for value in source_numbers(problem)}
+    if len(steps) == 5:
+        known.add(Fraction(2))
+    length, width, path = (Fraction(value) for value in re.findall(r'\d+(?:\.\d+)?', steps[0].expression + '*' + steps[1].expression)[:3])
+    allowed = {Fraction(value) for value in values} | {length * path, width * path, (length + width) * path}
+    for row, written, amount in amounts:
+        if row.rowKind != 'CALCULATION':
+            continue
+        sides = written_calculation_sides(written)
+        if (not sides or amount.quantity is None or amount.quantity[0] != 'area'
+                or amount.quantity[1] not in allowed
+                or not re.search(r'[+*/×÷:−-]', sides[0])
+                or not {Fraction(value) for value in numeric_values(sides[0])} <= known):
+            return None
+        known.add(amount.scalar)
+    if next(amount.quantity for row, _, amount in reversed(amounts) if row.rowKind == 'CALCULATION') != ('area', expected):
+        return None
+    if any(row.rowKind == 'ANSWER' and amount.quantity not in {None, ('area', expected)} for row, _, amount in amounts):
+        return None
+    return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True, arithmeticVerified=True,
+        rows=rows, summary='Các phép tính và diện tích còn lại khớp với đề bài.',
+        praise='Em đã trừ đúng phần giao của hai lối đi.', nextAction='Em đọc lại đáp số và đơn vị diện tích nhé.')
+
+
+def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
+    from app.tutoring.lesson import Plan, expression_at, numeric_values
+    from app.tutoring.short_math import rice_sales_plan, tank_after_removals_plan
+
+    proof = rice_sales_plan(request.problemText) or tank_after_removals_plan(request.problemText)
+    if proof is None:
+        return None
+    if any(row.status == 'FIX' for row in rows):
+        return _fallback(request, rows)
+    if any(row.status != 'OK' for row in rows):
+        return None
+    steps = Plan.model_validate(proof).steps
+    values = []
+    for step in steps:
+        values.append(str(calculate_exact(expression_at(step, values))))
+    # Strip step references so their indexes cannot count as source numbers.
+    known = {Fraction(value) for step in steps for value in numeric_values(re.sub(r'\{s\d+\}', '', step.expression))}
+    allowed = {Fraction(value) for value in values}
+    expected = _written_quantity(f'{values[-1]} {steps[-1].unit}')
+    final = None
+    for row, written in zip(rows, _written_comparison_rows([row.sourceText for row in rows], request.problemText)):
+        if row.rowKind == 'ANSWER':
+            answer = _ANSWER_LINE.match(written)
+            amount = _answer_amount(written, answer) if answer else None
+            if not amount or amount.quantity != expected.quantity:
+                return None
+        elif row.rowKind == 'CALCULATION':
+            checked = checked_written_calculation(written)
+            sides = written_calculation_sides(written)
+            if not checked or not sides:
+                return None
+            _, value = checked
+            # An equivalent fraction can reuse an earlier value without introducing new data.
+            written_operands = re.sub(r'(?<![\d.,])(\d{1,12})\s*/\s*([1-9]\d{0,11})(?![\d.,])',
+                lambda match: '' if Fraction(int(match[1]), int(match[2])) in known else match[0], sides[0])
+            operands = {Fraction(literal) for literal in numeric_values(written_operands)}
+            if (value not in allowed or not operands <= known
+                    or not re.search(r'[+*/×÷:−-]', sides[0])):
+                return None
+            final = _calculated_amount(written, value)
+            if final.quantity is not None and final.quantity[0] != expected.quantity[0]:
+                return None
+            known.add(value)
+    if not final or final.quantity != expected.quantity:
+        return None
+    return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True, arithmeticVerified=True,
+        rows=rows, summary='Các phép tính và kết quả khớp với dữ kiện của đề.',
+        praise='Em đã dùng đúng các dữ kiện liên quan.', nextAction='Em đọc lại đáp số và đơn vị nhé.')
 
 
 async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
@@ -975,8 +1068,9 @@ async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
         if result.status == 'NEEDS_REVIEW':
             return result.model_copy(update={'nextAction': _DOT_CLARIFICATION})
         return result
-    if conflicts := _crossing_path_conflict(request.problemText, checked):
-        return _fallback(request, conflicts)
+    if verified := (_review_crossing_paths(request, request.problemText, checked)
+                    or _review_verified_sequence(request, checked)):
+        return verified
     arithmetic_verified = any(row.arithmeticCorrect is True for row in checked) and all(row.status == 'OK' for row in checked)
     goals = requirements(request.problemText)
     initial = missing_parts(request.problemText, checked, goals,
