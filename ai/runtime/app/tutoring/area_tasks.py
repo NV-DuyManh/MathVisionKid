@@ -53,7 +53,7 @@ def _stadium_area(text):
     from app.tutoring.short_math import _NUMBER, _word_problem_plan
 
     match = re.fullmatch(
-        r'(?:\d+\s+so\s*\?\s*)?mot san van dong duoc xay dung tren manh dat tao boi mot hinh chu nhat '
+        r'(?:(?:\d{1,3}[.)]?\s+)?so\s*\?\s*)?mot san van dong duoc xay dung tren manh dat tao boi mot hinh chu nhat '
         r'va hai nua hinh tron co kich thuoc nhu hinh ben\. dien tich manh dat do la '
         rf'(?:bao nhieu m²\s*\?|\? m²\.) (?:so do tren hinh:\s*)?'
         rf'(?:hai nua hinh tron co )?ban kinh ({_NUMBER})\s*m[.,;]\s*'
