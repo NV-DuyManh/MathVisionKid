@@ -25,6 +25,38 @@ TANK = (
 )
 
 
+@pytest.mark.parametrize(('problem', 'values'), [
+    ('Theo kế hoạch, năm vừa qua một xưởng phải sản xuất 3000 chiếc xe đạp. '
+     'Đến hết năm xưởng đó đã sản xuất được 3510 chiếc. Hỏi : '
+     'a) Đến hết năm, xưởng đó đã thực hiện được bao nhiêu phần trăm kế hoạch cả năm ? '
+     'b) Đến hết năm, xưởng đó đã thực hiện vượt mức kế hoạch bao nhiêu phần trăm ?', [('117', '%'), ('17', '%')]),
+    ('5. Giải bài toán sau :\nMột mảnh vườn hình chữ nhật có chiều dài 20m và chiều rộng 15m. '
+     'Người ta dành 25% diện tích mảnh vườn để trồng rau muống, 10% diện tích để trồng rau cải. '
+     'Tính diện tích phần đất trồng rau muống, diện tích phần đất trồng rau cải.', [('75', 'm²'), ('30', 'm²')]),
+    ('3 Một thửa ruộng dạng hình thang có độ dài hai đáy là 56 m và 34 m, chiều cao là 20 m. '
+     'Người ta thu hoạch trên thửa ruộng đó, cứ 100 m² thu được 70 kg thóc. '
+     'Hỏi trên cả thửa ruộng đó người ta thu được bao nhiêu tấn thóc?', [('63/100', 'tấn')]),
+    ('Một giếng nước có miệng giếng là một hình tròn bán kính 8 dm. Người ta xây thành giếng trên phần đất '
+     'rộng 3 dm bao quanh miệng giếng (như hình dưới đây). Tính diện tích phần đất xây thành giếng đó.', [('8949/50', 'dm²')]),
+    ('Bài 152 : Một ca nô xuôi dòng từ A đến B hết 5 giờ và ngược dòng từ B về A hết 6 giờ. '
+     'Tính khoảng cách AB biết vận tốc dòng nước là 3 km/giờ.', [('180', 'km')]),
+    ('4. Bác Năm thu hoạch được 1 tấn 250 kg cam. Số cam đó được chia thành cam loại I và cam loại II. '
+     'Biết rằng số cam loại I chiếm (3)/(10) tổng số cam thu hoạch. '
+     'Tính số ki-lô-gam cam mỗi loại.', [('375', 'kg'), ('875', 'kg')]),
+])
+def test_confirmed_public_hard_exercises_calculate_every_requested_answer(problem, values):
+    request = lesson.LessonRequest(owner='hard-photo-source', problemText=problem, problemConfirmed=True)
+    exact = lesson.exact_plan_for_source(problem)
+    assert exact is not None
+    plan = lesson.Plan.model_validate(exact)
+    lesson.validate_plan(plan, request, lesson.formula_constants(problem))
+    answers = []
+    for step in plan.steps:
+        answers.append(str(lesson.calculate_exact(lesson.expression_at(step, answers))))
+    indices = plan.finalAnswerSteps or (plan.finalAnswerStep,)
+    assert [(answers[index], plan.steps[index].unit) for index in indices] == values
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(('problem', 'answers', 'conclusion'), [
     ('Lúc đầu cửa hàng có 500 hộp sữa bột. Cửa hàng đã bán được 150 hộp sữa bột đó. '

@@ -147,6 +147,8 @@ def contextual_facts(problem):
         (r'hinh hop chu nhat','cuboid',['2'],'Hình hộp chữ nhật: thể tích bằng dài nhân rộng nhân cao; diện tích toàn phần bằng tổng diện tích ba cặp mặt.'),
         (r'hai nua hinh tron[\s\S]{0,140}\bban kinh\b','semicircles',['3.14'],
          'Hai nửa hình tròn cùng bán kính ghép thành một hình tròn, có diện tích bằng bán kính nhân bán kính nhân 3,14.'),
+        (r'hinh tron ban kinh[\s\S]{0,180}\bbao quanh\b','ring-area',['3.14'],
+         'Diện tích phần vành bằng diện tích hình tròn ngoài trừ hình tròn trong. Dùng bán kính nhân bán kính nhân 3,14.'),
     ]:
         if re.search(pattern,text):facts.append(dict(id=identity,constants=constants,statement=statement))
     return facts
