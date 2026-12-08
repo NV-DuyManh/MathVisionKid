@@ -13,6 +13,12 @@ CROSSING = (
     'Một ao hình tam giác nằm ngoài lối đi, đáy 8,4 m, cao 7,5 m. '
     'Tính diện tích đất còn lại để trồng cây.'
 )
+WELL_WITH_OCR_DIAGRAM = (
+    '4 Một giếng nước có miệng giếng là một hình tròn bán kính 8 dm. Người ta xây thành giếng trên phần đất '
+    'rộng 3 dm bao quanh miệng giếng (như hình dưới đây). Tính diện tích phần đất xây thành giếng đó.\n'
+    'Hình vẽ hai hình tròn đồng tâm: hình tròn nhỏ bên trong màu xanh nhạt có bán kính 8 dm; '
+    'vành khăn ở ngoài đại diện cho thành giếng rộng 3 dm.'
+)
 TRAVEL = (
     'Quãng đường AB dài 156 km. Xe A đi từ A lúc 7:10 với vận tốc 36 km/h. '
     'Xe B đi từ B về A lúc 8:00 với vận tốc 48 km/h. '
@@ -25,6 +31,7 @@ TANK = (
 )
 
 
+@pytest.mark.parametrize('keep_punctuation', [True, False], ids=['printed', 'ocr-without-final-punctuation'])
 @pytest.mark.parametrize(('problem', 'values'), [
     ('Theo kế hoạch, năm vừa qua một xưởng phải sản xuất 3000 chiếc xe đạp. '
      'Đến hết năm xưởng đó đã sản xuất được 3510 chiếc. Hỏi : '
@@ -38,13 +45,16 @@ TANK = (
      'Hỏi trên cả thửa ruộng đó người ta thu được bao nhiêu tấn thóc?', [('63/100', 'tấn')]),
     ('Một giếng nước có miệng giếng là một hình tròn bán kính 8 dm. Người ta xây thành giếng trên phần đất '
      'rộng 3 dm bao quanh miệng giếng (như hình dưới đây). Tính diện tích phần đất xây thành giếng đó.', [('8949/50', 'dm²')]),
+    (WELL_WITH_OCR_DIAGRAM, [('8949/50', 'dm²')]),
     ('Bài 152 : Một ca nô xuôi dòng từ A đến B hết 5 giờ và ngược dòng từ B về A hết 6 giờ. '
      'Tính khoảng cách AB biết vận tốc dòng nước là 3 km/giờ.', [('180', 'km')]),
     ('4. Bác Năm thu hoạch được 1 tấn 250 kg cam. Số cam đó được chia thành cam loại I và cam loại II. '
      'Biết rằng số cam loại I chiếm (3)/(10) tổng số cam thu hoạch. '
      'Tính số ki-lô-gam cam mỗi loại.', [('375', 'kg'), ('875', 'kg')]),
 ])
-def test_confirmed_public_hard_exercises_calculate_every_requested_answer(problem, values):
+def test_confirmed_public_hard_exercises_calculate_every_requested_answer(problem, values, keep_punctuation):
+    if not keep_punctuation:
+        problem = problem.rstrip(' .?')
     request = lesson.LessonRequest(owner='hard-photo-source', problemText=problem, problemConfirmed=True)
     exact = lesson.exact_plan_for_source(problem)
     assert exact is not None
@@ -57,8 +67,21 @@ def test_confirmed_public_hard_exercises_calculate_every_requested_answer(proble
     assert [(answers[index], plan.steps[index].unit) for index in indices] == values
 
 
+@pytest.mark.parametrize('diagram', [
+    'bán kính 9 dm;',
+    'bán kính 8 cm;',
+    'bán kính 8 dm; thêm lối đi rộng 1 dm;',
+])
+def test_well_does_not_use_conflicting_ocr_diagram(diagram):
+    assert lesson.exact_plan_for_source(WELL_WITH_OCR_DIAGRAM.replace('bán kính 8 dm;', diagram)) is None
+
+
 @pytest.mark.asyncio
+@pytest.mark.parametrize('keep_punctuation', [True, False], ids=['printed', 'ocr-without-final-punctuation'])
 @pytest.mark.parametrize(('problem', 'answers', 'conclusion'), [
+    ('Bài 152 : Một ca nô xuôi dòng từ A đến B hết 5 giờ và ngược dòng từ B về A hết 6 giờ. '
+     'Tính khoảng cách AB biết vận tốc dòng nước là 3 km/giờ.',
+     ['1', '30', '180'], '180 km'),
     ('Lúc đầu cửa hàng có 500 hộp sữa bột. Cửa hàng đã bán được 150 hộp sữa bột đó. '
      'Hỏi tỉ số phần trăm của số hộp sữa đã bán được và số hộp sữa cửa hàng có lúc đầu là bao nhiêu ?',
      ['30'], '30%'),
@@ -78,7 +101,11 @@ def test_confirmed_public_hard_exercises_calculate_every_requested_answer(proble
      'Số đo trên hình: bán kính 70 m, chiều dài hình chữ nhật 100 m.',
      ['14000', '15386', '29386'], '29.386 m²'),
 ])
-async def test_confirmed_public_problems_finish_without_preparation_provider(monkeypatch, problem, answers, conclusion):
+async def test_confirmed_public_problems_finish_without_preparation_provider(
+    monkeypatch, problem, answers, conclusion, keep_punctuation,
+):
+    if not keep_punctuation:
+        problem = problem.rstrip(' .?')
     generate = AsyncMock(side_effect=lesson.TutorUnavailable('rate_limit', retry_after=60))
     monkeypatch.setattr(lesson, 'generate_plan', generate)
     request = lesson.LessonRequest(owner='public-preparation', problemText=problem, problemConfirmed=True,
