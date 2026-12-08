@@ -14,15 +14,22 @@ def crossing_paths_plan(source):
 
     text = normalized_units(re.sub(r'\s+', ' ', numeric_notation(source)).strip())
     match = re.fullmatch(
-        rf'(?:mot )?manh dat hinh chu nhat (?:chieu )?dai ({_NUMBER})\s*m, (?:chieu )?rong ({_NUMBER})\s*m\. '
-        rf'hai loi di (?:vuong goc )?(?:deu )?rong ({_NUMBER})\s*m, mot loi chay suot chieu dai va mot loi chay suot chieu rong\. '
+        rf'(?:(?:bai|cau)\s+\d{{1,3}}[.):]?\s+)?(?:mot )?manh (?:dat|vuon) hinh chu nhat (?:'
+        rf'(?:chieu )?dai ({_NUMBER})\s*m, (?:chieu )?rong ({_NUMBER})\s*m|'
+        rf'(?:co )?kich thuoc ({_NUMBER})\s*(?:m\s*)?[×x]\s*({_NUMBER})\s*m)\. '
+        rf'(?:trong (?:vuon|manh dat) co )?hai loi di (?:vuong goc )?(?:deu )?rong ({_NUMBER})\s*m(?: cat nhau)?, '
+        r'mot loi chay suot chieu dai(?:,| va) mot loi chay suot chieu rong\. '
         rf'(?:mot )?ao (?:co dien tich ({_NUMBER})\s*m² va khong lan vao loi di|'
         rf'hinh tam giac (?:nam ngoai|khong lan vao) (?:hai )?loi di, '
-        rf'day (?:la )?({_NUMBER})\s*m, (?:chieu )?cao (?:la )?({_NUMBER})\s*m)\. '
-        r'(?:tinh|hoi) dien tich dat con lai de trong cay(?: la bao nhieu)?[.?]', text)
+        rf'(?:co )?day (?:la )?({_NUMBER})\s*m(?:,| va) (?:chieu )?cao (?:la )?({_NUMBER})\s*m)\. '
+        r'(?:tinh|hoi) dien tich dat con lai de trong cay(?: la bao nhieu)?\s*[.?]?', text)
     if not match:
         return None
-    length, width, path, pond, base, height = (value.replace(',', '.') if value else None for value in match.groups())
+    length, width = match.groups()[:2] if match[1] is not None else match.groups()[2:4]
+    path, pond, base, height = match.groups()[4:]
+    length, width, path, pond, base, height = (
+        value.replace(',', '.') if value else None for value in (length, width, path, pond, base, height)
+    )
     length_value, width_value, path_width = map(Fraction, (length, width, path))
     if not 0 < path_width < min(length_value, width_value):
         return None
@@ -102,9 +109,9 @@ def _trapezoid_harvest(text):
     from app.tutoring.short_math import _NUMBER, _word_problem_plan
 
     match = re.fullmatch(
-        rf'(?:\d{{1,2}}[.)]?\s+)?mot thua ruong dang hinh thang co do dai hai day la ({_NUMBER})\s*m va ({_NUMBER})\s*m, '
-        rf'chieu cao la ({_NUMBER})\s*m\. nguoi ta thu hoach tren thua ruong do, cu ({_NUMBER})\s*m² thu duoc ({_NUMBER})\s*kg thoc\. '
-        r'hoi tren ca thua ruong do nguoi ta thu duoc bao nhieu tan thoc\s*[.?]?', text)
+        rf'(?:\d{{1,2}}[.)]?\s+)?mot thua ruong (?:dang )?hinh thang co (?:do dai )?hai day la ({_NUMBER})\s*m va ({_NUMBER})\s*m, '
+        rf'chieu cao (?:la )?({_NUMBER})\s*m\. (?:nguoi ta thu hoach tren thua ruong do, )?cu ({_NUMBER})\s*m² thu duoc ({_NUMBER})\s*kg thoc\. '
+        r'hoi tren ca thua ruong (?:do )?(?:nguoi ta )?thu duoc bao nhieu tan thoc\s*[.?]?', text)
     if not match:
         return None
     a, b, height, area_unit, yield_kg = (value.replace(',', '.') for value in match.groups())

@@ -271,12 +271,14 @@ class Session:
     preparation_attempts: int = 0
     preparation_failure: str = ''
     preparation_retry_at: float = 0
+    preparation_queued_until: float = 0
 
 
 _sessions: OrderedDict[str, Session] = OrderedDict()
 TTL = 3600
 MAX_SESSIONS = 128
 MAX_ACTIVE_PREPARATIONS = 8
+PREPARATION_QUEUE_LEASE = 60
 START_REPLAY_GRACE = 120
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 _SYMBOLS = str.maketrans({'×': '*', '÷': '/', ':': '/', '−': '-'})
@@ -693,15 +695,20 @@ _RELATIVE_YEARS = re.compile(
     rf'|(?:^\s*|[.!?,;:\n]\s*)(?P<before>{_YEAR_WORD})\s+năm\s+(?:trước|sau|nữa)\b',
     re.IGNORECASE,
 )
+_RELATIVE_HOURS = re.compile(
+    rf'\b(?:sau\s+(?P<after>{_YEAR_WORD})\s+giờ(?!\s+(?:học|sáng|trưa|chiều|tối|đêm)\b)'
+    rf'|(?P<before>{_YEAR_WORD})\s+giờ\s+sau)\b',
+    re.IGNORECASE,
+)
 
 
 def source_numbers(text: str) -> set[str]:
-    # Relative year clauses give explicit quantities even when written in words.
+    # Relative time clauses give explicit quantities even when written in words.
     # Leave compound numbers and general prose to the source reader.
     from app.tutoring.public_source_library import expand_quantity_fractions
     return numeric_values(expand_quantity_fractions(text)) | {
         _RELATIVE_YEAR_WORDS[(match.group('after') or match.group('before')).lower()]
-        for match in _RELATIVE_YEARS.finditer(text)
+        for pattern in (_RELATIVE_YEARS, _RELATIVE_HOURS) for match in pattern.finditer(text)
     }
 
 
@@ -1528,7 +1535,7 @@ async def generate_plan(request: LessonRequest) -> Plan:
                                  "instruction": ("Independently solve EVERY part of the ORIGINAL problem. Return all explicitly requested results at their matching candidate steps, never intermediate results. Reject any missing part."
                                      if plan.finalAnswerStep is None else "Independently solve the ORIGINAL question. Return only its final requested quantity at this step, not intermediate results. Reject if the step answers a different question.")},
                  "initialTeaching": initial_teaching, "workedTeaching": worked_teaching}, ensure_ascii=False),
-                max_output_tokens=1800, timeout_seconds=8.0,
+                max_output_tokens=1800, timeout_seconds=8.0, slot_wait_seconds=2.0,
                 response_schema=review_schema, reasoning=True,
                 **({'preferred_provider':preference} if preference else {}))
             checking_provider=getattr(review_result,'provider',None);checking_stage='review'
@@ -1695,49 +1702,101 @@ def _pending_preparations():
             and not session.preparation_task.done() and not session.preparation_task.cancelling()]
 
 
-def _preparation_slot_available(owner):
+def _queued_preparations():
+    now = time.monotonic()
+    return [(key, session) for key, session in _sessions.items()
+            if session.expires > now and session.preparation_queued_until > now]
+
+
+def _queue_preparation(session):
+    now = time.monotonic()
+    session.preparation_queued_until = now + PREPARATION_QUEUE_LEASE
+    session.preparation_failure = 'busy'
+    session.preparation_retry_at = now + 2
+
+
+def _start_queued_preparations():
     active = _pending_preparations()
-    return len(active) < MAX_ACTIVE_PREPARATIONS and all(session.owner != owner for session in active)
+    slots = MAX_ACTIVE_PREPARATIONS - len(active)
+    if slots <= 0:
+        return
+    owners = {session.owner for session in active}
+    for key, session in _queued_preparations():
+        if session.owner in owners:
+            continue
+        _start_preparation(key, session)
+        owners.add(session.owner)
+        slots -= 1
+        if slots == 0:
+            break
+
+
+def _on_preparation_done(task):
+    if not task.cancelled():
+        _start_queued_preparations()
 
 
 def _start_preparation(key, session):
     if session.preparation_task and not session.preparation_task.done():
         return
+    session.preparation_queued_until = 0
+    session.preparation_retry_at = 0
     session.preparation_attempts += 1
     session.preparation_failure = ''
     session.preparation_task = asyncio.create_task(_prepare_session_math(key, session, session.plan.steps))
+    session.preparation_task.add_done_callback(_on_preparation_done)
     logger.info('Lesson mathematics preparing session=%s revision=%d attempt=%d', key[:8], session.revision, session.preparation_attempts)
 
 
 def preparation_feedback(session):
-    if not session.plan.steps:
-        return 'Sao đang chuẩn bị các bước giải. Đề bài của em đã được giữ lại.'
+    if session.preparation_queued_until > time.monotonic():
+        return 'Sao đang chờ lượt chuẩn bị. Đề bài và các câu trả lời của em vẫn được giữ.'
     if not session.preparation_failure:
-        return 'Em đã hoàn thành phần hiểu đề. Sao đang chuẩn bị các bước giải; câu trả lời đúng của em đã được giữ lại.'
+        return ('Em đã hoàn thành phần hiểu đề. Sao đang chuẩn bị các bước giải; câu trả lời đúng của em đã được giữ lại.'
+                if session.plan.steps else 'Sao đang chuẩn bị các bước giải. Đề bài của em đã được giữ lại.')
     reason = session.preparation_failure.upper()
     message = ('Dịch vụ hướng dẫn đang bận.' if reason in {'RATE_LIMIT', 'RATE_LIMIT_429', 'POOL_UNAVAILABLE', 'BUSY'} else
                'Chuẩn bị hướng dẫn mất quá nhiều thời gian.' if reason == 'TIMEOUT' else
                'Hướng dẫn chưa vượt qua kiểm tra tính đúng đắn.' if reason in {'VALIDATION', 'VALIDATION_FAILED'} else
                'Chuẩn bị hướng dẫn bị gián đoạn.')
-    return message + ' Phần hiểu đề đã được giữ lại.' + (' Em có thể thử chuẩn bị lại.' if session.preparation_attempts < 3 else ' Em chờ một lát rồi thử chuẩn bị lại nhé.')
+    retained = ' Phần hiểu đề đã được giữ lại.' if session.plan.steps else ' Đề bài đã được giữ lại.'
+    return message + retained + (' Em có thể thử chuẩn bị lại.' if session.preparation_attempts < 3 else ' Em chờ một lát rồi thử chuẩn bị lại nhé.')
 
 
 def lesson_preparation(request: PreparationRequest):
     session = _owned_turn(request)
     if isinstance(session.plan, ReadingPlan):
+        now = time.monotonic()
+        if session.preparation_queued_until > now:
+            # Seeing the owned session again extends its queue lease. An inactive
+            # tab cannot leave a paid provider request queued for the session TTL.
+            session.preparation_queued_until = now + PREPARATION_QUEUE_LEASE
+            _start_queued_preparations()
+            if session.preparation_queued_until and session.preparation_retry_at <= now:
+                session.preparation_retry_at = now + 2
+            return present(request.sessionId, session)
         if session.preparation_task and session.preparation_task.cancelled():
             session.preparation_failure = 'CANCELLED'
-        if (request.retry and time.monotonic() >= session.preparation_retry_at
+        if (request.retry and now >= session.preparation_retry_at
                 and (session.preparation_task is None or session.preparation_task.done())):
             # Bound each retry window, without permanently trapping the same
             # checked session if its provider recovers later.
-            if session.start_request is not None and not _preparation_slot_available(request.owner):
-                session.preparation_failure = 'busy'
-                session.preparation_retry_at = time.monotonic() + 2
-                return present(request.sessionId, session)
             if session.preparation_attempts >= 3:
                 session.preparation_attempts = 0
-            _start_preparation(request.sessionId, session)
+            if session.start_request is None:
+                _start_preparation(request.sessionId, session)
+            else:
+                active = _pending_preparations()
+                queued = _queued_preparations()
+                if any(other.owner == request.owner for other in active) or any(
+                        other.owner == request.owner for _, other in queued):
+                    session.preparation_failure = 'busy'
+                    session.preparation_retry_at = now + 2
+                elif len(active) >= MAX_ACTIVE_PREPARATIONS or queued:
+                    _queue_preparation(session)
+                    _start_queued_preparations()
+                else:
+                    _start_preparation(request.sessionId, session)
     return present(request.sessionId, session)
 
 
@@ -1756,6 +1815,8 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
     from app.tutoring import catalog
     from app.tutoring.source_clarification import require_clear_source
     require_clear_source(request.problemText)
+    if request.operationId and (replay := replay_lesson(request)):
+        return replay
     ready_plan = None
     exact = None
     if (request.operationId or request.startWithReading) and not request.worksheetPart:
@@ -1763,38 +1824,40 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
         if ready_plan is not None:
             logger.info('Lesson preparation admission source=catalog')
     superseded = None
+    wait_for_slot = False
     if request.operationId:
         if replay := replay_lesson(request):
             return replay
         if not request.worksheetPart:
             active = _pending_preparations()
+            queued = _queued_preparations()
             previous = [session for session in active if session.owner == request.owner]
+            previous.extend(session for _, session in queued if session.owner == request.owner)
             # A newly confirmed problem can replace this pupil's pending work.
             # Replays above and retries on existing lessons never cancel a newer job.
             if (len(previous) == 1 and previous[0].start_request is not None
-                    and previous[0].problem_text != request.problemText):
+                    and (previous[0].problem_text != request.problemText
+                         or previous[0].start_request.workText != request.workText)):
                 superseded = previous[0]
-            if ready_plan is None and (
-                len(active) - int(superseded is not None) >= MAX_ACTIVE_PREPARATIONS
-                or (previous and superseded is None)
-            ):
+            if ready_plan is None and previous and superseded is None:
+                raise TutorUnavailable('busy')
+            slots_in_use = len(active) - int(any(session is superseded for session in active))
+            wait_for_slot = slots_in_use >= MAX_ACTIVE_PREPARATIONS or any(
+                session is not superseded for _, session in queued)
+            if ready_plan is None and wait_for_slot and not request.workText.strip():
                 # The admission cap is for cloud work. A complete exact proof
                 # can open under load without asking the provider for a slot.
-                if not request.startWithReading or request.workText.strip():
-                    raise TutorUnavailable('busy')
                 exact = exact_plan_for_source(request.problemText)
-                if exact is None:
-                    raise TutorUnavailable('busy')
-                try:
-                    ready_plan = Plan.model_validate(exact)
-                    validate_plan(ready_plan, request, formula_constants(request.problemText))
-                except (ValueError, SyntaxError, ArithmeticError, TypeError):
-                    raise TutorUnavailable('busy') from None
-                ready_plan._shared_teaching = catalog.shared_problem_only(request)
-                await asyncio.to_thread(catalog.save_plan, request, ready_plan)
-                if replay := replay_lesson(request):
-                    return replay
-                logger.info('Lesson preparation admission source=exact')
+                if exact is not None:
+                    try:
+                        candidate = Plan.model_validate(exact)
+                        validate_plan(candidate, request, formula_constants(request.problemText))
+                    except (ValueError, SyntaxError, ArithmeticError, TypeError):
+                        pass
+                    else:
+                        ready_plan = candidate
+                        ready_plan._shared_teaching = catalog.shared_problem_only(request)
+                        logger.info('Lesson preparation admission source=exact')
     comprehension = []
     if request.guidedUnderstanding and request.worksheetPart is None:
         if exact is None:
@@ -1837,10 +1900,15 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
             if old.preparation_task and not old.preparation_task.done():old.preparation_task.cancel()
     if len(_sessions) >= MAX_SESSIONS:
         evictable = next((key for key, session in _sessions.items()
-                          if isinstance(session.plan, Plan)
-                          and (session.start_request is None or (
-                              session.start_replay_until <= now and len(session.answers) == len(session.plan.steps)
-                          ))), None)
+                          if 0 < session.preparation_queued_until <= now
+                          and session.start_replay_until <= now
+                          and not session.answers and session.preparation_task is None), None)
+        if evictable is None:
+            evictable = next((key for key, session in _sessions.items()
+                              if isinstance(session.plan, Plan)
+                              and (session.start_request is None or (
+                                  session.start_replay_until <= now and len(session.answers) == len(session.plan.steps)
+                              ))), None)
         if evictable is None:
             raise TutorUnavailable('busy')
         _sessions.pop(evictable)
@@ -1856,12 +1924,19 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
     if superseded is not None:
         from app.tutoring import plan_preparation
         superseded.preparation_failure = 'CANCELLED'
-        superseded.preparation_task.cancel()
+        superseded.preparation_queued_until = 0
+        if superseded.preparation_task:
+            superseded.preparation_task.cancel()
         plan_preparation.cancel_source(superseded.start_request)
     _sessions[key] = session
     if early or deferred:
         session.preparation_request=request
-        _start_preparation(key, session)
+        if wait_for_slot:
+            _queue_preparation(session)
+        else:
+            _start_preparation(key, session)
+    if wait_for_slot or superseded is not None:
+        _start_queued_preparations()
     logger.info('Tutor lesson started session=%s revision=0 reading=%s', key[:8], early)
     return present(key, session)
 
