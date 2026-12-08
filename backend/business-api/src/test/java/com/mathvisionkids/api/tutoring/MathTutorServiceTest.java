@@ -432,6 +432,21 @@ class MathTutorServiceTest {
         server.verify();
     }
 
+    @ParameterizedTest @ValueSource(strings = {"90", "0", "-1", "unavailable"})
+    void inspectionForwardsValidRetryAfterFromRuntimeToPublicResponse(String retryAfter) {
+        server.expect(requestTo(URL + "/internal/v1/tutor/inspect"))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                        .header("X-Tutor-Failure", "rate_limit").header("Retry-After", retryAfter));
+        ApiException error = assertThrows(ApiException.class, () -> service.inspect(png(), true));
+        var response = new com.mathvisionkids.api.config.GlobalExceptionHandler().handleApiException(
+                error, new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertEquals("TUTOR_RATE_LIMITED", error.getCode());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals(retryAfter.equals("90") ? "90" : null, response.getHeaders().getFirst("Retry-After"));
+        server.verify();
+    }
+
     @Test void workReviewRejectsUntrustedRowsTypesBoundsAndPrematurePraise() throws Exception {
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         java.util.List<java.util.function.Consumer<com.fasterxml.jackson.databind.node.ObjectNode>> corruptions = java.util.List.of(

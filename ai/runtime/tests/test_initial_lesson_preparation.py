@@ -100,37 +100,84 @@ async def test_new_problem_replaces_only_its_owners_pending_work(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_simulated_burst_is_bounded_and_existing_operations_remain_pollable(monkeypatch):
+@pytest.mark.parametrize('count', [10, 100])
+async def test_simulated_burst_is_bounded_and_existing_operations_remain_pollable(monkeypatch, count):
     monkeypatch.setattr(lesson, '_sessions', OrderedDict())
     original = lesson.reviewed_plan
     release = asyncio.Event()
     calls = 0
+    active = 0
+    peak = 0
 
     async def delayed(request, comprehension):
-        nonlocal calls
+        nonlocal calls, active, peak
         calls += 1
-        await release.wait()
-        return await original(request, comprehension)
+        active += 1
+        peak = max(peak, active)
+        try:
+            await release.wait()
+            return await original(request.model_copy(update={'problemText': 'Tính 17 + 23.'}), comprehension)
+        finally:
+            active -= 1
 
     monkeypatch.setattr(lesson, 'reviewed_plan', delayed)
-    requests = [lesson.LessonRequest(owner=f'owner-{i}', problemText='Tính 17 + 23.',
-                                    problemConfirmed=True, operationId=str(uuid4())) for i in range(20)]
+    source = 'Một trường theo dõi nhiệt độ trong mười ngày. Em hãy nêu cách so sánh các dãy số.'
+    requests = [lesson.LessonRequest(owner=f'owner-{i}', problemText=source,
+                                    problemConfirmed=True, operationId=str(uuid4())) for i in range(count)]
     results = await asyncio.gather(*(lesson.start_lesson(request) for request in requests), return_exceptions=True)
     admitted = lesson.MAX_ACTIVE_PREPARATIONS
     try:
         assert [value.status for value in results[:admitted]] == ['PREPARING'] * admitted
-        assert all(isinstance(value, TutorUnavailable) and value.reason == 'busy' for value in results[admitted:])
+        assert [value.status for value in results[admitted:]] == ['RETRYABLE'] * (count - admitted)
         first = results[0]
         repeated = await asyncio.gather(*(lesson.start_lesson(requests[0]) for _ in range(12)))
         assert all(value.sessionId == first.sessionId for value in repeated)
-        assert len(lesson._sessions) == calls == admitted
+        queued = results[-1]
+        assert (await lesson.start_lesson(requests[-1])).sessionId == queued.sessionId
+        assert resume(ResumeRequest(owner=requests[-1].owner, sessionId=queued.sessionId, problemText=source)).status == 'RETRYABLE'
+        assert len(lesson._sessions) == count
+        assert calls == admitted
     finally:
         release.set()
-        await asyncio.gather(*(row.preparation_task for row in lesson._sessions.values()))
-    assert all(row.preparation_task.done() and row.preparation_task.result() for row in lesson._sessions.values())
-    recovered = await lesson.start_lesson(requests[-1])
-    assert recovered.status == 'PREPARING'
-    assert await lesson._sessions[recovered.sessionId].preparation_task
+        for _ in range((count + admitted - 1) // admitted):
+            await asyncio.gather(*(row.preparation_task for row in lesson._pending_preparations()))
+            await asyncio.sleep(0)
+    assert all(row.preparation_task and row.preparation_task.result() for row in lesson._sessions.values())
+    assert calls == count
+    assert peak == admitted
+    assert (await lesson.start_lesson(requests[-1])).status == 'READY'
+
+
+@pytest.mark.asyncio
+async def test_expired_queue_lease_skips_unattended_job_and_can_resume(monkeypatch):
+    monkeypatch.setattr(lesson, '_sessions', OrderedDict())
+    monkeypatch.setattr(lesson, 'MAX_ACTIVE_PREPARATIONS', 1)
+    release = asyncio.Event()
+    original = lesson.reviewed_plan
+    started = []
+
+    async def delayed(request, comprehension):
+        started.append(request.owner)
+        await release.wait()
+        return await original(request.model_copy(update={'problemText': 'Tính 17 + 23.'}), comprehension)
+
+    monkeypatch.setattr(lesson, 'reviewed_plan', delayed)
+    source = 'Một trường theo dõi nhiệt độ trong mười ngày. Em hãy nêu cách so sánh các dãy số.'
+    first, abandoned, following = [await lesson.start_lesson(lesson.LessonRequest(
+        owner=owner, problemText=source, problemConfirmed=True, operationId=str(uuid4()),
+    )) for owner in ('active', 'abandoned', 'following')]
+    parked = lesson._sessions[abandoned.sessionId]
+    parked.preparation_queued_until = time.monotonic() - 1
+    parked.preparation_retry_at = time.monotonic() - 1
+    release.set()
+    await lesson._sessions[first.sessionId].preparation_task
+    await asyncio.sleep(0)
+    await lesson._sessions[following.sessionId].preparation_task
+    assert started == ['active', 'following']
+    assert parked.preparation_task is None
+    request = lesson.PreparationRequest(owner='abandoned', sessionId=abandoned.sessionId, revision=0, retry=True)
+    assert lesson.lesson_preparation(request).status == 'PREPARING'
+    assert await parked.preparation_task
 
 
 @pytest.mark.asyncio
@@ -154,6 +201,27 @@ async def test_full_session_store_protects_in_progress_lessons_until_expiry(monk
     assert '0' not in lesson._sessions
     assert len(lesson._sessions) == lesson.MAX_SESSIONS
     assert await lesson._sessions[admitted.sessionId].preparation_task
+
+
+@pytest.mark.asyncio
+async def test_session_pressure_reclaims_abandoned_queue_without_losing_answers(monkeypatch):
+    monkeypatch.setattr(lesson, '_sessions', OrderedDict())
+    monkeypatch.setattr(lesson, 'MAX_SESSIONS', 3)
+    now = time.monotonic()
+    for key, queued_until, answers, replay_until in (
+        ('answered', now - 1, ['Đã kiểm tra'], now - 1),
+        ('recent', now - 1, [], now + 10),
+        ('abandoned', now - 1, [], now - 1),
+    ):
+        lesson._sessions[key] = lesson.Session(
+            key, lesson.ReadingPlan(steps=[]), now + lesson.TTL, answers=answers,
+            preparation_queued_until=queued_until, start_replay_until=replay_until,
+        )
+    request = lesson.LessonRequest(owner='new', problemText='Tính 17 + 23.',
+                                   problemConfirmed=True, operationId=str(uuid4()))
+    opened = await lesson.start_lesson(request)
+    assert set(lesson._sessions) == {'answered', 'recent', opened.sessionId}
+    assert await lesson._sessions[opened.sessionId].preparation_task
 
 
 @pytest.mark.asyncio

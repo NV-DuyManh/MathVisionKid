@@ -106,11 +106,20 @@ class GroqKeyPool:
 
     def report_success(self, entry: KeyEntry) -> None:
         with self._lock:
+            now = time.time()
+            entry.last_success_at = now
+            entry.success_count += 1
+            # An earlier in-flight request can succeed after a later rate or auth failure.
+            if entry.state == KeyState.DISABLED_AUTH or self._rate_limit_active(entry, now):
+                return
             entry.state = KeyState.HEALTHY
             entry.consecutive_failures = 0
-            entry.last_success_at = time.time()
             entry.last_error_class = ""
-            entry.success_count += 1
+
+    @staticmethod
+    def _rate_limit_active(entry: KeyEntry, now: float) -> bool:
+        return (entry.state == KeyState.COOLING_DOWN and entry.last_error_class == "RATE_LIMIT"
+                and entry.cooldown_until > now)
 
     def remaining_cooldown(self, entry: KeyEntry | None = None) -> float:
         with self._lock:
@@ -124,6 +133,11 @@ class GroqKeyPool:
         with self._lock:
             now = time.time()
             entry.failure_count += 1
+            if entry.state == KeyState.DISABLED_AUTH:
+                return
+            active_rate_limit = self._rate_limit_active(entry, now)
+            if active_rate_limit and error_class not in ("RATE_LIMIT", "AUTH_INVALID", "AUTH_FORBIDDEN"):
+                return
             entry.last_error_class = error_class
 
             if error_class in ("AUTH_INVALID", "AUTH_FORBIDDEN"):
@@ -136,7 +150,7 @@ class GroqKeyPool:
                             if retry_after_seconds and math.isfinite(retry_after_seconds) and retry_after_seconds > 0
                             else self._cooldown_seconds)
                 entry.state = KeyState.COOLING_DOWN
-                entry.cooldown_until = now + cooldown
+                entry.cooldown_until = max(entry.cooldown_until, now + cooldown) if active_rate_limit else now + cooldown
                 entry.consecutive_failures += 1
                 logger.info(f"[GroqKeyPool] Key {entry.safe_id} COOLING_DOWN for {cooldown}s (429)")
 

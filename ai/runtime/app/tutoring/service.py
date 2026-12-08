@@ -377,7 +377,7 @@ class ProviderResult(dict):
         self.provider = provider
 
 
-async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = None, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False, preferred_provider: Literal['groq', 'gemini'] | None = None, only_provider: Literal['groq', 'gemini'] | None = None) -> dict:
+async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = None, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False, preferred_provider: Literal['groq', 'gemini'] | None = None, only_provider: Literal['groq', 'gemini'] | None = None, slot_wait_seconds: float = 0.25) -> dict:
     # Detailed lessons need more space than a single hint. Other callers keep
     # their existing budget. Quota failures never trigger key sweeps.
     _image_inputs(image_b64)
@@ -417,7 +417,7 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
 
     acquired = False
     try:
-        await asyncio.wait_for(_cloud_slots.acquire(), timeout=0.25)
+        await asyncio.wait_for(_cloud_slots.acquire(), timeout=slot_wait_seconds)
         acquired = True
         return await asyncio.wait_for(attempt(), timeout=30.0)
     except TimeoutError:
