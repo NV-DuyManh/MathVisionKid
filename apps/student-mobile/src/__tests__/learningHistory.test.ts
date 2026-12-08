@@ -30,3 +30,13 @@ it('does not report a successful save without an account or valid content', asyn
   await expect(saveLesson('a', { ...lesson(), workText: 'x'.repeat(6001) })).rejects.toThrow();
   expect(records.size).toBe(0);
 });
+
+it('distinguishes an unreadable local archive from an empty notebook', async () => {
+  await saveLesson('student-a', lesson());
+  const key = Array.from(records.keys())[0];
+  records.set(key, '{truncated record');
+  await expect(loadLessons('student-a')).rejects.toThrow();
+  await expect(loadLessons('student-b')).resolves.toEqual([]);
+  await expect(saveLesson('student-a', { ...lesson(), id: 'lesson-2' })).rejects.toThrow();
+  expect(records.get(key)).toBe('{truncated record');
+});

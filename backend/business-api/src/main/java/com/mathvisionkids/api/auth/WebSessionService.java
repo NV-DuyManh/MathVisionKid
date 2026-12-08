@@ -47,6 +47,9 @@ public class WebSessionService {
 
     public record Session(String sessionId) {}
 
+    public record TutorSession(String alias, long expiresAt) {}
+    public static final String TUTOR_SESSION = WebSessionService.class.getName() + ".tutorSession";
+
     public static Client client(HttpServletRequest request) {
         String value = request.getHeader(CLIENT);
         return switch (value == null ? "" : value) {
@@ -113,7 +116,14 @@ public class WebSessionService {
         return tokens.findByTokenHash(hash(client, secret, id))
                 .filter(t -> valid(t, Instant.now()))
                 .filter(t -> client.acceptsRole(t.getUser().getRole()))
-                .map(t -> t.getUser().getEmail()).orElse(null);
+                .map(t -> {
+                    if ("STUDENT".equals(t.getUser().getRole())) {
+                        request.setAttribute(TUTOR_SESSION, new TutorSession(
+                                RefreshTokenService.hashToken("tutor:" + t.getTokenId()),
+                                t.getExpiryDate().getEpochSecond()));
+                    }
+                    return t.getUser().getEmail();
+                }).orElse(null);
     }
 
     @Transactional

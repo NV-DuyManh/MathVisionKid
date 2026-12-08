@@ -13,7 +13,9 @@ from pydantic import Field, ValidationError
 
 from app.config import settings
 from app.tutoring import lesson
-from app.tutoring.service import TutorModel, TutorUnavailable, _generate
+from app.tutoring.service import TutorModel, TutorUnavailable, _generate, call_student_groq
+from app.integrations.groq.client import GroqError
+from app.integrations.groq.session_routing import student_request
 
 MAX_AUDIO_BYTES = 3 * 1024 * 1024
 TRANSCRIPTION_PROMPT = (
@@ -168,20 +170,7 @@ async def transcribe_question(data: bytes) -> Transcript:
     filename, mime = audio_format(data)
     if not settings.groq_enabled or not settings.groq_api_keys.strip():
         raise TutorUnavailable()
-    from app.integrations.groq.line_analyzer import get_pool, init_pool
-    pool = get_pool()
-    if pool is None:
-        init_pool(settings.groq_api_keys, settings.groq_key_cooldown_seconds, settings.groq_auth_disable_seconds)
-        pool = get_pool()
-    entry = pool.acquire() if pool else None
-    if entry is None:
-        raise TutorUnavailable()
-    acquired = False
-    try:
-        await asyncio.wait_for(_audio_slots.acquire(), timeout=0.25)
-        acquired = True
-        if mime != 'audio/wav':
-            await asyncio.to_thread(reject_silent_compressed_audio, data)
+    async def transcribe(entry):
         async with httpx.AsyncClient(timeout=httpx.Timeout(24, connect=5)) as client:
             response = await client.post('https://api.groq.com/openai/v1/audio/transcriptions',
                 headers={'Authorization': f'Bearer {entry.raw_key}'},
@@ -189,17 +178,30 @@ async def transcribe_question(data: bytes) -> Transcript:
                 data={'model': 'whisper-large-v3-turbo', 'language': 'vi', 'response_format': 'verbose_json',
                       'temperature': '0', 'prompt': TRANSCRIPTION_PROMPT})
         if response.status_code != 200:
-            category = 'RATE_LIMIT' if response.status_code == 429 else 'AUTH_INVALID' if response.status_code == 401 else 'SERVER_ERROR'
-            pool.report_failure(entry, category)
-            raise TutorUnavailable()
-        value = response.json()
+            category = {429: 'RATE_LIMIT', 401: 'AUTH_INVALID', 403: 'AUTH_FORBIDDEN'}.get(response.status_code, 'SERVER_ERROR')
+            from app.tutoring.service import _retry_after_seconds
+            raise GroqError(category, 'Transcription unavailable', retry_after=_retry_after_seconds(response))
+        return response.json()
+
+    acquired = False
+    try:
+        async with asyncio.timeout(25):
+            await asyncio.wait_for(_audio_slots.acquire(), timeout=0.25)
+            acquired = True
+            if mime != 'audio/wav':
+                await asyncio.to_thread(reject_silent_compressed_audio, data)
+            scope = student_request.get()
+            if scope is None:
+                value = await call_student_groq(transcribe)
+            else:
+                async with scope.lock:
+                    value = await call_student_groq(transcribe)
         text = str(value.get('text', '')).strip()
         if not 1 <= float(value.get('duration', 0)) <= 35 or not 2 <= len(text) <= 500:
             raise ValueError('Chưa nghe rõ câu hỏi ngắn của em. Em ghi lại hoặc gõ câu hỏi nhé.')
         segments = value.get('segments') or []
         if segments and all(float(segment.get('no_speech_prob', 0)) > 0.8 for segment in segments):
             raise ValueError('Chưa nghe rõ tiếng nói. Em thử lại nhé.')
-        pool.report_success(entry)
         return Transcript(text=text)
     except (httpx.HTTPError, TimeoutError, TypeError, KeyError):
         raise TutorUnavailable() from None

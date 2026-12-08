@@ -364,6 +364,16 @@ jobs:
     if: needs.governance.outputs.ai == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       GROQ_ENABLED: 'false'
       GEMINI_ENABLED: 'false'
@@ -378,6 +388,8 @@ jobs:
       - name: Install lightweight tutoring test dependencies (no models)
         run: pip install -r scripts/ci-tutoring-requirements.txt
       - name: Image, math and pronunciation regressions without live providers
+        env:
+          MATHVISION_TEST_ROUTING_REDIS: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/0
         working-directory: ai/runtime
         run: >-
           python -m pytest -q
@@ -396,6 +408,7 @@ jobs:
           tests/test_curriculum_audio.py tests/test_voice_content_polish.py
           tests/test_lesson_catalog.py tests/test_published_catalog.py
           tests/test_work_review.py tests/test_math_tutor.py tests/test_initial_lesson_preparation.py
+          tests/test_student_groq_routing.py
       - run: python ai/runtime/scripts/test_catalog_store.py -v
       - run: python ai/runtime/scripts/test_catalog_bot.py -v
       - run: python -m unittest scripts/test/test_runtime_tutor_auth.py

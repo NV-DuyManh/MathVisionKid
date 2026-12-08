@@ -126,7 +126,7 @@ export const test = base.extend({
       }
       if (state.expired || !role) return reject();
       if (path === '/me') return json(state.realStudent && role === 'STUDENT'
-        ? { ...profile(role), displayName: state.studentProfile?.displayName ?? profile(role).displayName, userId: '550e8400-e29b-41d4-a716-446655440000' } : profile(role));
+        ? { ...profile(role), displayName: state.studentProfile?.displayName ?? profile(role).displayName, userId: state.studentAccountId ?? '550e8400-e29b-41d4-a716-446655440000' } : profile(role));
       if (state.realStudent && path.startsWith('/student/profile')) {
         state.studentProfile ??= makeStudentProfile();
         if (path === '/student/profile/password') return body.currentPassword === 'incorrect-password'

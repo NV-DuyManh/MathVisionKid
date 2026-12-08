@@ -716,7 +716,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   await expect(workTab).toHaveAttribute('aria-pressed', 'true');
   await expect(photo).toBeVisible();
   const save = page.getByRole('button', { name: 'Lưu bài để học tiếp', exact: true });
-  await expect(save).toHaveCount(isMobile ? 1 : 0);
+  await expect(save).toHaveCount(1);
   if (!isMobile) {
     await expect(result).toBeInViewport({ ratio: 1 });
     const left = page.getByTestId('work-review-photo-column');

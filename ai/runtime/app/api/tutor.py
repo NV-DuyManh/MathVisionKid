@@ -1,6 +1,7 @@
 """Internal tutoring boundary; public student authentication remains in business-api."""
 
 import secrets
+from math import ceil
 import logging
 import hashlib
 import os
@@ -20,6 +21,7 @@ from app.tutoring.conversation import AskRequest, AskResponse, ExampleAskRequest
 from app.tutoring import narration, media_preparation, quiz_narration, plan_preparation
 from app.tutoring import lesson as lesson_module
 from app.integrations.gemini.key_pool import get_gemini_pool
+from app.integrations.groq.session_routing import session_scope, student_request
 from app.tutoring.lesson_followup import ResumeRequest, CheckRequest, resume, comprehension_check
 from app.tutoring.quiz_variants import VariantRequest, generate as generate_quiz_variant
 
@@ -33,6 +35,13 @@ async def require_internal_key(request: Request):
     provided = request.headers.get("X-Internal-API-Key", "")
     if not provided or not secrets.compare_digest(provided.encode(), settings.internal_api_key.encode()):
         raise HTTPException(status_code=401, detail="Không được phép thực hiện yêu cầu này.")
+    # All public callers of this router teach pupils, including background quiz work.
+    scope = session_scope(request.headers.get("X-Tutor-Session", ""), request.headers.get("X-Tutor-Session-Expires", ""))
+    token = student_request.set(scope)
+    try:
+        yield
+    finally:
+        student_request.reset(token)
 
 
 @router.post('/quiz/variant', dependencies=[Depends(require_internal_key)])
@@ -288,8 +297,11 @@ async def inspect_endpoint(request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     except TutorUnavailable as exc:
+        headers = {'X-Tutor-Failure': exc.reason}
+        if exc.retry_after > 0:
+            headers['Retry-After'] = str(ceil(exc.retry_after))
         raise HTTPException(status_code=503, detail="Chưa đọc được bài. Em hãy giữ ảnh và thử lại nhé.",
-                            headers={'X-Tutor-Failure': exc.reason}) from None
+                            headers=headers) from None
 
 
 @router.post("/coach", response_model=GuideResponse, dependencies=[Depends(require_internal_key)])

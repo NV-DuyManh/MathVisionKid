@@ -6,6 +6,7 @@ Accepts a single key per call — does NOT hold a permanent key reference.
 import json
 import logging
 import time
+from email.utils import parsedate_to_datetime
 from typing import Optional
 
 import httpx
@@ -31,6 +32,7 @@ async def _execute_chat_completion(
     key_entry: KeyEntry,
     timeout_seconds: float = 25.0,
     connect_timeout: float = 8.0,
+    retry_invalid_json: bool = True,
 ) -> dict:
     """
     Execute chat completion HTTP request with rigorous error classification.
@@ -68,7 +70,7 @@ async def _execute_chat_completion(
                 generation_failed = resp.json().get("error", {}).get("code") == "json_validate_failed"
             except (ValueError, AttributeError):
                 pass
-        if not generation_failed or attempt:
+        if not generation_failed or attempt or not retry_invalid_json:
             break
         logger.info("Groq retrying invalid generated JSON once within the existing deadline")
 
@@ -85,7 +87,10 @@ async def _execute_chat_completion(
             try:
                 retry_after = float(ra)
             except ValueError:
-                pass
+                try:
+                    retry_after = max(0.0, parsedate_to_datetime(ra).timestamp() - time.time())
+                except (ValueError, TypeError, OverflowError):
+                    pass
         raise GroqError("RATE_LIMIT", f"Groq 429 for key {key_entry.safe_id}", retry_after=retry_after)
     if resp.status_code == 413:
         # Includes a request exceeding the tier's input-token ceiling. It is

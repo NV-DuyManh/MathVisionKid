@@ -63,7 +63,13 @@ export function ProfileContent({ owner, savedOnly = false, initialTab = 'saved',
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner, attempt]));
   const capture = () => { recognitionDraftStore.clearDraft(); router.push({ pathname: '/camera', params: { mode: 'MATH_TUTOR' } }); };
-  const open = (lesson: SavedLesson) => router.push({ pathname: '/learning/math-guide', params: { problemText: lesson.problemText, workText: lesson.workText, lessonId: lesson.id, reflection: lesson.reflection } });
+  const open = (lesson: SavedLesson) => {
+    if (IS_STUDENT_WEB && (lesson.state === 'REVIEWED_WORK' || lesson.state === 'GUIDED_COMPLETE')) {
+      router.push({ pathname: '/learning/math-guide', params: { archiveId: lesson.id } });
+      return;
+    }
+    router.push({ pathname: '/learning/math-guide', params: { problemText: lesson.problemText, workText: lesson.workText, lessonId: lesson.id, reflection: lesson.reflection } });
+  };
   const work = lessons.filter(item => item.workText.trim());
   const notes = lessons.filter(item => item.reflection.trim());
   const matching = tab === 'work' ? work : tab === 'notes' ? notes : lessons;
@@ -112,7 +118,7 @@ export function ProfileContent({ owner, savedOnly = false, initialTab = 'saved',
               </>}
             </View>
             <View style={styles.copy}><MathText style={styles.lessonTitle}>{lesson.problemText || lesson.workText}</MathText>
-              <Text style={[styles.date, IS_STUDENT_WEB && styles.webSecondary]}>{new Date(lesson.timestamp).toLocaleDateString('vi-VN')} · {lesson.reviewedSteps} bước đã xem</Text>
+              <Text style={[styles.date, IS_STUDENT_WEB && styles.webSecondary]}>{new Date(lesson.timestamp).toLocaleDateString('vi-VN')} · {lesson.state === 'REVIEWED_WORK' ? 'Đã nhận xét' : lesson.state === 'IN_PROGRESS' ? 'Đang làm' : `${lesson.reviewedSteps} bước đã xem`}</Text>
               {tab === 'notes' ? <MathText style={styles.note}>{lesson.reflection}</MathText> : null}</View>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={'Tùy chọn bài ' + (index + 1)} onPress={() => setMenu(lesson)} style={styles.more}>

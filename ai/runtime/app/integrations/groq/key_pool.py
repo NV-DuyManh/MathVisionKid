@@ -84,6 +84,9 @@ class GroqKeyPool:
     def key_count(self) -> int:
         return len(self._entries)
 
+    def entries(self) -> tuple[KeyEntry, ...]:
+        return tuple(self._entries)
+
     def acquire(self) -> Optional[KeyEntry]:
         """Return the least-recently-used HEALTHY key, or a DEGRADED key if no healthy available."""
         with self._lock:

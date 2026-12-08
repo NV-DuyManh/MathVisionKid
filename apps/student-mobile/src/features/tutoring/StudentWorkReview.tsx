@@ -53,6 +53,7 @@ type Props = {
   onCaptureWork: () => void;
   onSessionExpired?: () => void;
   onReviewReady?: () => void;
+  saveAction?: React.ReactNode;
 };
 
 export function StudentWorkReview(props: Props) {
@@ -77,6 +78,7 @@ function ReviewSession({
   onCaptureWork,
   onSessionExpired,
   onReviewReady,
+  saveAction,
 }: Props) {
   const router = useRouter();
   const web = Platform.OS === 'web';
@@ -467,10 +469,10 @@ function ReviewSession({
       <View testID="work-review-result-column" style={styles.desktopResult}>
         {resultStatus}
         <View style={styles.desktopActions}>
-          {resultDetails}{completionActions}
+          {resultDetails}{!busy && !error && saveAction}{completionActions}
         </View>
       </View>
-    </View> : <>{resultStatus}{resultDetails}{completionActions}</>}
+    </View> : <>{resultStatus}{resultDetails}{!busy && !error && saveAction}{completionActions}</>}
 
   </View>;
 }

@@ -1,5 +1,6 @@
 package com.mathvisionkids.api.tutoring;
 
+import com.mathvisionkids.api.auth.WebSessionService;
 import com.mathvisionkids.api.common.ApiException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestTemplate;
 
@@ -411,6 +415,36 @@ class MathTutorServiceTest {
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).header("X-Tutor-Failure", reason).body("private provider details"));
         error(code, HttpStatus.SERVICE_UNAVAILABLE, () -> service.reviewWork(workReviewRequest()));
         server.verify();
+    }
+
+    @Test void inspectionForwardsOnlyTheServerVerifiedSessionAndSafeRetryDelay() {
+        var request = new MockHttpServletRequest();
+        request.addHeader("X-Tutor-Session", "forged-by-browser");
+        request.addHeader(WebSessionService.SESSION, "private-browser-session");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            server.expect(requestTo(URL + "/internal/v1/tutor/inspect"))
+                    .andExpect(headerDoesNotExist("X-Tutor-Session"))
+                    .andRespond(withSuccess(INSPECT, MediaType.APPLICATION_JSON));
+            service.inspect(png(), true);
+            server.verify();
+            server.reset();
+
+            request.setAttribute(WebSessionService.TUTOR_SESSION, new WebSessionService.TutorSession("opaque-alias", 1800000000));
+            server.expect(requestTo(URL + "/internal/v1/tutor/inspect"))
+                    .andExpect(header("X-Tutor-Session", "opaque-alias"))
+                    .andExpect(header("X-Tutor-Session-Expires", "1800000000"))
+                    .andExpect(headerDoesNotExist(WebSessionService.SESSION))
+                    .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                            .header("X-Tutor-Failure", "rate_limit").header("Retry-After", "90")
+                            .body("private provider message"));
+            var failure = assertThrows(ApiException.class, () -> service.inspect(png(), true));
+            assertEquals("TUTOR_RATE_LIMITED", failure.getCode());
+            assertEquals(java.util.Map.of("retryAfterSeconds", 90), failure.getDetails());
+            server.verify();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     @Test void workReviewRejectsInvalidSourcesBeforeCallingUpstream() {

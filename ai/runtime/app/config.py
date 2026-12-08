@@ -51,6 +51,9 @@ class Settings(BaseSettings):
 
     # Groq Vision Integration
     # All keys in ONE comma-separated variable: GROQ_API_KEYS="key1,key2,key3"
+    groq_session_routing_enabled: bool = True
+    # Position-aligned verified Groq organization IDs. Blank means unknown.
+    groq_key_organizations: str = ""
     groq_enabled: bool = False
     groq_api_keys: str = ""  # Raw comma-separated key list — never log this
     groq_primary_vision_model: str = "qwen/qwen3.8-27b"

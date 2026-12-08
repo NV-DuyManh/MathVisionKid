@@ -1799,3 +1799,23 @@ it.each([
     expect(button('Bắt đầu lại bài học')).toBeDefined();
   } finally { jest.useRealTimers(); }
 });
+
+it('paces OCR retries without losing the manual entry path on Student Web', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  jest.useFakeTimers();
+  try {
+    photo();
+    (TutorService.inspect as jest.Mock).mockRejectedValueOnce({
+      response: { status: 503, data: { error: { code: 'TUTOR_RATE_LIMITED', details: { retryAfterSeconds: 90 } } } },
+    });
+    await render(false);
+    expect(button('Đọc lại ảnh').props.disabled).toBe(true);
+    expect(readText()).toContain('90');
+    act(() => button('Nhập đề bằng chữ').props.onPress());
+    act(() => input('Nội dung đề bài').props.onChangeText('Tính 5 + 8.'));
+    act(() => button('Dùng nội dung này').props.onPress());
+    await act(async () => jest.advanceTimersByTimeAsync(91000));
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
+    expect(readText()).toContain('Tính 5 + 8.');
+  } finally { os.restore(); jest.useRealTimers(); }
+});

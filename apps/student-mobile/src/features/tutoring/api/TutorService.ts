@@ -178,6 +178,43 @@ function lessonResponse(value: any): LessonResponse {
   return value as LessonResponse;
 }
 
+export function validateWorkReview(data: any, sourceId: string, source: string[]): WorkReview {
+  const bounded = (value: unknown, max: number, blank = false): value is string => typeof value === 'string'
+    && value.length <= max && (blank || !!value.trim());
+  if (!data || data.sourceId !== sourceId || !['CORRECT', 'NEEDS_REVISION', 'NEEDS_REVIEW'].includes(data.status)
+    || !bounded(data.summary, 500) || !bounded(data.praise, 300, true) || !bounded(data.nextAction, 300)
+    || !bounded(data.alternative, 600, true) || !Array.isArray(data.rows) || data.rows.length !== source.length
+    || (data.complete != null && typeof data.complete !== 'boolean')
+    || (data.arithmeticVerified != null && typeof data.arithmeticVerified !== 'boolean')
+    || (data.missingPart !== undefined && !bounded(data.missingPart, 500, true))
+    || (data.missingPart?.trim() && data.complete !== false)
+    || (data.completionVersion != null && data.completionVersion !== 2)
+    || (data.missingParts !== undefined && (!Array.isArray(data.missingParts) || data.missingParts.length > 8
+      || (data.missingParts.length > 0 && data.complete !== false)
+      || data.missingParts.some((part: MissingWorkPart) => !part
+        || !['MISSING_CALCULATION', 'MISSING_INTERMEDIATE', 'MISSING_ANSWER', 'NOT_STARTED'].includes(part.type)
+        || !bounded(part.target, 160) || !bounded(part.description, 240) || !bounded(part.hint, 300)
+        || !Number.isInteger(part.requirementIndex) || part.requirementIndex < 0 || part.requirementIndex > 7
+        || !['DUAL_REVIEW', 'DETERMINISTIC'].includes(part.evidence)
+        || !Array.isArray(part.relatedLineIndices) || part.relatedLineIndices.length > 35
+        || part.relatedLineIndices.some(index => !Number.isInteger(index) || index < 0 || index >= source.length
+          || data.rows[index]?.status !== 'OK' || data.rows[index]?.arithmeticCorrect !== true))))
+    || (data.status === 'CORRECT' && data.complete === false)
+    || data.rows.some((row: any, index: number) => !row || row.lineIndex !== index || row.sourceText !== source[index]
+      || !['OK', 'FIX', 'UNSURE'].includes(row.status) || !bounded(row.feedback, 400)
+      || (row.rowKind != null && !['HEADING', 'EXPLANATION', 'CALCULATION', 'ANSWER', 'UNVERIFIABLE'].includes(row.rowKind))
+      || (row.arithmeticCorrect != null && (typeof row.arithmeticCorrect !== 'boolean' || row.rowKind !== 'CALCULATION'
+        || (row.arithmeticCorrect === false && row.status !== 'FIX')))
+      || (row.errorKind !== undefined && (!['NONE', 'CALCULATION', 'OPERAND', 'DEPENDENT', 'EXPLANATION', 'UNIT'].includes(row.errorKind)
+        || (row.status !== 'FIX' && row.errorKind !== 'NONE')))
+      || !Array.isArray(row.hints) || row.hints.length > 2 || row.hints.some((hint: unknown) => !bounded(hint, 300))
+      || (row.status === 'OK' && row.hints.length))
+    || (data.status === 'CORRECT' ? !data.praise.trim() || data.rows.some((row: WorkReviewRow) => row.status !== 'OK')
+      : !!data.praise.trim() || !!data.alternative.trim())
+    || (data.status === 'NEEDS_REVISION' && !data.rows.some((row: WorkReviewRow) => row.status === 'FIX'))) throw new Error(INVALID_RESPONSE);
+  return data;
+}
+
 export const TutorService = {
   async lessonPreparation(lesson: Pick<LessonResponse, 'sessionId' | 'revision'>, retry = false, signal?: AbortSignal): Promise<LessonResponse> {
     const { data } = await apiClient.post('/student/tutor/lesson/preparation', {
@@ -230,38 +267,7 @@ export const TutorService = {
     const source = workReviewLines(request.workText);
     if (!source.length || source.length > 35 || source.some(row => row.length > 500)) throw new Error('Em chọn một phần bài làm nhỏ hơn nhé.');
     const { data } = await apiClient.post('/student/tutor/work-review', request, { timeout: TIMEOUT, signal });
-    if (!data || data.sourceId !== request.sourceId || !['CORRECT', 'NEEDS_REVISION', 'NEEDS_REVIEW'].includes(data.status)
-      || !bounded(data.summary, 500) || !bounded(data.praise, 300, true) || !bounded(data.nextAction, 300)
-      || !bounded(data.alternative, 600, true) || !Array.isArray(data.rows) || data.rows.length !== source.length
-      || (data.complete != null && typeof data.complete !== 'boolean')
-      || (data.arithmeticVerified != null && typeof data.arithmeticVerified !== 'boolean')
-      || (data.missingPart !== undefined && !bounded(data.missingPart, 500, true))
-      || (data.missingPart?.trim() && data.complete !== false)
-      || (data.completionVersion != null && data.completionVersion !== 2)
-      || (data.missingParts !== undefined && (!Array.isArray(data.missingParts) || data.missingParts.length > 8
-        || (data.missingParts.length > 0 && data.complete !== false)
-        || data.missingParts.some((part: MissingWorkPart) => !part
-          || !['MISSING_CALCULATION', 'MISSING_INTERMEDIATE', 'MISSING_ANSWER', 'NOT_STARTED'].includes(part.type)
-          || !bounded(part.target, 160) || !bounded(part.description, 240) || !bounded(part.hint, 300)
-          || !Number.isInteger(part.requirementIndex) || part.requirementIndex < 0 || part.requirementIndex > 7
-          || !['DUAL_REVIEW', 'DETERMINISTIC'].includes(part.evidence)
-          || !Array.isArray(part.relatedLineIndices) || part.relatedLineIndices.length > 35
-          || part.relatedLineIndices.some(index => !Number.isInteger(index) || index < 0 || index >= source.length
-            || data.rows[index]?.status !== 'OK' || data.rows[index]?.arithmeticCorrect !== true))))
-      || (data.status === 'CORRECT' && data.complete === false)
-      || data.rows.some((row: any, index: number) => !row || row.lineIndex !== index || row.sourceText !== source[index]
-        || !['OK', 'FIX', 'UNSURE'].includes(row.status) || !bounded(row.feedback, 400)
-        || (row.rowKind != null && !['HEADING', 'EXPLANATION', 'CALCULATION', 'ANSWER', 'UNVERIFIABLE'].includes(row.rowKind))
-        || (row.arithmeticCorrect != null && (typeof row.arithmeticCorrect !== 'boolean' || row.rowKind !== 'CALCULATION'
-          || (row.arithmeticCorrect === false && row.status !== 'FIX')))
-        || (row.errorKind !== undefined && (!['NONE', 'CALCULATION', 'OPERAND', 'DEPENDENT', 'EXPLANATION', 'UNIT'].includes(row.errorKind)
-          || (row.status !== 'FIX' && row.errorKind !== 'NONE')))
-        || !Array.isArray(row.hints) || row.hints.length > 2 || row.hints.some((hint: unknown) => !bounded(hint, 300))
-        || (row.status === 'OK' && row.hints.length))
-      || (data.status === 'CORRECT' ? !data.praise.trim() || data.rows.some((row: WorkReviewRow) => row.status !== 'OK')
-        : !!data.praise.trim() || !!data.alternative.trim())
-      || (data.status === 'NEEDS_REVISION' && !data.rows.some((row: WorkReviewRow) => row.status === 'FIX'))) throw new Error(INVALID_RESPONSE);
-    return data;
+    return validateWorkReview(data, request.sourceId, source);
   },
   async checkDivision(division: WrittenDivision, confirmed: boolean, signal?: AbortSignal): Promise<DivisionCheck> {
     if (!confirmed || !validDivision(division)) throw new Error('Em kiểm tra lại các số trước nhé.');

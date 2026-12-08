@@ -3,6 +3,7 @@ package com.mathvisionkids.api.tutoring;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathvisionkids.api.common.ApiException;
+import com.mathvisionkids.api.auth.WebSessionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -604,6 +605,11 @@ public class MathTutorService {
         headers.set("X-Internal-API-Key", internalKey);
         if (org.springframework.web.context.request.RequestContextHolder.getRequestAttributes()
                 instanceof org.springframework.web.context.request.ServletRequestAttributes attributes) {
+            if (attributes.getRequest().getAttribute(WebSessionService.TUTOR_SESSION)
+                    instanceof WebSessionService.TutorSession session) {
+                headers.set("X-Tutor-Session", session.alias());
+                headers.set("X-Tutor-Session-Expires", Long.toString(session.expiresAt()));
+            }
             Object trace = attributes.getRequest().getAttribute("X-Request-ID");
             if (trace instanceof String value && value.matches("[a-zA-Z0-9_-]{1,100}")) headers.set("X-Request-ID", value);
         }
@@ -653,6 +659,11 @@ public class MathTutorService {
                 String message = path.equals("/internal/v1/tutor/inspect") ? "Chưa đọc được ảnh. Ảnh của em vẫn được giữ."
                         : path.equals("/internal/v1/tutor/work-review") ? "Chưa nhận xét được bài. Bài làm của em vẫn được giữ."
                         : "Chưa chuẩn bị được phần hướng dẫn. Đề bài vẫn được giữ.";
+                String retryAfter = ex.getResponseHeaders() == null ? null : ex.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+                if (path.equals("/internal/v1/tutor/inspect") && retryAfter != null && retryAfter.matches("[0-9]{1,6}")) {
+                    throw new ApiException(code, message, HttpStatus.SERVICE_UNAVAILABLE,
+                            java.util.Map.of("retryAfterSeconds", Integer.parseInt(retryAfter)));
+                }
                 throw new ApiException(code, message, HttpStatus.SERVICE_UNAVAILABLE);
             }
             throw unavailable();

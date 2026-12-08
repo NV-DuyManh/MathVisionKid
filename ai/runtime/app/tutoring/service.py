@@ -22,6 +22,8 @@ from app.integrations.gemini.client import GEMINI_API_BASE, GeminiError
 from app.integrations.gemini.key_pool import get_gemini_pool
 from app.integrations.groq.client import GroqError, _execute_chat_completion
 from app.integrations.groq.line_analyzer import get_pool, init_pool
+from app.integrations.groq import session_routing
+from redis.exceptions import RedisError
 
 logger = logging.getLogger(__name__)
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -316,7 +318,104 @@ async def _call_gemini(system_prompt: str, user_text: str, image_b64: ImageInput
     raise TutorUnavailable('configuration')
 
 
+async def call_student_groq(operation):
+    """Attempt one assigned key and at most one backup when fallback is safe."""
+    pool = get_pool()
+    if pool is None and settings.groq_api_keys.strip():
+        init_pool(settings.groq_api_keys, settings.groq_key_cooldown_seconds, settings.groq_auth_disable_seconds)
+        pool = get_pool()
+    if pool is None or not pool.key_count:
+        raise TutorUnavailable('configuration')
+
+    async def call(entry):
+        try:
+            result = await operation(entry)
+        except GroqError as error:
+            category = ('configuration' if error.error_class in {'AUTH_INVALID', 'AUTH_FORBIDDEN'}
+                        else 'rate_limit' if error.error_class == 'RATE_LIMIT'
+                        else 'timeout' if error.error_class in {'TIMEOUT', 'CONNECT_TIMEOUT', 'READ_TIMEOUT'}
+                        else 'unavailable')
+            delay = (error.retry_after or settings.groq_key_cooldown_seconds) if category == 'rate_limit' else 0
+            if not math.isfinite(delay) or delay <= 0:
+                delay = settings.groq_key_cooldown_seconds if category == 'rate_limit' else 0
+            pool.report_failure(entry, error.error_class, delay or None)
+            raise TutorUnavailable(category, retry_after=delay) from None
+        pool.report_success(entry)
+        return result
+
+    scope = session_routing.student_request.get()
+    if not scope or not scope.alias or not settings.groq_session_routing_enabled:
+        entry = pool.entries()[0]
+        if not entry.is_available(time.time()):
+            if entry.last_error_class == 'RATE_LIMIT':
+                raise TutorUnavailable('rate_limit', retry_after=max(0, entry.cooldown_until - time.time()))
+            raise TutorUnavailable('busy')
+        return await call(entry)
+    organizations = session_routing.organizations(pool.entries())
+    entries = {entry.safe_id: entry for entry in pool.entries()}
+    try:
+        async with session_routing.redis_client() as redis:
+            assigned = await session_routing.route(redis, scope, pool.entries(), organizations)
+            if not assigned:
+                eligible = [await session_routing.unavailable(redis, entry, organizations)
+                            for entry in entries.values()]
+                delays = [state[1] for state in eligible if state and state[0] == 'rate_limit']
+                raise TutorUnavailable('rate_limit' if delays else 'busy', retry_after=min(delays, default=0))
+            primary = entries[assigned[0]]
+            backup = entries.get(assigned[1])
+            attempted = (primary, backup) if backup else (primary,)
+            for entry in attempted:
+                unavailable = await session_routing.unavailable(redis, entry, organizations)
+                try:
+                    if unavailable:
+                        raise TutorUnavailable(unavailable[0], retry_after=unavailable[1])
+                    return await call(entry)
+                except TutorUnavailable as failure:
+                    if not unavailable:
+                        await session_routing.mark_unavailable(redis, entry, organizations, failure.reason, failure.retry_after)
+                    if (entry is not primary or backup is None
+                            or not (failure.reason == 'configuration' or failure.reason == 'rate_limit'
+                                    and session_routing.independent(organizations, primary, backup))):
+                        raise
+    except RedisError:
+        logger.warning('Student tutor routing state unavailable')
+        raise TutorUnavailable('busy') from None
+
+
+def _groq_payload(system_prompt, user_text, image_b64, max_output_tokens, response_schema, reasoning):
+    content = [{"type": "text", "text": user_text}]
+    for image in _image_inputs(image_b64):
+        content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}})
+    payload = {
+        "model": settings.groq_primary_vision_model,
+        "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": content}],
+        "temperature": 0.0, "response_format": {"type": "json_object"}, "max_completion_tokens": max_output_tokens or (2500 if image_b64 else 1500),
+    }
+    if reasoning and settings.groq_primary_vision_model in {
+            "qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"}:
+        # Qwen defaults to non-thinking. Lesson planning/review opts in;
+        # faithful image transcription keeps its existing settings.
+        payload.update(reasoning_effort="low", reasoning_format="hidden")
+        if settings.groq_primary_vision_model == "qwen/qwen3.8-27b":
+            payload.update(temperature=1.0, top_p=0.95)
+    if response_schema is not None and settings.groq_primary_vision_model in {
+            "qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"}:
+        payload["response_format"] = {"type": "json_schema", "json_schema": {
+            "name": "math_lesson", "strict": True, "schema": response_schema}}
+    return payload
+
+
 async def _call_groq(system_prompt: str, user_text: str, image_b64: ImageInput, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False) -> dict:
+    student = session_routing.student_request.get()
+    if student is not None:
+        async def complete(entry):
+            payload = _groq_payload(system_prompt, user_text, image_b64, max_output_tokens, response_schema, reasoning)
+            parsed = await _execute_chat_completion(payload, entry, timeout_seconds=timeout_seconds,
+                connect_timeout=min(settings.groq_connect_timeout_seconds, 4.0), retry_invalid_json=False)
+            if not isinstance(parsed, dict):
+                raise GroqError('RESPONSE_VALIDATION_ERROR', 'Object required')
+            return parsed
+        return await call_student_groq(complete)
     pool = get_pool()
     if pool is None:
         init_pool(settings.groq_api_keys, settings.groq_key_cooldown_seconds, settings.groq_auth_disable_seconds)
@@ -326,25 +425,7 @@ async def _call_groq(system_prompt: str, user_text: str, image_b64: ImageInput, 
         entry = pool.acquire() if pool else None
         if entry is None:
             raise TutorUnavailable('POOL_UNAVAILABLE')
-        content = [{"type": "text", "text": user_text}]
-        for image in _image_inputs(image_b64):
-            content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}})
-        payload = {
-            "model": settings.groq_primary_vision_model,
-            "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": content}],
-            "temperature": 0.0, "response_format": {"type": "json_object"}, "max_completion_tokens": max_output_tokens or (2500 if image_b64 else 1500),
-        }
-        if reasoning and settings.groq_primary_vision_model in {
-                "qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"}:
-            # Qwen defaults to non-thinking. Lesson planning/review opts in;
-            # faithful image transcription keeps its existing settings.
-            payload.update(reasoning_effort="low", reasoning_format="hidden")
-            if settings.groq_primary_vision_model == "qwen/qwen3.8-27b":
-                payload.update(temperature=1.0, top_p=0.95)
-        if response_schema is not None and settings.groq_primary_vision_model in {
-                "qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"}:
-            payload["response_format"] = {"type": "json_schema", "json_schema": {
-                "name": "math_lesson", "strict": True, "schema": response_schema}}
+        payload = _groq_payload(system_prompt, user_text, image_b64, max_output_tokens, response_schema, reasoning)
         try:
             timeout = min(settings.groq_timeout_seconds, 14.0) if timeout_seconds == 14.0 else timeout_seconds
             parsed = await _execute_chat_completion(payload, entry, timeout_seconds=timeout, connect_timeout=min(settings.groq_connect_timeout_seconds, 4.0))
@@ -379,6 +460,7 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
     # Detailed lessons need more space than a single hint. Other callers keep
     # their existing budget. Quota failures never trigger key sweeps.
     _image_inputs(image_b64)
+    student = session_routing.student_request.get()
     options = {}
     if max_output_tokens is not None or timeout_seconds != 14.0:
         options = {"max_output_tokens": max(256, min(max_output_tokens or 1500, 7000)),
@@ -391,7 +473,8 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
         providers = [(name, call) for name,call,enabled,keys in
                      [('groq',_call_groq,settings.groq_enabled,settings.groq_api_keys),
                       ('gemini',_call_gemini,settings.gemini_enabled,settings.gemini_api_keys)]
-                     if enabled and keys.strip() and (only_provider is None or name == only_provider)]
+                     if enabled and keys.strip() and (only_provider is None or name == only_provider)
+                     and (student is None or name == 'groq')]
         if preferred_provider:providers.sort(key=lambda item:item[0] != preferred_provider)
         failures = []
         retry_delays = []
@@ -416,6 +499,11 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
     try:
         await asyncio.wait_for(_cloud_slots.acquire(), timeout=0.25)
         acquired = True
+        if student is not None:
+            async def student_attempt():
+                async with student.lock:
+                    return await attempt()
+            return await asyncio.wait_for(student_attempt(), timeout=30.0)
         return await asyncio.wait_for(attempt(), timeout=30.0)
     except TimeoutError:
         raise TutorUnavailable('timeout' if acquired else 'busy') from None

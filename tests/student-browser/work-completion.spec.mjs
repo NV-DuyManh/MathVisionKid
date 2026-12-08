@@ -148,3 +148,37 @@ test('Area in centimetres only gets a unit correction after full review', async 
   await expect(approval).toHaveCount(0);
   expect(callCount).toBe(2);
 });
+
+test('verified work can be saved from the result and opened after reloading the notebook', async ({ page, app }) => {
+  reviews(app);
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await openReview(page, finished);
+  await expect(page.getByText('Em làm đúng rồi!', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Lưu bài để học tiếp', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Đã lưu bài của em', exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/saved?tab=work`);
+  const savedWork = page.getByRole('button', { name: 'Học tiếp: ' + problem.slice(0, 60), exact: true });
+  await expect(savedWork).toHaveCount(1);
+  await page.reload();
+  await expect(savedWork).toHaveCount(1);
+  await savedWork.click();
+  await expect(page.getByText('Em làm đúng rồi!', { exact: true })).toBeVisible();
+  expect(app.requests.filter(request => request.path === '/student/tutor/work-review')).toHaveLength(1);
+  const archiveUrl = page.url();
+  expect(archiveUrl).toContain('archiveId=');
+  expect(archiveUrl).not.toContain('problemText=');
+
+  await page.goto(`${sites.portal.origin}/study/account`);
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true }).click();
+  await expect(page).toHaveURL(`${sites.portal.origin}/`);
+  app.studentAccountId = '550e8400-e29b-41d4-a716-446655440001';
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/saved?tab=work`);
+  await expect(page.getByText('Chưa có bài làm đã lưu', { exact: true })).toBeVisible();
+  await expect(savedWork).toHaveCount(0);
+  await page.goto(archiveUrl);
+  await expect(page.getByText('Bài không có trong sổ học tập này', { exact: true })).toBeVisible();
+});
