@@ -245,7 +245,8 @@ export default function MathGuideScreen() {
   // Remount also aborts pending requests: answers/exploration belong to one source and account.
   const sourceKey = JSON.stringify([owner, params.problemText, params.workText, params.lessonId, params.reflection, Platform.OS === 'web' ? [imageId, params.guideEntryId] : draft, choice?.edit]);
   if (Platform.OS === 'web' && params.archiveId) {
-    return <ArchivedGuide key={JSON.stringify([owner, params.archiveId])} owner={auth?.isAuthenticated ? owner : undefined}
+    const archiveOwner = auth?.isAuthenticated && auth.user?.role === 'STUDENT' ? owner : undefined;
+    return <ArchivedGuide key={JSON.stringify([archiveOwner, params.archiveId])} owner={archiveOwner}
       archiveId={params.archiveId} useTopbarCalculator={useTopbarCalculator} />;
   }
   if (isExampleRoute) {

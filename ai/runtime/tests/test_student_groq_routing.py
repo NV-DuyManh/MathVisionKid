@@ -144,3 +144,36 @@ def test_expired_or_untrusted_scope_has_no_session_alias():
     alias = scope().alias
     assert not routing.session_scope(alias, str(int(time()) - 1)).alias
     assert not routing.session_scope('raw-user-provided-data', str(int(time()) + 10)).alias
+
+@pytest.mark.asyncio
+async def test_internal_tutor_endpoint_uses_verified_context_and_returns_retry_after(mock_groq, monkeypatch):
+    from io import BytesIO
+
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from PIL import Image
+
+    from app.api import tutor
+
+    monkeypatch.setattr(settings, 'internal_api_key', 'synthetic-internal-key')
+    scope_value = scope()
+    monkeypatch.setattr(settings, 'groq_key_organizations', 'org-a,org-a')
+    provider = AsyncMock(side_effect=GroqError('RATE_LIMIT', 'private', retry_after=90))
+    monkeypatch.setattr(service, '_execute_chat_completion', provider)
+    app = FastAPI()
+    app.include_router(tutor.router)
+    image = BytesIO()
+    Image.new('RGB', (128, 128), 'white').save(image, format='PNG')
+    headers = {'Content-Type': 'image/png', 'X-Tutor-Session': scope_value.alias,
+               'X-Tutor-Session-Expires': str(scope_value.expires)}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        denied = await client.post('/inspect', content=image.getvalue(), headers=headers)
+        assert denied.status_code == 401
+        assert provider.await_count == 0
+        reply = await client.post('/inspect', content=image.getvalue(),
+                                  headers={**headers, 'X-Internal-API-Key': settings.internal_api_key})
+    assert reply.status_code == 503
+    assert reply.headers['X-Tutor-Failure'] == 'rate_limit'
+    assert 88 <= int(reply.headers['Retry-After']) <= 90
+    assert provider.await_count == 1
+    assert routing.student_request.get() is None

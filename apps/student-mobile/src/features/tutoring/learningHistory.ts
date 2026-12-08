@@ -41,7 +41,10 @@ function parseArchive(raw: string | null, strict: boolean): SavedLesson[] {
   if (raw === null) return [];
   try {
     const entries: unknown = JSON.parse(raw);
-    if (Array.isArray(entries)) return entries.filter(valid).slice(0, 30).map(readRecord);
+    if (Array.isArray(entries)) {
+      const records = entries.filter(valid).slice(0, 30).map(readRecord);
+      if (!strict || !entries.length || records.length) return records;
+    }
   } catch {
     if (!strict) return [];
   }
