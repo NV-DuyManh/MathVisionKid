@@ -783,7 +783,7 @@ test('learning journey and private achievements show avatar and paginate the com
   await expect(rows.first().locator(localPhoto)).toHaveCount(0);
 });
 
-test('student can find global ranking, choose name privacy and open all six games on a narrow screen', async ({ page, app }, testInfo) => {
+test('student sees only a ranking alias after editing profile privacy and can open all six games at 320 px', async ({ page, app }, testInfo) => {
   app.realStudent = true;
   const rank = { name: 'Thách Đấu', masterStars: 127, progress: 0, goal: 0, scheme: 2 };
   let profile = {
@@ -803,12 +803,15 @@ test('student can find global ranking, choose name privacy and open all six game
     await route.fulfill({ json: profile });
   });
   await page.route('**/api/v1/student/leaderboard*', async route => {
-    expect(new URL(route.request().url()).searchParams.has('classroom')).toBe(false);
-    expect(new URL(route.request().url()).searchParams.get('allGrades')).toBe('true');
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.has('classroom')).toBe(false);
+    expect(params.get('allGrades')).toBe('true');
+    const page = Number(params.get('page'));
     const globalEntries = entries.toSorted((a, b) => b.stars - a.stars).map(({ gradeLevel, ...entry }, index) => ({
-      ...entry, position: index + 1, alias: entry.self ? profile.leaderboardNameHidden ? profile.publicAlias : profile.displayName : entry.alias,
+      ...entry, position: index + 1, alias: entry.self ? profile.publicAlias : entry.alias,
     }));
-    await route.fulfill({ json: { entries: globalEntries, ownPosition: 2, gradeLevel: null } });
+    await route.fulfill({ json: { entries: globalEntries.slice((page - 1) * 10, page * 10), ownPosition: 2,
+      gradeLevel: null, page, totalPages: 2 } });
   });
   app.responses.set('GET /student/rank-milestones', ({ json }) => json([
     { name: 'Đồng', stars: 0, top: null, scheme: 2 },
@@ -824,6 +827,7 @@ test('student can find global ranking, choose name privacy and open all six game
   await page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng', exact: true }).click();
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Bạn nhỏ thích tính nhẩm' })).toBeVisible();
+  await expect.poll(() => profile.leaderboardNameHidden).toBe(false);
   await testInfo.attach('Profile and rank at 320 px', { body: await page.screenshot(), contentType: 'image/png' });
   await page.goto(`${sites.portal.origin}/study/achievements`);
   await expect(page.getByText('Đạt Top 200 toàn hệ thống để lên Huyền Thoại.')).toBeVisible();
@@ -833,7 +837,8 @@ test('student can find global ranking, choose name privacy and open all six game
   await page.getByRole('button', { name: 'Đóng Các bậc xếp hạng' }).click();
   const board = page.getByRole('heading', { name: 'Bảng xếp hạng', exact: true });
   await board.scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('leaderboard-entry').getByText('Bạn nhỏ thích tính nhẩm', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('leaderboard-entry').getByText('Sư Tử', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('leaderboard-entry').getByText('Bạn nhỏ thích tính nhẩm', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Bạn Khác Khối', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Toàn hệ thống', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Lớp 5A', exact: true })).toHaveCount(0);
