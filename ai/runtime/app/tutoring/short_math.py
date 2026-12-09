@@ -360,29 +360,43 @@ def tank_after_removals_plan(text):
 
 
 def rice_sales_plan(text):
+    text = normalized_units(_fold(re.sub(r'\s+', ' ', text)).strip())
+    consumption = re.fullmatch(
+        rf'(?:mot )?gia dinh an het ({_NUMBER}) kg gao trong ([1-9]\d{{0,3}}) ngay\. '
+        r'moi ngay gia dinh an so gao (?:nhu nhau|bang nhau)\. '
+        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay gia dinh an het bao nhieu kg gao\s*[.?]?',
+        text,
+    )
     match = re.fullmatch(
         rf'mot cua hang(?: ban gao| gao)? trong ([1-9]\d{{0,3}}) ngay ban duoc ({_NUMBER}) kg gao[.,] '
         r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay,? (?:thi )?cua hang (?:do )?ban duoc bao (?:nhieu )?kg gao\? '
         r'biet so kg gao (?:ban (?:duoc )?moi ngay|moi ngay ban(?: duoc)?) (?:la )?(?:nhu nhau|bang nhau)\.?',
-        normalized_units(_fold(re.sub(r'\s+', ' ', text)).strip()),
+        text,
     )
-    if not match:
+    if consumption:
+        mass, days, target = (value.replace(',', '.') for value in consumption.groups())
+    elif match:
+        days, mass, target = (value.replace(',', '.') for value in match.groups())
+    else:
         return None
-    days, mass, target = (value.replace(',', '.') for value in match.groups())
     if Fraction(mass) <= 0:
         return None
-    return _word_problem_plan('Lượng gạo bán được', 'Tính số ki-lô-gam gạo bán trong số ngày đề hỏi.', [
-        ('Tìm lượng gạo bán mỗi ngày', 'Lượng gạo bán mỗi ngày như nhau.',
-         'Chia số ki-lô-gam đã bán cho số ngày tương ứng.', f'{mass}/{days}', 'kg'),
-        ('Tìm lượng gạo bán trong số ngày đề hỏi', 'Mỗi ngày bán cùng một lượng gạo.',
+    action = 'ăn' if consumption else 'bán'
+    topic = 'Lượng gạo theo số ngày' if consumption else 'Lượng gạo bán được'
+    return _word_problem_plan(topic, f'Tính số ki-lô-gam gạo {action} trong số ngày đề hỏi.', [
+        (f'Tìm lượng gạo {action} mỗi ngày', f'Lượng gạo {action} mỗi ngày như nhau.',
+         f'Chia số ki-lô-gam đã {action} cho số ngày tương ứng.', f'{mass}/{days}', 'kg'),
+        (f'Tìm lượng gạo {action} trong số ngày đề hỏi', f'Mỗi ngày {action} cùng một lượng gạo.',
          'Nhân lượng gạo mỗi ngày với số ngày đề hỏi.', f'{{s0}}*{target}', 'kg'),
     ])
 
 
 def _staggered_meeting(text):
-    text = re.sub(r'\b(\d{1,2})\s*(?:gio|h)(?:\s*(\d{1,2})(?:\s*phut)?)?(?=\s*[,;]?\s*(?:voi )?van toc)',
+    text = re.sub(r'\b(\d{1,2})\s*(?:gio|h)(?:\s*(\d{1,2})(?:\s*phut)?)?'
+                  r'(?=\s*(?:(?:ve|den) [ab]\s+)?[,;]?\s*(?:voi )?van toc)',
                   lambda match: f'{match[1]}:{int(match[2] or 0):02d}', normalized_units(text))
     clock = r'([01]?\d|2[0-3])\s*:\s*([0-5]\d)'
+    speed = rf'\s*[,;]?\s+(?:voi )?van toc ({_NUMBER})\s*km\s*/\s*(?:h|gio)'
     match = re.fullmatch(
         rf'(?:quang duong |doan duong )?a\s*[-––]?\s*b dai ({_NUMBER})\s*km[.,] '
         rf'xe a (?:di|xuat phat) (?:tu a (?:(?:ve|den) b )?)?luc {clock}\s*[,;]?\s+(?:voi )?van toc ({_NUMBER})\s*km\s*/\s*(?:h|gio)[.,] '
@@ -390,6 +404,13 @@ def _staggered_meeting(text):
         r'(?:hoi|tinh) (?:hai xe )?(?:gap nhau )?luc (?:may|bao nhieu) gio'
         r'(?:,? va|\? (?:cho|diem|vi tri) gap(?: nhau)?) cach a (?:bao xa|bao nhieu km)\s*[.?]?',
         text)
+    if not match:
+        match = re.fullmatch(
+            rf'hai dia diem a va b cach nhau ({_NUMBER})\s*km[.,] '
+            rf'xe thu nhat (?:di|xuat phat|khoi hanh) tu a luc {clock} (?:ve|den) b{speed}[.,] '
+            rf'xe thu hai (?:di|xuat phat|khoi hanh) tu b luc {clock} (?:ve|den) a{speed}\. '
+            r'hoi hai xe gap nhau luc (?:may|bao nhieu) gio(?:,? va) cach a (?:bao xa|bao nhieu km)\s*[.?]?',
+            text)
     if not match:
         return None
     length, early_hour, early_minute, first, late_hour, late_minute, second = (
@@ -442,6 +463,16 @@ def _simultaneous_meeting(text):
         r'sau (?:may|bao nhieu) gio (?:hai xe|xe may va o to|o to va xe may) gap nhau)\s*[.?]?',
         normalized_units(text),
     )
+    if match is None:
+        match = re.fullmatch(
+            rf'(?:quang duong|doan duong) a\s*[-–]?\s*b dai ({_NUMBER})\s*km\. '
+            r'hai o to khoi hanh cung (?:mot )?luc,? mot xe di tu a (?:ve|den) b'
+            rf' voi van toc (?:la )?({_NUMBER})\s*{_KM_PER_HOUR}[,;.] '
+            r'(?:mot|xe con lai la mot) xe di tu b (?:ve|den) a'
+            rf' voi van toc (?:la )?({_NUMBER})\s*{_KM_PER_HOUR}\. '
+            r'hoi (?:ke tu luc bat dau di,? )?sau (?:may|bao nhieu) gio hai (?:o to|xe) gap nhau\s*[.?]?',
+            normalized_units(text),
+        )
     if not match or min(map(_number, match.groups())) <= 0:
         return None
     distance, first, second = (value.replace(',', '.') for value in match.groups())
@@ -729,6 +760,41 @@ def _sales_percentage(text):
     return _result('Tìm tỉ số phần trăm đã bán', 'Số đã bán là một phần của số hàng có lúc đầu.',
                    'Chia số đã bán cho số có lúc đầu, rồi nhân với một trăm để viết theo phần trăm.',
                    f'{sold}/{total}*100', [], '%', reading_first=True)
+
+
+def price_before_discount_plan(source):
+    text = ' '.join(_fold(source).split())
+    money = r'([1-9]\d{0,2}(?:[. ]\d{3}){1,2}|[1-9]\d{0,8})\s*(?:dong|vnd|₫)'
+    item = r'(?:mot )?((?:chiec |cai )?[a-z ]{2,32}?)'
+    question = (r'hoi gia (?:ban dau|luc chua giam|truoc khi giam)(?: cua ([a-z ]{2,32}?))?'
+                r' (?:la )?bao nhieu(?: dong)?\s*[.?]?')
+    match = re.fullmatch(
+        rf'(?:{item} giam gia ({_NUMBER})% thi con {money}|'
+        rf'sau khi giam ({_NUMBER})%, gia {item} con {money})\. {question}',
+        text,
+    )
+    if not match:
+        return None
+    if match[1] is not None:
+        product, rate, amount = match.groups()[:3]
+    else:
+        rate, product, amount = match.groups()[3:6]
+    if match[7] and match[7] != product:
+        return None
+    rate = rate.replace(',', '.')
+    amount = amount.replace('.', '').replace(' ', '')
+    rate_value = Fraction(rate)
+    if not 0 < rate_value < 100:
+        return None
+    price = Fraction(amount) * 100 / (100 - rate_value)
+    if price.denominator != 1 or price > 10**12:
+        return None
+    return _word_problem_plan('Giá trước khi giảm', 'Tìm giá ban đầu dựa trên giá sau khi giảm.', [
+        ('Tìm tỉ lệ giá còn lại', 'Giá ban đầu tương ứng với 100%.', 'Lấy 100% trừ tỉ lệ giảm.',
+         f'100-{rate}', '%'),
+        ('Tìm giá ban đầu', 'Giá sau khi giảm bằng giá ban đầu nhân với tỉ lệ còn lại.',
+         'Chia giá sau khi giảm cho tỉ lệ còn lại.', f'{amount}*100/{{s0}}', 'đồng'),
+    ])
 
 
 def _shopping_change(text):
