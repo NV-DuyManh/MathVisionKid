@@ -14,15 +14,17 @@ def crossing_paths_plan(source):
 
     text = normalized_units(re.sub(r'\s+', ' ', numeric_notation(source)).strip())
     match = re.fullmatch(
-        rf'(?:(?:bai|cau)\s+\d{{1,3}}[.):]?\s+)?(?:mot )?manh (?:dat|vuon) hinh chu nhat (?:'
-        rf'(?:chieu )?dai ({_NUMBER})\s*m, (?:chieu )?rong ({_NUMBER})\s*m|'
+        rf'(?:(?:bai|cau)\s+\d{{1,3}}[.):]?\s+)?(?:mot )?(?:manh dat|(?:manh|khu) vuon) hinh chu nhat (?:'
+        rf'(?:chieu )?dai ({_NUMBER})\s*m(?:,| va) (?:chieu )?rong ({_NUMBER})\s*m|'
         rf'(?:co )?kich thuoc ({_NUMBER})\s*(?:m\s*)?[×x]\s*({_NUMBER})\s*m)\. '
-        rf'(?:trong (?:vuon|manh dat) co )?hai loi di (?:vuong goc )?(?:deu )?rong ({_NUMBER})\s*m(?: cat nhau)?, '
-        r'mot loi chay suot chieu dai(?:,| va) mot loi chay suot chieu rong\. '
+        rf'(?:trong (?:vuon|manh dat) co )?hai loi di (?:vuong goc )?(?:deu )?rong ({_NUMBER})\s*m'
+        r'(?:(?: cat nhau(?: vuong goc)?)?, mot loi chay (?:suot|het) chieu dai'
+        r'(?:,| va) mot loi chay (?:suot|het) chieu rong'
+        r'| chay suot chieu dai va chieu rong, cat nhau vuong goc(?: o giua (?:khu|manh) vuon)?)\. '
         rf'(?:mot )?ao (?:co dien tich ({_NUMBER})\s*m² va khong lan vao loi di|'
         rf'hinh tam giac (?:nam ngoai|khong lan vao) (?:hai )?loi di, '
         rf'(?:co )?day (?:la )?({_NUMBER})\s*m(?:,| va) (?:chieu )?cao (?:la )?({_NUMBER})\s*m)\. '
-        r'(?:tinh|hoi) dien tich dat con lai de trong cay(?: la bao nhieu)?\s*[.?]?', text)
+        r'(?:tinh|hoi) dien tich (?:dat )?con lai de trong cay(?: la bao nhieu(?: m²)?)?\s*[.?]?', text)
     if not match:
         return None
     length, width = match.groups()[:2] if match[1] is not None else match.groups()[2:4]

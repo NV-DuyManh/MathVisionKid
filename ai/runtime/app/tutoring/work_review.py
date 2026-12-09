@@ -304,6 +304,7 @@ _ANSWER_LABEL = re.compile(r'^(?:đáp số|đáp án|kết quả)\s*[:：]', re
 _EMPTY_ANSWER = re.compile(_ANSWER_LABEL.pattern + r'\s*[.。．]?\s*$', re.I)
 _PERCENT_WORDS = re.compile(r'^\s*phần\s+trăm\b', re.I)
 _DOTTED_GROUP = re.compile(r'(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(,\d+)?(?!\d|[.,]\d)')
+_DOTTED_VND = re.compile(_DOTTED_GROUP.pattern + r'\s*(?:\(\s*)?(?:đồng(?!\s+(?:hồ|xu)\b)|vnd|₫)(?!\w)', re.I)
 _SPACED_GROUP = re.compile(r'(?<![\d.,])[1-9]\d{0,2}(?:[ \u00a0\u202f\u2009]+\d{3})+(?:[.,]\d+)?(?!\d|[.,]\d|\s*/)')
 _PLAIN_INTEGER = re.compile(r'(?<![\d.,])[1-9]\d{3,}(?!\d|[.,]\d)')
 _COMMA_DECIMAL = re.compile(r'(?<![\d.,])\d+,\d+(?!\d|[.,]\d)')
@@ -324,6 +325,7 @@ def _written_comparison_rows(rows: list[str], problem_text: str) -> list[str]:
 
     problem_text = problem_text.translate(_DOT_GLYPHS)
     givens = set(_PLAIN_INTEGER.findall(fold_spacing(numeric_notation(problem_text))))
+    givens.update(match[1].replace('.', '') for match in _DOTTED_VND.finditer(problem_text) if match[2] is None)
     decimals = {value.replace(',', '.') for value in _COMMA_DECIMAL.findall(problem_text)}
     # A single dot with three following digits can be a decimal. Retain a
     # dotted given verbatim when the problem does not corroborate it as an integer.
@@ -335,6 +337,7 @@ def _written_comparison_rows(rows: list[str], problem_text: str) -> list[str]:
 
     result = []
     previous_grouped_value = None
+    previous_was_vnd = False
     for row in rows:
         row = row.translate(_DOT_GLYPHS).replace('–', '−')
         if part := _PART.match(row):
@@ -344,13 +347,20 @@ def _written_comparison_rows(rows: list[str], problem_text: str) -> list[str]:
             if value.startswith('(') and value.endswith(')') and '(' not in value[1:] and ')' not in value[:-1]:
                 row = f'{label[0]} {value[1:-1].strip()}'
         groups = list(_DOTTED_GROUP.finditer(row))
+        vnd_row = bool(_DOTTED_VND.search(row))
+
+        def is_given_operand(match):
+            return grounded_group(match) or (
+                vnd_row and previous_was_vnd and previous_grouped_value is not None and match[1] not in decimals
+                and Fraction(match[1].replace('.', '')) == previous_grouped_value)
+
         anchored = bool(_SPACED_GROUP.search(row)) or any(
-            grounded_group(match) or match[2] or match[1].count('.') > 1 for match in groups)
+            is_given_operand(match) or match[2] or match[1].count('.') > 1 for match in groups)
         # Keep a locale decision local to the equality or its immediately
         # following answer; do not impose it on another calculation in the notebook.
         def replace_group(match, operand=False, inferred=False):
             grouped, fraction = match.groups()
-            if (fraction or grouped.count('.') > 1 or (operand and grounded_group(match))
+            if (fraction or grouped.count('.') > 1 or (operand and is_given_operand(match))
                     or (inferred and grouped not in decimals)):
                 return grouped.replace('.', '') + (fraction or '')
             return grouped
@@ -390,6 +400,7 @@ def _written_comparison_rows(rows: list[str], problem_text: str) -> list[str]:
             previous_grouped_value = check[1] if check and check[0] else None
         else:
             previous_grouped_value = None
+        previous_was_vnd = bool(equal and vnd_row)
         result.append(comparison)
     return result
 _WORK_HEADING = re.compile(r'(?:bai lam|bai giai|loi giai)\s*[:：.]?')
@@ -476,21 +487,30 @@ def _written_quantity(text: str) -> _WrittenAmount | None:
     return _WrittenAmount(amount / scale, (dimension, amount))
 
 
+def _quantity_terms(text: str) -> tuple[str, tuple[Fraction, ...]] | None:
+    terms = re.split(r'(?<=[^\W\d_])\s*([+−-])\s*(?=\d)', text)
+    if len(terms) < 3:
+        return None
+    amounts = [_written_quantity(term) for term in terms[::2]]
+    if any(amount is None for amount in amounts):
+        return None
+    dimension = amounts[0].quantity[0]
+    if dimension not in {'mass', 'time'} or any(amount.quantity[0] != dimension for amount in amounts):
+        return None
+    signs = (1, *(1 if operator == '+' else -1 for operator in terms[1::2]))
+    return dimension, tuple(sign * amount.quantity[1] for sign, amount in zip(signs, amounts))
+
+
 def _unit_calculation(text: str) -> tuple[bool, Fraction] | None:
     sides = re.split(r'[=＝]', text)
     if len(sides) < 2:
         return None
     amounts = [_written_quantity(side) for side in sides]
-    if amounts[0] is None:
-        # Recognize mixed-unit time arithmetic without treating other quantities
-        # as durations or inferring a change of day for clock times.
-        terms = re.split(r'(?<=[^\W\d_])\s*([+−-])\s*(?=\d)', sides[0])
-        durations = [_written_quantity(term) for term in terms[::2]]
-        if len(terms) >= 3 and all(value and value.quantity[0] == 'time' for value in durations):
-            seconds = durations[0].quantity[1] + sum(
-                (1 if operator == '+' else -1) * value.quantity[1]
-                for operator, value in zip(terms[1::2], durations[1:]))
-            amounts[0] = _WrittenAmount(seconds, ('time', seconds))
+    for index, side in enumerate(sides[:-1]):
+        if amounts[index] is None and (expression := _quantity_terms(side)) is not None:
+            dimension, terms = expression
+            total = sum(terms)
+            amounts[index] = _WrittenAmount(total, (dimension, total))
     if any(amount is None for amount in amounts):
         return None
     return all(amount.matches(amounts[0]) for amount in amounts[1:]), amounts[-1].scalar
@@ -946,6 +966,7 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
     for step in steps:
         values.append(str(calculate_exact(expression_at(step, values))))
     expected, overlap, paths = (Fraction(values[index]) for index in (-1, 1, 2))
+    overlap_display = format(Decimal(overlap.numerator) / Decimal(overlap.denominator), 'f').replace('.', ',')
     length, width, path = (Fraction(value) for value in re.findall(r'\d+(?:\.\d+)?', steps[0].expression + '*' + steps[1].expression)[:3])
     strip_areas = sorted((length * path, width * path))
 
@@ -958,6 +979,15 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
         return (None not in values and sorted(values) == strip_areas
                 and (not subtract_overlap or _exact_number(terms[3]) == overlap))
 
+    def deducts_overlap(written: str) -> bool:
+        sides = written_calculation_sides(written)
+        if not sides:
+            return False
+        deduction = re.fullmatch(fr'({_NUMBER})\s*[−-]\s*({_NUMBER})', sides[0])
+        return (path_sum(sides[0], subtract_overlap=True)
+                or bool(deduction and _exact_number(deduction[1]) == paths + overlap
+                        and _exact_number(deduction[2]) == overlap))
+
     corrected = rows.copy()
     amounts: list[tuple[ReviewedRow, str, _WrittenAmount]] = []
     for row, written in zip(rows, _written_comparison_rows([row.sourceText for row in rows], problem)):
@@ -965,23 +995,35 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
         if row.rowKind == 'ANSWER' and (answer := _ANSWER_LINE.match(written)):
             amount = _answer_amount(written, answer)
         elif row.rowKind == 'CALCULATION' and row.arithmeticCorrect is True:
-            amount = _written_quantity(re.split(r'[=＝]', written)[-1])
+            rhs = re.split(r'[=＝]', written)[-1].strip().rstrip('.。．')
+            amount = _written_quantity(rhs)
+            if amount is None and re.fullmatch(_NUMBER, rhs):
+                scalar = _exact_number(rhs)
+                if scalar is not None:
+                    amount = _WrittenAmount(scalar)
         if amount is not None:
             amounts.append((row, written, amount))
     calculations = [row.lineIndex for row, _, _ in amounts if row.rowKind == 'CALCULATION']
     answers_written = any(row.rowKind == 'ANSWER' for row in rows)
     intermediates = {Fraction(value) for value in values[:-1]}
+    adjustment = max((row.lineIndex for row, written, amount in amounts
+                      if row.rowKind == 'CALCULATION' and amount.scalar == paths
+                      and amount.quantity in {None, ('area', paths)} and deducts_overlap(written)), default=-1)
+    uncorrected_final = max((row.lineIndex for row, _, amount in amounts
+                             if amount.scalar == expected - overlap
+                             and amount.quantity in {None, ('area', amount.scalar)}), default=-1)
     bad_path = False
     for row, written, amount in amounts:
-        if amount.quantity is None or amount.quantity[0] != 'area':
+        if amount.quantity is not None and amount.quantity[0] != 'area':
             continue
-        value = amount.quantity[1]
+        value = amount.scalar if amount.quantity is None else amount.quantity[1]
         label = _fold(written.split(':', 1)[0])
         sides = written_calculation_sides(written)
-        path_line = (value == paths + overlap and ('loi di' in label and 'phan giao' not in label
-                     or bool(sides and path_sum(sides[0], subtract_overlap=False))))
+        path_line = (row.rowKind == 'CALCULATION' and row.lineIndex > adjustment and value == paths + overlap
+                     and ('loi di' in label and 'phan giao' not in label
+                          or bool(row.lineIndex < uncorrected_final and sides
+                                  and path_sum(sides[0], subtract_overlap=False))))
         if path_line:
-            overlap_display = format(Decimal(overlap.numerator) / Decimal(overlap.denominator), 'f').replace('.', ',')
             corrected[row.lineIndex] = row.model_copy(update={'status': 'FIX', 'errorKind': 'OPERAND',
                 'feedback': f'Phần giao {overlap_display} m² đã được tính trong cả hai lối. Em trừ phần giao một lần ở dòng này.',
                 'hints': ['Nhân bề rộng của lối đi với chính nó để tìm diện tích phần giao.']})
@@ -994,7 +1036,9 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
             'dien tich' in label and ('con lai' in label or 'trong cay' in label))
         if not final_line or value == expected:
             continue
-        feedback = ('Phần giao của hai lối đi đã được tính trong cả hai lối. Khi cộng diện tích hai lối, chỉ tính phần giao một lần.'
+        if amount.quantity is None and value != expected - overlap:
+            continue
+        feedback = (f'Em kiểm tra xem đã trừ phần giao {overlap_display} m² một lần khi tính diện tích hai lối đi chưa.'
                     if value == expected - overlap else
                     'Kết quả chưa khớp với diện tích còn lại sau khi trừ phần ao và hai lối đi.')
         corrected[row.lineIndex] = row.model_copy(update={
@@ -1039,14 +1083,15 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
 
 def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
     from app.tutoring.lesson import Plan, expression_at, numeric_values
-    from app.tutoring.short_math import rice_sales_plan, tank_after_removals_plan
+    from app.tutoring.short_math import price_before_discount_plan, rice_sales_plan, tank_after_removals_plan
 
-    proof = rice_sales_plan(request.problemText) or tank_after_removals_plan(request.problemText)
+    proof = (rice_sales_plan(request.problemText) or tank_after_removals_plan(request.problemText)
+             or price_before_discount_plan(request.problemText))
     if proof is None:
         return None
     if any(row.status == 'FIX' for row in rows):
         return _fallback(request, rows)
-    if any(row.status != 'OK' for row in rows):
+    if any(row.status != 'OK' for row in rows if row.rowKind != 'ANSWER'):
         return None
     steps = Plan.model_validate(proof).steps
     values = []
@@ -1055,13 +1100,21 @@ def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow
     # Strip step references so their indexes cannot count as source numbers.
     known = {Fraction(value) for step in steps for value in numeric_values(re.sub(r'\{s\d+\}', '', step.expression))}
     allowed = {Fraction(value) for value in values}
+    percent_values = {Fraction(value) / 100: Fraction(value) for value, step in zip(values, steps) if step.unit == '%'}
+    allowed.update(percent_values)
     expected = _written_quantity(f'{values[-1]} {steps[-1].unit}')
     final = None
+    corrected = rows.copy()
     for row, written in zip(rows, _written_comparison_rows([row.sourceText for row in rows], request.problemText)):
         if row.rowKind == 'ANSWER':
             answer = _ANSWER_LINE.match(written)
             amount = _answer_amount(written, answer) if answer else None
-            if not amount or amount.quantity != expected.quantity:
+            if not amount or not amount.quantity or amount.quantity[0] != expected.quantity[0]:
+                return None
+            if amount.quantity != expected.quantity:
+                corrected[row.lineIndex] = row.model_copy(update={'status': 'FIX', 'errorKind': 'EXPLANATION',
+                    'feedback': 'Đáp số chưa khớp với kết quả tính được. Em đối chiếu và sửa lại dòng đáp số nhé.'})
+            elif row.status != 'OK':
                 return None
         elif row.rowKind == 'CALCULATION':
             checked = checked_written_calculation(written)
@@ -1080,11 +1133,82 @@ def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow
             if final.quantity is not None and final.quantity[0] != expected.quantity[0]:
                 return None
             known.add(value)
+            if value in percent_values:
+                known.update((value.numerator, value.denominator, percent_values[value]))
     if not final or final.quantity != expected.quantity:
         return None
+    if corrected != rows:
+        return _fallback(request, corrected)
     return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True, arithmeticVerified=True,
         rows=rows, summary='Các phép tính và kết quả khớp với dữ kiện của đề.',
         praise='Em đã dùng đúng các dữ kiện liên quan.', nextAction='Em đọc lại đáp số và đơn vị nhé.')
+
+
+def _review_quantity_sum(request: WorkReviewRequest, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
+    source = normalized_units(request.problemText.translate(_DOT_GLYPHS)).strip()
+    prompt = re.fullmatch(r'tinh\s+(.+?)(?:,\s*viet ket qua theo ([a-z]+))?\s*[.?]?', source)
+    if not prompt:
+        return None
+    expression, unit = prompt.groups()
+    measured = _quantity_terms(expression.rstrip('. '))
+    if measured is None:
+        return None
+    dimension, given = measured
+    if any(value < 0 for value in given) or len(given) != 2 or expression.count('+') != 1:
+        return None
+    target_unit = quantity_unit(unit) if unit else None
+    if unit and (target_unit is None or target_unit[0] != dimension):
+        return None
+    if any(row.status != 'OK' for row in rows):
+        return None
+
+    expected = (dimension, sum(given))
+    expected_terms = (dimension, sorted(given))
+    givens = {(dimension, value) for value in given}
+    solved = False
+    last_calculation = None
+    answers = []
+    comparisons = _written_comparison_rows([row.sourceText for row in rows], request.problemText)
+    for row, written in zip(rows, comparisons):
+        if row.rowKind == 'CALCULATION':
+            left, *right = re.split(r'[=＝]', written)
+            amount = _written_quantity(right[-1])
+            if amount is None:
+                return None
+            terms = _quantity_terms(left)
+            if terms and (terms[0], sorted(terms[1])) == expected_terms:
+                if amount.quantity != expected:
+                    return None
+                for equivalent in right[:-1]:
+                    if (converted := _quantity_terms(equivalent)) and (
+                            converted[0], sorted(converted[1])) != expected_terms:
+                        return None
+                solved = True
+            elif _written_quantity(left) is None or (
+                    amount.quantity not in givens and not (solved and amount.quantity == expected)):
+                return None
+            last_calculation = (row.lineIndex, right[-1], amount.quantity)
+        elif row.rowKind == 'ANSWER':
+            label = _ANSWER_LABEL.match(written)
+            amount = _written_quantity(written[label.end():]) if label else None
+            if not solved or amount is None or amount.quantity != expected:
+                return None
+            answers.append((row.lineIndex, written[label.end():]))
+    if not solved or last_calculation is None or last_calculation[2] != expected:
+        return None
+
+    if target_unit:
+        for index, written in answers or [(last_calculation[0], last_calculation[1])]:
+            value = re.fullmatch(fr'\s*{_NUMBER}\s*(?:\(\s*({_UNIT_TOKEN})\s*\)|({_UNIT_TOKEN}))\s*[.。．]?',
+                                 normalized_units(written))
+            if not value or quantity_unit(value[1] or value[2]) != target_unit:
+                rows[index] = rows[index].model_copy(update={'status': 'FIX', 'errorKind': 'UNIT',
+                    'feedback': f'Đề yêu cầu ghi kết quả theo {unit}. Em đổi đáp số về đơn vị này nhé.'})
+                return _fallback(request, rows).model_copy(update={'arithmeticVerified': True})
+
+    return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True, arithmeticVerified=True,
+        rows=rows, summary='Phép cộng và đơn vị khớp với đề bài.', praise='Em đã cộng đúng hai đại lượng.',
+        nextAction='Em đọc lại đáp số và đơn vị nhé.')
 
 
 def _review_rectangle_area(request: WorkReviewRequest, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
@@ -1179,6 +1303,7 @@ async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
         return result
     if verified := (_review_crossing_paths(request, request.problemText, checked)
                     or _review_verified_sequence(request, checked)
+                    or _review_quantity_sum(request, checked)
                     or _review_rectangle_area(request, checked)):
         return verified
     arithmetic_verified = any(row.arithmeticCorrect is True for row in checked) and all(row.status == 'OK' for row in checked)
