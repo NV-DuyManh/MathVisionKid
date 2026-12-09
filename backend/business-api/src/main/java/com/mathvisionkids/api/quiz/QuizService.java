@@ -33,6 +33,7 @@ public class QuizService {
     private Instant now() { return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS); }
     @Transactional
     public Invitation fromLearning(String principal, FromLearning request) {
+        if (!"LESSON".equals(request.sourceType())) throw unsupported();
         UUID student=identities.student(principal); identities.lockStudent(student);
         var source=sources.findByStudentIdAndSourceTypeAndSourceId(student,request.sourceType(),request.sourceId())
                 .filter(s -> s.completed && !s.problemText.contains("[?]") && !s.problemText.contains("\uFFFD"))

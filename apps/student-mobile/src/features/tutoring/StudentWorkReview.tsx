@@ -12,7 +12,6 @@ import { NotebookLine, TutorService, WorkReview, trimWorkReviewLine, workReviewL
 import { WorkPhotoEvidence } from './WorkPhotoEvidence';
 import { TaskProgress } from '../../components/ui/TaskProgress';
 import { RecognitionProgress } from '../recognition/components/RecognitionProgress';
-import { QuizAfterLearningButton } from '../quiz/QuizInvitation';
 import { analyzeRowPresentation, checkIncompleteWork, isWorkReviewIssue } from './workReviewAnalysis';
 import { CorrectAnswerFeedback } from './CorrectAnswerFeedback';
 import { WorkLineInput } from './WorkLineInput';
@@ -436,7 +435,6 @@ function ReviewSession({
 
   const completionActions = result?.status === 'CORRECT' && enabled && !disabled && !expired ? <>
       <AppButton title="Hoàn tất nhận xét" style={resultButtonStyle} onPress={() => router.replace('/(tabs)')} />
-      <QuizAfterLearningButton sourceType="WORK_REVIEW" sourceId={result.sourceId} buttonStyle={resultButtonStyle} />
     </> : null;
 
   return <View testID="student-work-review" style={[styles.card, desktopResult && styles.desktopCard]}>

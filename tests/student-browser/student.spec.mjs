@@ -67,11 +67,6 @@ test('Work Review edits all affected calculations with compact stacked fractions
   const problem = 'Có 30 kg táo, bán 15 kg. Sau đó bán một nửa số táo còn lại. Hỏi lần sau bán bao nhiêu kg táo?';
   const work = 'Bài giải:\n30 - 15 = 14 (kg)\n14 × 1/2 = 7 (kg)';
   const corrected = 'Bài giải:\n30 - 15 = 15 (kg)\n15 × 1/2 = 7,5 (kg)';
-  app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
-  app.responses.set('POST /student/quizzes/from-learning', ({ body, json }) => {
-    expect(body.sourceType).toBe('WORK_REVIEW');
-    return json({ offered: false, quiz: null });
-  });
   app.responses.set('POST /student/tutor/work-review', ({ body, json }) => {
     expect(body.problemText).toBe(problem);
     expect(body.problemConfirmed && body.workConfirmed).toBe(true);
@@ -111,6 +106,7 @@ test('Work Review edits all affected calculations with compact stacked fractions
   const reviews = app.requests.filter(request => request.path === '/student/tutor/work-review');
   expect(reviews).toHaveLength(2);
   expect(reviews[1].body.sourceId).not.toBe(reviews[0].body.sourceId);
+  expect(app.requests.filter(({ path }) => path === '/student/quizzes/prepare' || path === '/student/quizzes/from-learning')).toEqual([]);
 });
 
 test('Student retries photo reading after a temporary service failure', async ({ page, app, browserName }) => {

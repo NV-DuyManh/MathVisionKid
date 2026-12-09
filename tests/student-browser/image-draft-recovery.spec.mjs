@@ -621,24 +621,12 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
         errorKind: correct ? 'NONE' : 'CALCULATION', rowKind: 'CALCULATION', arithmeticCorrect: correct,
         feedback: 'Kiểm tra lại phép tính.', hints: [] }] });
   });
-  app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
-  const quizRequested = Promise.withResolvers();
-  const quizPrepared = Promise.withResolvers();
-  app.responses.set('POST /student/quizzes/from-learning', async ({ json }) => {
-    quizRequested.resolve();
-    await quizPrepared.promise;
-    return json({ offered: true, quiz: { quizId: 'work-review-practice', status: 'READY', topicCode: 'CHECKED_SOURCE_REVIEW' } });
-  });
-  async function expectQuizWithoutLoading() {
-    try {
-      await quizRequested.promise;
-      const result = page.getByTestId('student-work-review');
-      await expect(result.getByText(/Đang chuẩn bị Quiz/)).toHaveCount(0);
-      await expect(result.getByRole('button', { name: 'Hoàn tất nhận xét', exact: true })).toBeEnabled();
-    } finally {
-      quizPrepared.resolve();
-    }
-    await expect(page.getByRole('button', { name: 'Ôn lại bài vừa học', exact: true })).toBeVisible();
+  async function expectNoQuiz() {
+    const result = page.getByTestId('student-work-review');
+    await expect(result.getByText(/Đang chuẩn bị Quiz/)).toHaveCount(0);
+    await expect(result.getByRole('button', { name: /Ôn lại bài vừa học|Thử sức với Quiz/ })).toHaveCount(0);
+    await expect(result.getByRole('button', { name: 'Hoàn tất nhận xét', exact: true })).toBeEnabled();
+    expect(app.requests.filter(({ path }) => path === '/student/quizzes/prepare' || path === '/student/quizzes/from-learning')).toEqual([]);
   }
   await start(page); await openCrop(page, { mode: 'MATH_TUTOR', masks: false, file: await picture(page, 'portrait.png', 'image/png', 500, 1400) });
   const controls = page.getByRole('combobox', { name: 'Cạnh cần chỉnh', exact: true });
@@ -755,7 +743,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   }
   const result = page.getByText(needsCorrection ? 'Kiểm tra lại phép tính.' : 'Em làm đúng rồi!', { exact: true });
   await expect(result).toBeVisible();
-  if (!needsCorrection) await expectQuizWithoutLoading();
+  if (!needsCorrection) await expectNoQuiz();
   await expect(page.getByText('Các phép tính em cần sửa', { exact: true })).toHaveCount(0);
   const photo = page.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame');
   await expect(photo).toBeVisible();
@@ -783,15 +771,15 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     await expect.poll(() => photoBody.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
     if (!needsCorrection) {
       await expect(right.getByRole('button', { name: 'Xem nhận xét chi tiết', exact: true })).toBeInViewport();
-      const quiz = right.getByRole('button', { name: 'Ôn lại bài vừa học', exact: true });
-      await expect(quiz).toBeInViewport();
-      const [resultColumn, quizBox] = await Promise.all([right.boundingBox(), quiz.boundingBox()]);
-      for (const title of ['Xem nhận xét chi tiết', 'Hoàn tất nhận xét', 'Ôn lại bài vừa học']) {
+      const completion = right.getByRole('button', { name: 'Hoàn tất nhận xét', exact: true });
+      await expect(completion).toBeInViewport();
+      const [resultColumn, completionBox] = await Promise.all([right.boundingBox(), completion.boundingBox()]);
+      for (const title of ['Xem nhận xét chi tiết', 'Hoàn tất nhận xét']) {
         const action = right.getByRole('button', { name: title, exact: true });
         const button = await action.boundingBox();
         expect(button.x).toBeCloseTo(resultColumn.x, 0);
         expect(button.width).toBeCloseTo(resultColumn.width, 0);
-        expect(button.height).toBeCloseTo(quizBox.height, 0);
+        expect(button.height).toBeCloseTo(completionBox.height, 0);
       }
       await right.getByRole('button', { name: 'Xem nhận xét chi tiết', exact: true }).click();
       await expect(right.getByText('Em đã trả lời câu hỏi.', { exact: true })).toBeVisible();
@@ -825,7 +813,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
       await page.setViewportSize({ width: 1440, height: 900 });
       await expect.poll(async () => (await photo.boundingBox()).height).toBeGreaterThan(330);
       await expect(photo).toBeInViewport();
-      await expect(right.getByRole('button', { name: 'Ôn lại bài vừa học', exact: true })).toBeInViewport();
+      await expect(right.getByRole('button', { name: 'Hoàn tất nhận xét', exact: true })).toBeInViewport();
     }
   } else {
     expect((await photo.boundingBox()).y).toBeLessThan((await result.boundingBox()).y);
@@ -884,7 +872,7 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     await page.getByRole('button', { name: 'Nhận xét lại bài', exact: true }).click();
     const success = page.getByText('Em làm đúng rồi!', { exact: true });
     await expect(success).toBeVisible();
-    await expectQuizWithoutLoading();
+    await expectNoQuiz();
     await expect(reference.getByRole('button', { name: 'Bài làm', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(photoBody.getByText(correctedWork, { exact: true })).toBeVisible();
     await expect(photoBody.getByText(work, { exact: true })).toHaveCount(0);

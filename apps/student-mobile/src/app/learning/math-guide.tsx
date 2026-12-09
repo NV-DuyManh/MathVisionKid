@@ -331,7 +331,6 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     ? worksheetDraft?.problem === problem ? worksheetDraft.progress : restoreWorksheet(worksheetParts)
     : null, [problem, worksheetDraft, worksheetParts]);
   const updateWorksheet = (progress: WorksheetProgress) => setWorksheetDraft({ problem, progress });
-  useQuizPreparation(quizPreparationKey, problem, !worksheet && problemConfirmed && !needsSourceClarification);
   const [workConfirmed, setWorkConfirmed] = useState(checkpoint?.workConfirmed ?? (context?.workConfirmed === true));
   const [lesson, setLesson] = useState<LessonResponse | null>(null);
   const [initialStart, setInitialStart] = useState(checkpoint?.initialStart);
@@ -391,6 +390,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [editing, setEditing] = useState<EditableField | null>(checkpoint ? checkpoint.editing : initialEdit ?? null);
   const [reviewFocused, setReviewFocused] = useState(checkpoint?.reviewFocused ?? false);
   const [reviewStarted, setReviewStarted] = useState(checkpoint?.reviewStarted ?? false);
+  const hasWork = !!work.trim() || reading?.kind === 'MIXED' || reading?.kind === 'WORK';
+  useQuizPreparation(quizPreparationKey, problem, !worksheet && problemConfirmed && !needsSourceClarification
+    && !reviewStarted && (!hasWork || !!initialStart || !!lesson));
   const [workReviewCheckpoint, setWorkReviewCheckpoint] = useState<WorkReviewCheckpoint | null>(checkpoint?.workReview ?? null);
   const [autoStartReview, setAutoStartReview] = useState(!checkpoint?.reviewStarted);
   const [workOptionsOpen, setWorkOptionsOpen] = useState(false);
