@@ -63,6 +63,8 @@ def normalized_units(problem):
 def quantity_unit(text):
     """Return the dimension and exact scale of a standalone known unit."""
     text = normalized_units(text).strip()
+    if text in {'dong', 'vnd'}:
+        return 'vnd', Fraction(1)
     if '/' not in text:
         return _UNITS.get(_CANONICAL.get(text))
     distance, _, time = text.partition('/')
