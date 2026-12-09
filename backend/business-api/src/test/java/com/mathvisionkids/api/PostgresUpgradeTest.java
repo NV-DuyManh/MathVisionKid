@@ -12,6 +12,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class PostgresUpgradeTest {
     private static final UUID V45_PRIVACY_REVISION = UUID.fromString("73f1b538-5208-4bb7-a227-f4e96f3c8c15");
 
+    @Test void upgradeFrom46RestoresHiddenAccountsWithAnAnonymousDefault() throws Exception {
+        verifyUpgrade("46");
+    }
+
     @Test void upgradeFrom45PreservesPhotoConsentAndEnforcesTheNewSourceInvariant() throws Exception {
         verifyUpgrade("45");
     }
@@ -95,6 +99,10 @@ class PostgresUpgradeTest {
                     if ("45".equals(startingVersion)) {
                         sql.execute("UPDATE student_profile_preferences SET privacy_revision='" + V45_PRIVACY_REVISION + "' WHERE student_id='" + id + "'");
                     }
+                    if ("46".equals(startingVersion)) {
+                        sql.execute("UPDATE student_profile_preferences SET leaderboard_visible=false, leaderboard_name_hidden=false, privacy_revision='"
+                                + V45_PRIVACY_REVISION + "' WHERE student_id='" + id + "'");
+                    }
                     sql.execute("INSERT INTO student_game_runs(id,student_id,level,started_at,activity_day,seed,answered,correct,last_answer)"
                             + " VALUES ('"+game+"','"+id+"',5,now(),CURRENT_DATE,12,2,1,10)");
                 }
@@ -108,8 +116,8 @@ class PostgresUpgradeTest {
                 sql.execute("INSERT INTO student_quizzes(id,student_id,source_type,source_id,source_fingerprint,topic_code,topic_name,skill_code,grade_level,question_text,unit,answer_spec,validated_solution,status,created_at,updated_at,generation_version) VALUES ('"+quiz+"','"+id+"','LESSON','source',repeat('a',64),'ADDITION','Addition','ADD',5,'2 + 2 = ?','','4','2 + 2 = 4','READY',now(),now(),'test')");
                 var latest = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
                 var upgrade = latest.migrate();
-                assertEquals(46 - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
-                assertEquals("46", latest.info().current().getVersion().getVersion());
+                assertEquals(47 - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
+                assertEquals("47", latest.info().current().getVersion().getVersion());
                 assertTrue(latest.validateWithResult().validationSuccessful);
                 if ("42".equals(startingVersion)) {
                     try (var row = sql.executeQuery("SELECT display_name FROM users WHERE id='" + id + "'")) {
@@ -144,10 +152,12 @@ class PostgresUpgradeTest {
                         assertTrue(rows.next());
                         assertNull(rows.getString(1));
                         assertTrue(rows.getBoolean(2));
-                        assertEquals(Integer.parseInt(startingVersion) >= 44 ? "https://lh3.googleusercontent.com/a/synthetic" : null, rows.getString(3));
+                        assertEquals(Integer.parseInt(startingVersion) >= 44 && !"46".equals(startingVersion)
+                                ? "https://lh3.googleusercontent.com/a/synthetic" : null, rows.getString(3));
                         assertNotNull(rows.getObject(4, UUID.class));
                         assertFalse(rows.getBoolean(5));
                         if ("45".equals(startingVersion)) assertEquals(V45_PRIVACY_REVISION, rows.getObject(4, UUID.class));
+                        if ("46".equals(startingVersion)) assertNotEquals(V45_PRIVACY_REVISION, rows.getObject(4, UUID.class));
                     }
                     try (var rows = sql.executeQuery("SELECT leaderboard_visible,leaderboard_name_hidden FROM student_profile_preferences WHERE student_id='"+id+"'")) {
                         assertTrue(rows.next()); assertTrue(rows.getBoolean(1)); assertTrue(rows.getBoolean(2));

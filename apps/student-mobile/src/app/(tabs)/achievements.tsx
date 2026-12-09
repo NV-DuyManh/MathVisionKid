@@ -39,12 +39,12 @@ function Achievements({ owner }: { owner?: string }) {
   const [boardPage, setBoardPage] = useState(1);
   const [guideOpen, setGuideOpen] = useState(false);
   const [board, setBoard] = useState<{ data?: Leaderboard; error?: boolean }>();
+  const requestedWebPage = web ? boardPage : 1;
   useFocusEffect(useCallback(() => {
     if (!owner) return;
     const call = new AbortController();
-    if (web) setBoardPage(1);
     setBoard(undefined);
-    const loadBoard = web ? profileApi.leaderboard(undefined, call.signal, true) : profileApi.leaderboard(undefined, call.signal);
+    const loadBoard = web ? profileApi.leaderboard(undefined, call.signal, true, requestedWebPage) : profileApi.leaderboard(undefined, call.signal);
     void loadBoard.then(data => {
       if (!call.signal.aborted) setBoard({ data });
     }).catch(() => {
@@ -53,18 +53,22 @@ function Achievements({ owner }: { owner?: string }) {
     return () => call.abort();
     // The retry counter intentionally reloads the focused request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, web, profile.value?.publicAlias, profile.value?.gradeLevel, profile.value?.leaderboardVisible, profile.value?.leaderboardNameHidden, retry]));
+  }, [owner, web, requestedWebPage, profile.value?.publicAlias, profile.value?.gradeLevel, profile.value?.leaderboardVisible, retry]));
   const current = board;
   const value = profile.value;
   const grade = current?.data?.gradeLevel ?? value?.gradeLevel;
   const rankingPrivate = web && value?.leaderboardVisible === false;
   const listedEntries = current?.data?.entries.filter(item => !rankingPrivate || !item.self) ?? [];
   const avatarSize = web && compactWeb ? 34 : 40;
-  const ownEntryIndex = listedEntries.findIndex(item => item.self);
-  const totalPages = Math.max(1, Math.ceil(listedEntries.length / LEADERBOARD_PAGE_SIZE));
-  const page = Math.min(boardPage, totalPages);
-  const ownPage = Math.floor(ownEntryIndex / LEADERBOARD_PAGE_SIZE) + 1;
-  const visibleEntries = listedEntries.slice(web ? (page - 1) * LEADERBOARD_PAGE_SIZE : 0, page * LEADERBOARD_PAGE_SIZE);
+  const serverPage = web ? current?.data?.page : null;
+  const totalPages = web && current?.data?.totalPages || Math.max(1, Math.ceil(listedEntries.length / LEADERBOARD_PAGE_SIZE));
+  const page = serverPage ?? Math.min(boardPage, totalPages);
+  const ownPosition = rankingPrivate ? null : current?.data?.ownPosition;
+  const ownPage = serverPage
+    ? ownPosition ? Math.ceil(ownPosition / LEADERBOARD_PAGE_SIZE) : 0
+    : Math.floor(listedEntries.findIndex(item => item.self) / LEADERBOARD_PAGE_SIZE) + 1;
+  const visibleEntries = serverPage ? listedEntries
+    : listedEntries.slice(web ? (page - 1) * LEADERBOARD_PAGE_SIZE : 0, page * LEADERBOARD_PAGE_SIZE);
   const leaderboard = <View style={[s.card, web && styles.webPanel]}>
         <View style={styles.boardHeader}>
           {web && <View style={styles.boardIcon}><Ionicons name="trophy-outline" size={23} color="#895500" accessible={false} /></View>}
@@ -94,13 +98,10 @@ function Achievements({ owner }: { owner?: string }) {
               <View accessible={web} accessibilityLabel={`Vị trí ${item.position}`} style={[styles.positionBadge, web && styles.webPosition, web && placeStyles[item.position - 1]]}>
                 <Text style={[styles.position, web && styles.webPositionText, web && { color: placeColors[item.position - 1] ?? COLORS.primaryDark }]}>{`#${item.position}`}</Text>
               </View>
-              {web && item.self && !value && !profile.failed
-                ? <View style={{ width: avatarSize, height: avatarSize }} />
-                : <StudentAvatar id={web && item.self ? value?.avatar ?? item.avatar : item.avatar}
-                    photo={web ? (item.self ? value?.avatarPhoto : item.avatarPhoto) : undefined} size={avatarSize} />}
+              <StudentAvatar id={item.avatar} size={avatarSize} />
               <View style={styles.grow}>
                 <View style={styles.nameRow}><Text style={styles.alias}>{web && item.self
-                  ? value?.leaderboardNameHidden === false ? value.displayName : value?.publicAlias?.trim() || 'Bạn chăm học'
+                  ? value?.publicAlias?.trim() || item.alias?.trim() || 'Bạn chăm học'
                   : item.alias?.trim() || 'Bạn chăm học'}</Text>{item.self && <Text style={styles.selfBadge}>Em</Text>}</View>
                 <View style={styles.rankRow}><RankEmblem name={item.rank.name} size={22} /><Text style={styles.rankName}>{item.rank.name}</Text></View>
               </View>
@@ -127,10 +128,10 @@ function Achievements({ owner }: { owner?: string }) {
   const compactIdentity = compactWeb && value && <View style={styles.compactIdentity}>
     <View style={styles.identityHeading}>
       <Ionicons name={rankingPrivate ? 'eye-off-outline' : 'shield-checkmark-outline'} size={20} color={COLORS.primaryDark} accessible={false} />
-      <Text accessibilityRole="header" style={styles.identityTitle}>{rankingPrivate ? 'Em đang ẩn khỏi bảng xếp hạng' : value.leaderboardNameHidden !== false ? 'Em đang dùng bí danh' : 'Em đang hiển thị tên'}</Text>
+      <Text accessibilityRole="header" style={styles.identityTitle}>{rankingPrivate ? 'Em đang ẩn khỏi bảng xếp hạng' : 'Em đang dùng bí danh'}</Text>
     </View>
-    <Text style={s.body}>{rankingPrivate ? 'Thành tích vẫn được lưu trong tài khoản của em.' : value.leaderboardNameHidden !== false
-      ? 'Bạn bè nhìn thấy ' + (value.publicAlias?.trim() || 'bí danh động vật của em') + '.' : 'Bạn bè nhìn thấy ' + value.displayName + '.'}</Text>
+    <Text style={s.body}>{rankingPrivate ? 'Thành tích vẫn được lưu trong tài khoản của em.'
+      : 'Bạn bè nhìn thấy ' + (value.publicAlias?.trim() || 'bí danh của em') + ' và hình đại diện mặc định.'}</Text>
     <AppButton title="Đổi quyền riêng tư" variant="ghost" onPress={() => router.push({ pathname: '/account', params: { section: 'privacy' } })} />
   </View>;
   const metrics = desktopWeb && value && <PersonalMetrics metrics={[

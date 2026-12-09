@@ -49,7 +49,7 @@ it('keeps web privacy state explicit and protects the self row while preference 
   const rank = { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 };
   const profile = {
     displayName: 'Tên riêng của em', gradeLevel: 5, joinedAt: null, classrooms: [], avatar: 'star',
-    leaderboardVisible: true, leaderboardNameHidden: true, publicAlias: 'Hươu Sao', selectedTitle: null, stars: 1,
+    leaderboardVisible: true, leaderboardNameHidden: false, publicAlias: 'Hươu Sao', selectedTitle: null, stars: 1,
     rank, highestRank: 'Sắt III', position: 1,
     stats: { lessons: 1, quizzes: 0, games: 0, days: 1, week: 1, month: 1, today: 1, streak: 1 }, titles: [], history: [],
   };
@@ -64,7 +64,7 @@ it('keeps web privacy state explicit and protects the self row while preference 
     const words = () => tree!.root.findAllByType('Text' as any).map(node => String(node.props.children)).join(' ');
     expect(words()).toContain('Em đang dùng bí danh');
     expect(words()).toContain('Tất cả khối');
-    expect(profileApi.leaderboard).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), true);
+    expect(profileApi.leaderboard).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), true, 1);
     expect(words()).toContain('Hươu Sao');
     expect(words()).not.toContain(profile.displayName);
     await act(async () => { tree!.unmount(); });
@@ -91,20 +91,23 @@ it('retries after a grade-only response and reveals the private self row beyond 
     stats: { lessons: 1, quizzes: 0, games: 0, days: 1, week: 1, month: 1, today: 1, streak: 1 }, titles: [], history: [],
   };
   jest.mocked(profileApi.get).mockResolvedValue(profile);
-  const entries = Array.from({ length: 12 }, (_, index) => ({
-    position: index + 1, alias: index === 11 ? profile.displayName : `Bí danh ${index + 1}`, avatar: 'star', stars: 20 - index, rank, self: index === 11,
+  const entries = Array.from({ length: 212 }, (_, index) => ({
+    position: index + 1, alias: index === 211 ? profile.displayName : `Bí danh ${index + 1}`, avatar: 'star', stars: 0, rank, self: index === 211,
   }));
-  jest.mocked(profileApi.leaderboard).mockResolvedValue({ gradeLevel: 4, ownPosition: 12, entries });
+  jest.mocked(profileApi.leaderboard).mockResolvedValue({ gradeLevel: 4, ownPosition: 212, entries: entries.slice(0, 10) });
   const auth = { user: { id: 'grade-five-student' }, isAuthenticated: true, isLoading: false, login: jest.fn(), logout: jest.fn() };
   let tree: TestRenderer.ReactTestRenderer | undefined;
   try {
     await act(async () => { tree = TestRenderer.create(<AuthContext.Provider value={auth}><AchievementsScreen /></AuthContext.Provider>); });
     const button = (label: string) => tree!.root.findAll(node => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function')[0];
     expect(tree!.root.findAll(node => node.props.testID === 'leaderboard-entry')).toHaveLength(0);
-    jest.mocked(profileApi.leaderboard).mockResolvedValue({ gradeLevel: null, ownPosition: 12, entries });
+    jest.mocked(profileApi.leaderboard).mockImplementation(async (_classroom, _signal, _allGrades, page = 1) => ({
+      gradeLevel: null, ownPosition: 212, page, totalPages: 22, entries: entries.slice((page - 1) * 10, page * 10),
+    }));
     await act(async () => { button('Tải lại bảng xếp hạng').props.onPress(); });
     expect(tree!.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'leaderboard-entry')).toHaveLength(10);
-    act(() => { button('Xem vị trí của em').props.onPress(); });
+    await act(async () => { button('Xem vị trí của em').props.onPress(); });
+    expect(profileApi.leaderboard).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal), true, 22);
     expect(tree!.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'leaderboard-entry')).toHaveLength(2);
     const words = tree!.root.findAllByType('Text' as any).map(node => String(node.props.children)).join(' ');
     expect(words).toContain('Hươu Sao');

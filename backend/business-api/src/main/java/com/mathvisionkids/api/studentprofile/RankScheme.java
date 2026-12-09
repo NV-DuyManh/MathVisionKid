@@ -25,6 +25,7 @@ final class RankScheme {
     static Leaderboard board(Leaderboard board, String client) {
         if (modern(client)) return board;
         return new Leaderboard(board.entries().stream().map(e -> new Entry(e.position(), e.alias(), e.avatar(),
-                e.stars(), legacy(e.stars(), e.rank()), e.self(), e.avatarPhoto())).toList(), board.ownPosition(), board.gradeLevel());
+                e.stars(), legacy(e.stars(), e.rank()), e.self(), e.avatarPhoto())).toList(),
+                board.ownPosition(), board.gradeLevel(), board.page(), board.totalPages());
     }
 }

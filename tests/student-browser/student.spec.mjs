@@ -746,7 +746,8 @@ test('learning journey and private achievements show avatar and paginate the com
   await expect(rankCard.locator(localPhoto)).toHaveCount(0);
   await expect(headerAvatar.locator(localPhoto)).toBeVisible();
   const rows = page.getByTestId('leaderboard-entry');
-  await expect(rows.first().locator(localPhoto)).toBeVisible();
+  await expect(rows.first()).toContainText(profile.publicAlias);
+  await expect(rows.first().locator(localPhoto)).toHaveCount(0);
   await expect(rows.last().locator(localPhoto)).toHaveCount(0);
   if (isMobile) {
     await rows.first().scrollIntoViewIfNeeded();

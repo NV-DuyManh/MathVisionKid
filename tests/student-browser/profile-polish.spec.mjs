@@ -521,7 +521,7 @@ test('a failed conflict refresh keeps privacy locked until the profile is reload
   expect(app.studentProfile).toMatchObject({ displayName: 'Tên từ phiên khác', leaderboardVisible: true });
 });
 
-test('leaderboards show peer photos only when shared and preserve the private self preview', async ({ page, app }, testInfo) => {
+test('the all-grades leaderboards use stock avatars even when profile photos are available', async ({ page, app }, testInfo) => {
   const picture = 'https://lh3.googleusercontent.com/a/synthetic-avatar';
   const ownAlias = 'Hươu Sao Của Em';
   const peerAlias = 'Cá Heo Chăm Học';
@@ -563,7 +563,8 @@ test('leaderboards show peer photos only when shared and preserve the private se
     const homeRows = page.getByTestId('home-leaderboard-entry');
     const ownRow = homeRows.filter({ hasText: ownAlias });
     const peerRow = homeRows.filter({ hasText: peerAlias });
-    await expect(ownRow.locator(`img[src="${picture}"]`)).toBeVisible();
+    await expect(ownRow).toBeVisible();
+    await expect(ownRow.locator(`img[src="${picture}"]`)).toHaveCount(0);
     await expect(peerRow).toBeVisible();
     await expect(peerRow.locator(`img[src="${picture}"]`)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Hạng của em', exact: true })).toHaveCount(0);
@@ -580,7 +581,8 @@ test('leaderboards show peer photos only when shared and preserve the private se
   }
 
   const rows = page.getByTestId('leaderboard-entry');
-  await expect(rows.filter({ hasText: ownAlias }).locator(`img[src="${picture}"]`)).toBeVisible();
+  await expect(rows.filter({ hasText: ownAlias })).toBeVisible();
+  await expect(rows.filter({ hasText: ownAlias }).locator(`img[src="${picture}"]`)).toHaveCount(0);
   await expect(rows.filter({ hasText: peerAlias })).toBeVisible();
   await expect(rows.filter({ hasText: peerAlias }).locator(`img[src="${picture}"]`)).toHaveCount(0);
 
@@ -588,16 +590,18 @@ test('leaderboards show peer photos only when shared and preserve the private se
   peerShared = true;
   await page.reload();
   const peerImage = rows.filter({ hasText: peerAlias }).locator(`img[src="${peerPicture}"]`);
-  await expect(peerImage).toBeVisible();
-  await expect.poll(() => peerImage.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(rows.filter({ hasText: peerAlias })).toBeVisible();
+  await expect(peerImage).toHaveCount(0);
   await rows.first().locator('..').screenshot({ path: testInfo.outputPath('avatar-leaderboard.png') });
   if (testInfo.project.name === 'desktop') {
     await page.goto(`${sites.portal.origin}/study/`);
     const homePeerImage = page.getByTestId('home-leaderboard-entry').filter({ hasText: peerAlias })
       .locator(`img[src="${peerPicture}"]`);
-    await expect(homePeerImage).toBeVisible();
+    await expect(page.getByTestId('home-leaderboard-entry').filter({ hasText: peerAlias })).toBeVisible();
+    await expect(homePeerImage).toHaveCount(0);
     await page.getByRole('button', { name: 'Xem bảng xếp hạng', exact: true }).click();
-    await expect(peerImage).toBeVisible();
+    await expect(rows.filter({ hasText: peerAlias })).toBeVisible();
+    await expect(peerImage).toHaveCount(0);
     peerShared = false;
     const delayed = Promise.withResolvers();
     failedHomeRefresh = delayed.promise;
