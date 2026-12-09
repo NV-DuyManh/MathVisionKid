@@ -438,8 +438,8 @@ def _simultaneous_meeting(text):
         r'(?:cung luc(?: do)?,? (?:mot )?o to (?:roi b (?:ve|den) a|di tu b (?:ve|den) a)|'
         r'(?:mot )?o to khoi hanh cung luc voi xe may di tu (?:thanh pho )?b (?:ve|den) (?:thanh pho )?a)'
         rf' voi van toc (?:la )?({_NUMBER})\s*{_KM_PER_HOUR}\. '
-        r'(?:hoi )?(?:hai xe gap nhau sau (?:may|bao nhieu) gio|'
-        r'sau (?:may|bao nhieu) gio (?:hai xe|xe may va o to) gap nhau)\s*[.?]?',
+        r'(?:hoi )?(?:(?:hai xe|xe may va o to|o to va xe may) gap nhau sau (?:may|bao nhieu) gio|'
+        r'sau (?:may|bao nhieu) gio (?:hai xe|xe may va o to|o to va xe may) gap nhau)\s*[.?]?',
         normalized_units(text),
     )
     if not match or min(map(_number, match.groups())) <= 0:
@@ -617,6 +617,30 @@ def _word_problem_plan(topic, goal, rows, *, final_steps=()):
         steps.append(step)
     return dict(topic=topic, goal=goal, finalAnswerStep=None if final_steps else len(steps) - 1,
                 finalAnswerSteps=final_steps, steps=steps, readingFirst=True)
+
+
+def _remaining_water_percentage(text):
+    match = re.fullmatch(
+        rf'(?:mot )?be nuoc(?: ngam)?(?: cua mot toa nha)? co(?: chua)? (?P<amount>{_NUMBER})\s*'
+        r'(?P<unit>m³|dm³|cm³|l|ml) nuoc\. '
+        r'(?:nguoi ta (?:dang )?hut(?: toan bo| bot)? nuoc tu be ra ngoai\. )?'
+        r'(?:sau mot thoi gian(?: ke tu khi bat dau hut)?,? |sau khi hut bot nuoc,? )'
+        rf'luong nuoc trong be giam (?:di )?(?P<rate>{_NUMBER})\s*%\. '
+        r'(?:hoi|tinh) (?:trong )?be con lai bao nhieu (?P=unit)(?: nuoc)?\s*[.?]?',
+        normalized_units(text),
+    )
+    if not match:
+        return None
+    amount, rate = (match[key].replace(',', '.') for key in ('amount', 'rate'))
+    if _number(amount) <= 0 or not 0 < _number(rate) <= 100:
+        return None
+    unit = match['unit']
+    return _word_problem_plan('Lượng nước còn lại', 'Tính lượng nước còn lại trong bể sau khi hút.', [
+        ('Tìm lượng nước đã giảm', 'Tỉ lệ giảm được tính theo lượng nước lúc đầu.',
+         'Nhân lượng nước lúc đầu với số phần trăm giảm, rồi chia cho một trăm.', f'{amount}*{rate}/100', unit),
+        ('Tìm lượng nước còn trong bể', 'Lượng nước ban đầu gồm phần đã hút và phần còn lại.',
+         'Lấy lượng nước lúc đầu trừ phần nước đã giảm.', f'{amount}-{{s0}}', unit),
+    ])
 
 
 def _production_percentage(text):
@@ -993,7 +1017,8 @@ def _verified_plan(problem):
                         or tank_after_removals_plan(text) or _staggered_meeting(text)
                         or _simultaneous_meeting(text) or _catch_up_time(text) or rice_sales_plan(text)
                         or _sales_percentage(text) or _shopping_change(text)
-                        or _production_percentage(text) or _canoe_round_trip(text) or _harvest_share(text)
+                        or _production_percentage(text) or _remaining_water_percentage(text)
+                        or _canoe_round_trip(text) or _harvest_share(text)
                         or _floating_object(text, stem) or _future_age_ratio(text) or _context_steps(text))
         if word_problem:
             return word_problem

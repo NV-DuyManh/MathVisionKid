@@ -724,7 +724,7 @@ async def test_correct_arithmetic_is_not_approval_of_wrong_source_operands_or_un
 
 @pytest.mark.asyncio
 async def test_area_written_in_centimetres_only_passes_arithmetic_until_units_are_checked(monkeypatch):
-    source = request(problemText='Tính diện tích hình chữ nhật dài 8 cm, rộng 5 cm.',
+    source = request(problemText='Hình chữ nhật ABCD có AB = 8 cm, BC = 5 cm. Tính diện tích ABCD.',
                      workText='8 × 5 = 40 (cm).\nĐáp số: 40 cm.')
     monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('rate_limit')))
     partial = await review.review_work(source)
@@ -2142,7 +2142,7 @@ async def test_agreeing_reviewers_can_approve_supported_and_contextual_answers(m
 @pytest.mark.asyncio
 @pytest.mark.parametrize('provider_result', ['rate_limit', 'timeout', 'disagreement', 'omitted-row', 'both-approved'])
 async def test_area_written_as_length_stays_unconfirmed_without_a_sound_unit_verdict(monkeypatch, provider_result):
-    source = request(problemText='Tính diện tích hình chữ nhật dài 8 cm, rộng 5 cm.',
+    source = request(problemText='Hình chữ nhật ABCD có AB = 8 cm, BC = 5 cm. Tính diện tích ABCD.',
                      workText='8 × 5 = 40 (cm).\nĐáp số: 40 cm.')
     if provider_result == 'timeout':
         mock = AsyncMock(side_effect=TimeoutError())

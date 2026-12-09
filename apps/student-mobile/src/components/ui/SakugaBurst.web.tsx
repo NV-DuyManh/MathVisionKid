@@ -16,12 +16,21 @@ export function SakugaBurst({ testID, tone = 'mint' }: SakugaBurstProps) {
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (preference.matches || document.hidden) return;
-    setVisible(true);
-    const end = () => setVisible(false);
-    const timer = window.setTimeout(end, duration);
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      if (preference.matches || document.hidden) return;
+      setVisible(true);
+      timer = window.setTimeout(end, duration);
+    });
+    const end = () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      setVisible(false);
+    };
     preference.addEventListener('change', end);
     document.addEventListener('visibilitychange', end);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
       preference.removeEventListener('change', end);
       document.removeEventListener('visibilitychange', end);

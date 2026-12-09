@@ -1819,6 +1819,7 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
         return replay
     ready_plan = None
     exact = None
+    save_exact = False
     if (request.operationId or request.startWithReading) and not request.worksheetPart:
         ready_plan = await asyncio.to_thread(catalog.load_ready_plan, request)
         if ready_plan is not None:
@@ -1844,11 +1845,12 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
             slots_in_use = len(active) - int(any(session is superseded for session in active))
             wait_for_slot = slots_in_use >= MAX_ACTIVE_PREPARATIONS or any(
                 session is not superseded for _, session in queued)
-            if ready_plan is None and wait_for_slot and not request.workText.strip():
-                # The admission cap is for cloud work. A complete exact proof
-                # can open under load without asking the provider for a slot.
+            if ready_plan is None:
+                # Verified clock problems have a complete source-only solution,
+                # even when the photo includes separate work to review.
                 exact = exact_plan_for_source(request.problemText)
-                if exact is not None:
+                clock_proof = exact is not None and any(step.get('clockTime') for step in exact['steps'])
+                if exact is not None and (clock_proof or (wait_for_slot and not request.workText.strip())):
                     try:
                         candidate = Plan.model_validate(exact)
                         validate_plan(candidate, request, formula_constants(request.problemText))
@@ -1857,10 +1859,11 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
                     else:
                         ready_plan = candidate
                         ready_plan._shared_teaching = catalog.shared_problem_only(request)
+                        save_exact = True
                         logger.info('Lesson preparation admission source=exact')
     comprehension = []
     if request.guidedUnderstanding and request.worksheetPart is None:
-        if exact is None:
+        if ready_plan is None or exact is None:
             from app.tutoring.short_math import verified_plan as short_plan
             exact = short_plan(request.problemText)
         # A verified word problem can still teach reading before calculation.
@@ -1938,6 +1941,8 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
     if wait_for_slot or superseded is not None:
         _start_queued_preparations()
     logger.info('Tutor lesson started session=%s revision=0 reading=%s', key[:8], early)
+    if save_exact:
+        await asyncio.to_thread(catalog.save_plan, request, ready_plan)
     return present(key, session)
 
 
