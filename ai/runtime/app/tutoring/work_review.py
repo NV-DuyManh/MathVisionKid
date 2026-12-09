@@ -3,6 +3,7 @@ import asyncio
 import json
 import re
 import unicodedata
+from decimal import Decimal
 from fractions import Fraction
 from itertools import combinations
 from typing import Annotated, Literal, NamedTuple
@@ -945,6 +946,18 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
     for step in steps:
         values.append(str(calculate_exact(expression_at(step, values))))
     expected, overlap, paths = (Fraction(values[index]) for index in (-1, 1, 2))
+    length, width, path = (Fraction(value) for value in re.findall(r'\d+(?:\.\d+)?', steps[0].expression + '*' + steps[1].expression)[:3])
+    strip_areas = sorted((length * path, width * path))
+
+    def path_sum(left: str, *, subtract_overlap: bool) -> bool:
+        suffix = fr'\s*[−-]\s*({_NUMBER})' if subtract_overlap else ''
+        terms = re.fullmatch(fr'({_NUMBER})\s*\+\s*({_NUMBER}){suffix}', left)
+        if terms is None:
+            return False
+        values = [_exact_number(term) for term in terms.groups()[:2]]
+        return (None not in values and sorted(values) == strip_areas
+                and (not subtract_overlap or _exact_number(terms[3]) == overlap))
+
     corrected = rows.copy()
     amounts: list[tuple[ReviewedRow, str, _WrittenAmount]] = []
     for row, written in zip(rows, _written_comparison_rows([row.sourceText for row in rows], problem)):
@@ -958,26 +971,43 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
     calculations = [row.lineIndex for row, _, _ in amounts if row.rowKind == 'CALCULATION']
     answers_written = any(row.rowKind == 'ANSWER' for row in rows)
     intermediates = {Fraction(value) for value in values[:-1]}
+    bad_path = False
     for row, written, amount in amounts:
         if amount.quantity is None or amount.quantity[0] != 'area':
             continue
         value = amount.quantity[1]
         label = _fold(written.split(':', 1)[0])
-        path_line = 'loi di' in label and 'phan giao' not in label and value == paths + overlap
+        sides = written_calculation_sides(written)
+        path_line = (value == paths + overlap and ('loi di' in label and 'phan giao' not in label
+                     or bool(sides and path_sum(sides[0], subtract_overlap=False))))
+        if path_line:
+            overlap_display = format(Decimal(overlap.numerator) / Decimal(overlap.denominator), 'f').replace('.', ',')
+            corrected[row.lineIndex] = row.model_copy(update={'status': 'FIX', 'errorKind': 'OPERAND',
+                'feedback': f'Phần giao {overlap_display} m² đã được tính trong cả hai lối. Em trừ phần giao một lần ở dòng này.',
+                'hints': ['Nhân bề rộng của lối đi với chính nó để tìm diện tích phần giao.']})
+            bad_path = True
+            continue
+        if bad_path:
+            continue  # The dependency check marks later lines using this result.
         final_line = row.rowKind == 'ANSWER' or (answers_written and row.lineIndex == calculations[-1]) or (
             row.lineIndex == calculations[-1] and value == expected - overlap and value not in intermediates) or (
             'dien tich' in label and ('con lai' in label or 'trong cay' in label))
-        if not path_line and (not final_line or value == expected):
+        if not final_line or value == expected:
             continue
         feedback = ('Phần giao của hai lối đi đã được tính trong cả hai lối. Khi cộng diện tích hai lối, chỉ tính phần giao một lần.'
-                    if path_line or value == expected - overlap else
+                    if value == expected - overlap else
                     'Kết quả chưa khớp với diện tích còn lại sau khi trừ phần ao và hai lối đi.')
         corrected[row.lineIndex] = row.model_copy(update={
             'status': 'FIX', 'errorKind': 'EXPLANATION', 'feedback': feedback,
             'hints': ['Em tìm diện tích phần giao rồi đối chiếu diện tích hai lối đi trước khi trừ phần ao.'],
         })
     if corrected != rows:
-        return _fallback(request, corrected)
+        result = _fallback(request, corrected)
+        if bad_path:
+            result.rows = [row.model_copy(update={'feedback':
+                'Em trừ phần giao một lần ở dòng tính hai lối đi, rồi tính lại dòng này.'})
+                if row.errorKind == 'DEPENDENT' else row for row in result.rows]
+        return result
 
     if not calculations or any(row.status != 'OK' for row in rows):
         return None
@@ -986,8 +1016,7 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
     known = {Fraction(value) for value in source_numbers(problem)}
     if len(steps) == 5:
         known.add(Fraction(2))
-    length, width, path = (Fraction(value) for value in re.findall(r'\d+(?:\.\d+)?', steps[0].expression + '*' + steps[1].expression)[:3])
-    allowed = {Fraction(value) for value in values} | {length * path, width * path, (length + width) * path}
+    allowed = {Fraction(value) for value in values} | {*strip_areas, paths + overlap}
     for row, written, amount in amounts:
         if row.rowKind != 'CALCULATION':
             continue
@@ -995,7 +1024,8 @@ def _review_crossing_paths(request: WorkReviewRequest, problem: str,
         if (not sides or amount.quantity is None or amount.quantity[0] != 'area'
                 or amount.quantity[1] not in allowed
                 or not re.search(r'[+*/×÷:−-]', sides[0])
-                or not {Fraction(value) for value in numeric_values(sides[0])} <= known):
+                or (not {Fraction(value) for value in numeric_values(sides[0])} <= known
+                    and not (amount.quantity[1] == paths and path_sum(sides[0], subtract_overlap=True)))):
             return None
         known.add(amount.scalar)
     if next(amount.quantity for row, _, amount in reversed(amounts) if row.rowKind == 'CALCULATION') != ('area', expected):
@@ -1057,6 +1087,85 @@ def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow
         praise='Em đã dùng đúng các dữ kiện liên quan.', nextAction='Em đọc lại đáp số và đơn vị nhé.')
 
 
+def _review_rectangle_area(request: WorkReviewRequest, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
+    # Only the complete, single-goal rectangle prompt determines the unit
+    # without a semantic reviewer. Other geometry still uses the normal path.
+    unit = r'(?:km|hm|dam|m|dm|cm|mm)'
+    source = re.fullmatch(fr'(?:tinh|tim) dien tich hinh chu nhat (?:co )?(?:chieu )?dai '
+        fr'({_NUMBER})\s*({unit})(?:,| va) (?:chieu )?rong ({_NUMBER})\s*({unit})\s*[.?]?',
+        ' '.join(normalized_units(request.problemText).split()))
+    if source is None:
+        return None
+    first, second = (_written_quantity(source[i] + ' ' + source[i + 1]) for i in (1, 3))
+    if first is None or second is None or min(first.scalar, second.scalar) <= 0:
+        return None
+    lengths = sorted((first.quantity[1], second.quantity[1]))
+    expected = ('area', lengths[0] * lengths[1])
+    scales = {unit: quantity_unit(unit)[1] for unit in (source[2], source[4])}
+    comparisons = _written_comparison_rows([row.sourceText for row in rows], request.problemText)
+    checked = rows.copy()
+    result_found = False
+    for row, written in zip(rows, comparisons):
+        if row.rowKind in {'HEADING', 'EXPLANATION'}:
+            continue
+        if row.rowKind == 'ANSWER':
+            answer = _ANSWER_LINE.match(written)
+            amount = _answer_amount(written, answer) if answer else None
+            if not result_found or not amount or amount.quantity != expected:
+                return None
+            checked[row.lineIndex] = row.model_copy(update={
+                'status': 'OK', 'feedback': 'Đáp số khớp với diện tích vừa tính.'})
+            continue
+        if row.arithmeticCorrect is True and _unit_calculation(written):
+            # A legitimate conversion can precede the multiplication.
+            converted = _written_quantity(re.split(r'[=＝]', written)[-1])
+            if converted and converted.quantity[0] == 'length' and converted.quantity[1] in lengths:
+                continue
+
+        left, *right = re.split(r'[=＝]', written)
+        if result_found or len(right) != 1 or row.arithmeticCorrect is False:
+            return None
+        sides = written_calculation_sides(written)
+        product = re.fullmatch(fr'\s*({_NUMBER})\s*[×xX*]\s*({_NUMBER})\s*', sides[0]) if sides else None
+        if product:
+            pair = [_exact_number(value) for value in product.groups()]
+            if None in pair:
+                return None
+            pair.sort()
+            scalar = pair[0] * pair[1]
+            same_scale = next((scale for scale in scales.values()
+                               if [value * scale for value in pair] == lengths), None)
+            if same_scale is None:
+                return None
+        else:
+            operands = re.split(r'\s*[×xX*]\s*', left.strip())
+            measures = [_written_quantity(value) for value in operands]
+            if len(measures) != 2 or not all(measures) or sorted(item.quantity for item in measures) != [
+                    ('length', value) for value in lengths]:
+                return None
+            scalar = None
+        amount = _written_quantity(right[0])
+        if amount is None:
+            return None
+        if amount.quantity[0] == 'length' and amount.scalar == scalar:
+            square_unit = next(unit + '²' for unit, scale in scales.items() if scale == same_scale)
+            checked[row.lineIndex] = row.model_copy(update={'status': 'FIX', 'errorKind': 'UNIT',
+                'feedback': f'Đây là diện tích. Em viết đơn vị {square_unit} cho kết quả phép nhân.',
+                'hints': ['Khi nhân hai độ dài cùng đơn vị, kết quả diện tích dùng đơn vị vuông.']})
+            return _fallback(request, checked)
+        if amount.quantity != expected or (scalar is not None and amount.scalar != scalar):
+            return None
+        checked[row.lineIndex] = row.model_copy(update={'rowKind': 'CALCULATION', 'status': 'OK',
+            'errorKind': 'NONE', 'arithmeticCorrect': True, 'feedback': 'Phép nhân hai kích thước và đơn vị diện tích đều đúng.',
+            'hints': []})
+        result_found = True
+    if not result_found or any(row.status != 'OK' for row in checked):
+        return None
+    return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True, arithmeticVerified=True,
+        rows=checked, summary='Kích thước và diện tích khớp với đề bài.',
+        praise='Em đã nhân đúng chiều dài với chiều rộng.', nextAction='Em đọc lại đáp số và đơn vị diện tích nhé.')
+
+
 async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
     rows = source_rows(request.workText)
     checked = _local_rows(rows, request.problemText)
@@ -1069,7 +1178,8 @@ async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
             return result.model_copy(update={'nextAction': _DOT_CLARIFICATION})
         return result
     if verified := (_review_crossing_paths(request, request.problemText, checked)
-                    or _review_verified_sequence(request, checked)):
+                    or _review_verified_sequence(request, checked)
+                    or _review_rectangle_area(request, checked)):
         return verified
     arithmetic_verified = any(row.arithmeticCorrect is True for row in checked) and all(row.status == 'OK' for row in checked)
     goals = requirements(request.problemText)
