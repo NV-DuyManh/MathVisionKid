@@ -49,10 +49,17 @@ test('Incomplete work names the unmet quantity and clears feedback after complet
   await testInfo.attach('Specific missing quantity and hint — synthetic API', { path: missingImage, contentType: 'image/png' });
   const save = page.getByRole('button', { name: 'Lưu bài để học tiếp', exact: true });
   if (isMobile) {
-    await save.click();
-    await expect(page.getByRole('button', { name: 'Đã lưu bài của em', exact: true })).toBeVisible();
+    const requestsBeforeSave = app.requests.length;
+    await save.dblclick();
+    await expect(page.getByRole('button', { name: 'Đã lưu bài của em', exact: true })).toBeDisabled();
+    expect(app.requests.slice(requestsBeforeSave).filter(request =>
+      request.method === 'POST' && !request.path.includes('/app-usage/heartbeat'))).toHaveLength(0);
     await page.goto(`${sites.portal.origin}/study/profile`);
-    await page.getByRole('button', { name: 'Học tiếp: ' + problem.slice(0, 60), exact: true }).click();
+    const savedLesson = page.getByRole('button', { name: 'Học tiếp: ' + problem.slice(0, 60), exact: true });
+    await expect(savedLesson).toHaveCount(1);
+    await page.reload();
+    await expect(savedLesson).toHaveCount(1);
+    await savedLesson.click();
     await page.getByRole('button', { name: 'Bài đã làm', exact: true }).click();
     await expect(page.getByText(description, { exact: true })).toBeVisible();
     const opened = app.requests.filter(request => request.path === '/student/tutor/work-review');

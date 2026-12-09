@@ -436,7 +436,12 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
         'Together they cover the ENTIRE source with a small repeated overlap. Read each task ONCE; '
         'never split a shared stem at the join. Use the larger views for tiny mixed-number digits '
         'and place-value words. Return box=null. ' if isinstance(reading_images, tuple) else '')
-    parsed = await _generate(READ_NOTEBOOK, view_instructions + "First count COMPLETE independent exercises; A/B/C/D belong to one question. Ignore only tiny clipped neighbouring fragments at the photo edge, without inventing their text. If several complete unsolved tasks remain return MULTIPLE with questions for the child to select. Otherwise read the entire question and every physical worked row, including the bottom.", reading_images, max_output_tokens=7000, timeout_seconds=24)
+    try:
+        parsed = await _generate(READ_NOTEBOOK, view_instructions + "First count COMPLETE independent exercises; A/B/C/D belong to one question. Ignore only tiny clipped neighbouring fragments at the photo edge, without inventing their text. If several complete unsolved tasks remain return MULTIPLE with questions for the child to select. Otherwise read the entire question and every physical worked row, including the bottom.", reading_images, max_output_tokens=7000, timeout_seconds=24, slot_wait_seconds=2)
+    except TutorUnavailable as error:
+        if error.reason == 'busy' and not error.retry_after:
+            raise TutorUnavailable('busy', retry_after=1) from None
+        raise
     if _reading_exceeds_capacity(parsed):
         return NotebookRead(kind="UNREADABLE", needsCrop=True)
     invalid_reading = False
