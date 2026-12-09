@@ -416,6 +416,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const firstChoice = useRef<ViewInstance>(null);
   const stepHeading = useRef<ViewInstance>(null);
   const previousHistoryIndex = useRef<number | null>(null);
+  const finalReadingAction = useRef<ViewInstance>(null);
   useEffect(()=>{
     const control = new AbortController();
     resumeController.current = control;
@@ -605,11 +606,21 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const preparedCurriculumSpeech = !!getCurriculumProblem(problem);
   useNarrationPreparation(owner && lesson && !(Platform.OS === 'web' && preparedCurriculumSpeech) ? { sessionId: lesson.sessionId, revision: lesson.revision,
     ...(preparedCurriculumSpeech ? { useFallback: true } : {}) } : null, narrationParts);
+  const atReadingBoundary = !!lesson && lesson.understandingSteps === 3 && lesson.stepIndex === 3;
+  const showReadingContinue = atReadingBoundary && !viewingHistory && !summaryVisible;
   useEffect(() => {
     if (!lessonSessionId) return;
-    const frame = requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }));
+    const frame = requestAnimationFrame(() => {
+      if (Platform.OS === 'web' && showReadingContinue) {
+        // The feedback can push the action below the visible scroll area.
+        // Reveal it without moving keyboard focus or covering the tools dock.
+        (finalReadingAction.current as unknown as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' });
+      } else {
+        scroll.current?.scrollTo({ y: 0, animated: false });
+      }
+    });
     return () => cancelAnimationFrame(frame);
-  }, [lessonSessionId, lessonStepIndex]);
+  }, [lessonSessionId, lessonStepIndex, showReadingContinue]);
   useLayoutEffect(() => {
     if (historyIndex === previousHistoryIndex.current) return;
     previousHistoryIndex.current = historyIndex;
@@ -736,7 +747,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           setFractionInput(startsWithFraction(result.step));
           return;
         }
-        if (web && result.status === 'UNAVAILABLE' && !result.retryAfterSeconds) {
+        if (web && result.status === 'UNAVAILABLE') {
           stopWaiting();
           clearTimeout(timeout);
           return;
@@ -765,7 +776,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     const firstDelay = retry ? nextPollDelay(true, retryDelay) : 500;
     setPreparationDeadline(deadline);
     const unavailable = web && status === 'UNAVAILABLE';
-    timeout = setTimeout(stopWaiting, unavailable && !retryDelay ? 0 : maxWait);
+    timeout = setTimeout(stopWaiting, unavailable ? 0 : maxWait);
     if (!unavailable && firstDelay < maxWait) timer = setTimeout(() => void poll(retry), firstDelay);
     return () => { abort.abort(); clearTimeout(timer); clearTimeout(timeout); };
   }, [failureMessage, initialPreparing, preparationSession, preparationRevision, preparationPoll, web]);
@@ -1080,7 +1091,6 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       }
     });
   };
-  const atReadingBoundary = !!lesson && lesson.understandingSteps === 3 && lesson.stepIndex === 3;
   const preparationProgressLabel = 'Đang chuẩn bị các bước giải';
   const preparationProgress = web
     ? <TaskProgress steps={['Đã hiểu đề', preparationProgressLabel, 'Bắt đầu giải']} activeStep={1} compact
@@ -1441,7 +1451,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
             <View ref={stepHeading} tabIndex={-1} accessible accessibilityRole="header" accessibilityLabel={initialPreparing ? 'Đang chuẩn bị bài học' : 'Em đã hiểu đề'}><Text style={styles.heading}>{initialPreparing ? 'Đang chuẩn bị bài học' : 'Em đã hiểu đề'}</Text></View>
             {!(web && preparationIssue) && <>
               <MathText style={styles.body}>{lesson.feedback}</MathText>
-              {!initialPreparing && <AppButton title="Tiếp tục" onPress={() => setSummaryStage('summary')} />}
+              {!initialPreparing && <View ref={finalReadingAction}>
+                <AppButton title="Tiếp tục" onPress={() => setSummaryStage('summary')} />
+              </View>}
             </>}
             {preparationIssue && !web ? <AppButton title="Thử chuẩn bị lại" loadingTitle="Đang chuẩn bị lại bài…" onPress={retryPreparation} loading={busy === 'answer'} disabled={!!busy || expired || preparationRetrySeconds > 0} /> : null}
             {!web && preparationRetrySeconds > 0 ? <Text style={styles.caption}>Em có thể thử chuẩn bị lại sau {preparationRetrySeconds} giây.</Text> : null}
@@ -1468,13 +1480,15 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <Text style={styles.chosenCorrect}>Bước này đã được kiểm tra đúng</Text></View> : <CorrectAnswerFeedback key={`feedback:${lesson.sessionId}:${lesson.stepIndex}`} message="Đúng rồi!" detail={displayedReview.kind === 'UNDERSTAND' ? lesson.feedback || displayedReview.explanation : displayedReview.explanation || lesson.feedback} />}
             {displayedReview.expression ? <><Text style={styles.heading}>{lesson.outline.length === 1 ? 'Đối chiếu kết quả' : 'Viết vào bài giải'}</Text><SolutionLine item={displayedReview} /></> : null}
             {!viewingHistory&&displayedReview.kind!=='UNDERSTAND'&&lesson.completed.filter(item=>item.kind!=='UNDERSTAND').length%2===0?<ComprehensionCheck key={`check:${lesson.sessionId}:${lesson.revision}`} sessionId={lesson.sessionId} revision={lesson.revision}/>:null}
-            <AppButton title={atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2 ? 'Tiếp tục' : viewingHistory ? 'Bước tiếp theo' : !step ? 'Xem bài giải' : 'Tiếp tục bước tiếp theo'} disabled={!!busy || (!viewingHistory && expired)} onPress={() => {
-              if (atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2) {
-                setSummaryStage('summary'); setHistoryIndex(null); return;
-              }
-              if (viewingHistory) { showHistory(visibleStepIndex + 1 < currentViewIndex ? visibleStepIndex + 1 : null); return; }
-              setReviewedStep(null); setAttempt(''); setAnswerEdited(false); scroll.current?.scrollTo({ y: 0, animated: false });
-            }} />
+            <View ref={showReadingContinue && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2 ? finalReadingAction : undefined}>
+              <AppButton title={atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2 ? 'Tiếp tục' : viewingHistory ? 'Bước tiếp theo' : !step ? 'Xem bài giải' : 'Tiếp tục bước tiếp theo'} disabled={!!busy || (!viewingHistory && expired)} onPress={() => {
+                if (atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2) {
+                  setSummaryStage('summary'); setHistoryIndex(null); return;
+                }
+                if (viewingHistory) { showHistory(visibleStepIndex + 1 < currentViewIndex ? visibleStepIndex + 1 : null); return; }
+                setReviewedStep(null); setAttempt(''); setAnswerEdited(false); scroll.current?.scrollTo({ y: 0, animated: false });
+              }} />
+            </View>
           </View> : step ? <View style={[styles.card, styles.activeStep]} accessibilityLiveRegion="polite" onLayout={e => { lessonPosition.current = e.nativeEvent.layout.y; }}>
             <Text style={styles.eyebrow}>{step.kind === 'UNDERSTAND' ? 'HIỂU ĐỀ' : 'CÙNG GIẢI'} · BƯỚC {step.kind === 'UNDERSTAND' ? lesson.stepIndex + 1 : lesson.stepIndex + 1 - (lesson.understandingSteps || 0)} / {step.kind === 'UNDERSTAND' ? lesson.understandingSteps : lesson.outline.length - (lesson.understandingSteps || 0)}</Text>
             <View style={styles.stepPrompt}><View ref={stepHeading} tabIndex={-1} accessible accessibilityRole="header" accessibilityLabel={step.title}><Text style={styles.heading}>{step.title}</Text></View>

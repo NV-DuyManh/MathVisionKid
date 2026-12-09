@@ -604,7 +604,7 @@ test('retryable preparation waits for the server cooldown and restarts the same 
   expect(app.requests.filter(request => request.path === '/student/tutor/lesson')).toHaveLength(1);
 });
 
-test('unavailable preparation offers a manual retry only after the 60-second wait', async ({ page, app }) => {
+test('unavailable preparation explains the cooldown immediately and unlocks manual retry at 60 seconds', async ({ page, app }) => {
   app.realStudent = true;
   lessonFixtures(app);
   const titles = ['Dữ kiện', 'Câu hỏi', 'Đối chiếu'];
@@ -622,15 +622,16 @@ test('unavailable preparation offers a manual retry only after the 60-second wai
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.clock.install();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
-  await expect(page.getByLabel('Đang chuẩn bị các bước giải')).toBeVisible();
-  await expect(page.getByText('Thời gian chờ tối đa 60s', { exact: true })).toBeVisible();
   const dialog = page.getByRole('alertdialog', { name: 'Chưa chuẩn bị được bước giải' });
+  const retry = dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Đề và phần em đã làm vẫn được giữ');
+  await expect(page.getByLabel('Đang chuẩn bị các bước giải')).toHaveCount(0);
+  await expect(retry).toBeDisabled();
   await page.clock.fastForward(58000);
-  await expect(dialog).toHaveCount(0);
+  await expect(retry).toBeDisabled();
   expect(app.requests.filter(request => request.path === '/student/tutor/lesson/preparation')).toHaveLength(0);
   await page.clock.fastForward(2500);
-  await expect(dialog).toBeVisible();
-  const retry = dialog.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true });
   await expect(retry).toBeEnabled();
   await retry.click();
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
@@ -1561,3 +1562,64 @@ test('editing after Home resume opens a new source and reload keeps only its les
   await expect(page.getByText('Đáp số: 168 lít.', { exact: true })).toBeVisible();
   await expect(page.getByText(/84 km/)).toHaveCount(0);
 });
+
+for (const size of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 412, height: 839 }, { width: 1280, height: 720 }]) {
+  test(`keeps the final reading action reachable at ${size.width}x${size.height} without pointer auto-scroll`, async ({ page, app, isMobile }, testInfo) => {
+    test.skip(isMobile === (size.width >= 1280), 'Desktop uses keyboard and compact viewports use direct touch.');
+    await page.setViewportSize(size);
+    const problemText = 'Một tam giác có đáy dài 8,4 m, chiều cao tương ứng là 7,5 m. Hỏi diện tích của tam giác là bao nhiêu mét vuông?';
+    const steps = [
+      { kind: 'UNDERSTAND', title: 'Tìm số đo', question: 'Đề cho biết số đo nào?', choices: ['8,4 m và 7,5 m', 'Diện tích tam giác'] },
+      { kind: 'UNDERSTAND', title: 'Tìm yêu cầu', question: 'Đề hỏi gì?', choices: ['8,4 m và 7,5 m', 'Diện tích tam giác'] },
+      { kind: 'UNDERSTAND', title: 'Kiểm tra cách hiểu', question: 'Chiều cao của tam giác là 7,5 m và tương ứng với cạnh đáy 8,4 m. Đây có phải là dữ kiện đã biết của bài toán không?', choices: ['Đúng', 'Sai'] },
+      { ...firstStep, title: 'Tính diện tích', question: 'Diện tích tam giác là bao nhiêu?', unit: 'm²', expression: '' },
+    ].map(step => ({ expression: '', workExcerpt: '', unit: '', explanation: 'Em đối chiếu câu hỏi với hai số đo mà đề bài đã cho.', ...step }));
+    const completed = [];
+    const state = (status = 'READY', feedback = '') => ({
+      sessionId: 'lesson-triangle-touch-case', topic: 'Diện tích tam giác', goal: 'Hiểu đề và tính diện tích.',
+      outline: steps.map(step => step.title), understandingSteps: 3, revision: completed.length, stepIndex: completed.length,
+      step: steps[completed.length], completed, status, feedback, hintLevel: 0, hintCount: 0, revealedHints: [],
+      summary: completed.length >= 2 ? { givens: ['Đáy 8,4 m', 'Chiều cao 7,5 m'], question: 'Diện tích tam giác là bao nhiêu?' } : null,
+    });
+    app.realStudent = true;
+    lessonFixtures(app);
+    app.responses.set('POST /student/tutor/lesson', ({ json }) => json(state()));
+    app.responses.set('POST /student/tutor/lesson/resume', ({ json }) => json(state()));
+    app.responses.set('POST /student/tutor/lesson/answer', ({ body, json }) => {
+      completed.push({ ...steps[completed.length], answer: body.answer });
+      return json(state('CORRECT', 'Đề bài đã cho chiều cao tương ứng. Em dùng chiều cao này cùng cạnh đáy để tính diện tích.'));
+    });
+    await login(page, 'STUDENT');
+    await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+    await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText }));
+    await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+    await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+    for (const choice of ['8,4 m và 7,5 m', 'Diện tích tam giác']) {
+      await page.getByRole('button', { name: choice, exact: true }).click();
+      await page.getByRole('button', { name: 'Tiếp tục bước tiếp theo', exact: true }).click();
+    }
+    await page.getByRole('button', { name: 'Đúng', exact: true }).click();
+    const next = page.getByRole('button', { name: 'Tiếp tục', exact: true });
+    await expect(next).toBeVisible();
+    await expect.poll(() => next.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      return [rect.top + 4, rect.bottom - 4].every(y =>
+        button.contains(document.elementFromPoint(rect.left + rect.width / 2, y)));
+    }), { timeout: 4000 }).toBe(true);
+    const box = await next.boundingBox();
+    if (isMobile) await page.touchscreen.tap(box.x + box.width / 2, box.y + 5);
+    else {
+      await next.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(next).toBeFocused();
+      await page.keyboard.press('Enter');
+    }
+    await expect(page.getByRole('heading', { name: 'Tóm tắt bài toán', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Hỏi bài', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Đóng Hỏi bài', exact: true })).toBeVisible();
+    const screenshot = testInfo.outputPath('triangle-summary-fixture.png');
+    await page.screenshot({ path: screenshot });
+    await testInfo.attach('triangle-summary-fixture', { path: screenshot, contentType: 'image/png' });
+  });
+}
