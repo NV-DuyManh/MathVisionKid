@@ -317,7 +317,11 @@ def written_calculation_sides(row: str) -> list[str] | None:
     # Strip an optional Vietnamese prose label before ':' when an equality follows
     # (e.g. "Nửa chu vi mảnh vườn là: 160 : 2 = 80 (m)"), never a numeric division.
     if '=' in row or '＝' in row:
+        row = re.sub(r'^\s*trong\s+\d{1,4}\s+ngày\s+[^\W\d_][^\d=＝+\-−×*÷/():：]*[:：]\s*',
+                     '', row, flags=re.I)
+        row = re.sub(r'^(?:giá sau giảm|giá còn lại)\s+(?:chiếm|bằng)\s+(?=\d)', '', row, flags=re.I)
         row = re.sub(r'^\s*[^\W\d_][^\d=＝+\-−×*÷/():：]*(?:\([^\d=＝+\-−×*÷/():：]+\)[^\d=＝+\-−×*÷/():：]*)?[:：]\s*', '', row).strip()
+        row = re.sub(r'(%)[ \t]+giá ban đầu\s*\.?$', r'\1', row, flags=re.I)
     # Remove a trailing unit label, preserving numeric fraction parentheses.
     row = re.sub(r"\s*\([^()]*[^\W\d_][^()]*\)\s*\.?$", "", row).strip()
     row = re.sub(r"(?<=[\d)])\s*(?:km|hm|dam|m|dm|cm|mm)\s*/\s*(?:giờ|phút|giây|h|min|s)\s*\.?$", "", row, flags=re.I)
