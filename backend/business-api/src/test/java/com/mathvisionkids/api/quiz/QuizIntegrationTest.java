@@ -5,6 +5,8 @@ import com.mathvisionkids.api.common.ApiException;
 import com.mathvisionkids.api.studentprofile.StudentRewards;
 import com.mathvisionkids.api.user.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -325,17 +327,17 @@ class QuizIntegrationTest {
     @Test void editsInvalidateOldDraftAndPendingQuizWhileStaleRequestsCannotOverwriteTheNewRevision() {
         UUID workflow=UUID.randomUUID();
         prepareAndWait(owner,new Prepare(workflow,1,QuizMathTest.REPORTED_TREE,true));
-        sources.record(owner,"WORK_REVIEW","old-review",QuizMathTest.REPORTED_TREE,true);
-        var old=service.fromLearning(owner,new FromLearning("WORK_REVIEW","old-review")).quiz();
+        sources.record(owner,"LESSON","old-lesson",QuizMathTest.REPORTED_TREE,true);
+        var old=service.fromLearning(owner,new FromLearning("LESSON","old-lesson")).quiz();
         prepareAndWait(owner,new Prepare(workflow,2,"",false));
         assertEquals(0,service.counts(owner).pendingCount()); assertThrows(ApiException.class,() -> service.get(owner,old.quizId()));
         assertThrows(ApiException.class,() -> service.start(owner,old.quizId()));
-        assertEquals("QUIZ_SOURCE_CHANGED",assertThrows(ApiException.class,() -> service.fromLearning(owner,new FromLearning("WORK_REVIEW","old-review"))).getCode());
+        assertEquals("QUIZ_SOURCE_CHANGED",assertThrows(ApiException.class,() -> service.fromLearning(owner,new FromLearning("LESSON","old-lesson"))).getCode());
         var current=prepareAndWait(owner,new Prepare(workflow,3,QuizMathTest.CANDY,true));
         assertEquals(3,prepareAndWait(owner,new Prepare(workflow,1,QuizMathTest.REPORTED_TREE,true)).revision());
         var stored=prepared.findById(current.preparationId()).orElseThrow(); assertEquals(QuizSources.fingerprint(QuizMathTest.CANDY),stored.fingerprint);
-        sources.record(owner,"WORK_REVIEW","new-review",QuizMathTest.CANDY,true);
-        assertTrue(service.fromLearning(owner,new FromLearning("WORK_REVIEW","new-review")).offered());
+        sources.record(owner,"LESSON","new-lesson",QuizMathTest.CANDY,true);
+        assertTrue(service.fromLearning(owner,new FromLearning("LESSON","new-lesson")).offered());
     }
     @Test void duplicateConcurrentPreparationsHaveOnePrivateRowAndOneGeneratedQuestion() throws Exception {
         UUID workflow=UUID.randomUUID();
@@ -452,19 +454,36 @@ class QuizIntegrationTest {
             .andExpect(status().isOk());
         assertTrue(service.fromLearning(owner,new FromLearning("LESSON",session)).offered()); remote.verify();
     }
-    @Test void workReviewBoundaryRecordsSourceEvenWhenTheHandwrittenAnswerWasWrong() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void workReviewDoesNotRegisterOrOfferAQuiz(boolean correct) throws Exception {
         var http=(org.springframework.web.client.RestTemplate)org.springframework.test.util.ReflectionTestUtils.getField(tutor,"http");
-        var remote=org.springframework.test.web.client.MockRestServiceServer.bindTo(http).build();
-        String source="work-"+UUID.randomUUID();
-        var response=Map.of("sourceId",source,"status","NEEDS_REVISION","summary","Em thử kiểm tra lại phép cộng nhé.","praise","","nextAction","Em cộng lại hàng đơn vị.","alternative","",
-            "rows",List.of(Map.of("lineIndex",0,"sourceText","12+8=21","status","FIX","feedback","Em kiểm tra phép cộng này nhé.","hints",List.of("Em cộng lại hàng đơn vị."))));
-        remote.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo("http://localhost:8000/internal/v1/tutor/work-review"))
-            .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(json.writeValueAsString(response),MediaType.APPLICATION_JSON));
-        mvc.perform(post("/api/v1/student/tutor/work-review").with(SecurityMockMvcRequestPostProcessors.user(owner).roles("STUDENT"))
-            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("sourceId",source,"problemText","Tính: 12 + 8","workText","12+8=21","problemConfirmed",true,"workConfirmed",true))))
-            .andExpect(status().isOk()).andExpect(jsonPath("status").value("NEEDS_REVISION"));
-        var q=service.fromLearning(owner,new FromLearning("WORK_REVIEW",source)).quiz();
-        assertEquals("ARITHMETIC_ADDITION_SUBTRACTION",q.topicCode()); assertNotEquals("20",answer(q.quizId())); remote.verify();
+        var factory = http.getRequestFactory();
+        var remote = org.springframework.test.web.client.MockRestServiceServer.bindTo(http).build();
+        String source = "work-" + UUID.randomUUID();
+        String state = correct ? "CORRECT" : "NEEDS_REVISION";
+        String work = correct ? "12+8=20" : "12+8=21";
+        var response = Map.of("sourceId", source, "status", state, "summary", "Đã kiểm tra phép cộng.",
+            "praise", correct ? "Em đã tính đúng." : "", "nextAction", correct ? "Hoàn tất nhận xét." : "Em kiểm tra lại phép cộng.",
+            "alternative", "", "complete", true, "arithmeticVerified", correct,
+            "rows", List.of(Map.of("lineIndex", 0, "sourceText", work, "status", correct ? "OK" : "FIX",
+                "feedback", "Đã đối chiếu phép cộng.", "hints", List.of())));
+        try {
+            remote.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo("http://localhost:8000/internal/v1/tutor/work-review"))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(json.writeValueAsString(response), MediaType.APPLICATION_JSON));
+            mvc.perform(post("/api/v1/student/tutor/work-review").with(SecurityMockMvcRequestPostProcessors.user(owner).roles("STUDENT"))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("sourceId", source,
+                    "problemText", "Tính: 12 + 8", "workText", work, "problemConfirmed", true, "workConfirmed", true))))
+                .andExpect(status().isOk()).andExpect(jsonPath("status").value(state));
+            assertEquals(0, db.queryForObject("select count(*) from quiz_learning_sources where source_id = ?", Integer.class, source));
+            mvc.perform(post("/api/v1/student/quizzes/from-learning").with(SecurityMockMvcRequestPostProcessors.user(owner).roles("STUDENT"))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new FromLearning("WORK_REVIEW", source))))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.error.code").value("QUIZ_UNSUPPORTED"));
+            assertEquals(0, service.counts(owner).pendingCount());
+            remote.verify();
+        } finally {
+            http.setRequestFactory(factory);
+        }
     }
     @Test void duplicateSourcesAndConcurrentInvitationCallsOfferOnlyOnce() throws Exception {
         sources.record(owner,"LESSON","completed",QuizMathTest.TREE,true);
@@ -548,8 +567,8 @@ class QuizIntegrationTest {
         }
     }
     @Test void deferResumeAndStartNeverResetElapsedTimeAndCountsReflectUnfinishedWork() {
-        var first=ready(); sources.record(owner,"WORK_REVIEW","review-1","Tính: 12 + 8",true);
-        var second=service.fromLearning(owner,new FromLearning("WORK_REVIEW","review-1")).quiz();
+        var first=ready(); sources.record(owner,"LESSON","lesson-2","Tính: 12 + 8",true);
+        var second=service.fromLearning(owner,new FromLearning("LESSON","lesson-2")).quiz();
         assertEquals(2,service.counts(owner).pendingCount()); service.defer(owner,first.quizId());
         assertEquals(2,service.list(owner,"PENDING",0,12).totalElements()); assertEquals(2,service.counts(owner).pendingCount());
         service.start(owner,first.quizId()); var entity=quizzes.findById(first.quizId()).orElseThrow();
@@ -782,11 +801,11 @@ class QuizIntegrationTest {
         assertEquals(revealed.questionText(),done.attempt().questionText()); assertTrue(done.attempt().solutionViewed());
         assertFalse(done.quiz().attempts().get(0).solutionViewed());
     }
-    @Test void sameConfirmedProblemAcrossLessonAndReviewReusesQuizWithoutReadingANewDraft() {
-        var first=ready();
+    @Test void legacyReviewSourceCannotOfferAnExistingLessonQuiz() {
+        ready();
         sources.record(owner,"WORK_REVIEW","same-across-source",QuizMathTest.TREE,true);
-        var repeat=service.fromLearning(owner,new FromLearning("WORK_REVIEW","same-across-source"));
-        assertFalse(repeat.offered()); assertEquals(first.quizId(),repeat.quiz().quizId());
+        var error=assertThrows(ApiException.class,() -> service.fromLearning(owner,new FromLearning("WORK_REVIEW","same-across-source")));
+        assertEquals("QUIZ_UNSUPPORTED",error.getCode());
         assertEquals(1,service.counts(owner).pendingCount());
     }
 
