@@ -132,7 +132,7 @@ def unit_conversions(problem):
 def contextual_facts(problem):
     text=_fold(problem)
     facts=[]
-    if re.search(r'(?:viet\s+them|them).*(?:chu\s+)?so|hang\s+(?:don vi|chuc|tram)',text):
+    if re.search(r'(?:viet\s+them|them).*(?:chu\s+)?so|hang\s+(?:don vi|chuc|tram)|chuyen dau phay[^.]+sang ben phai mot chu so',text):
         facts.append(dict(id='decimal-place-value',constants=['9','10'],
                           statement='Dịch các chữ số sang trái một hàng nhân giá trị với 10; so với giá trị ban đầu thì có 10 − 1 phần.'))
     clocks = re.findall(r'(?<!\d)(?:[01]?\d|2[0-3])\s*(?::\s*[0-5]\d\b|gio\b|h(?=\b|[0-5]?\d\b))', text)
@@ -152,6 +152,8 @@ def contextual_facts(problem):
          'Hai nửa hình tròn cùng bán kính ghép thành một hình tròn, có diện tích bằng bán kính nhân bán kính nhân 3,14.'),
         (r'hinh tron ban kinh[\s\S]{0,180}\bbao quanh\b','ring-area',['3.14'],
          'Diện tích phần vành bằng diện tích hình tròn ngoài trừ hình tròn trong. Dùng bán kính nhân bán kính nhân 3,14.'),
+        (r'\A(?=[\s\S]*\bhinh tron\b)(?=[\s\S]*\b(?:dien tich|chu vi|lan tren dat)\b)(?=[\s\S]*\b(?:ban kinh|duong kinh)\b)',
+         'circle',['3.14'], 'Dùng 3,14 để tính chu vi từ đường kính hoặc diện tích từ bán kính hình tròn.'),
     ]:
         if re.search(pattern,text):facts.append(dict(id=identity,constants=constants,statement=statement))
     return facts

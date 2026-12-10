@@ -15,8 +15,8 @@ from app.tutoring.service import _fold
 
 _NUMBER = r'\d{1,9}(?:[.,]\d{1,9})?'
 _KM_PER_HOUR = r'km\s*/\s*(?:h|gio)'
-_UNITS = r'(?:km|hm|dam|m|dm|cm|mm)(?:[²³])?|ha|kg|hg|dag|g|mg|tan|ta|yen|l|dl|cl|ml|dong|tuan|ngay|gio|phut|giay'
-_UNIT_LABELS = {'tan': 'tấn', 'ta': 'tạ', 'yen': 'yến', 'dong': 'đồng',
+_UNITS = r'(?:km|hm|dam|m|dm|cm|mm)(?:[²³])?|ha|kg|hg|dag|g|mg|tan|ta|yen|l|dl|cl|ml|dong|hoc sinh|%|tuan|ngay|gio|phut|giay'
+_UNIT_LABELS = {'hoc sinh': 'học sinh', 'tan': 'tấn', 'ta': 'tạ', 'yen': 'yến', 'dong': 'đồng',
                 'tuan': 'tuần', 'ngay': 'ngày', 'gio': 'giờ', 'phut': 'phút', 'giay': 'giây'}
 
 
@@ -48,7 +48,7 @@ def _result(title, why, how, expression, options, unit='', fraction=False, *, re
                     return None
                 option = suffix[1]
             values.append(_number(option))
-        if len(set(values)) != len(values) or values.count(value) != 1:
+        if len(set(options)) != len(options) or values.count(value) != 1:
             return None
         plan = _plan(title, why, how, options=options, selected=options[values.index(value)], unit=unit, fraction=fraction)
     else:
@@ -1074,7 +1074,12 @@ def _verified_plan(problem):
     text = re.sub(r'^(?:cau|bai)\s+\d+\s*[.):]?\s*(?:\(\s*\d+(?:[.,]\d+)?\s*diem\s*\)\s*)?[.:]?\s*', '', text)
     text = re.sub(r'^[a-h][.)]\s*', '', text)
     text = re.sub(r'^\(\d+(?:[.,]\d+)?\s*diem\)\s*', '', text)
+    text = re.sub(r'^(?:giai toan co loi van|hinh hoc) \(\d+(?:[.,]\d+)? diem\):\s*', '', text)
     text = re.sub(r'^khoanh vao chu cai truoc cau tra loi dung[.:]?\s*', '', text)
+    text = re.sub(r'^van dung nang cao \(\d+(?:[.,]\d+)? diem\):\s*', '', text)
+    text = re.sub(
+        r'^(dat tinh roi tinh|tinh gia tri bieu thuc|tinh bang cach thuan tien nhat|tim [a-z]) '
+        r'\(\d+(?:[.,]\d+)? diem\):\s*', r'\1: ', text)
     if not options:
         conversion = _standalone_conversion(normalized_units(text))
         if conversion:
@@ -1095,7 +1100,7 @@ def _verified_plan(problem):
     if truth:
         return truth
     # Retain the whole task; remove only a worksheet instruction, never a condition.
-    text = re.sub(r'^(?:dat tinh roi tinh|tinh gia tri cua bieu thuc|tinh bang cach thuan tien(?: nhat)?|'
+    text = re.sub(r'^(?:dat tinh roi tinh|tinh gia tri (?:cua )?bieu thuc(?: sau bang cach thuan tien nhat)?|tinh bang cach thuan tien(?: nhat)?|'
                   r'viet (?:so|cac so do|so hoac so thap phan|so thap phan) thich hop vao cho (?:cham|trong)|'
                   r'dien so thich hop vao cho trong|dien so hoac don vi thich(?: hop)? vao cho cham)[.:]?\s*', '', text)
 
@@ -1111,6 +1116,9 @@ def _verified_plan(problem):
     daily_sales = _daily_sales_plan(text, options)
     if daily_sales:
         return daily_sales
+    from app.tutoring.worksheet_tasks import verified_plan as worksheet_plan
+    if plan := worksheet_plan(text, options):
+        return plan
     remaining = _remaining_amount(text) if not options else None
     if remaining:
         return remaining
@@ -1160,8 +1168,9 @@ def _verified_plan(problem):
                 options, 'km' if distance else 'km/giờ', reading_first=True)
 
     # Exact arithmetic, including a single operation, decimals and fractions.
-    arithmetic = re.fullmatch(r'(?:tinh\s*:?\s*|ket qua (?:cua )?(?:phep tinh )?)?'
-                              r'([\d\s.,()+*/×÷−–:\-x]+?)\s*(?:(?:=\s*(?:\?|\.{2,}|…+)?)|la\s*(?:bao nhieu\?|[:?]))?\s*[.?]?\s*', text)
+    arithmetic = re.fullmatch(r'(?:tinh(?: nhanh| gia tri bieu thuc sau bang cach thuan tien nhat)?\s*:?\s*|ket qua (?:cua )?(?:phep (?:tinh|nhan|chia) )?|phep (?:chia|nhan) )?'
+                              r'(?:[a-z]\s*=\s*)?'
+                              r'([\d\s.,()+*/×÷−–:\-x]+?)\s*(?:(?:=\s*(?:\?|\.{2,}|…+)?)|(?:co (?:ket qua|thuong) )?la\s*(?:bao nhieu\?|[:?]))?\s*[.?]?\s*', text)
     if arithmetic:
         expression = arithmetic[1].strip().replace(',', '.')
         expression = re.sub(r'\b(\d+)\s+(\d+)\s*/\s*([1-9]\d*)\b', r'(\1+\2/\3)', expression)
@@ -1175,7 +1184,7 @@ def _verified_plan(problem):
         for old, new in [('×', '*'), ('x', '*'), ('÷', '/'), (':', '/'), ('−', '-'), ('–', '-')]:
             expression = expression.replace(old, new)
         # Reject lone numbers, implicit multiplication and malformed expressions.
-        if re.search(r'\d\s*[+*/-]\s*(?:\(|\d)', expression) and not re.search(r'\)\s*\(', expression):
+        if re.search(r'[\d)]\s*[+*/-]\s*(?:\(|\d)', expression) and not re.search(r'\)\s*\(', expression):
             title, why, how = 'Tính giá trị phép tính', 'Nhìn dấu phép tính và dấu ngoặc để chọn việc cần làm trước.', 'Tính trong ngoặc trước, rồi nhân chia trước cộng trừ. Các phép tính cùng mức thực hiện từ trái sang phải.'
             tree = ast.parse(expression, mode='eval')
             operations = [node for node in ast.walk(tree) if isinstance(node, ast.BinOp)]
@@ -1195,8 +1204,9 @@ def _verified_plan(problem):
             return _result(title, why, how,
                            expression, options, fraction='/' in expression and '.' not in expression)
 
+    measurement = re.sub(r'\. so (?:thap phan )?thich hop (?:de )?dien vao cho cham la(?: bao nhieu)?\s*[:?]$', '', normalized_units(text))
     conversion = re.fullmatch(r'(?:dien vao (?:cho cham|cho trong|dau cham) de\s*:?\s*|doi\s+)?'
-                             r'(' + _NUMBER + r')\s*(' + _UNITS + r')\s*(?:=|sang)\s*(?:\.{2,}|…+|\?)?\s*(' + _UNITS + r')\s*[.:?]?', normalized_units(text))
+                             r'(' + _NUMBER + r')\s*(' + _UNITS + r')\s*(?:=|sang)\s*(?:\.{2,}|…+|\?)?\s*(' + _UNITS + r')\s*[.:?]?', measurement)
     if conversion:
         amount, source, target = conversion.groups()
         conversions = unit_conversions(f'{amount} {source} sang {target}')
@@ -1213,7 +1223,7 @@ def _verified_plan(problem):
     compound = re.fullmatch(r'(?:(?:viet cac so do sau duoi dang so thap phan|'
         r'so (?:thap phan )?thich hop (?:viet|dien) vao cho cham(?: cua)?)[.:]?\s*)?(?:[ab][.)]\s*)?'
         r'(' + _NUMBER + r')\s*(' + _UNITS + r')\s+(' + _NUMBER + r')\s*(' + _UNITS + r')'
-        r'\s*=\s*(?:\.{2,}|…+|\?)\s*(' + _UNITS + r')\s*(?:la\s*[:?])?\s*[.]?', normalized_units(text))
+        r'\s*=\s*(?:\.{2,}|…+|\?)\s*(' + _UNITS + r')\s*(?:la\s*[:?])?\s*[.]?', measurement)
     if compound:
         first, first_unit, second, second_unit, target = compound.groups()
         expression = _measurement_expression(f'{first} {first_unit} {second} {second_unit}', target)
@@ -1288,7 +1298,7 @@ def _verified_plan(problem):
     if equivalent and options:
         value = _number(equivalent[1])
         values = [_number(option) for option in options]
-        if len(set(values)) != len(values) or values.count(value) != 1:
+        if len(set(options)) != len(options) or values.count(value) != 1:
             return None
         return _plan('So sánh số thập phân', 'Thêm hoặc bỏ chữ số không ở tận cùng bên phải phần thập phân không đổi giá trị của số.',
                      'Đối chiếu phần nguyên và từng hàng của phần thập phân. Chữ số không ở hàng khác vẫn có thể làm thay đổi giá trị.',
@@ -1307,7 +1317,7 @@ def _verified_plan(problem):
             return None
         values = [_number(option) for option in options]
         value = Fraction(f'{whole}.{decimal}')
-        if len(set(values)) != len(values) or values.count(value) != 1:
+        if len(set(options)) != len(options) or values.count(value) != 1:
             return None
         return _plan('Viết số thập phân theo lời đọc', 'Phần trước tiếng phẩy là phần nguyên, phần sau là phần thập phân.',
                      'Viết riêng hai phần rồi ghép bằng dấu phẩy. Chú ý thứ tự và vị trí từng chữ số khi đối chiếu các lựa chọn.',

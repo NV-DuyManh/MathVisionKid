@@ -6,7 +6,7 @@ Unknown instructions, filled tables and extra conditions retain model review.
 import re
 from fractions import Fraction
 
-from app.tutoring.choice_source import numeric_notation
+from app.tutoring.choice_source import numeric_notation, split_choices
 from app.tutoring.service import _fold
 
 
@@ -48,10 +48,45 @@ def _verified_plan(problem):
     from app.tutoring.short_math import _NUMBER, _number, _spoken_integer, rounded_value
     if not isinstance(problem, str) or len(problem) > 4000 or '[?]' in problem:
         return None
-    text = _fold(re.sub(r'\s+', ' ', numeric_notation(problem))).strip()
+    printed = split_choices(problem, allow_statement=True)
+    source, options = printed if printed else (problem, None)
+    text = _fold(re.sub(r'\s+', ' ', numeric_notation(source))).strip()
     text = re.sub(r'^(?:cau|bai)\s+\d+\s*[.):]?\s*(?:\(\d+(?:[.,]\d+)? diem\)\s*)?[.:]?\s*', '', text)
     text = re.sub(r'^\(\d+(?:[.,]\d+)? diem\)\s*', '', text)
     text = re.sub(r'^[a-h][.)]\s*', '', text)
+
+    variable_interval = re.fullmatch(
+        rf'so tu nhien ([a-z]) thoa man:\s*({_NUMBER})\s*<\s*\1\s*<\s*({_NUMBER})\s*la(?: so nao)?\s*[:?]', text)
+    if variable_interval:
+        low, high = map(_number, variable_interval.groups()[1:])
+        first = low.numerator // low.denominator + 1
+        last = -(-high.numerator // high.denominator) - 1
+        if first < 0 or first != last:
+            return None
+        why = 'Số tự nhiên phải lớn hơn cận dưới và nhỏ hơn cận trên.'
+        how = 'So sánh từng số tự nhiên gần hai cận. Không lấy hai đầu mút.'
+        if options:
+            if any(not re.fullmatch(r'\d{1,9}(?:\s+va\s+\d{1,9})?', _fold(option)) for option in options):
+                return None
+            values = [tuple(map(int, re.findall(r'\d+', option))) for option in options]
+            if len(set(values)) != len(values) or (first,) not in values:
+                return None
+            from app.tutoring.short_math import _plan
+            return _plan('Tìm số tự nhiên trong khoảng', why, how, options=options, selected=options[values.index((first,))])
+        return _choices('Tìm số tự nhiên trong khoảng', why, how,
+                        [str(value) for value in (first, first + 1, first - 1) if value >= 0])
+    if options:
+        return None
+
+    advanced = re.sub(r'^van dung nang cao \(\d+(?:[.,]\d+)? diem\):\s*', '', text)
+    least = re.fullmatch(
+        rf'tim so tu nhien ([a-z]) be nhat sao cho:\s*\1\s*>\s*({_NUMBER})\s*[×*]\s*({_NUMBER})[.?]?', advanced)
+    if least:
+        threshold = _number(least[2]) * _number(least[3])
+        first = threshold.numerator // threshold.denominator + 1
+        return _choices('Tìm số tự nhiên bé nhất thỏa mãn', 'Số cần tìm phải lớn hơn hẳn giá trị của tích.',
+                        'Tính tích, lấy phần nguyên rồi cộng thêm một.',
+                        [str(value) for value in (first, first - 1, first + 1) if value >= 0])
 
     tray = re.fullmatch(
         r'co [a-z]{1,20}(?: [a-z]{1,20}){0,2} co (\d{1,6}) hat giong de gieo vao cac khay\. '

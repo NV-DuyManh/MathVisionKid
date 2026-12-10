@@ -1,4 +1,5 @@
 """Worksheet regressions: exact first-request solutions without provider calls."""
+import asyncio
 from unittest.mock import AsyncMock
 from fractions import Fraction
 from uuid import uuid4
@@ -585,3 +586,85 @@ async def test_measurement_and_cost_lessons_prepare_even_when_provider_is_rate_l
 ])
 def test_measurement_and_cost_proofs_decline_inconsistent_or_unrecognized_sources(source):
     assert verified_plan(source) is None
+
+
+@pytest.mark.parametrize(("source", "expected"), [
+    ("Một bồn hoa hình tròn có đường kính 6 m. Ở chính giữa bồn hoa người ta xây một bể nước nhỏ hình tròn có bán kính 1,5 m. Tính diện tích phần đất còn lại để trồng hoa.", [("21.195", "m²")]),
+    ("Một khu đất hình chữ nhật có chiều dài 40 m, chiều rộng 25 m. Người ta đào một cái ao hình tròn ở giữa khu đất có bán kính 3 m. Tính diện tích phần đất còn lại.", [("971.74", "m²")]),
+    ("Một thửa ruộng hình chữ nhật có chu vi là 90 m, chiều rộng bằng 2/3 chiều dài. a) Tính diện tích thửa ruộng đó. b) Người ta trồng lúa trên thửa ruộng đó, trung bình cứ 100 m² thu hoạch được 50 kg thóc. Hỏi cả thửa ruộng thu hoạch được bao nhiêu ki-lô-gam thóc?", [("486", "m²"), ("243", "kg")]),
+    ("Một mảnh vườn hình chữ nhật có chiều dài 20 m, chiều rộng bằng 1/2 chiều dài. Người ta dành 25% diện tích mảnh vườn để trồng hoa, phần còn lại trồng rau. Tính diện tích phần đất trồng rau.", [("150", "m²")]),
+    ("Mua 5 kg đường phải trả 115 000 đồng. Mua 2,5 kg đường cùng loại phải trả số tiền là:\nA. 35 000 đồng\nB. 57 500 đồng\nC. 50 000 đồng\nD. 65 000 đồng", [("57500", "đồng")]),
+    ("Một người đi xe đạp trong 4 giờ đi được 48 km. Hỏi trong 3 giờ người đó đi được bao nhiêu ki-lô-mét (với vận tốc không đổi)?", [("36", "km")]),
+    ("Một cửa hàng có 300 kg gạo. Buổi sáng cửa hàng bán được 10% số gạo đó, buổi chiều bán được 30% số gạo đó. Hỏi cửa hàng còn lại bao nhiêu ki-lô-gam gạo?", [("180", "kg")]),
+    ("Một ô tô đi trong 2 giờ đầu, mỗi giờ đi được 40 km; trong 3 giờ sau, mỗi giờ đi được 50 km. Hỏi trung bình mỗi giờ ô tô đi được bao nhiêu ki-lô-mét?", [("46", "km")]),
+    ("5 km 35 m = ... km. Số thích hợp điền vào chỗ chấm là:", [("5.035", "km")]),
+    ("2 giờ 45 phút = ... giờ. Số thập phân thích hợp để điền vào chỗ chấm là:", [("2.75", "giờ")]),
+    ("Một bánh xe hình tròn có đường kính 0,5 m. Khi bánh xe lăn trên đất 12 vòng thì đi được quãng đường dài:", [("18.84", "m")]),
+    ("Số tự nhiên x thỏa mãn: 16,8 < x < 17,3 là số nào?", [("17", "")]),
+
+    ("Bài 2. Tìm x (1,0 điểm):\nx × 5,2 = 18,4 + 2,4", [("4", "")]),
+    ("Bài 2. Tìm x (1,0 điểm):\nx × 2,1 + x × 1,9 = 26", [("6.5", "")]),
+    ("Tìm x:\n13,2 : x = 4,4", [("3", "")]),
+    ("Bài 1. Đặt tính rồi tính (1,5 điểm):\n75,6 : 3,5", [("21.6", "")]),
+    ("Bài 5. Vận dụng nâng cao (0,5 điểm): Tính giá trị biểu thức sau bằng cách thuận tiện nhất:\nA = 14,7 × 3,2 + 14,7 × 5,8 + 14,7", [("147", "")]),
+    ("Bài 5. Vận dụng nâng cao (0,5 điểm): Tìm số tự nhiên y bé nhất sao cho: y > 12,4 × 2,5", [("32", "")]),
+    ("Tính tổng: S = 0,5 + 1,0 + 1,5 + ... + 4,5 + 5,0", [("27.5", "")]),
+    ("4 m² 5 dm² = ... m². Số thích hợp điền vào chỗ chấm là:\nA. 4,5\nB. 4,05\nC. 4,50\nD. 40,5", [("4.05", "m²")]),
+    ("Cho tam giác ABC có diện tích 88 cm², đáy BC = 16 cm. a) Tính chiều cao AH của tam giác AB C. b) Kéo dài đáy BC về phía C một đoạn CD = 8 cm. Tính diện tích tam giác AC D.", [("11", "cm"), ("44", "cm²")]),
+    ("Cho hình tam giác ABC có đáy BC = 18 cm, chiều cao AH = 8 cm. Trên cạnh BC lấy điểm M sao cho BM = 1/3 BC. a) Tính diện tích tam giác ABC. b) Tính diện tích tam giác ABM và diện tích tam giác AMC.", [("72", "cm²"), ("24", "cm²"), ("48", "cm²")]),
+])
+def test_prepare_and_complete_worksheet_without_provider(monkeypatch, source, expected):
+    async def unavailable(*args, **kwargs):
+        pytest.fail("Verified worksheet should not call a provider")
+
+    monkeypatch.setattr(lesson, "_generate", unavailable)
+    from app.config import settings
+    monkeypatch.setattr(settings, "lesson_catalog_enabled", False)
+    monkeypatch.setattr(lesson, "_sessions", lesson.OrderedDict())
+    owner = "qa-worksheet"
+    request = lesson.LessonRequest(owner=owner, problemText=source, problemConfirmed=True,
+                                   operationId=str(uuid4()), guidedUnderstanding=True, startWithReading=True)
+
+    async def run():
+        response = await lesson.start_lesson(request)
+        session = lesson._sessions[response.sessionId]
+        if session.preparation_task:
+            await session.preparation_task
+        for _ in range(12):
+            if not response.step:
+                if response.preparingMath:
+                    response = lesson.lesson_preparation(lesson.PreparationRequest(
+                        owner=owner, sessionId=response.sessionId, revision=response.revision))
+                    continue
+                break
+            step = session.plan.steps[response.stepIndex]
+            answer = step.correctChoice or str(lesson.calculate(lesson.expression_at(step, session.answers)))
+            response = lesson.answer_lesson(lesson.TurnRequest(
+                owner=owner, sessionId=response.sessionId, revision=response.revision, answer=answer))
+        assert response.status == "COMPLETE"
+        final_indices = session.plan.finalAnswerSteps or (session.plan.finalAnswerStep,)
+        assert None not in final_indices
+        actual = [(session.completed[i].answer, session.completed[i].unit) for i in final_indices]
+        for (value, unit), (expected_value, expected_unit) in zip(actual, expected, strict=True):
+            value = value.removesuffix(" " + expected_unit).replace(" ", "").replace(",", ".")
+            assert Fraction(value) == Fraction(expected_value)
+            assert unit == expected_unit
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("source", [
+    "Một người đi xe đạp trong 2 giờ đi được 25 km. Hỏi trong 3 giờ người đó đi được bao nhiêu km?",
+    "Một cửa hàng có 250 kg gạo. Buổi sáng cửa hàng bán được 24% số gạo đó, buổi chiều bán được 36% số gạo còn lại. Hỏi cửa hàng còn lại bao nhiêu kg gạo?",
+    "Một bồn hoa hình tròn có đường kính 4 m. Ở chính giữa bồn hoa người ta xây một bể nước nhỏ hình tròn có bán kính 2,5 m. Tính diện tích phần đất còn lại để trồng hoa.",
+    "Số tự nhiên x thỏa mãn: 14,8 < x < 16,6 là số nào?",
+    "Số tự nhiên x thỏa mãn: 14,8 < x < 15,6 là:\nA. 15\nB. 015\nC. 16\nD. 14",
+
+    "Tìm x: 0 : x = 0",
+    "Tìm x: x × x = 9",
+    "Tìm x biết: 10% của y là 40. Giá trị của x là:",
+    "Tính tổng: S = 0,5 + 1,0 + 1,6 + ... + 4,5 + 5,0",
+    "2 m² 5 dm² = ... m². Số thích hợp điền vào chỗ chấm là:\nA. 2,05\nB. 2,050\nC. 2,5\nD. 20,5",
+])
+def test_exact_path_leaves_ambiguous_or_contradictory_sources_to_review(source):
+    assert lesson.exact_plan_for_source(source) is None
