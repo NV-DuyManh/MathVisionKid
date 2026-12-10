@@ -28,6 +28,7 @@ public class StudentProfileService {
             List.of("star", "planet", "leaf", "rocket", "moon", "sun", "robot", "owl", "cat", "rabbit", "fox", "penguin");
     static final Set<String> AVATARS = Set.copyOf(INITIAL_AVATARS);
     private static final int STAR_HISTORY_PAGE_SIZE = 10;
+    private static final int LEADERBOARD_PAGE_SIZE = 10;
     private record Preferences(String avatar, String alias, boolean visible, boolean reachedChallenger,
                                boolean nameHidden, String googleAvatarUrl, boolean photoVisible, UUID privacyRevision,
                                boolean useDefaultAvatar) {}
@@ -269,11 +270,13 @@ public class StudentProfileService {
         var aliases = db.queryForList("SELECT public_alias FROM student_profile_preferences WHERE student_id = ?", String.class, id);
         if (!aliases.isEmpty() && !aliases.getFirst().isBlank() && !aliases.getFirst().matches("Sao [a-f0-9]{12}")) return;
         rewards.lock();
-        String alias = StudentAnimalAliases.next(new HashSet<>(db.queryForList("SELECT public_alias FROM student_profile_preferences", String.class)));
         if (aliases.isEmpty()) {
-            String avatar = INITIAL_AVATARS.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(INITIAL_AVATARS.size()));
-            db.update("INSERT INTO student_profile_preferences(student_id, public_alias, avatar) VALUES (?, ?, ?)", id, alias, avatar);
+            db.update("""
+                    INSERT INTO student_profile_preferences(student_id, public_alias, leaderboard_visible)
+                    SELECT id, ?, LOWER(email) NOT LIKE '%@mathvision.local' FROM users WHERE id = ?
+                    """, StudentAnimalAliases.forNewProfile(id), id);
         } else {
+            String alias = StudentAnimalAliases.next(new HashSet<>(db.queryForList("SELECT public_alias FROM student_profile_preferences", String.class)));
             db.update("UPDATE student_profile_preferences SET public_alias = ? WHERE student_id = ?", alias, id);
         }
     }
@@ -383,7 +386,13 @@ public class StudentProfileService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Leaderboard leaderboard(String principal, UUID classroom, boolean allGrades) {
+        return leaderboard(principal, classroom, allGrades, null);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Leaderboard leaderboard(String principal, UUID classroom, boolean allGrades, Long requestedPage) {
         if (allGrades && classroom != null) throw invalid("Em chỉ có thể xem một phạm vi xếp hạng mỗi lần.");
+        if (requestedPage != null && (!allGrades || requestedPage < 1)) throw invalid("Trang xếp hạng không hợp lệ.");
         Student student = student(principal);
         UUID id = student.getId();
         Integer grade = allGrades ? null : student.getGradeLevel();
@@ -404,13 +413,29 @@ public class StudentProfileService {
             filters = new Object[] { grade, classroom };
         }
         String order = classroom == null ? "position" : "class_position";
-        var entries = db.query("SELECT ranked.*, p.leaderboard_avatar FROM (" + ranking + ") ranked "
-                        + "JOIN student_profile_preferences p ON p.student_id = ranked.student_id ORDER BY ranked." + order + " LIMIT 200",
-                (r, n) -> new Entry(r.getLong(order), r.getString("board_name"), r.getString("avatar"), r.getLong("stars"),
-                        StudentRank.at(r.getLong("stars"), r.getLong("global_position")), id.equals(r.getObject("student_id", UUID.class)),
-                        r.getString("leaderboard_avatar")), filters);
+        Long totalPages = null;
+        Long page = null;
+        var arguments = new ArrayList<>(Arrays.asList(filters));
+        if (requestedPage != null) {
+            long total = db.queryForObject("SELECT COUNT(*) FROM (" + ranking + ") ranked", Long.class, filters);
+            totalPages = Math.max(1, (total + LEADERBOARD_PAGE_SIZE - 1) / LEADERBOARD_PAGE_SIZE);
+            page = Math.min(requestedPage, totalPages);
+        }
+        arguments.add(page == null ? 200 : LEADERBOARD_PAGE_SIZE);
+        arguments.add(page == null ? 0L : (page - 1) * LEADERBOARD_PAGE_SIZE);
+        String photoColumn = allGrades ? "" : ", p.leaderboard_avatar";
+        String photoJoin = allGrades ? "" : " LEFT JOIN student_profile_preferences p ON p.student_id = ranked.student_id";
+        var entries = db.query("SELECT ranked.*" + photoColumn + " FROM (" + ranking + ") ranked"
+                        + photoJoin + " ORDER BY ranked." + order + " LIMIT ? OFFSET ?", (r, n) -> {
+                    UUID studentId = r.getObject("student_id", UUID.class);
+                    String alias = r.getString(allGrades ? "public_alias" : "board_name");
+                    long stars = r.getLong("stars");
+                    return new Entry(r.getLong(order), alias == null ? StudentAnimalAliases.forNewProfile(studentId) : alias,
+                            r.getString("avatar"), stars, StudentRank.at(stars, r.getLong("global_position")),
+                            id.equals(studentId), allGrades ? null : r.getString("leaderboard_avatar"));
+                }, arguments.toArray());
         String ownRanking = classroom == null ? ranking : "SELECT student_id, class_position AS position FROM (" + ranking + ") by_class";
-        return new Leaderboard(entries, position(id, ownRanking, filters), grade);
+        return new Leaderboard(entries, position(id, ownRanking, filters), grade, page, totalPages);
     }
 
     private String gradeRanking() {

@@ -126,8 +126,9 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
   const leaderboardHint = !leaderboardVisible
     ? 'Em đang ẩn khỏi bảng xếp hạng. Thành tích vẫn được lưu trong tài khoản của em.'
     : [
-      leaderboardNameHidden ? `Bạn bè sẽ thấy bí danh ${profile.publicAlias || 'động vật của em'}.` : 'Bạn bè sẽ thấy tên hiển thị của em trên bảng xếp hạng.',
-      photoVisible ? 'Học sinh khác có thể thấy ảnh này, kể cả khi em dùng bí danh.' : 'Học sinh khác sẽ thấy biểu tượng đại diện của em.',
+      'Bảng tất cả khối luôn dùng bí danh và hình đại diện mặc định.',
+      leaderboardNameHidden ? `Bí danh của em là ${profile.publicAlias || 'Bạn chăm học'}.` : 'Tên hiển thị chỉ xuất hiện trên bảng theo khối hoặc lớp.',
+      photoVisible ? 'Học sinh khác có thể thấy ảnh này trên bảng theo khối hoặc lớp.' : 'Học sinh khác sẽ thấy biểu tượng đại diện của em.',
     ].join(' ');
   const privacyChanges: PrivacyEdit = {
     leaderboardVisible: leaderboardVisible === profile.leaderboardVisible ? undefined : leaderboardVisible,

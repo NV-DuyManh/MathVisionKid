@@ -1,6 +1,6 @@
 # Student profile and verified rewards
 
-The Student Mobile and shared Student Web profile read the same private Spring endpoints. The student JWT determines ownership. The editable fields are display name, an allowlisted avatar, visibility, and a title the student already earned. Class membership, grade, registration date, and account role are read-only. Display names appear on the private profile. The leaderboard uses a generated alias and a stock avatar, with visibility off by default. Class ranking requires current membership.
+The Student Mobile and shared Student Web profile read the same private Spring endpoints. The student JWT determines ownership. Class membership, grade, registration date, and account role are read-only. The all-grades leaderboard uses a generated alias and a stock avatar and includes active students by default, even before they earn a star. Class ranking requires current membership.
 
 ## Reward rules
 

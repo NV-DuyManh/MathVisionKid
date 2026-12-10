@@ -68,7 +68,11 @@ final class ProfileDtos {
                    boolean hasSavedAvatarPhoto) {}
     record Entry(long position, String alias, String avatar, long stars, StudentRank.Rank rank, boolean self,
                  @JsonInclude(JsonInclude.Include.NON_NULL) String avatarPhoto) {}
-    record Leaderboard(List<Entry> entries, Long ownPosition, Integer gradeLevel) {}
+    record Leaderboard(List<Entry> entries, Long ownPosition, Integer gradeLevel, Long page, Long totalPages) {
+        Leaderboard(List<Entry> entries, Long ownPosition, Integer gradeLevel) {
+            this(entries, ownPosition, gradeLevel, null, null);
+        }
+    }
     record GameAnswer(@NotNull @Min(0) @Max(4) Integer question, @NotNull @Min(-10000) @Max(10000) Integer answer) {}
     enum GameMode { ARITHMETIC_QUEST, RACE_TO_FINISH, TERRAIN_RACING, ENERGY_DEFENSE, PLANET_RESCUE, BLOCK_ISLAND }
     enum GameRewardStatus { AWARDED, REPEAT, DAILY_LIMIT, GAME_LIMIT, UNAVAILABLE }

@@ -52,8 +52,9 @@ public class StudentProfileController {
     @GetMapping("/leaderboard")
     public Leaderboard leaderboard(Principal principal, @RequestParam(required = false) UUID classroom,
                                    @RequestParam(defaultValue = "false") boolean allGrades,
+                                   @RequestParam(required = false) Long page,
                                    @RequestHeader(value = "X-MathVision-Client", required = false) String client) {
-        return RankScheme.board(profiles.leaderboard(principal.getName(), classroom, allGrades), client);
+        return RankScheme.board(profiles.leaderboard(principal.getName(), classroom, allGrades, page), client);
     }
 
     @GetMapping("/rank-milestones")

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "validationPolicy": "d7f37a69fdff12a3db831ec976a6a09a3bbe3a391401b4b388c787dd2d7b5f9d",
+  "validationPolicy": "2a80a8a2013b5dcea14b8c950d22d5636a994d885fe4883680a20307e9b18548",
   "entries": [
     {
       "id": "owner-reviewed-exams-20261107-001",
@@ -1293,18 +1293,18 @@
             "workExcerpt": "",
             "hints": [
               "Hỗn số bằng phần nguyên cộng với phần phân số.",
-              "Mẫu số cho biết cần bao nhiêu hàng thập phân. Giữ các số không chỉ vị trí nếu có."
+              "Chia tử số cho mẫu số để đổi phần phân số rồi cộng với phần nguyên. Giữ các số không chỉ vị trí nếu có."
             ],
             "fractionNotation": false,
             "solutionSentence": "",
             "intro": "",
             "guidance": [
               "Hỗn số bằng phần nguyên cộng với phần phân số.",
-              "Mẫu số cho biết cần bao nhiêu hàng thập phân. Giữ các số không chỉ vị trí nếu có."
+              "Chia tử số cho mẫu số để đổi phần phân số rồi cộng với phần nguyên. Giữ các số không chỉ vị trí nếu có."
             ],
             "initialGuidance": [
               "Hỗn số bằng phần nguyên cộng với phần phân số.",
-              "Mẫu số cho biết cần bao nhiêu hàng thập phân. Giữ các số không chỉ vị trí nếu có."
+              "Chia tử số cho mẫu số để đổi phần phân số rồi cộng với phần nguyên. Giữ các số không chỉ vị trí nếu có."
             ]
           }
         ],
@@ -2287,18 +2287,18 @@
             "workExcerpt": "",
             "hints": [
               "Hỗn số bằng phần nguyên cộng với phần phân số.",
-              "Mẫu số cho biết cần bao nhiêu hàng thập phân. Giữ các số không chỉ vị trí nếu có."
+              "Chia tử số cho mẫu số để đổi phần phân số rồi cộng với phần nguyên. Giữ các số không chỉ vị trí nếu có."
             ],
             "fractionNotation": false,
             "solutionSentence": "",
             "intro": "",
             "guidance": [
               "Hỗn số bằng phần nguyên cộng với phần phân số.",
-              "Mẫu số cho biết cần bao nhiêu hàng thập phân. Giữ các số không chỉ vị trí nếu có."
+              "Chia tử số cho mẫu số để đổi phần phân số rồi cộng với phần nguyên. Giữ các số không chỉ vị trí nếu có."
             ],
             "initialGuidance": [
               "Hỗn số bằng phần nguyên cộng với phần phân số.",
-              "Mẫu số cho biết cần bao nhiêu hàng thập phân. Giữ các số không chỉ vị trí nếu có."
+              "Chia tử số cho mẫu số để đổi phần phân số rồi cộng với phần nguyên. Giữ các số không chỉ vị trí nếu có."
             ]
           }
         ],

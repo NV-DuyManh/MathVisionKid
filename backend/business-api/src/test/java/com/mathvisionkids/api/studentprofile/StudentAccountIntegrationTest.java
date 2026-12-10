@@ -79,7 +79,7 @@ class StudentAccountIntegrationTest {
         assertEquals(googlePhoto, profiles.get(pupil.getEmail()).avatarPhoto());
         assertNull(profiles.get(other.getEmail()).avatarPhoto());
         saveProfile(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", true, null));
-        assertFalse(mapper.writeValueAsString(profiles.leaderboard(pupil.getEmail(), null)).contains(googlePhoto));
+        assertNull(peerAvatar(profiles.get(pupil.getEmail()).publicAlias()));
 
         var result = mvc.perform(multipart("/api/v1/student/profile/photo").file(new MockMultipartFile("file", "phone.png", "image/png", picture()))
                 .with(request -> { request.setMethod("PUT"); return request; }).with(user(pupil.getEmail()).roles("STUDENT")))
@@ -93,7 +93,7 @@ class StudentAccountIntegrationTest {
         assertEquals(photo, profiles.get(pupil.getEmail()).avatarPhoto());
         assertNull(profiles.get(other.getEmail()).avatarPhoto());
         saveProfile(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", true, null));
-        assertFalse(mapper.writeValueAsString(profiles.leaderboard(pupil.getEmail(), null)).contains("data:image"));
+        assertNull(peerAvatar(profiles.get(pupil.getEmail()).publicAlias()));
         saveProfile(pupil.getEmail(), new ProfileDtos.Edit("Sao Nhỏ", "moon", false, null, true));
         profiles.captureGoogleAvatar(pupil.getId(), googlePhoto);
         assertNull(profiles.get(pupil.getEmail()).avatarPhoto());
@@ -309,6 +309,7 @@ class StudentAccountIntegrationTest {
     }
 
     @Test void legacyPartialPrivacyEditsRequireAnUpdateForExpansionAndStillAllowRevocation() throws Exception {
+        changeProfile("{\"leaderboardVisible\":false}", privacyRevision()).andExpect(status().isOk());
         changeProfile("""
                 {"displayName":"Tên bản nháp","avatar":"moon","leaderboardVisible":true,"removePhoto":false}
                 """, null)
@@ -391,6 +392,8 @@ class StudentAccountIntegrationTest {
         assertEquals("Tên Mới", current.displayName());
         assertNotEquals(before.privacyRevision(), current.privacyRevision());
         assertTrue(current.leaderboardNameHidden());
+        other.setGradeLevel(current.gradeLevel());
+        students.saveAndFlush(other);
         changeProfile("{\"displayName\":\"Tên Mới\"}", null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.privacyRevision").value(current.privacyRevision().toString()));
@@ -413,7 +416,7 @@ class StudentAccountIntegrationTest {
     }
 
     private String peerAvatar(String alias) throws Exception {
-        var response = mvc.perform(get("/api/v1/student/leaderboard").param("allGrades", "true")
+        var response = mvc.perform(get("/api/v1/student/leaderboard")
                         .with(user(other.getEmail()).roles("STUDENT")))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andReturn();
         for (var entry : mapper.readTree(response.getResponse().getContentAsString()).get("entries")) {

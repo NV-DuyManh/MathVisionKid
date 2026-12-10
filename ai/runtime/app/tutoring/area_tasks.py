@@ -156,13 +156,266 @@ def _well_rim_area(text):
     ])
 
 
+def _circle_areas(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    flowerbed = re.fullmatch(
+        rf'mot bon hoa hinh tron co duong kinh ({_NUMBER}) m\. o chinh giua bon hoa nguoi ta '
+        rf'xay mot be nuoc nho hinh tron co ban kinh ({_NUMBER}) m\. '
+        r'tinh dien tich phan dat con lai de trong hoa[.?]?', text)
+    pond = re.fullmatch(
+        rf'mot khu dat hinh chu nhat co chieu dai ({_NUMBER}) m, chieu rong ({_NUMBER}) m\. '
+        rf'nguoi ta dao mot cai ao hinh tron o giua khu dat co ban kinh ({_NUMBER}) m\. '
+        r'tinh dien tich phan dat con lai[.?]?', text)
+    if not flowerbed and not pond:
+        return None
+    values = [value.replace(',', '.') for value in (flowerbed or pond).groups()]
+    if min(map(Fraction, values)) <= 0:
+        return None
+    if flowerbed:
+        diameter, radius = values
+        if Fraction(radius) * 2 >= Fraction(diameter):
+            return None
+        rows = [
+            ('Tìm bán kính bồn hoa', 'Đề cho đường kính của bồn hoa.',
+             'Chia đường kính cho hai để tìm bán kính.', f'{diameter}/2', 'm'),
+            ('Tìm diện tích bồn hoa', 'Bồn hoa có dạng hình tròn.',
+             'Nhân bán kính với chính nó rồi nhân với 3,14.', '{s0}*{s0}*3.14', 'm²'),
+        ]
+        whole = '{s1}'
+    else:
+        length, width, radius = values
+        if Fraction(radius) * 2 > min(Fraction(length), Fraction(width)):
+            return None
+        rows = [('Tìm diện tích khu đất', 'Khu đất có dạng hình chữ nhật.',
+                 'Nhân chiều dài với chiều rộng.', f'{length}*{width}', 'm²')]
+        whole = '{s0}'
+    water = '{s' + str(len(rows)) + '}'
+    rows += [
+        ('Tìm diện tích phần mặt nước', 'Phần mặt nước có dạng hình tròn.',
+         'Nhân bán kính mặt nước với chính nó rồi nhân với 3,14.', f'{radius}*{radius}*3.14', 'm²'),
+        ('Tìm diện tích đất còn lại', 'Phần mặt nước nằm bên trong phần diện tích ban đầu.',
+         'Trừ diện tích mặt nước khỏi diện tích ban đầu.', f'{whole}-{water}', 'm²'),
+    ]
+    return _word_problem_plan('Diện tích đất còn lại', 'Tính diện tích đất sau khi trừ phần mặt nước.', rows)
+
+
+def _rectangle_fraction(text):
+    from app.tutoring.short_math import _NUMBER, _word_problem_plan
+
+    field = re.fullmatch(
+        rf'mot thua ruong hinh chu nhat co chu vi la ({_NUMBER}) m, chieu rong bang (\d{{1,3}})/(\d{{1,3}}) chieu dai\. '
+        r'(?:(?:a[.)]\s*)?(tinh dien tich thua ruong(?: do)?)[.?](?: |$))?'
+        rf'(?:(?:b[.)]\s*)?nguoi ta trong lua tren thua ruong do, trung binh cu ({_NUMBER}) m² thu hoach duoc ({_NUMBER}) kg thoc\. '
+        r'hoi ca thua ruong thu hoach duoc bao nhieu kg thoc\?)?', text)
+    garden = re.fullmatch(
+        rf'mot manh vuon hinh chu nhat co chieu dai ({_NUMBER}) m, chieu rong bang (\d{{1,3}})/(\d{{1,3}}) chieu dai\. '
+        rf'nguoi ta danh ({_NUMBER})% dien tich manh vuon de trong hoa, phan con lai trong rau\. '
+        r'tinh dien tich phan dat trong rau[.?]?', text)
+    if field and field[4] is None and field[5] is None:
+        return None
+    if not field and not garden:
+        return None
+    amount, a, b = (value.replace(',', '.') for value in (field or garden).groups()[:3])
+    if Fraction(amount) <= 0 or not 0 < int(a) < int(b):
+        return None
+    if field:
+        rows = [
+            ('Tìm nửa chu vi', 'Nửa chu vi là tổng chiều dài và chiều rộng.',
+             'Chia chu vi cho hai.', f'{amount}/2', 'm'),
+            ('Tìm chiều dài', 'Dùng tử số chỉ số phần chiều rộng và mẫu số chỉ số phần chiều dài.',
+             'Chia nửa chu vi cho tổng số phần, rồi nhân với số phần chiều dài.', f'{{s0}}/({a}+{b})*{b}', 'm'),
+        ]
+        length = '{s1}'
+    else:
+        rows = []
+        length = amount
+    offset = len(rows)
+    area = '{s' + str(offset + 1) + '}'
+    rows += [
+        ('Tìm chiều rộng', 'Chiều rộng bằng phân số đã cho của chiều dài.',
+         'Nhân chiều dài với tử số rồi chia cho mẫu số.', f'{length}*{a}/{b}', 'm'),
+        ('Tìm diện tích hình chữ nhật', 'Hai cạnh đều có đơn vị mét.',
+         'Nhân chiều dài với chiều rộng.', f'{length}*{{s{offset}}}', 'm²'),
+    ]
+    final_steps = ()
+    if garden:
+        rate = garden[4].replace(',', '.')
+        if not 0 <= Fraction(rate) <= 100:
+            return None
+        rows.append(('Tìm diện tích đất trồng rau', 'Đất trồng rau là phần còn lại sau khi dành đất trồng hoa.',
+                     'Lấy diện tích cả vườn trừ diện tích tính theo tỉ lệ trồng hoa.', f'{area}-{area}*{rate}/100', 'm²'))
+    elif field[5] is not None:
+        sample_area, mass = (value.replace(',', '.') for value in field.groups()[4:])
+        if min(Fraction(sample_area), Fraction(mass)) <= 0:
+            return None
+        rows.append(('Tìm lượng thóc thu hoạch', 'Đề cho lượng thóc thu hoạch trên một diện tích mẫu.',
+                     'Chia diện tích ruộng cho diện tích mẫu rồi nhân với lượng thóc tương ứng.', f'{area}/{sample_area}*{mass}', 'kg'))
+        final_steps = (offset + 1, offset + 2) if field[4] else ()
+    return _word_problem_plan('Diện tích hình chữ nhật', 'Dùng mối quan hệ giữa chiều rộng và chiều dài.', rows,
+                              final_steps=final_steps)
+
+
+def _basic_geometry(text, options):
+    from app.tutoring.short_math import _NUMBER, _result
+
+    n, u = _NUMBER, r'(m|dm|cm|mm)'
+    problems = [
+        (rf'hinh tron co ban kinh r\s*=\s*({n}) {u} thi dien tich hinh tron la:', '{a}*{a}*3.14', '²', 'Tính diện tích hình tròn', 'Nhân bán kính với chính nó rồi nhân với 3,14.'),
+        (rf'dien tich hinh tron co duong kinh ({n}) {u} la:', '({a}/2)*({a}/2)*3.14', '²', 'Tính diện tích hình tròn', 'Tìm bán kính bằng cách chia đường kính cho hai, rồi dùng công thức diện tích.'),
+        (rf'chu vi hinh tron co duong kinh d\s*=\s*({n}) {u} la:', '{a}*3.14', '', 'Tính chu vi hình tròn', 'Nhân đường kính với 3,14.'),
+        (rf'(?:hinh tron co ban kinh ({n}) {u} thi chu vi cua no|chu vi cua mot mat ban hinh tron co ban kinh ({n}) {u}) la:', '{a}*2*3.14', '', 'Tính chu vi hình tròn', 'Gấp đôi bán kính để tìm đường kính rồi nhân với 3,14.'),
+        (rf'ban kinh hinh tron co chu vi c\s*=\s*({n}) {u} la:', '{a}/3.14/2', '', 'Tính bán kính hình tròn', 'Chia chu vi cho 3,14 để tìm đường kính rồi chia cho hai.'),
+        (rf'(?:mot )?hinh tam giac (?:co )?(?:do dai )?day ({n}) {u} va chieu cao ({n}) \2\. dien tich hinh tam giac do la:', '{a}*{b}/2', '²', 'Tính diện tích tam giác', 'Nhân đáy với chiều cao rồi chia cho hai.'),
+        (rf'dien tich hinh tam giac co do dai day ({n}) {u} va chieu cao ({n}) \2 la:', '{a}*{b}/2', '²', 'Tính diện tích tam giác', 'Nhân đáy với chiều cao rồi chia cho hai.'),
+        (rf'dien tich hinh tam giac vuong co hai canh goc vuong dai ({n}) {u} va ({n}) \2 la:', '{a}*{b}/2', '²', 'Tính diện tích tam giác vuông', 'Hai cạnh vuông góc đóng vai trò đáy và chiều cao. Nhân hai cạnh rồi chia cho hai.'),
+        (rf'mot hinh tam giac co dien tich ({n}) {u}², do dai day la ({n}) \2\. chieu cao cua tam giac do la:', '{a}*2/{b}', '', 'Tính chiều cao tam giác', 'Nhân diện tích với hai rồi chia cho đáy tương ứng.'),
+        (rf'hinh thang co dien tich ({n}) {u}², chieu cao ({n}) \2\. tong do dai hai day cua hinh thang la:', '{a}*2/{b}', '', 'Tính tổng hai đáy hình thang', 'Nhân diện tích với hai rồi chia cho chiều cao.'),
+        (rf'mot hinh thang co do dai hai day lan luot la ({n}) {u} va ({n}) \2, chieu cao ({n}) \2\. dien tich hinh thang do la:', '({a}+{b})*{c}/2', '²', 'Tính diện tích hình thang', 'Lấy tổng hai đáy nhân với chiều cao rồi chia cho hai.'),
+    ]
+    for pattern, template, power, title, how in problems:
+        match = re.fullmatch(pattern, text)
+        if not match:
+            continue
+        a, unit, *rest = [item.replace(',', '.') for item in match.groups() if item is not None]
+        if min(map(Fraction, (a, *rest))) <= 0:
+            return None
+        values = dict(zip('abc', [a, *rest]))
+        return _result(title, 'Dùng công thức phù hợp với đại lượng đề hỏi.', how, template.format(**values), options, unit + power)
+    return None
+
+
+def _derived_geometry(text):
+    from app.tutoring.short_math import _NUMBER, _result, _word_problem_plan
+
+    n = _NUMBER
+    trapezoid = re.fullmatch(
+        rf'cho hinh thang ([a-z])([a-z])([a-z])([a-z]) co day be \1\2 = ({n}) cm, day lon \3\4 = ({n}) cm\. '
+        r'chieu cao hinh thang bang trung binh cong cua hai day\. '
+        rf'(?:tinh dien tich hinh thang \1\2\3\4\.|keo dai canh \4\3 them mot doan \3([a-z]) = ({n}) cm '
+        r'de duoc hinh thang moi \1\s*\2\s*\7\s*\4\. tinh dien tich tam giac \2\3\7\.)', text)
+    if trapezoid:
+        if len(set(trapezoid.groups()[:4])) != 4:
+            return None
+        a, b = [item.replace(',', '.') for item in trapezoid.groups()[4:6]]
+        if not 0 < Fraction(a) < Fraction(b):
+            return None
+        height = f'({a}+{b})/2'
+        if trapezoid[8]:
+            extension = trapezoid[8].replace(',', '.')
+            if trapezoid[7] in trapezoid.groups()[:4] or Fraction(extension) <= 0:
+                return None
+            expression = f'({height})*{extension}/2'
+            how = 'Tìm chiều cao hình thang bằng trung bình cộng hai đáy. Đoạn kéo dài nằm cùng đường thẳng với đáy lớn nên dùng được chiều cao đó.'
+        else:
+            expression = f'({a}+{b})*({height})/2'
+            how = 'Tìm chiều cao bằng trung bình cộng hai đáy rồi tính diện tích hình thang.'
+        return _result('Tính diện tích theo chiều cao chung', 'Đề xác định chiều cao từ hai đáy.', how, expression, [], 'cm²', reading_first=True)
+
+    extension = re.fullmatch(
+        rf'cho tam giac ([a-z])([a-z])([a-z]) co dien tich ({n}) cm², day \2\3 = ({n}) cm\. '
+        rf'(?:tinh chieu cao \1[a-z] cua tam giac \1\s*\2\s*\3\.|keo dai day \2\3 ve phia \3 mot doan \3([a-z]) = ({n}) cm\. '
+        r'tinh dien tich tam giac \1\s*\3\s*\6\.)', text)
+    if extension:
+        if len(set(extension.groups()[:3])) != 3:
+            return None
+        area, base = [item.replace(',', '.') for item in extension.groups()[3:5]]
+        if min(map(Fraction, (area, base))) <= 0:
+            return None
+        height = f'{area}*2/{base}'
+        if extension[7]:
+            length = extension[7].replace(',', '.')
+            if extension[6] in extension.groups()[:3] or Fraction(length) <= 0:
+                return None
+            return _result('Tính diện tích tam giác mới', 'Hai đáy thẳng hàng nên hai tam giác dùng cùng chiều cao.',
+                           'Tìm chiều cao từ diện tích và đáy ban đầu. Dùng chiều cao đó với đoạn kéo dài để tính diện tích.',
+                           f'({height})*{length}/2', [], 'cm²', reading_first=True)
+        return _result('Tìm chiều cao tam giác', 'Diện tích bằng nửa tích của đáy và chiều cao.',
+                       'Nhân diện tích với hai rồi chia cho đáy tương ứng.', height, [], 'cm', reading_first=True)
+
+    rectangle = re.fullmatch(
+        rf'cho hinh chu nhat ([a-z])([a-z])([a-z])([a-z]) co chieu dai \1\2 = ({n}) cm, chieu rong \2\3 = ({n}) cm\. '
+        rf'tren canh \1\2 lay diem ([a-z]) sao cho \1\7 = ({n}) cm\. '
+        r'tinh dien tich hinh (chu nhat \1\2\3\4|thang \1\7\3\4)\.', text)
+    if rectangle:
+        a, b, part = [rectangle[i].replace(',', '.') for i in (5, 6, 8)]
+        if not 0 < Fraction(part) < Fraction(a) or Fraction(b) <= 0 or len(set((*rectangle.groups()[:4], rectangle[7]))) != 5:
+            return None
+        whole = rectangle[9].startswith('chu nhat')
+        return _result('Tính diện tích hình chữ nhật' if whole else 'Tính diện tích hình thang',
+                       'Dùng hai cạnh vuông góc đã cho.' if whole else 'Cạnh song song với đáy lớn nằm trên cạnh hình chữ nhật.',
+                       'Nhân chiều dài với chiều rộng.' if whole else 'Cộng đáy bé với đáy lớn rồi nhân chiều rộng và chia cho hai.',
+                       f'{a}*{b}' if whole else f'({a}+{part})*{b}/2', [], 'cm²', reading_first=True)
+
+    split = re.fullmatch(
+        rf'cho hinh tam giac ([a-z])([a-z])([a-z]) co day \2\3 = ({n}) cm, chieu cao \1[a-z] = ({n}) cm\. '
+        rf'tren canh \2\3 lay diem ([a-z]) sao cho \2\6 = (\d{{1,3}}/[1-9]\d{{0,2}}) \2\3\. '
+        r'tinh dien tich tam giac (\1\2\3|\1\2\6 va dien tich tam giac \1\6\3)\.', text)
+    if split:
+        base, height, ratio = [value.replace(',', '.') for value in (split[4], split[5], split[7])]
+        if min(Fraction(base), Fraction(height)) <= 0 or not 0 < Fraction(ratio) < 1 or len(set((*split.groups()[:3], split[6]))) != 4:
+            return None
+        why = 'Các đáy nằm trên cùng đường thẳng nên chiều cao từ đỉnh chung giữ nguyên.'
+        how = 'Nhân đáy tương ứng với chiều cao rồi chia cho hai.'
+        if ' va ' not in split[8]:
+            return _result('Tính diện tích tam giác', why, how, f'{base}*{height}/2', [], 'cm²', reading_first=True)
+        return _word_problem_plan('Tính diện tích hai tam giác', 'Dùng hai phần của đáy ban đầu.',
+            [
+                ('Tìm phần đáy thứ nhất', 'Đề cho phần đáy thứ nhất theo phân số của cả đáy.', 'Nhân đáy với phân số đã cho.', f'{base}*({ratio})', 'cm'),
+                ('Tính diện tích tam giác thứ nhất', why, how, f'{{s0}}*{height}/2', 'cm²'),
+                ('Tính diện tích tam giác thứ hai', why, 'Trừ phần đáy thứ nhất khỏi đáy ban đầu rồi dùng công thức diện tích.',
+                 f'({base}-{{s0}})*{height}/2', 'cm²'),
+            ], final_steps=(1, 2))
+
+    plot = re.fullmatch(
+        rf'mot manh dat hinh thang co day lon ({n}) m, day be bang (\d{{1,3}}/[1-9]\d{{0,2}}) day lon, '
+        rf'chieu cao bang ({n}) m\. nguoi ta su dung ({n})% dien tich manh dat de lam nha\. '
+        r'tinh dien tich phan dat lam nha\.', text)
+    if plot:
+        base, ratio, height, rate = [value.replace(',', '.') for value in plot.groups()]
+        if min(Fraction(base), Fraction(height)) <= 0 or not 0 < Fraction(ratio) < 1 or Fraction(rate) > 100:
+            return None
+        return _word_problem_plan('Tính diện tích đất xây nhà', 'Tính diện tích hình thang rồi lấy phần dùng để xây nhà.', [
+            ('Tính đáy bé', 'Đáy bé bằng phân số đã cho của đáy lớn.', 'Nhân đáy lớn với phân số.', f'{base}*({ratio})', 'm'),
+            ('Tính diện tích mảnh đất', 'Mảnh đất có dạng hình thang.', 'Cộng hai đáy, nhân chiều cao rồi chia cho hai.', f'({base}+{{s0}})*{height}/2', 'm²'),
+            ('Tính diện tích xây nhà', 'Tỉ lệ đã cho tính trên diện tích cả mảnh đất.', 'Nhân phần trăm với diện tích rồi chia cho một trăm.', f'{{s1}}*{rate}/100', 'm²'),
+        ])
+
+
+def _geometry_with_parts(text):
+    match = re.fullmatch(r'(cho hinh (?:thang|chu nhat|tam giac) .+?\.|cho tam giac .+?\.) a[.)]\s*(.+?) b[.)]\s*(.+)', text)
+    if not match:
+        return None
+    first, second = (_derived_geometry(match[1] + ' ' + match[index]) for index in (2, 3))
+    if first is None or second is None:
+        return None
+    offset = len(first['steps'])
+    for step in second['steps']:
+        step['expression'] = re.sub(r'\{s(\d+)\}',
+                                    lambda ref: '{s' + str(int(ref[1]) + offset) + '}', step['expression'])
+    first_final = first.get('finalAnswerSteps') or (first['finalAnswerStep'],)
+    second_final = second.get('finalAnswerSteps') or (second['finalAnswerStep'],)
+    return dict(topic='Giải bài hình học theo từng ý', goal='Dùng dữ kiện chung để giải lần lượt từng ý.',
+                steps=[*first['steps'], *second['steps']], readingFirst=True,
+                finalAnswerStep=None, finalAnswerSteps=(*first_final, *(offset + i for i in second_final)))
+
+
 def verified_plan(text, options):
     from app.tutoring.short_math import _NUMBER, _result, _plan, _measurement_expression
     from app.tutoring.math_knowledge import normalized_units
     text = normalized_units(text)
-    if not options and (plan := crossing_paths_plan(text) or _stadium_area(text) or _garden_crop_percentages(text)
-                        or _trapezoid_harvest(text) or _well_rim_area(text)):
+    if options and (plan := _basic_geometry(text, options)):
         return plan
+    if not options and (plan := crossing_paths_plan(text) or _stadium_area(text) or _garden_crop_percentages(text)
+                        or _trapezoid_harvest(text) or _well_rim_area(text) or _circle_areas(text) or _rectangle_fraction(text) or _derived_geometry(text) or _geometry_with_parts(text)):
+        return plan
+    wheel = re.fullmatch(
+        rf'mot banh xe hinh tron co duong kinh ({_NUMBER}) m\. khi banh xe lan tren dat ({_NUMBER}) vong '
+        r'thi di duoc quang duong dai(?::| bao nhieu\?)', text)
+    if wheel and min(Fraction(value.replace(',', '.')) for value in wheel.groups()) > 0:
+        diameter, turns = (value.replace(',', '.') for value in wheel.groups())
+        return _result('Tìm quãng đường bánh xe lăn', 'Một vòng lăn ứng với một chu vi bánh xe.',
+                       'Nhân đường kính với 3,14, rồi nhân với số vòng lăn.', f'{diameter}*3.14*{turns}', options, 'm')
     length_unit = r'(km|m|dm|cm|mm)'
     square = re.fullmatch(
         r'(?:nguoi ta vua xay dung mot nha may xu li rac thai tren |co )?'
