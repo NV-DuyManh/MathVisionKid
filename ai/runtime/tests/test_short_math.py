@@ -602,6 +602,8 @@ def test_measurement_and_cost_proofs_decline_inconsistent_or_unrecognized_source
     ("Một bánh xe hình tròn có đường kính 0,5 m. Khi bánh xe lăn trên đất 12 vòng thì đi được quãng đường dài:", [("18.84", "m")]),
     ("Số tự nhiên x thỏa mãn: 16,8 < x < 17,3 là số nào?", [("17", "")]),
 
+    ("Bài 2. Tìm x (1,0 điểm):\nb) 7,8 - x : 1,5 = 3,3", [("6.75", "")]),
+    ("Bài 1. Đặt tính rồi tính (1,5 điểm):\nd) 75,52 : 3,2", [("23.6", "")]),
     ("Bài 2. Tìm x (1,0 điểm):\nx × 5,2 = 18,4 + 2,4", [("4", "")]),
     ("Bài 2. Tìm x (1,0 điểm):\nx × 2,1 + x × 1,9 = 26", [("6.5", "")]),
     ("Tìm x:\n13,2 : x = 4,4", [("3", "")]),

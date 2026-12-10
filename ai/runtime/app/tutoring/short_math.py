@@ -1078,8 +1078,8 @@ def _verified_plan(problem):
     text = re.sub(r'^khoanh vao chu cai truoc cau tra loi dung[.:]?\s*', '', text)
     text = re.sub(r'^van dung nang cao \(\d+(?:[.,]\d+)? diem\):\s*', '', text)
     text = re.sub(
-        r'^(dat tinh roi tinh|tinh gia tri bieu thuc|tinh bang cach thuan tien nhat|tim [a-z]) '
-        r'\(\d+(?:[.,]\d+)? diem\):\s*', r'\1: ', text)
+        r'^(dat tinh roi tinh|tinh gia tri bieu thuc|tinh bang cach thuan tien nhat|tim [a-z])\s*'
+        r'(?:\(\d+(?:[.,]\d+)? diem\))?\s*:\s*(?:[a-h][.)]\s+)?', r'\1: ', text)
     if not options:
         conversion = _standalone_conversion(normalized_units(text))
         if conversion:
