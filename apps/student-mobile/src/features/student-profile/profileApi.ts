@@ -186,13 +186,17 @@ export const profileApi = {
   async rankMilestones(signal: AbortSignal) {
     return (await apiClient.get<RankMilestone[]>(root + '/rank-milestones', { signal, headers: rankHeaders })).data;
   },
-  async startGame(mode: GameMode, signal: AbortSignal, identity: string | null) {
-    const config = { params: { mode }, signal, _identity: identity };
+  async startGame(mode: GameMode, signal: AbortSignal, identity: string | null, fresh = false) {
+    const config = { params: { mode, ...(fresh ? { fresh: true } : {}) }, signal, _identity: identity };
     return (await apiClient.post<GameRun>(root + '/game-runs', undefined, config)).data;
   },
   async readGame(id: string, signal: AbortSignal, identity: string | null) {
     const config = { signal, _identity: identity };
     return (await apiClient.get<GameRun>(root + '/game-runs/' + id, config)).data;
+  },
+  async resumeGame(id: string, signal: AbortSignal, identity: string | null) {
+    const config = { signal, _identity: identity };
+    return (await apiClient.post<GameRun>(root + '/game-runs/' + id + '/resume', undefined, config)).data;
   },
   async answer(run: GameRun, answer: number, signal: AbortSignal, identity: string | null) {
     const config = { signal, _identity: identity };

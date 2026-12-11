@@ -9,14 +9,18 @@ const samePath = (a, b) => process.platform === 'win32' ? path.resolve(a).toLowe
 if (servers.some(server => server.alive && (samePath(server.cwd, appRoot) || samePath(server.cwd, root)))) {
   throw new Error('Stop only the MathVisionKid Expo dev server before updating packages; restart with --clear after the update.');
 }
-const arg = process.argv.indexOf('--source');
-const source = path.resolve(arg >= 0 ? process.argv[arg + 1] : path.join(root, '../Tro_choi_cho_em'));
-const builder = path.join(source, 'scripts/pack-training-games.cjs');
-if (!fs.existsSync(builder)) throw new Error('Provide --source <canonical-game-repository>');
 const output = path.join(root, 'vendor/training-games');
-cp.execFileSync(process.execPath, [builder, '--out', output], { cwd: source, stdio: 'inherit' });
+if (!process.argv.includes('--from-vendor')) {
+  const arg = process.argv.indexOf('--source');
+  const source = path.resolve(arg >= 0 ? process.argv[arg + 1] : path.join(root, '../Tro_choi_cho_em'));
+  const builder = path.join(source, 'scripts/pack-training-games.cjs');
+  if (!fs.existsSync(builder)) throw new Error('Provide --source <canonical-game-repository> or --from-vendor');
+  cp.execFileSync(process.execPath, [builder, '--out', output], { cwd: source, stdio: 'inherit' });
+}
 const manifest = JSON.parse(fs.readFileSync(path.join(output, 'PACKAGE_MANIFEST.json'), 'utf8'));
 if (!/^[a-z0-9.-]+\.tgz$/.test(manifest.filename)) throw new Error('Unexpected package filename');
+const hash = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+if (hash(fs.readFileSync(path.join(output, manifest.filename))) !== manifest.sha256) throw new Error('Game archive differs from its receipt');
 const npmSearchPaths = [path.dirname(process.execPath), path.resolve(path.dirname(process.execPath), '../lib'), ...require('node:module').globalPaths];
 const npmCli = process.env.npm_execpath?.includes('npm-cli') ? process.env.npm_execpath : path.join(path.dirname(require.resolve('npm/package.json', { paths: npmSearchPaths })), 'bin/npm-cli.js');
 const appManifestPath = path.join(appRoot, 'package.json');
@@ -38,4 +42,9 @@ let installedRoot = path.dirname(require.resolve(manifest.name, { paths: [appRoo
 while (!fs.existsSync(path.join(installedRoot, 'package.json'))) installedRoot = path.dirname(installedRoot);
 const installed = JSON.parse(fs.readFileSync(path.join(installedRoot, 'package.json'), 'utf8'));
 if (installed.name !== manifest.name || installed.version !== manifest.version) throw new Error('Installed game package differs from the requested artifact');
+for (const file of manifest.files) {
+  const target = path.resolve(installedRoot, file.file);
+  if (!target.startsWith(installedRoot + path.sep) || hash(fs.readFileSync(target)) !== file.sha256)
+    throw new Error('Installed game source differs: ' + file.file);
+}
 console.log('Updated ' + manifest.name + '@' + manifest.version + ', SHA-256 ' + manifest.sha256);

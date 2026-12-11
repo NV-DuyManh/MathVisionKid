@@ -28,6 +28,7 @@ spring:
         - classpath:db/migration/V45__student_profile_privacy_revision.sql
         - classpath:db/migration/V46__student_default_avatar_source.sql
         - classpath:db/migration/V47__default_leaderboard_participation.sql
+        - classpath:db/migration/V48__student_game_resume.sql
   flyway:
     enabled: false
 

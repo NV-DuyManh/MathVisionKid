@@ -1,5 +1,12 @@
 # Người đóng góp MathVision Kids
 
+Ngày **11/12/2026**, **Kha (deptraivodich)** phát triển cùng Codex các bản sửa game
+và giao diện đã được owner duyệt trên nền `86b0ab8e34cf6176b066eae533d926a5fa7a9141`:
+bố cục desktop/catalog và BXH, xúc xắc, tạm dừng khi rời ứng dụng, bản lưu để chơi
+tiếp và đồng hồ giới hạn thời gian. Gói 0.1.32 giữ nguồn và 82 tài nguyên gốc,
+với baseline/bản vá và mã băm trong `vendor/training-games/`. Việc đồng bộ develop
+giữ nguyên tác giả các commit đã tích hợp; không gán lại mã nguồn trước đó cho người tích hợp.
+
 Tác giả mã nguồn và người tích hợp có thể khác nhau. Bảng này ghi nhận phần việc có bằng chứng trong lịch sử Git; không coi người sở hữu repository hoặc người tạo merge commit là tác giả duy nhất của dự án. Các phần đã được sửa tiếp vẫn giữ ghi nhận cho tác giả ban đầu.
 
 | Người đóng góp | Phần đóng góp đã xác định | Bằng chứng |

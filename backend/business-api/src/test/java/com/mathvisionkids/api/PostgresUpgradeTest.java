@@ -12,6 +12,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class PostgresUpgradeTest {
     private static final UUID V45_PRIVACY_REVISION = UUID.fromString("73f1b538-5208-4bb7-a227-f4e96f3c8c15");
 
+    @Test void upgradeFrom47PreservesTheSavedGameAndAddsNullableResumeMetadata() throws Exception {
+        verifyUpgrade("47");
+    }
+
     @Test void upgradeFrom46RestoresHiddenAccountsWithAnAnonymousDefault() throws Exception {
         verifyUpgrade("46");
     }
@@ -116,8 +120,13 @@ class PostgresUpgradeTest {
                 sql.execute("INSERT INTO student_quizzes(id,student_id,source_type,source_id,source_fingerprint,topic_code,topic_name,skill_code,grade_level,question_text,unit,answer_spec,validated_solution,status,created_at,updated_at,generation_version) VALUES ('"+quiz+"','"+id+"','LESSON','source',repeat('a',64),'ADDITION','Addition','ADD',5,'2 + 2 = ?','','4','2 + 2 = 4','READY',now(),now(),'test')");
                 var latest = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
                 var upgrade = latest.migrate();
-                assertEquals(47 - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
-                assertEquals("47", latest.info().current().getVersion().getVersion());
+                assertEquals(48 - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
+                assertEquals("48", latest.info().current().getVersion().getVersion());
+                if (Integer.parseInt(startingVersion) >= 32) {
+                    try (var row = sql.executeQuery("SELECT resumed_at,answered,correct FROM student_game_runs WHERE id='" + game + "'")) {
+                        assertTrue(row.next()); assertNull(row.getTimestamp(1)); assertEquals(2, row.getInt(2)); assertEquals(1, row.getInt(3));
+                    }
+                }
                 assertTrue(latest.validateWithResult().validationSuccessful);
                 if ("42".equals(startingVersion)) {
                     try (var row = sql.executeQuery("SELECT display_name FROM users WHERE id='" + id + "'")) {

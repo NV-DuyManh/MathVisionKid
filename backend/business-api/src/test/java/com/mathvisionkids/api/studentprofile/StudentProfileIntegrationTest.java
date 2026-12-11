@@ -398,6 +398,21 @@ class StudentProfileIntegrationTest {
         assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM student_profile_preferences WHERE student_id = ?", Integer.class, pupil.getId()));
     }
 
+    @Test void terminalGameStopRejectsLateRenewalsAndKeepsTheRemainingBudget() {
+        var id = pupil.getId();
+        var now = Instant.parse("2026-12-11T02:00:00Z");
+        var connection = UUID.randomUUID();
+        db.update("INSERT INTO student_parent_control(student_id, pin_hash, game_minutes) VALUES (?, ?, ?)", id, "unused-test-hash", 5);
+        assertEquals(300_000L, gameUsage.observeLocked(id, connection, true, now).remainingMillis());
+        assertEquals(0, gameUsage.observeLocked(id, connection, false, true, now.plusMillis(2_500)).leaseMillis());
+        assertEquals(0, gameUsage.observeLocked(id, connection, true, now.plusSeconds(4)).leaseMillis());
+        assertEquals(0, gameUsage.observeLocked(id, connection, false, true, now.plusSeconds(8)).leaseMillis());
+        var next = gameUsage.observeLocked(id, UUID.randomUUID(), true, now.plusSeconds(60));
+        assertEquals(297_500L, next.remainingMillis());
+        assertEquals(10_000, next.leaseMillis());
+        assertNull(gameUsage.observeLocked(other.getId(), UUID.randomUUID(), true, now).remainingMillis());
+    }
+
     @Test void onlyVerifiedInteractiveCompletionIsCountedAndCannotBeFarmed() {
         String email = pupil.getEmail();
         lessons.record(email, "LESSON", "read", "2 + 2", false);
@@ -602,6 +617,31 @@ class StudentProfileIntegrationTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("GAME_EXPIRED"));
         assertNotEquals(game.id(), games.start(owner, GameMode.RACE_TO_FINISH).id());
         assertEquals(0, profiles.get(owner).stars());
+    }
+
+    @Test void savedGameResumesAfterItsAccessExpiresWithoutChangingAnswersOrOwnership() throws Exception {
+        String owner = pupil.getEmail();
+        Game first = games.start(owner);
+        Game progressed = games.answer(owner, first.id(), new GameAnswer(0, answer(first.prompt())));
+        Instant originalStart = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).minusSeconds(86_400);
+        db.update("UPDATE student_game_runs SET started_at = ? WHERE id = ?", Timestamp.from(originalStart), first.id());
+        mvc.perform(post("/api/v1/student/game-runs/{id}/resume", first.id()).with(user(other.getEmail()).roles("STUDENT")))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/student/game-runs/{id}/resume", first.id()).with(user(owner).roles("TEACHER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/student/game-runs/{id}/resume", first.id()).with(user(owner).roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(first.id().toString()))
+                .andExpect(jsonPath("$.question").value(1)).andExpect(jsonPath("$.correct").value(1))
+                .andExpect(jsonPath("$.prompt").value(progressed.prompt()));
+        assertEquals(originalStart.toEpochMilli(), db.queryForObject("SELECT started_at FROM student_game_runs WHERE id = ?", Timestamp.class, first.id()).toInstant().toEpochMilli());
+        assertEquals(first.id(), games.start(owner).id());
+        Game next = games.answer(owner, first.id(), new GameAnswer(1, answer(progressed.prompt())));
+        assertEquals(2, next.question());
+        assertEquals(next, games.answer(owner, first.id(), new GameAnswer(1, answer(progressed.prompt()))));
+        assertEquals(0, profiles.get(owner).stars());
+        Game fresh = games.start(owner, GameMode.ARITHMETIC_QUEST, true);
+        assertNotEquals(first.id(), fresh.id());
+        assertEquals(0, fresh.question());
     }
 
     @Test void everyTrainingModeGradesItsOwnQuestionsAndAwardsAStar() {

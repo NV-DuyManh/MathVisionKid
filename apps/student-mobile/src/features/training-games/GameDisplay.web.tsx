@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useContext, useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { COLORS, FONTS } from '../../constants/theme';
 import type { TrainingGameId } from '@mathvisionkid/training-games';
 import { trainingScreenOptions } from './presentation';
 import { GAME_DESKTOP_STYLES } from './gameDesktopStyles.web';
+import { GamePlaybackContext } from '../student-profile/gamePlayback';
 
 type GameOrientation = ScreenOrientation & { lock?: (direction: string) => Promise<void> };
 let requestedGame: TrainingGameId | undefined;
@@ -47,13 +48,10 @@ export function GameDisplay({ gameId, children, onExit, pauseInPortrait }: {
   gameId: TrainingGameId; children: React.ReactNode; onExit?: () => void; pauseInPortrait?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
+  const playback = useContext(GamePlaybackContext);
   const finePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches;
   const desktop = finePointer;
-  // Terrain's world is designed in portrait coordinates (540 × 970). Give its
-  // existing camera a proportional viewport instead of stretching the road.
-  const portraitStage = finePointer && gameId === 'terrain-racing'
-    ? { width: Math.min(width, height * 540 / 970), alignSelf: 'center' as const } : undefined;
-  const portraitPhone = trainingScreenOptions(gameId).orientation === 'landscape' && width < 700 && height > width;
+  const portraitPhone = !finePointer && trainingScreenOptions(gameId).orientation === 'landscape' && width < 700 && height > width;
   const canFullscreen = typeof document !== 'undefined' && !!document.documentElement.requestFullscreen &&
     !!window.matchMedia?.('(pointer: coarse)').matches && trainingScreenOptions(gameId).orientation !== 'default';
   const [fullscreenActive, setFullscreenActive] = React.useState(() => typeof document !== 'undefined' && !!document.fullscreenElement);
@@ -68,6 +66,10 @@ export function GameDisplay({ gameId, children, onExit, pauseInPortrait }: {
   // Mount the board once in landscape. Keeping it mounted after that preserves
   // the current race if the player briefly rotates the phone back to portrait.
   const [opened, setOpened] = React.useState(!portraitPhone);
+  useEffect(() => {
+    playback?.setPresentationPaused(!!pauseInPortrait && portraitPhone);
+    return () => playback?.setPresentationPaused(false);
+  }, [playback, pauseInPortrait, portraitPhone]);
   if (!opened && !portraitPhone) setOpened(true);
   useEffect(() => {
     if (requestedGame !== gameId) enterGameDisplay(gameId);
@@ -93,8 +95,8 @@ export function GameDisplay({ gameId, children, onExit, pauseInPortrait }: {
       onPress={() => enterGameDisplay(gameId)} style={[styles.fullscreenButton, fullscreenBesideGame && styles.fullscreenSide]}>
       <Text style={styles.buttonText}>Toàn màn hình</Text>
     </Pressable>}
-    {opened && (!pauseInPortrait || !portraitPhone) &&
-      <View aria-hidden={portraitPhone || undefined} style={portraitPhone ? styles.hidden : [styles.root, portraitStage]}>{children}</View>}
+    {opened &&
+      <View aria-hidden={portraitPhone || undefined} style={portraitPhone ? styles.hidden : styles.root}>{children}</View>}
   </View>;
 }
 const styles = StyleSheet.create({

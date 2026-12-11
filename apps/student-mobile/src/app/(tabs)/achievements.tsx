@@ -1,17 +1,16 @@
-import React, { useCallback, useContext, useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { useIsCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthContext } from '../../context/AuthContext';
 import { StudentPageHeader } from '../../components/ui/StudentPageHeader';
 import { AppButton } from '../../components/ui/AppButton';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
-import { ProfileRankCard, ProfileStats, profileStyles as s, StudentAvatar } from '../../features/student-profile/ProfileCards';
-import { profileApi, type Leaderboard } from '../../features/student-profile/profileApi';
+import { ProfileRankCard, ProfileStats, profileStyles as s } from '../../features/student-profile/ProfileCards';
 import { useStudentProfile } from '../../features/student-profile/useStudentProfile';
-import { RankEmblem } from '../../features/student-profile/RankEmblem';
+import { StudentLeaderboard } from '../../features/student-profile/StudentLeaderboard';
 import { StarHistory } from '../../features/student-profile/StarHistory';
 import { RankGuide } from '../../features/student-profile/RankGuide';
 import { COLORS, FONTS, MATHVISION_COLORS } from '../../constants/theme';
@@ -19,8 +18,6 @@ import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { PersonalMetrics, PersonalPageHeader } from '../../features/student-profile/PersonalWeb';
 import { WEEKLY_ACTIVITY_GOAL } from '../../features/home/learningActivity';
 
-const LEADERBOARD_PAGE_SIZE = 10;
-const placeColors = ['#8B4E06', '#465779', '#91451E'];
 export default function AchievementsScreen() {
   const auth = useContext(AuthContext);
   const owner = auth?.user?.id ?? auth?.user?.userId;
@@ -35,84 +32,10 @@ function Achievements({ owner }: { owner?: string }) {
   const desktopWeb = web && !compactWeb;
   const wide = desktopWeb && width >= 720;
   const profile = useStudentProfile(owner);
-  const [retry, setRetry] = useState(0);
-  const [boardPage, setBoardPage] = useState(1);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [board, setBoard] = useState<{ data?: Leaderboard; error?: boolean }>();
-  const requestedWebPage = web ? boardPage : 1;
-  useFocusEffect(useCallback(() => {
-    if (!owner) return;
-    const call = new AbortController();
-    setBoard(undefined);
-    const loadBoard = web ? profileApi.leaderboard(undefined, call.signal, true, requestedWebPage) : profileApi.leaderboard(undefined, call.signal);
-    void loadBoard.then(data => {
-      if (!call.signal.aborted) setBoard({ data });
-    }).catch(() => {
-      if (!call.signal.aborted) setBoard({ error: true });
-    });
-    return () => call.abort();
-    // The retry counter intentionally reloads the focused request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner, web, requestedWebPage, profile.value?.publicAlias, profile.value?.gradeLevel, profile.value?.leaderboardVisible, retry]));
-  const current = board;
   const value = profile.value;
-  const grade = current?.data?.gradeLevel ?? value?.gradeLevel;
   const rankingPrivate = web && value?.leaderboardVisible === false;
-  const listedEntries = current?.data?.entries.filter(item => !rankingPrivate || !item.self) ?? [];
-  const avatarSize = web && compactWeb ? 34 : 40;
-  const serverPage = web ? current?.data?.page : null;
-  const totalPages = web && current?.data?.totalPages || Math.max(1, Math.ceil(listedEntries.length / LEADERBOARD_PAGE_SIZE));
-  const page = serverPage ?? Math.min(boardPage, totalPages);
-  const ownPosition = rankingPrivate ? null : current?.data?.ownPosition;
-  const ownPage = serverPage
-    ? ownPosition ? Math.ceil(ownPosition / LEADERBOARD_PAGE_SIZE) : 0
-    : Math.floor(listedEntries.findIndex(item => item.self) / LEADERBOARD_PAGE_SIZE) + 1;
-  const visibleEntries = serverPage ? listedEntries
-    : listedEntries.slice(web ? (page - 1) * LEADERBOARD_PAGE_SIZE : 0, page * LEADERBOARD_PAGE_SIZE);
-  const leaderboard = <View style={[s.card, web && styles.webPanel]}>
-        <View style={styles.boardHeader}>
-          {web && <View style={styles.boardIcon}><Ionicons name="trophy-outline" size={23} color="#895500" accessible={false} /></View>}
-          <View style={styles.grow}><Text accessibilityRole="header" style={s.heading}>Bảng xếp hạng{!web && grade ? ` khối ${grade}` : ''}</Text>
-            <Text style={web ? styles.boardScope : s.body}>{web ? 'Tất cả khối · Theo tổng số sao' : 'Cùng các bạn chăm học mỗi ngày'}</Text></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Xem các bậc xếp hạng" onPress={() => setGuideOpen(true)} style={styles.rankHelp}>
-            <Ionicons name="help-circle-outline" size={25} color={COLORS.primaryDark} accessible={false} /></Pressable>
-        </View>
-        {current?.error || (web && current?.data?.gradeLevel != null) ? <RecoveryNotice title="Chưa mở được bảng xếp hạng" message="Em thử tải lại bảng xếp hạng nhé."
-          actions={[{ label: 'Thử lại', accessibilityLabel: 'Tải lại bảng xếp hạng', icon: 'refresh-outline', onPress: () => setRetry(n => n + 1) }]} />
-          : current?.data ? <>
-            <View style={[styles.ownPosition, web && styles.webOwnPosition]}><Ionicons name="podium-outline" size={19} color={COLORS.primaryDark} accessible={false} />
-              <Text accessibilityLiveRegion="polite" style={styles.positionText}>{!rankingPrivate && current.data.ownPosition
-                ? `Vị trí của em · #${current.data.ownPosition}` : rankingPrivate
-                  ? 'Em chưa tham gia bảng xếp hạng' : 'Hoàn thành hoạt động để nhận sao nhé'}</Text></View>
-            {listedEntries.length === 0 && <Text style={s.body}>{web ? 'Chưa có bạn nào được xếp hạng.' : grade ? 'Chưa có bạn nào được xếp hạng trong khối này.' : 'Em cập nhật khối lớp trong hồ sơ để mở bảng xếp hạng nhé.'}</Text>}
-            {web && ownPage > 0 && ownPage !== page && <AppButton title="Xem vị trí của em" variant="secondary"
-              onPress={() => setBoardPage(ownPage)} />}
-            {web && totalPages > 1 && <View style={styles.boardPagination} testID="leaderboard-pagination">
-              <AppButton title="Trước" accessibilityLabel="Trang xếp hạng trước" variant="secondary" style={styles.pageButton}
-                disabled={page <= 1} onPress={() => setBoardPage(page - 1)} />
-              <Text accessibilityLiveRegion="polite" style={styles.pageNumber}>Trang {page}/{totalPages}</Text>
-              <AppButton title="Sau" accessibilityLabel="Trang xếp hạng sau" variant="secondary" style={styles.pageButton}
-                disabled={page >= totalPages} onPress={() => setBoardPage(page + 1)} />
-            </View>}
-            {visibleEntries.map(item => <View key={item.position} testID="leaderboard-entry" style={[styles.boardRow, web && styles.webBoardRow, item.self && styles.selfRow]}>
-              <View accessible={web} accessibilityLabel={`Vị trí ${item.position}`} style={[styles.positionBadge, web && styles.webPosition, web && placeStyles[item.position - 1]]}>
-                <Text style={[styles.position, web && styles.webPositionText, web && { color: placeColors[item.position - 1] ?? COLORS.primaryDark }]}>{`#${item.position}`}</Text>
-              </View>
-              <StudentAvatar id={item.avatar} size={avatarSize} />
-              <View style={styles.grow}>
-                <View style={styles.nameRow}><Text style={styles.alias}>{web && item.self
-                  ? value?.publicAlias?.trim() || item.alias?.trim() || 'Bạn chăm học'
-                  : item.alias?.trim() || 'Bạn chăm học'}</Text>{item.self && <Text style={styles.selfBadge}>Em</Text>}</View>
-                <View style={styles.rankRow}><RankEmblem name={item.rank.name} size={22} /><Text style={styles.rankName}>{item.rank.name}</Text></View>
-              </View>
-              <View accessible={web} accessibilityLabel={`${item.stars} sao`} style={[styles.stars, web && styles.webStars]}><Ionicons name="star" size={14} color="#A56200" accessible={false} /><Text style={styles.starCount}>{web ? item.stars.toLocaleString('vi-VN') : item.stars}</Text></View>
-            </View>)}
-            {!web && page < totalPages && <AppButton title="Xem thêm xếp hạng" variant="secondary"
-              onPress={() => setBoardPage(page + 1)} />}
-            {!web && page > 1 && <AppButton title="Thu gọn bảng xếp hạng" variant="ghost"
-              onPress={() => setBoardPage(1)} />}
-          </> : <ActivityIndicator accessibilityLabel="Đang tải bảng xếp hạng" />}
-      </View>;
+  const leaderboard = <StudentLeaderboard key={owner} owner={owner} profile={value} onOpenGuide={() => setGuideOpen(true)} />;
   const tasks = value && <View style={[s.card, desktopWeb && styles.webPanel]}>
           <Text accessibilityRole="header" style={s.heading}>Nhiệm vụ của em</Text>
           <Text style={s.body}>Hôm nay · {Math.min(1, value.stats.today)}/1 hoạt động</Text>
@@ -194,30 +117,4 @@ const styles = StyleSheet.create({
   wideContent: { paddingBottom: 38 },
   mainColumns: { gap: 16 }, wideColumns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
   mainColumn: { gap: 16, minWidth: 0 }, rankColumn: { flex: 1.65 }, boardColumn: { flex: 1 },
-  boardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 }, grow: { flex: 1, minWidth: 0, gap: 4 },
-  boardIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF1CB' },
-  boardScope: { color: STUDENT_WEB.muted, fontFamily: FONTS.bold, fontSize: 12, lineHeight: 17 },
-  rankHelp: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surfaceSubdued },
-  ownPosition: { minHeight: 48, borderRadius: 14, padding: 12, backgroundColor: COLORS.primaryLight, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  webOwnPosition: { backgroundColor: '#F1EAFF', borderColor: '#E5D9FC', borderWidth: 1, minHeight: 42, padding: 9 },
-  positionText: { flex: 1, fontFamily: FONTS.bold, fontSize: 14, color: COLORS.primaryDark },
-  boardPagination: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  pageButton: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 6 },
-  pageNumber: { fontFamily: FONTS.bold, fontSize: 13, color: COLORS.primaryDark },
-  boardRow: { minHeight: 84, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: COLORS.background, borderWidth: 1, borderColor: 'transparent' },
-  webBoardRow: { minHeight: 60, paddingVertical: 6, paddingHorizontal: 7, gap: 7, backgroundColor: '#FBF9FF', borderColor: '#ECE4F8' },
-  positionBadge: { minWidth: 28, alignItems: 'center' },
-  webPosition: { minWidth: 38, minHeight: 38, paddingHorizontal: 3, borderRadius: 10, justifyContent: 'center', backgroundColor: '#F0EAF9' },
-  webPositionText: { textAlign: 'center' },
-  selfRow: { borderColor: '#BCA8F6', backgroundColor: '#F2ECFF' }, position: { minWidth: 28, fontFamily: FONTS.extraBold, fontSize: 16, color: COLORS.primaryDark },
-  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }, alias: { flexShrink: 1, fontFamily: FONTS.bold, fontSize: 15, lineHeight: 22, color: COLORS.textPrimary },
-  selfBadge: { fontFamily: FONTS.bold, fontSize: 11, color: COLORS.primaryDark, backgroundColor: '#E2D6FF', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
-  rankRow: { flexDirection: 'row', alignItems: 'center', gap: 5 }, rankName: { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSecondary },
-  stars: { flexDirection: 'row', alignItems: 'center', gap: 4 }, starCount: { fontFamily: FONTS.extraBold, fontSize: 15, color: '#8C5400' },
-  webStars: { backgroundColor: '#FFF3D5', borderRadius: 10, paddingHorizontal: 6, paddingVertical: 4 },
-  goldPlace: { backgroundColor: '#FFF0C8' },
-  silverPlace: { backgroundColor: '#E9EFFA' },
-  bronzePlace: { backgroundColor: '#FBE7DA' },
 });
-
-const placeStyles = [styles.goldPlace, styles.silverPlace, styles.bronzePlace];

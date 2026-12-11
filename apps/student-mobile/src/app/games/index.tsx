@@ -5,7 +5,6 @@ import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { AppButton } from '../../components/ui/AppButton';
 import { AuthContext } from '../../context/AuthContext';
@@ -18,7 +17,7 @@ import { trainingResults } from '../../features/training-games/resultStore';
 import { cancelGameDisplay, enterGameDisplay } from '../../features/training-games/GameDisplay';
 import type { TrainingGameId, TrainingSessionResult } from '@mathvisionkid/training-games';
 import { useStudentProfile } from '../../features/student-profile/useStudentProfile';
-import { PersonalPanel } from '../../features/student-profile/PersonalWeb';
+import { StudentLeaderboard } from '../../features/student-profile/StudentLeaderboard';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { readGameTimeStatus } from '../../features/student-profile/studentUsage';
 import { StudentPauseScreen } from '../../features/student-profile/StudentPauseScreen';
@@ -48,13 +47,11 @@ export default function GamesScreen() {
   const usesProfileGrade = IS_STUDENT_WEB && access.kind === 'student';
   const grade = access.kind === 'trial' ? 5 : primaryGrade(webProfile.failed ? undefined : webProfile.value?.gradeLevel);
   const [filter, setFilter] = useState<number>(0);
-  const [pageWidth, setPageWidth] = useState(0);
-  const desktop = desktopWeb && pageWidth >= 950;
   const availableGames = usesProfileGrade
     ? TRAINING_CATALOG.filter(game => supportsTrainingGrade(game.grades, grade)) : TRAINING_CATALOG;
   const pageGames = availableGames.filter(game =>
     !desktopWeb || !filter || gameFilters[filter].ids.some(id => id === game.id));
-  const Layout = desktopWeb ? View : React.Fragment;
+  const Layout = IS_STUDENT_WEB ? View : React.Fragment;
   useEffect(() => {
     trainingTrace('catalog-access', { mode: access.kind, loading: !!auth?.isLoading, authenticated: !!auth?.isAuthenticated });
   }, [access.kind, auth?.isLoading, auth?.isAuthenticated]);
@@ -107,7 +104,7 @@ export default function GamesScreen() {
   if (!auth?.isAuthenticated) return <Redirect href="/login" />;
 
   return <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}
-    onLayout={desktopWeb ? event => setPageWidth(event.nativeEvent.layout.width) : undefined}>
+    {...(IS_STUDENT_WEB ? { dataSet: { studentGameCatalog: 'true' } } : {})}>
     <ScrollView testID="student-page-scroll" aria-hidden={!!dialog || undefined} accessibilityElementsHidden={!!dialog}
       importantForAccessibility={dialog ? 'no-hide-descendants' : 'auto'}
       contentContainerStyle={[styles.content, desktopWeb && styles.webContent]}>
@@ -128,20 +125,28 @@ export default function GamesScreen() {
       message={saveError} actions={[{ label: 'Thử lưu lại', accessibilityLabel: 'Thử lưu kết quả', onPress: () => { void trainingResults.retry(studentId).catch(() => {}); } }]} />
       : <View accessibilityRole="alert" style={styles.noticeBox}><Text style={styles.notice}>{saveError}</Text><Pressable accessibilityRole="button" accessibilityLabel="Thử lưu kết quả" onPress={() => { if (studentId) void trainingResults.retry(studentId).catch(() => {}); }} style={styles.retry}><Text style={styles.playText}>Thử lưu lại</Text></Pressable></View>)}
     {recent.owner === studentId && recent.failed && <Text accessibilityRole="alert" style={styles.notice}>Chưa đọc được kết quả gần đây. Dữ liệu cũ vẫn được giữ nguyên.</Text>}
-    <Layout {...(desktopWeb ? { style: [styles.webLayout, desktop && styles.webColumns] } : {})}>
-    <Layout {...(desktopWeb ? { style: styles.webMain } : {})}>
+    <Layout {...(IS_STUDENT_WEB ? { style: styles.webLayout, dataSet: { studentGameOverview: 'true' } } : {})}>
+    <Layout {...(IS_STUDENT_WEB ? { style: styles.webMain } : {})}>
     {access.kind === 'student' && <Pressable testID="game-star-quest" accessibilityRole="button"
       accessibilityLabel={STAR_QUEST.title} accessibilityHint={STAR_QUEST.description}
       onPress={() => { void openGame(undefined, () => router.push('/games/arithmetic-quest')); }}
-      style={({ pressed }) => [styles.card, desktopWeb && styles.featured, pressed && styles.pressed]}>
-      {desktopWeb ? <>
-        <Image source={GAME_COVERS['star-quest']} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ left: '50%', top: '30%' }} accessible={false} />
-        <LinearGradient colors={['#251365F5', '#35156DBB', '#28145609']} locations={[0, .41, .9]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-        <View style={styles.featuredCopy}>
-          <Text style={styles.featuredLabel}>★ Trò chơi nổi bật</Text>
-          <Text accessibilityRole="header" style={styles.featuredTitle}>{STAR_QUEST.title}</Text>
-          <Text style={styles.featuredDescription}>{STAR_QUEST.description}</Text>
-          <View style={styles.featuredCta}><Ionicons name="play" size={16} color="#24104C" accessible={false} /><Text style={styles.featuredAction}>Chơi ngay</Text></View>
+      {...(IS_STUDENT_WEB ? { dataSet: { featuredGame: 'true' } } : {})}
+      style={({ pressed }) => [styles.card, IS_STUDENT_WEB && styles.featured, pressed && styles.pressed]}>
+      {IS_STUDENT_WEB ? <>
+        <View style={styles.featuredArt} {...{ dataSet: { featuredArt: 'true' } }}>
+          <Image source={GAME_COVERS['star-quest']} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top center" accessible={false} />
+          <View style={styles.featuredLabel}><Ionicons name="star" size={12} color="#A56B14" accessible={false} /><Text style={styles.featuredLabelText}>TRÒ CHƠI NỔI BẬT</Text></View>
+          <View style={styles.featuredTags}>
+            <View style={styles.featuredTag}><Ionicons name="flag-outline" size={13} color="#FFFFFF" accessible={false} /><Text style={styles.featuredTagText}>5 chặng</Text></View>
+            <View style={styles.featuredTag}><Ionicons name="bulb-outline" size={13} color="#FFFFFF" accessible={false} /><Text style={styles.featuredTagText}>Tính nhẩm</Text></View>
+          </View>
+        </View>
+        <View style={styles.featuredFooter} {...{ dataSet: { featuredFooter: 'true' } }}>
+          <View style={styles.featuredCopy} {...{ dataSet: { featuredCopy: 'true' } }}>
+            <Text accessibilityRole="header" style={styles.featuredTitle}>{STAR_QUEST.title}</Text>
+            <Text style={styles.featuredDescription}>{STAR_QUEST.description}</Text>
+          </View>
+          <View style={styles.featuredCta} {...{ dataSet: { featuredCta: 'true' } }}><Ionicons name="play" size={15} color="#24104C" accessible={false} /><Text style={styles.featuredAction}>Chơi ngay</Text></View>
         </View>
       </> : <>
         <GameCover id="star-quest" title={STAR_QUEST.title} />
@@ -149,21 +154,8 @@ export default function GamesScreen() {
       </>}
     </Pressable>}
     </Layout>
-    {desktopWeb && access.kind === 'student' && <View style={[styles.webAside, desktop && styles.widthAside]}>
-      <PersonalPanel title="Phần thưởng đã nhận">
-        {webProfile.value ? <>
-          <Text style={styles.rewardCount}>{webProfile.value.stats.games} lượt chơi đạt yêu cầu</Text>
-          <Text style={styles.copy}>{webProfile.value.stars} sao tích lũy từ các hoạt động học và chơi.</Text>
-        </> : <Text style={styles.copy}>{webProfile.failed ? 'Chưa tải được phần thưởng.' : 'Đang tải thành tích…'}</Text>}
-      </PersonalPanel>
-      <PersonalPanel title="Lượt chơi gần đây">
-        {recent.owner === studentId && availableGames.some(game => recent.rows[game.id]?.score !== undefined)
-          ? availableGames.flatMap(game => {
-            const result = recent.rows[game.id];
-            return result?.score === undefined ? [] : <Text key={game.id} style={styles.copy}>{game.title} · {result.score} điểm</Text>;
-          })
-          : <Text style={styles.copy}>Điểm trên thiết bị này sẽ xuất hiện sau khi em chơi.</Text>}
-      </PersonalPanel>
+    {IS_STUDENT_WEB && access.kind === 'student' && <View style={styles.webAside} {...{ dataSet: { studentGameAside: 'true' } }}>
+      <StudentLeaderboard key={studentId} owner={studentId ?? undefined} profile={webProfile.value} dense />
     </View>}
     </Layout>
     {desktopWeb && <View style={styles.skillSection}>
@@ -184,6 +176,7 @@ export default function GamesScreen() {
       : <Text accessibilityLiveRegion="polite" style={styles.copy}>Đang tải trò chơi theo khối lớp…</Text>)}
     {usesProfileGrade && grade !== undefined && pageGames.length === 0 &&
       <Text accessibilityLiveRegion="polite" style={styles.copy}>Chưa có trò chơi lớp {grade} trong nhóm này.</Text>}
+    <Layout {...(desktopWeb ? { style: styles.webLibrary, dataSet: { studentGameLibrary: access.kind === 'student' ? 'true' : undefined } } : {})}>
     <View style={styles.grid} {...(desktopWeb ? { dataSet: { studentGameGrid: 'true' } } : {})}>{pageGames.map(game => {
       const result = recent.owner === studentId ? recent.rows[game.id] : undefined;
       const playable = game.ready && access.kind !== 'blocked';
@@ -213,6 +206,7 @@ export default function GamesScreen() {
         </View>}
       </View>;
     })}</View>
+    </Layout>
     </ScrollView>
     {dialog && <Modal visible transparent animationType="none" onRequestClose={closeNotice} aria-labelledby="student-game-catalog-heading">
       <StudentPauseScreen catalogDialog reason={dialog.reason} onContinue={closeNotice} onLeave={closeNotice} />
@@ -227,31 +221,35 @@ const styles = StyleSheet.create({
   webHeadingCopy: { flex: 1, minWidth: 0, gap: 3 },
   webHeader: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0, paddingHorizontal: 0, paddingVertical: 7, gap: 12 },
   webTitle: { flex: 0, paddingHorizontal: 0, textAlign: 'left', fontFamily: FONTS.black, fontSize: 29, lineHeight: 35 },
-  featured: { overflow: 'hidden', minHeight: 227, padding: 21, justifyContent: 'center' },
-  featuredCopy: { maxWidth: 380, gap: 8 },
-  featuredLabel: { color: '#291552', backgroundColor: STUDENT_WEB.gold, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 9, borderRadius: 18, fontFamily: FONTS.extraBold, fontSize: 12 },
-  featuredTitle: { color: '#FFFFFF', fontFamily: FONTS.black, fontSize: 35, lineHeight: 44 },
-  featuredDescription: { color: '#F5EEFF', fontFamily: FONTS.semiBold, fontSize: 15, lineHeight: 23 },
-  featuredCta: { minHeight: 45, paddingHorizontal: 20, marginTop: 7, borderRadius: 14, backgroundColor: '#FFDF57', alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8 },
-  featuredAction: { color: '#24104C', fontFamily: FONTS.extraBold, fontSize: 15 },
+  featured: { overflow: 'hidden', minHeight: 0, flexGrow: 1, boxShadow: '0 6px 22px #2D175407' },
+  featuredArt: { height: 218, overflow: 'hidden', backgroundColor: '#452180' },
+  featuredCopy: { minWidth: 0, gap: 5 },
+  featuredFooter: { padding: 18, gap: 16, backgroundColor: '#FFFFFF' },
+  featuredLabel: { position: 'absolute', top: 18, left: 18, flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 7, paddingHorizontal: 10, backgroundColor: '#FFF5DDED', borderRadius: 9 },
+  featuredLabelText: { color: '#714714', fontFamily: FONTS.extraBold, fontSize: 11, letterSpacing: .6 },
+  featuredTags: { position: 'absolute', right: 18, bottom: 16, flexDirection: 'row', gap: 7 },
+  featuredTag: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 5, paddingHorizontal: 9, backgroundColor: '#231047BA', borderRadius: 8, borderWidth: 1, borderColor: '#FFFFFF50' },
+  featuredTagText: { color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 11 },
+  featuredTitle: { color: COLORS.textPrimary, fontFamily: FONTS.black, fontSize: 28, lineHeight: 35, letterSpacing: -.6 },
+  featuredDescription: { color: COLORS.textSecondary, fontFamily: FONTS.regular, fontSize: 13, lineHeight: 20 },
+  featuredCta: { minHeight: 46, paddingHorizontal: 19, borderRadius: 13, backgroundColor: '#FFE162', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, boxShadow: '0 3px 0 #E8C94C' },
+  featuredAction: { color: '#24104C', fontFamily: FONTS.extraBold, fontSize: 14 },
   section: { paddingVertical: 16, gap: 4 },
   heading: { fontFamily: FONTS.extraBold, color: COLORS.textPrimary, fontSize: 20, lineHeight: 28 },
   copy: { fontFamily: FONTS.regular, color: COLORS.textSecondary, fontSize: 14, lineHeight: 22 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   card: { width: '100%', borderRadius: 24, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: '#E8E3F4' },
   wideCard: { flexBasis: '48%', flexGrow: 1, maxWidth: '50%' },
-  webLayout: { gap: 18 },
-  webColumns: { flexDirection: 'row', alignItems: 'flex-start' },
-  webMain: { flex: 1, minWidth: 0 },
-  webAside: { gap: 13, minWidth: 0 },
-  widthAside: { width: 292, flexShrink: 0 },
+  webLayout: { gap: 24 },
+  webLibrary: { gap: 18, minWidth: 0 },
+  webMain: { minWidth: 0 },
+  webAside: { minWidth: 0 },
   skillSection: { gap: 7, paddingTop: 15 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   filter: { minHeight: 44, justifyContent: 'center', borderRadius: 13, paddingHorizontal: 13, backgroundColor: STUDENT_WEB.soft },
   selectedFilter: { backgroundColor: STUDENT_WEB.primary },
   filterLabel: { color: STUDENT_WEB.primary, fontFamily: FONTS.bold, fontSize: 13 },
   selectedFilterLabel: { color: '#FFFFFF' },
-  rewardCount: { color: STUDENT_WEB.primary, fontFamily: FONTS.extraBold, fontSize: 19 },
   playTarget: { minHeight: 48 },
   cardBody: { padding: 16, gap: 8 }, challenge: { paddingHorizontal: 16, paddingBottom: 16, gap: 8 },
   webGameBody: { padding: 13, gap: 6 },

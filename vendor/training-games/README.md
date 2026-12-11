@@ -8,6 +8,69 @@ dependency in this directory; it does not require the deleted source checkout.
 The current tarball contains the shipped gameplay source, and PACKAGE_MANIFEST.json
 records its provenance and per-file hashes.
 
+## Saved games and suspension 0.1.32
+
+The cumulative `continuation-games-0.1.32.patch` applies to the pinned 0.1.27
+baseline and includes the 0.1.30 desktop changes. The host saves unfinished
+games by learner, game and grade on the current device, then offers Continue
+or New. Game-specific checkpoints retain questions, logical positions, enemy
+spawn deadlines, construction/undo state and active clocks. Completed games
+clear the continuation. Background, lost-window-focus and presentation pauses
+keep the mounted game; no suspended clock catches up on return. The Terrain
+status strip was removed from the road so it cannot cover the leading car.
+
+The host's remaining-time display uses server game leases and stops while
+paused or outside the game. Server V48 adds nullable resume metadata for ranked
+arithmetic runs and terminal connection stops that reject late renewals. Deploy
+Business API V48 before the new web client. A saved arithmetic run is rechecked
+with the authenticated API, which retains answer order and reward identity.
+
+Verify/install with the commands below. Original binary artwork and audio remain
+unchanged; browser fixtures and native AppState tests are not device evidence.
+`node scripts/check-game-continuation.cjs` checks the installed Race and Defense
+controllers across a long interruption, including question/dice time and spawn
+deadlines.
+
+## Desktop game layouts and police chase 0.1.30
+
+The host frames the original game artwork and controls in responsive desktop
+layouts. The package adds stable layout anchors, centers the existing Defense
+world inside a full-height field, starts desktop Island at its whole-island view,
+and keeps the full Race board visible. Touch/native camera targets stay unchanged.
+
+Fine-pointer Terrain runs control the police car. Five assessed questions retain
+the 300-point maximum; an unassessed sixth lap shows the leading car fail its jump
+before the police catch up. The existing simulation clock owns this finale,
+pause, replay and completion. Touch/native retain the original escape ending.
+Resizing a desktop window does not change the run's role or remount its session.
+
+`desktop-games-0.1.30.patch` applies to the immutable 0.1.27 distribution, preserving
+its dice update and original source provenance. No art or audio assets change.
+
+Verify with `node scripts/build-training-games-fixes.cjs`,
+`node scripts/check-desktop-chase.cjs` and `node scripts/check-race-dice-motion.cjs`.
+The chase check compares the touch simulation and world poses with 0.1.27 on
+every frame, and covers desktop completion, both wrong-speed outcomes, pause and
+position continuity when entering the final lap.
+Install the verified local archive with
+`node scripts/update-training-games.cjs --from-vendor`; this uses the existing
+stale-tarball recovery and verifies the installed version and every source hash.
+
+## Race dice motion update 0.1.27
+
+The Race dice uses six continuously projected faces, recessed purple pips,
+ivory shading, a moving contact shadow and three decreasing bounces. The roll
+settles at 1.1 seconds within the existing 2.5-second turn. Pause and reduced
+motion use the same controller clock and final result.
+
+`race-dice-0.1.27.patch` records the source delta from 0.1.26. Verify the shipped
+files with `node scripts/build-training-games-fixes.cjs` and the face/result
+mapping with `node scripts/check-race-dice-motion.cjs`.
+
+Visual references were the [Codrops dice tutorial](https://tympanus.net/codrops/2023/01/25/crafting-a-dice-roller-with-three-js-and-cannon-es/)
+and [Dice-Box](https://github.com/3d-dice/dice-box). The projection and animation
+are authored for the existing React Native SVG/Reanimated stack.
+
 ## Profile grade and Defense portal update 0.1.26
 
 The Student Web host passes the grade from the student profile. The embedded

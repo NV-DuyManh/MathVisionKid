@@ -117,7 +117,7 @@ test('catalog can retry when the profile has no grade', async ({ page, app }) =>
   await expect(page.locator('[data-testid^="training-card-"]')).toHaveCount(5);
 });
 
-test('grade 5 Defense gives the battlefield more room and fits compact crystal controls', async ({ page, app, isMobile }, testInfo) => {
+test('grade 5 Defense fills its control column and keeps the battlefield usable', async ({ page, app, isMobile }, testInfo) => {
   test.skip(isMobile, 'Mouse and keyboard layout.');
   await page.setViewportSize({ width: 1366, height: 768 });
   await openGames(page, app);
@@ -129,10 +129,15 @@ test('grade 5 Defense gives the battlefield more room and fits compact crystal c
   const panel = page.getByTestId('energy-question-column');
   const crystal = page.locator('[data-testid^="energy-crystal-"]').first();
   await expect.poll(async () => (await battlefield.boundingBox()).width / (await panel.boundingBox()).width).toBeGreaterThan(1.85);
-  await expect.poll(async () => (await crystal.boundingBox()).height).toBeLessThanOrEqual(52);
+  await expect.poll(async () => (await crystal.boundingBox()).height).toBeGreaterThanOrEqual(80);
+  const fieldBox = await battlefield.boundingBox(), panelBox = await panel.boundingBox();
+  expect(Math.abs(fieldBox.height - panelBox.height)).toBeLessThan(3);
   await expect(page.getByTestId('energy-fire')).toBeInViewport();
-  const creep = battlefield.getByTestId(/^energy-creep-\d+$/).first();
-  await expect(creep).toBeVisible();
+  // Observe a fresh birth. A creature already rendered while layout settles may
+  // have walked out of the opening by the time the geometry assertions start.
+  const existing = await battlefield.getByTestId(/^energy-creep-\d+$/).evaluateAll(elements => elements.map(el => Number(el.dataset.testid.split('-').at(-1))));
+  const creep = battlefield.getByTestId(`energy-creep-${Math.max(0, ...existing) + 1}`);
+  await expect(creep).toBeVisible({ timeout: 15000 });
   await expect.poll(() => creep.evaluate(enemy => {
     const viewport = enemy.closest('[data-testid="energy-combat-viewport"]');
     const portal = viewport.querySelector('[data-testid="energy-spawn-gate"]');
