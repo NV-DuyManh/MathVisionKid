@@ -93,7 +93,11 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [waitingForGoogle, setWaitingForGoogle] = useState(false);
   const googlePopup = useRef<AbortController | null>(null);
-  useEffect(() => () => googlePopup.current?.abort(), []);
+  useEffect(() => () => {
+    const request = googlePopup.current;
+    googlePopup.current = null;
+    request?.abort();
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [authView, setAuthView] = useState<keyof typeof authIntro>(() => resetFromAccount ? 'request-reset' : 'login');
@@ -106,6 +110,7 @@ export const LoginPage: React.FC = () => {
   const beginSubmission = () => {
     if (submitLock.current) return false;
     submitLock.current = true;
+    googlePopup.current?.abort();
     sessionCheck.current?.abort();
     return true;
   };
@@ -163,37 +168,37 @@ export const LoginPage: React.FC = () => {
     return () => controller.abort();
   }, [searchParams, navigate, resetFromAccount]);
 
-  const waitForGooglePopup = async (getCredential: () => Promise<GoogleCredential>) => {
+  const handleGoogleLogin = async () => {
+    if (submitLock.current) return;
+    // Closing the popup may not settle Firebase's promise immediately. A new
+    // click replaces the pending attempt; only the latest one may log in.
+    googlePopup.current?.abort();
+    sessionCheck.current?.abort();
     const request = new AbortController();
     googlePopup.current = request;
+    const name = 'Google';
     setWaitingForGoogle(true);
+    setError(null);
+    setSuccess(null);
+    let submittingCredential = false;
     const timeout = window.setTimeout(() => request.abort(), 120_000);
     try {
       const cancelled = new Promise<never>((_, reject) => {
-        request.signal.addEventListener('abort', () => {
-          reject(Object.assign(new Error('Google sign-in cancelled'), { code: 'auth/cancelled-popup-request' }));
-        }, { once: true });
+        request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true });
       });
-      return await Promise.race([getCredential(), cancelled]);
-    } finally {
-      window.clearTimeout(timeout);
+      const credential = await Promise.race([
+        cancelled,
+        import('../services/socialAuth').then(({ getGoogleCredential }) => {
+          request.signal.throwIfAborted();
+          return getGoogleCredential();
+        }),
+      ]);
+      if (request.signal.aborted || googlePopup.current !== request) return;
       googlePopup.current = null;
       setWaitingForGoogle(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    if (!beginSubmission()) return;
-    const name = 'Google';
-    setLoading(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      const { getGoogleCredential } = await import('../services/socialAuth');
-      const desktop = window.matchMedia('(min-width: 768px) and (hover: hover) and (pointer: fine)').matches;
-      const credential = desktop
-        ? await waitForGooglePopup(getGoogleCredential)
-        : await getGoogleCredential();
+      if (!beginSubmission()) return;
+      submittingCredential = true;
+      setLoading(true);
       try {
         const user = await authService.loginWithGoogle(credential, requestedRole);
         if (user.role === 'STUDENT') window.location.replace('/study/');
@@ -220,6 +225,7 @@ export const LoginPage: React.FC = () => {
         }
       }
     } catch (err: any) {
+      if (request.signal.aborted || googlePopup.current !== request) return;
       if (err.code === 'auth/account-exists-with-different-credential') {
         setError('Email này đã liên kết với phương thức đăng nhập khác. Hãy dùng phương thức đó.');
       } else if (err.code === 'auth/popup-blocked') {
@@ -230,8 +236,15 @@ export const LoginPage: React.FC = () => {
         setError('Chưa mở được ' + name + '. Hãy dùng email hoặc thử lại sau.');
       }
     } finally {
-      submitLock.current = false;
-      setLoading(false);
+      window.clearTimeout(timeout);
+      if (googlePopup.current === request) {
+        googlePopup.current = null;
+        setWaitingForGoogle(false);
+      }
+      if (submittingCredential) {
+        submitLock.current = false;
+        setLoading(false);
+      }
     }
   };
 
@@ -562,7 +575,7 @@ export const LoginPage: React.FC = () => {
           />
 
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1, mb: 1.25 }}>
-            <Button data-cy="forgot-password" type="button" disabled={loading} onClick={() => { setAuthView('request-reset'); setHasLoginEmailError(false); setError(null); setSuccess(null); }} sx={{ textTransform: 'none', minHeight: 44 }}>
+            <Button data-cy="forgot-password" type="button" disabled={loading} onClick={() => { googlePopup.current?.abort(); setAuthView('request-reset'); setHasLoginEmailError(false); setError(null); setSuccess(null); }} sx={{ textTransform: 'none', minHeight: 44 }}>
               Quên mật khẩu?
             </Button>
           </Box>
@@ -574,10 +587,10 @@ export const LoginPage: React.FC = () => {
             size="large"
             disabled={loading}
             aria-busy={loading}
-            endIcon={loading && !waitingForGoogle ? <CircularProgress size={20} color="inherit" aria-hidden /> : <StudyIcon name="arrow-forward" size={18} />}
+            endIcon={loading ? <CircularProgress size={20} color="inherit" aria-hidden /> : <StudyIcon name="arrow-forward" size={18} />}
             sx={{ height: 48, minHeight: 48, px: 2, py: 0, fontSize: '1rem', fontWeight: 800 }}
           >
-            {loading && !waitingForGoogle ? 'Đang xác thực...' : 'Đăng nhập'}
+            {loading ? 'Đang xác thực...' : 'Đăng nhập'}
           </Button>
           <Typography variant="body2" sx={{ mt: 0.75, mb: 1, textAlign: 'center', color: '#475569' }}>
             Chưa có tài khoản?{' '}
@@ -585,7 +598,7 @@ export const LoginPage: React.FC = () => {
               data-cy="open-register"
               type="button"
               disabled={loading}
-              onClick={() => { setAuthView('register'); setHasLoginEmailError(false); setError(null); setSuccess(null); }}
+              onClick={() => { googlePopup.current?.abort(); setAuthView('register'); setHasLoginEmailError(false); setError(null); setSuccess(null); }}
               sx={{ textTransform: 'none', minWidth: 44, minHeight: 44, fontWeight: 800 }}
             >
               Đăng ký ngay

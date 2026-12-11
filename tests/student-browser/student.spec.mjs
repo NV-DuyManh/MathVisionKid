@@ -457,12 +457,31 @@ test('Của em keeps saved work and offers logout without opening account settin
   await expect(page).toHaveURL(`${sites.portal.origin}/study/profile`);
   const logout = page.getByRole('button', { name: 'Đăng xuất', exact: true });
   await logout.click();
+  const confirmation = page.getByTestId('confirmation-sheet-panel');
   const cancel = page.getByRole('button', { name: 'Ở lại', exact: true });
+  const confirm = page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true });
+  await expect(confirmation).toBeInViewport();
+  await expect(cancel).toBeInViewport();
+  await expect(confirm).toBeInViewport();
   await cancel.click();
+  await expect(logout).toBeFocused();
   await expect(page).toHaveURL(`${sites.portal.origin}/study/profile`);
   expect(app.requests.filter(({ path }) => path === '/auth/logout')).toHaveLength(0);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
   await logout.click();
-  await page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true }).click();
+  await expect(confirmation).toBeInViewport({ ratio: 1 });
+  expect(await confirmation.evaluate(panel => panel.offsetWidth)).toBeLessThanOrEqual(420);
+  const [cancelBox, confirmBox] = await Promise.all([cancel.boundingBox(), confirm.boundingBox()]);
+  expect(cancelBox.y).toBeCloseTo(confirmBox.y, 0);
+  expect(cancelBox.x + cancelBox.width).toBeLessThan(confirmBox.x);
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  await expect(logout).toBeFocused();
+  expect(app.requests.filter(({ path }) => path === '/auth/logout')).toHaveLength(0);
+
+  await logout.click();
+  await confirm.click();
   await expect(page).toHaveURL(`${sites.portal.origin}/`);
   await expect(page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
   await expect.poll(() => app.requests.filter(({ path }) => path === '/auth/logout').length).toBe(1);
