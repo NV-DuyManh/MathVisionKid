@@ -51,7 +51,8 @@ test.each([false, true])('native entry selection, three cycles, once-only exit a
     act(() => { obsolete?.setStatusBarHidden?.(false); obsolete?.bridge.observe({ attemptId: 'late', started: true, paused: false, mode: 'fixture', status: 'won', skillsPracticed: [] }); });
     expect(tree.root.findByType(StatusBar).props.hidden).toBe(true);
     const exit = entry.props.onExit;
-    act(() => { exit(); exit(); }); expect(onExit).toHaveBeenCalledTimes(1);
+    await act(async () => { exit(); exit(); expect(onExit).not.toHaveBeenCalled(); });
+    expect(onExit).toHaveBeenCalledTimes(1);
     const changedExit = jest.fn();
     act(() => tree.update(<GamePlayer studentId={trial ? 'development-trial:8001' : studentId} trial={trial} gameId={gameId} onExit={changedExit} />));
     expect(changedExit).not.toHaveBeenCalled(); expect(tree.root.findAllByType(StatusBar)).toHaveLength(0);

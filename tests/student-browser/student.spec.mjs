@@ -988,7 +988,7 @@ test('all five games load their artwork and keep desktop navigation during gamep
       await page.getByRole('button', { name: 'Xác nhận bắt đầu', exact: true }).click();
       await expect(page.getByTestId('island-material-items')).toBeVisible();
     } else {
-      await expect(page.getByTestId('supercar-status')).toBeVisible();
+      await expect(page.getByTestId('supercar-question')).toBeVisible({ timeout: 15000 });
     }
     await expect.poll(() => page.locator('img').evaluateAll(images =>
       images.filter(image => image.currentSrc && (!image.complete || image.naturalWidth === 0)).length,
@@ -1044,6 +1044,7 @@ test('each game opens with its own mobile display policy', async ({ page, app, i
       await expect(page.locator(selector)).toBeHidden();
       await page.setViewportSize({ width: viewport.height, height: viewport.width });
       await expectTrainingGameReady(page,game);
+      await page.getByRole('button', { name: 'Tiếp tục chơi', exact: true }).click();
       await page.locator(selector).click();
       await expect(page.getByTestId(`training-play-${game}`)).toBeVisible();
       expect(await page.evaluate(() => window.gameDisplayCalls.slice(-2))).toEqual(['exit', 'unlock']);

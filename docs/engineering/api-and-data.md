@@ -40,6 +40,10 @@ Spring Boot là thẩm quyền xác thực/RBAC và quyền sở hữu tài nguy
 
 ### Quy ước chung
 
+- V48 bổ sung `resumed_at` cho lượt tính sao và `closed_at` cho kết nối thời gian chơi. Cập nhật Business API trước Student Web mới. `POST /student/game-runs/{id}/resume` chỉ khôi phục lượt thuộc học sinh đang xác thực, giữ câu đã trả lời, ngày tạo và mã thưởng; hoàn thành không cấp thưởng lần nữa. `POST /student/game-runs?fresh=true` chủ động tạo lượt mới, vẫn áp dụng giới hạn lượt trong ngày. Lượt đang mở vẫn có hạn truy cập 20 phút; thao tác khôi phục gia hạn truy cập vào đúng lượt đó.
+- `POST /student/app-usage/game-heartbeat` nhận thêm `terminal:true` khi dừng kết nối. Sau lệnh dừng cuối, yêu cầu active đến trễ cho cùng mã không được cấp lại thời gian; tiếp tục chơi dùng mã kết nối mới. Dấu đóng giữ tối đa một ngày và được dọn khi tài khoản phát sinh hoạt động. Client cũ không gửi trường mới tiếp tục dùng hợp đồng cũ. Đóng trang gửi stop bằng keepalive; khi mạng không chuyển được stop, chỉ khoảng lease máy chủ đã cấp có thể được tính thêm (tối đa 10 giây). Đồng hồ hiển thị dừng ngay trên thiết bị.
+- Bản lưu game thông thường nằm trên thiết bị, tách theo UUID học sinh, trò và khối lớp; không đồng bộ sang thiết bị khác. Khi chơi tiếp Đường đua sao, client chỉ giữ mã lượt và bản nháp; câu hỏi, đáp án đã chấm, sao và quyền tiếp tục lấy lại từ Business API. Bản nháp của câu cũ không được áp sang câu máy chủ đã chuyển bước.
+
 - API nghiệp vụ dưới `/api/v1`, JSON camelCase. Dùng DTO và allowlist đầu vào, không bind entity hoặc nhận điểm/quyền đã duyệt từ client làm sự thật.
 - HTTP: 200 đọc/cập nhật, 201 tạo, 204 không body; 400 validation, 401 chưa xác thực, 403 thiếu quyền, 404 không tồn tại/không được tiết lộ, 409 xung đột, 429 giới hạn. Không trả stack trace, SQL, secret hoặc thông tin môi trường trong lỗi người dùng.
 - Phân trang/sort theo hợp đồng backend hiện có; endpoint mới chốt rõ giới hạn và trường sort. Timestamp ISO 8601; lưu instant, hiển thị theo múi giờ đã chọn.

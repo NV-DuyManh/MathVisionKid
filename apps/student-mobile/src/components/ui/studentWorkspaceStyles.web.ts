@@ -118,10 +118,43 @@ export const studentWorkspaceStyles = `
   .student-workspace [data-student-game-grid] {
     display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));
   }
+  .student-workspace [data-student-game-catalog] { container:game-catalog / inline-size; }
+  .student-workspace [data-student-game-overview] {
+    display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch;
+  }
+  .student-workspace [data-student-game-library] {
+    display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:18px;
+  }
+  .student-workspace [data-student-game-aside] {
+    display:flex; min-height:0; height:408px;
+  }
+  .student-workspace [data-student-game-aside] > div { min-width:0; }
+  .student-workspace [data-featured-game] { transition:box-shadow 160ms ease; }
+  .student-workspace [data-featured-game]:hover { box-shadow:0 8px 24px #2D175414; }
+  .student-workspace [data-featured-game]:hover [data-featured-cta] { background-color:#FFDA3E; }
+  .student-workspace [data-game-leaderboard] [role="button"]:hover:not([aria-disabled="true"]) { background-color:#F0EAFB; }
+  .student-workspace [data-testid="game-leaderboard-rows"] { overscroll-behavior:contain; }
+  .student-workspace [data-testid="game-leaderboard-rows"]:focus-visible {
+    outline:2px solid ${STUDENT_WEB.primary}; outline-offset:3px; border-radius:4px;
+  }
+  @container game-catalog (min-width:600px) {
+    .student-workspace [data-featured-game] { height:408px; }
+    .student-workspace [data-featured-art] { flex:1; min-height:0; height:auto; }
+    .student-workspace [data-featured-footer] { height:120px; flex:none; flex-direction:row; align-items:center; padding:18px 22px; gap:18px; }
+    .student-workspace [data-featured-copy] { flex:1; }
+    .student-workspace [data-featured-cta] { flex:none; }
+  }
+  @container game-catalog (min-width:850px) {
+    .student-workspace [data-student-game-overview] { grid-template-columns:minmax(0,1.85fr) minmax(330px,1fr); }
+    .student-workspace [data-student-game-overview] > div:first-child { height:408px; }
+  }
+  @container game-catalog (min-width:1000px) {
+    .student-workspace [data-featured-footer] { height:108px; }
+  }
   @media (min-width: ${STUDENT_WEB.workspaceBreakpoint}px) and (max-width: 1050px) {
     .student-workspace-sidebar { width:${STUDENT_WEB.sidebarCompactWidth}px; }
     .student-workspace-brand { font-size:16px; gap:3px; }
     .student-workspace-search kbd { display:none; }
   }
-  @media (prefers-reduced-motion: reduce) { .student-workspace-sidebar { transition:none; } }
+  @media (prefers-reduced-motion: reduce) { .student-workspace-sidebar, .student-workspace [data-featured-game] { transition:none; } }
 `;

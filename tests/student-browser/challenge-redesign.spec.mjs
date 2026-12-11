@@ -275,10 +275,11 @@ for (const reduced of [false,true]) test(`dice pips match the controller result 
         const label = document.querySelector('[data-testid="dice-result"]');
         const shadow = document.querySelector('[data-testid="dice-contact-shadow"]');
         window.diceFrames.push({ transform: getComputedStyle(die).transform, shadow: Number(getComputedStyle(shadow).opacity) });
-        if (label && Number(getComputedStyle(label.parentElement).opacity) === 1) {
+        const panel = document.querySelector('[data-testid="dice-result-panel"]');
+        if (label && panel && Number(getComputedStyle(panel).opacity) === 1) {
           const value = Number(label.textContent.match(/\d+/)?.[0]);
-          const model = document.querySelector(`[data-testid="dice-model-${value}"]`);
-          window.diceSettled = { value, pips: model.querySelectorAll('[data-testid="dice-front-pip"]').length, opacity: Number(getComputedStyle(model).opacity) };
+          const face = document.querySelector(`[data-testid="dice-face-${value}"]`);
+          window.diceSettled = { value, pips: face.querySelectorAll('circle[r="7.5"]').length, opacity: Number(face.getAttribute('opacity')) };
         }
         requestAnimationFrame(sample);
       };

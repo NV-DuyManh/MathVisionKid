@@ -1,0 +1,505 @@
+--- a/src/games/block-island/hooks/useIslandCamera.ts
++++ b/src/games/block-island/hooks/useIslandCamera.ts
+@@ -1,3 +1,4 @@
++import { useDesktopGame } from '../../../shared/ui/useDesktopGame';
+ import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+ import { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+ import { IslandState } from '../logic/island';
+@@ -5,7 +6,8 @@
+ 
+ /** Mission changes never move this camera. Only the player controls framing. */
+ export function useIslandCamera(state:IslandState,width:number,height:number,paused:boolean,hero=false){
+-  const key=state.session,initial=useMemo(()=>hero?DEFAULT_CAMERA:focusCamera(),[hero]);
++  const desktop=useDesktopGame();
++  const key=state.session,initial=useMemo(()=>hero||desktop?DEFAULT_CAMERA:focusCamera(),[hero,desktop]);
+   const [manual,setManual]=useState<{key:number;camera:Camera}>(()=>({key,camera:initial}));
+   const camera=manual.key===key?manual.camera:initial;
+   const setCamera=useCallback((update:Camera|((previous:Camera)=>Camera))=>setManual(previous=>({key,camera:typeof update==='function'?update(previous.key===key?previous.camera:initial):update})),[key,initial]);
+--- a/src/games/energy-defense/components/Battlefield.tsx
++++ b/src/games/energy-defense/components/Battlefield.tsx
+@@ -1,3 +1,4 @@
++import { useDesktopGame } from '../../../shared/ui/useDesktopGame';
+ import React, { useEffect, useRef, useState } from 'react';
+ import { Image, StyleSheet, Text, View } from 'react-native';
+ import Animated, { useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
+@@ -16,9 +17,10 @@
+   clock: SharedValue<number>; shotStart: SharedValue<number>; award?: number;
+ };
+ export function Battlefield({ creeps, hp, correct, charged, target, active, compact = false, landscape = false, clock, shotStart, award = 25, fullscreen = false, hudHeight = 104 }: Props) {
++  const desktop=useDesktopGame();
+   const [width, setWidth] = useState(0);
+   const [height, setHeight] = useState(0);
+-  const scale = width / MAP.width;
++  const scale = desktop?Math.min(width / MAP.width,height / MAP.height):width / MAP.width;
+   const lastBirth = Math.max(-10000,...creeps.map(e=>e.bornAt));
+   const targetPoint = useSharedValue({ x: 120, y: 100 });
+   const damageStart = useSharedValue(-1000), oldHp = useSharedValue(hp);
+@@ -77,8 +79,9 @@
+       </View>
+       {compact ? health : <View style={s.live}><View style={[s.liveDot, !active && { backgroundColor: '#EBC576' }]} /><Text style={s.liveText}>{status}</Text></View>}
+     </View>}
+-    <View testID="energy-combat-viewport" style={[s.scene, landscape && { aspectRatio: 700 / 400 }]} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+-      {width > 0 && <>
++    <View testID="energy-combat-viewport" style={[s.scene, landscape && { aspectRatio: 700 / 400 }]} onLayout={event => {setWidth(event.nativeEvent.layout.width);setHeight(event.nativeEvent.layout.height);}}>
++      {desktop&&<Image source={require('../assets/round3/ground.webp')} resizeMode="cover" fadeDuration={0} style={StyleSheet.absoluteFill}/>}
++      {width > 0 && <View testID="energy-painted-stage" style={desktop?{position:'absolute',left:(width-700*scale)/2,top:(height-440*scale)/2,width:700*scale,height:440*scale}:StyleSheet.absoluteFill}>
+         <View pointerEvents="none" style={[s.world, { transform: [{ scale }], transformOrigin: [0, 0, 0] }]}>
+           <PaintedGround />
+           <AncientPortal clock={clock} lastBirth={lastBirth}/>
+@@ -96,7 +99,7 @@
+           <CombatEffects clock={clock} start={shotStart} targetPoint={targetPoint} firing={charged} hasTarget={!!target} award={award} />
+         </View>}
+         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.damageOutline, outline]} />
+-      </>}
++      </View>}
+       {(!compact || landscape) && health}
+     </View>
+     {!compact && <View style={s.bottom}><View style={s.missionIcon}><DefenseIcon name="shield" color="#C3EACB" size={25} /></View>
+--- a/src/games/energy-defense/screens/EnergyDefenseScreen.tsx
++++ b/src/games/energy-defense/screens/EnergyDefenseScreen.tsx
+@@ -138,8 +138,8 @@
+   const modeName=MODES.find(m=>m.id===state.mode)!.label;
+   return <SafeAreaView edges={['top','bottom','left','right']} style={s.root} testID="energy-defense">
+     {!embedded&&<><Stack.Screen options={{orientation:'portrait'}}/><StatusBar hidden={false}/></>}
+-    <ScrollView scrollEnabled={!compact} contentContainerStyle={[s.page,compact&&{flex:1,paddingHorizontal:8,paddingBottom:2}]} showsVerticalScrollIndicator={false}>
+-      <View style={[s.content,compact&&{flex:1,minHeight:0}]}>
++    <ScrollView testID="energy-page" scrollEnabled={!compact} contentContainerStyle={[s.page,compact&&{flex:1,paddingHorizontal:8,paddingBottom:2}]} showsVerticalScrollIndicator={false}>
++      <View testID="energy-content" style={[s.content,compact&&{flex:1,minHeight:0}]}>
+         <DefenseHUD score={state.endless?state.endlessScore:state.score} elapsed={state.endless?state.endlessSeconds:state.elapsedSeconds} total={360} sound={sound}
+           compact={compact||width<800} combat={compact} dense={height<900} endless={state.endless} onExit={()=>void exit()} onSound={toggleSound} onPause={pause} onHelp={()=>{pause();setView('help');}}/>
+         <View style={[s.progress,compact&&{paddingVertical:5,marginBottom:6}]} testID="energy-progression">
+@@ -148,7 +148,7 @@
+           <Text testID="energy-wave-count" style={s.waveCount}>{state.endless?state.endlessKills+' hạ':state.enemies.length+' trên đường'}</Text>
+         </View>
+         <View testID="energy-layout" style={[s.layout,(width>=1000||landscape)&&s.wide,compact&&{flex:1,minHeight:0,gap:7},landscape&&{alignItems:'stretch'}]}>
+-          <View style={[(width>=1000||landscape)?{flex:1.5,minWidth:0}:{width:'100%'},compact&&!landscape&&height<700&&{maxWidth:304,alignSelf:'center'},landscape&&{flex:1}]}>
++          <View testID="energy-map-column" style={[(width>=1000||landscape)?{flex:1.5,minWidth:0}:{width:'100%'},compact&&!landscape&&height<700&&{maxWidth:304,alignSelf:'center'},landscape&&{flex:1}]}>
+             <View style={state.paused?{opacity:0}:undefined}><Battlefield creeps={state.enemies} hp={state.hp} correct={state.correct} charged={!!state.shot} target={target} active={active} compact={compact} landscape={landscape} clock={clock} shotStart={shotStart} award={state.endless?10:25}/></View>
+           </View>
+           <View testID="energy-question-column" style={[width>=1000?{flex:1,minWidth:0,maxWidth:490}:compact?{flex:1,minHeight:0}:undefined,landscape&&{flex:1}]}>
+--- a/src/games/race-to-finish/components/RaceHUD.tsx
++++ b/src/games/race-to-finish/components/RaceHUD.tsx
+@@ -10,7 +10,7 @@
+   player: Player; players: Player[]; canRoll: boolean; rolling: boolean; intro: boolean; message: string; onRoll: () => void; onPause: () => void;
+ }) {
+   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+-    <View pointerEvents="box-none" style={styles.top}>
++    <View testID="race-hud-top" pointerEvents="box-none" style={styles.top}>
+       <View testID="race-current-player" accessibilityLabel={player.id} style={styles.player}>
+         <View><Text numberOfLines={1} style={styles.name}>{player.name}</Text>
+           <Text style={styles.state}>{intro ? 'Khám phá đường đua' : canRoll ? 'Đến lượt em' : 'Đang chơi'}{player.hasShield ? ' • 🛡' : ''}{player.cleanseCount ? ` • ⭐ ${player.cleanseCount}` : ''}</Text></View>
+@@ -23,7 +23,7 @@
+       </View>
+       <PauseButton onPress={onPause} />
+     </View>
+-    {!rolling && !intro && <View pointerEvents="box-none" style={styles.bottom}>
++    {!rolling && !intro && <View testID="race-hud-bottom" pointerEvents="box-none" style={styles.bottom}>
+       <Text numberOfLines={2} style={styles.message}>{message}</Text>
+       {canRoll && <Pressable testID="roll-dice-button" accessibilityLabel="Tung xúc xắc" accessibilityRole="button" onPress={onRoll} style={styles.roll}>
+         <Text style={styles.rollText}>🎲 TUNG</Text></Pressable>}
+--- a/src/games/race-to-finish/logic/cameraGeometry.ts
++++ b/src/games/race-to-finish/logic/cameraGeometry.ts
+@@ -10,7 +10,7 @@
+   return { width: w, height: h, worldWidth, worldHeight,
+     origin: { x: (worldWidth - 1024) / 2, y: (worldHeight - 460.8) / 2 },
+     // About 9.5% less magnification on landscape phones; every focus/follow mode shares this target.
+-    fit, zoom: overview ? fit * 1.65 : Math.max(fit, Math.min(1.6, h / 315)) };
++    fit, zoom: overview ? fit : Math.max(fit, Math.min(1.6, h / 315)) };
+ }
+ export function clampToBounds(point: Point, scale: number, bounds: CameraBounds): Point {
+   'worklet';
+--- a/src/games/terrain-racing/components/GameHUD.tsx
++++ b/src/games/terrain-racing/components/GameHUD.tsx
+@@ -3,6 +3,14 @@
+ import type { Simulation } from '../types';
+ 
+ export function statusText(s: Simulation): string {
++  if(s.policePlayer){
++    if(s.phase==='chase')return s.stage===6?'VÒNG CUỐI · BÁM SÁT XE PHÍA TRƯỚC':'GIÚP XE CẢNH SÁT BẮT KỊP XE PHÍA TRƯỚC';
++    if(s.phase==='targetJump')return 'XE PHÍA TRƯỚC ĐANG VƯỢT RÃNH';
++    if(s.phase==='targetCrash')return 'XE PHÍA TRƯỚC VƯỢT RÃNH THẤT BẠI';
++    if(s.phase==='capture')return 'CẢNH SÁT ĐÃ BẮT KỊP';
++    if(s.phase==='transition'&&s.stage===5)return 'TIẾN TỚI VÒNG CUỐI';
++    if(['heroRun','policeLaunch','policeJump'].includes(s.phase))return 'TIẾP TỤC TRUY ĐUỔI';
++  }
+   switch(s.phase){
+     case 'chase':return 'Cảnh sát đang đuổi phía sau!';
+     case 'collapse':return 'ĐƯỜNG PHÍA TRƯỚC SẠT LỞ!';
+@@ -20,9 +28,9 @@
+ }
+ export function GameHUD({meta,sound,onSound,onPause}: {
+   meta:Simulation;sound:boolean;onSound:()=>void;onPause:()=>void;
+-}){return <View style={styles.hud}>
++}){return <View testID="supercar-hud" style={styles.hud}>
+   <Text style={styles.title}>SIÊU XE</Text>
+-  <Text testID="supercar-stage" style={styles.stage}>Chặng {meta.stage}/5</Text>
++  <Text testID="supercar-stage" style={styles.stage}>{meta.stage===6?'Vòng cuối':`Chặng ${meta.stage}/5`}</Text>
+   <Pressable accessibilityRole="button" accessibilityLabel={sound?'Tắt âm thanh':'Bật âm thanh'}
+     testID="supercar-sound" onPress={onSound} style={styles.control}><Text style={styles.icon}>{sound?'♪':'♪ ×'}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel="Tạm dừng" testID="supercar-pause"
+--- a/src/games/terrain-racing/components/GamePanels.tsx
++++ b/src/games/terrain-racing/components/GamePanels.tsx
+@@ -10,9 +10,9 @@
+   <Text style={[styles.buttonText,secondary&&{color:'#243952'}]}>{label}</Text>
+ </Pressable>;}
+ 
+-export function QuestionPanel({question,onChoose}: {question:SpeedQuestion;onChoose:(speed:number)=>void}){
++export function QuestionPanel({question,onChoose,policePlayer=false}: {question:SpeedQuestion;onChoose:(speed:number)=>void;policePlayer?:boolean}){
+   return <View testID="supercar-question" style={styles.panel}>
+-    <Text style={styles.title}>{question.grade && question.grade < 5 ? 'GIẢI PHÉP CHIA ĐỂ TĂNG TỐC' : 'CHỌN VẬN TỐC ĐỂ VƯỢT RÃNH'}</Text>
++    <Text style={styles.title}>{policePlayer?'CHỌN VẬN TỐC CHO XE CẢNH SÁT':question.grade && question.grade < 5 ? 'GIẢI PHÉP CHIA ĐỂ TĂNG TỐC' : 'CHỌN VẬN TỐC ĐỂ VƯỢT RÃNH'}</Text>
+     <View style={styles.parameters}>
+       <View style={styles.parameter}><Text style={styles.caption}>Quãng đường</Text><Text style={styles.value}>{question.distance} m</Text></View>
+       <View style={styles.parameter}><Text style={styles.caption}>Thời gian</Text><Text style={styles.value}>{question.time} s</Text></View>
+@@ -35,8 +35,8 @@
+   return <View testID={win?'supercar-victory':'supercar-loss'} style={[styles.panel,win?styles.winPanel:styles.lossPanel]}>
+     <Text accessibilityRole="header" style={[styles.resultTitle,{color:win?'#00867b':'#cb3338'}]}>{win?'CHIẾN THẮNG!':'ĐÃ THUA'}</Text>
+     {win?<>
+-      <Text style={styles.message}>Bạn đã thoát khỏi cuộc truy đuổi!</Text>
+-      <Text style={styles.completed}>Hoàn thành 5/5 chặng</Text>
++      <Text style={styles.message}>{meta.policePlayer?'Xe cảnh sát đã bắt kịp xe phía trước!':'Bạn đã thoát khỏi cuộc truy đuổi!'}</Text>
++      <Text style={styles.completed}>{meta.policePlayer?'Hoàn thành 5 chặng + vòng cuối':'Hoàn thành 5/5 chặng'}</Text>
+     </>:<>
+       <View style={styles.reason}><Text style={styles.reasonText}>{question.selected_speed ?? meta.speed} m/s: {meta.outcome==='low'?'chưa đủ vận tốc, xe rơi xuống rãnh':'vượt ngưỡng an toàn, xe mất kiểm soát và lật'}</Text></View>
+       <View style={styles.solution}>
+--- a/src/games/terrain-racing/components/SpriteCar.tsx
++++ b/src/games/terrain-racing/components/SpriteCar.tsx
+@@ -1,5 +1,6 @@
++import { useDesktopGame } from '../../../shared/ui/useDesktopGame';
+ import React from 'react';
+-import { StyleSheet, View } from 'react-native';
++import { StyleSheet, Text, View } from 'react-native';
+ import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
+ import { ART } from '../assets';
+ import { HERO_CELL, POLICE_CELL } from '../engine/world';
+@@ -19,7 +20,9 @@
+ }
+ 
+ export function SpriteCar({kind,world,simulation,scaleX,scale}: Props) {
++  const desktop=useDesktopGame();
+   const cell=kind==='hero'?HERO_CELL:POLICE_CELL;
++  const label=useAnimatedStyle(()=>({transform:[{translateX:Math.min(540*scaleX-140,world.value[kind].x*scaleX+cell*scale*.35)},{translateY:(world.value[kind].y-world.value[kind].jump)*scale-8}]}));
+   const body=useAnimatedStyle(()=>{
+     const pose=world.value[kind];
+     return {opacity:pose.alpha,transform:[
+@@ -48,6 +51,7 @@
+         <Animated.View style={[{width:11*scale,height:6*scale,backgroundColor:'#35bfff'},blue]} />
+       </Animated.View>}
+     </Animated.View>
++    {desktop&&<Animated.View testID={`supercar-label-${kind}`} style={[{position:'absolute',left:0,top:0,padding:6,borderRadius:7,backgroundColor:kind==='police'?'#e3f2fa':'#fff4d9'},label]}><Text style={{fontSize:10,fontWeight:'900',color:'#203c5a'}}>{kind==='police'?'EM · XE CẢNH SÁT':'XE PHÍA TRƯỚC'}</Text></Animated.View>}
+   </>;
+ }
+ const styles=StyleSheet.create({
+--- a/src/games/terrain-racing/components/WorldEffects.tsx
++++ b/src/games/terrain-racing/components/WorldEffects.tsx
+@@ -11,7 +11,7 @@
+     const s=simulation.value,w=world.value;
+     const collapse=s.phase==='collapse',roll=s.phase==='policeRoll',impact=s.phase==='impact';
+     const visible=collapse||roll||impact||(!['question','result','victory','settle'].includes(s.phase)&&index<4);
+-    const pose=roll?w.police:w.hero;
++    const pose=roll||s.policePlayer?w.police:w.hero;
+     const life=(s.time*.55+index*.037)%1.1,p=life/1.1;
+     const x=collapse?270:pose.x,y=collapse?ANCHOR+w.C-w.gap:pose.y+40;
+     return {opacity:visible?(1-p)*.35:0,transform:[
+--- a/src/games/terrain-racing/components/WorldScene.tsx
++++ b/src/games/terrain-racing/components/WorldScene.tsx
+@@ -8,7 +8,7 @@
+ import { SpriteCar } from './SpriteCar';
+ import { WorldEffects } from './WorldEffects';
+ 
+-interface Props {world: SharedValue<World>;simulation: SharedValue<Simulation>;width:number;height:number;}
++interface Props {world: SharedValue<World>;simulation: SharedValue<Simulation>;width:number;height:number;desktop?:boolean;}
+ interface Geometry extends Props {scale:number;scaleX:number;}
+ function Road({world,width,scale,index}: Geometry & {index:number}){
+   const style=useAnimatedStyle(()=>({transform:[{translateY:((world.value.C%ROAD_STRIDE+ROAD_STRIDE)%ROAD_STRIDE+index*ROAD_STRIDE)*scale}]}));
+@@ -47,9 +47,9 @@
+ }
+ function SkidMarks({world,simulation,scale,scaleX}:Geometry){
+   const style=useAnimatedStyle(()=>{
+-    const police=['policeRoll','escape','victory'].includes(simulation.value.phase);
++    const police=!simulation.value.policePlayer&&['policeRoll','escape','victory'].includes(simulation.value.phase);
+     const high=['impact','settle','result'].includes(simulation.value.phase)&&simulation.value.outcome==='high';
+-    const pose=police?world.value.police:world.value.hero;
++    const pose=police||simulation.value.policePlayer?world.value.police:world.value.hero;
+     return {opacity:police||high ? .5 : 0,transform:[{translateX:(pose.x-22)*scaleX},
+       {translateY:(pose.y+20)*scale},{rotate:`${pose.angle}rad`}]};
+   });
+@@ -61,7 +61,7 @@
+ export function WorldScene(props: Props){
+   const scaleX=props.width/540;
+   // Keep cars/gap above a real 48dp answer grid on short phones. Sprite aspect stays 1:1.
+-  const scale=Math.min(scaleX,Math.max(.20,(props.height-290)/680));
++  const scale=props.desktop?Math.min(scaleX,props.height/680):Math.min(scaleX,Math.max(.20,(props.height-290)/680));
+   const geometry={...props,scale,scaleX};
+   const shake=useAnimatedStyle(()=>({transform:[{translateX:props.world.value.shake*scaleX},
+     {translateY:props.world.value.shake*.35*scale}]}));
+@@ -71,7 +71,7 @@
+       {Array.from({length:count},(_,index)=><Road key={index} {...geometry} index={index-1} />)}
+       <LaneMarks {...geometry} />
+       <Crack {...geometry} />
+-      {[0,1,2,3,4].map(index=><Gap key={index} {...geometry} index={index} />)}
++      {(props.desktop?[0,1,2,3,4,5]:[0,1,2,3,4]).map(index=><Gap key={index} {...geometry} index={index} />)}
+       <SkidMarks {...geometry} />
+       <WorldEffects {...geometry} />
+       <SpriteCar kind="police" {...geometry} />
+--- a/src/games/terrain-racing/engine/simulation.ts
++++ b/src/games/terrain-racing/engine/simulation.ts
+@@ -3,10 +3,10 @@
+ import { finaleComplete } from './world';
+ 
+ const T = timing.seconds;
+-export function initialSimulation(session = 1, target = 20): Simulation {
++export function initialSimulation(session = 1, target = 20, policePlayer = false): Simulation {
+   'worklet';
+   return {session,revision:0,phase:'chase',stage:1,elapsed:0,time:0,speed:target,target,
+-    outcome:'correct',paused:false,completed:0};
++    outcome:'correct',paused:false,completed:0,policePlayer};
+ }
+ export function phaseDuration(s: Simulation): number {
+   'worklet';
+@@ -15,6 +15,9 @@
+     case 'impact': return s.outcome==='correct'?T.impact_correct:T.impact_wrong;
+     case 'settle': return T.settle_wrong;
+     case 'heroRun': return T.hero_run;
++    case 'targetJump': return 1.4;
++    case 'targetCrash': return 1.2;
++    case 'capture': return 2.2;
+     case 'policeLaunch': return T.police_launch;
+     case 'policeJump': return T.police_jump;
+     case 'policeRoll': return T.police_roll_final;
+@@ -31,10 +34,11 @@
+ function nextPhase(s: Simulation): Phase {
+   'worklet';
+   switch(s.phase){
+-    case 'chase':return 'collapse';case 'collapse':return 'question';case 'launch':return 'jump';
++    case 'chase':return 'collapse';case 'collapse':return s.policePlayer&&s.stage===6?'targetJump':'question';case 'launch':return 'jump';
+     case 'jump':return 'impact';case 'impact':return s.outcome==='correct'?'heroRun':'settle';
+     case 'settle':return 'result';case 'heroRun':return 'policeLaunch';case 'policeLaunch':return 'policeJump';
+-    case 'policeJump':return s.stage===5?'policeRoll':'transition';case 'transition':return 'chase';
++    case 'policeJump':return s.stage===5&&!s.policePlayer?'policeRoll':'transition';case 'transition':return 'chase';
++    case 'targetJump':return 'targetCrash';case 'targetCrash':return 'capture';case 'capture':return 'victory';
+     case 'policeRoll':return 'escape';case 'escape':return 'victory';default:return s.phase;
+   }
+ }
+@@ -56,7 +60,7 @@
+     const stage=previous==='transition'?next.stage+1:next.stage;
+     next={...next,phase,stage,elapsed:0,revision:next.revision+1,
+       completed:previous==='impact'&&next.outcome==='correct'?next.stage:next.completed,
+-      ...(previous==='transition'?{target:targets[stage-1],speed:targets[stage-1],outcome:'correct' as const}:{})};
++      ...(previous==='transition'?{target:targets[Math.min(stage,5)-1],speed:targets[Math.min(stage,5)-1],outcome:'correct' as const}:{})};
+     if(phase==='question'||phase==='result'||phase==='victory')break;
+   }
+   return next;
+--- a/src/games/terrain-racing/engine/world.ts
++++ b/src/games/terrain-racing/engine/world.ts
+@@ -20,14 +20,14 @@
+ }
+ 
+ /** Exact world paths from the Canvas prototype, with explicit padded sprite bounds. */
+-export function worldAt(s: Simulation): World {
++function classicWorldAt(s: Simulation): World {
+   'worklet';
+   const B = stageBase(s.stage), Q = stageApproach(s.stage), t = s.elapsed;
+   const correct = s.outcome === 'correct';
+   const duration = s.phase === 'impact' && correct ? .55 :
+     ({ chase:2.2, collapse:1.2, launch:.9, jump:1.4, impact:1.2, settle:.8,
+       heroRun:.3, policeLaunch:1.2, policeJump:1.4, transition:3, policeRoll:1.8,
+-      escape:2.2, question:1, result:1, victory:1 }[s.phase]);
++      escape:2.2, question:1, result:1, victory:1, targetJump:1.4, targetCrash:1.2, capture:2.2 }[s.phase]);
+   const p = clamp(t / duration);
+   let H=Q, P=Q-170, C=Q, jh=0, jp=0, hs=.88, ps=.8, hf=0, pf=0, ha=0, pa=0, alpha=1, px=0;
+   switch (s.phase) {
+@@ -83,6 +83,36 @@
+   return (w.police.y-w.police.jump-paddedHalfExtent(POLICE_CELL,w.police.scale,w.police.angle)) -
+     (w.hero.y-w.hero.jump+paddedHalfExtent(HERO_CELL,w.hero.scale,w.hero.angle));
+ }
++
++
++/** Police follows the same five assessed jumps; the sixth lap is a story finale. */
++export function worldAt(s: Simulation): World {
++  'worklet';
++  if (!s.policePlayer) return classicWorldAt(s);
++  const B=stageBase(s.stage),Q=stageApproach(s.stage);
++  if (s.stage<6) {
++    const w=classicWorldAt(s),C=Math.max(w.C,w.H-150)+100,police={...w.hero,y:w.hero.y+C-w.C};
++    const before=Q+194;
++    const H=B+(s.phase==='chase'?w.H-B+230:s.phase==='collapse'
++      ?herm(before,Q+452,60,145,s.elapsed,1.2):Math.max(w.H-B+230,Q+452));
++    const jumping=s.phase==='collapse'?58*bell(clamp(s.elapsed/1.2)):0;
++    return {...w,H,P:w.H,C,police:{...police,alpha:police.alpha},
++      hero:{x:270,y:ANCHOR+C-H,scale:.88,frame:0,angle:0,alpha:1,jump:jumping}};
++  }
++  const p=clamp(s.elapsed/(s.phase==='targetJump'?1.4:s.phase==='targetCrash'?1.2:2.2));
++  let P=Q,H=Q+170,C=Q,jump=0,angle=0,frame=0;
++  if(s.phase==='chase'){P=herm(0,Q-36,145,60,s.elapsed,2.2);H=P+230-60*ease(p);C=P;}
++  else if(s.phase==='collapse'){P=herm(Q-36,Q,60,0,s.elapsed,1.2);H=P+170;C=P;}
++  else if(s.phase==='targetJump'){H=herm(Q+170,Q+202,80,0,s.elapsed,1.4);jump=58*bell(p);}
++  else {H=Q+210;frame=2;angle=-.32;
++    if(s.phase==='targetCrash'){jump=-24*ease(p);angle=-.32*ease(p);frame=2*ease(p);}
++    else {P=Q+40*ease(s.phase==='victory'?1:p);C=Q+20*ease(s.phase==='victory'?1:p);jump=-24;}}
++  C+=100;
++  return {H:B+H,P:B+P,C:B+C,gap:gapWorld(s.stage),shake:0,
++    hero:{x:286,y:ANCHOR+C-H,scale:.88,frame,angle,alpha:1,jump},
++    police:{x:270,y:ANCHOR+C-P,scale:.88,frame:0,angle:0,alpha:1,jump:0}};
++}
++
+ export function finaleComplete(s: Simulation): boolean {
+   'worklet';
+   const w=worldAt(s);
+--- a/src/games/terrain-racing/hooks/useSupercar.ts
++++ b/src/games/terrain-racing/hooks/useSupercar.ts
+@@ -14,13 +14,16 @@
+ import { worldAt } from '../engine/world';
+ import type { Simulation } from '../types';
+ 
++import { useDesktopGame } from '../../../shared/ui/useDesktopGame';
++
+ const TARGETS=QUESTIONS.map(q=>q.correct_speed);
+ export function useSupercar(onExit: () => void) {
+   const grade = useGameGrade();
++  const policePlayer = useDesktopGame();
+   const { profileManager, profileId, questionHistory } = useTrainingServices();
+   const embedded = useEmbeddedTraining();
+   const focused=useIsFocused();
+-  const [meta,setMeta]=useState(()=>initialSimulation());
++  const [meta,setMeta]=useState(()=>initialSimulation(1, TARGETS[0], policePlayer));
+   const [questionBank]=useState(()=>new TerrainQuestions(undefined, questionHistory, grade));
+   const [question,setQuestion]=useState(QUESTIONS[0]);
+   const questionRef=useRef(question);
+@@ -43,7 +46,7 @@
+     if(next.phase==='question'&&!next.paused)locked.current=false;
+     audio.current?.setSuspended(next.paused);
+     audio.current?.setPhase(next.phase,next.outcome!=='correct');
+-    if(next.stage!==questionRef.current.stage){const q=questionBank.forStage(next.stage);questionRef.current=q;setQuestion(q);}
++    if(next.stage<=5&&next.stage!==questionRef.current.stage){const q=questionBank.forStage(next.stage);questionRef.current=q;setQuestion(q);}
+     setMeta(next);
+   },[questionBank]);
+ 
+@@ -133,9 +136,9 @@
+     session.current++;revision.current=0;locked.current=false;started.current=new Date().toISOString();
+     audio.current?.activate();audio.current?.replay();setSaveError(null);
+     questionBank.reset();const q=questionBank.forStage(1);questionRef.current=q;setQuestion(q);
+-    const next=initialSimulation(session.current,TARGETS[0]);
++    const next=initialSimulation(session.current,TARGETS[0],policePlayer);
+     simulation.set(next);setMeta(next);
+-  },[simulation,questionBank]);
++  },[simulation,questionBank,policePlayer]);
+   const toggleSound=useCallback(()=>{
+     const enabled=!sound;setSound(enabled);audio.current?.setEnabled(enabled);
+     embedded?.soundManager.setSoundEnabled(enabled);
+@@ -160,7 +163,7 @@
+   const answered = !['chase','collapse','question'].includes(meta.phase);
+   useTrainingSession({ attemptId: String(meta.session), started: ready, paused: meta.paused, mode: 'five-stages', difficulty: 'medium',
+     status: meta.phase === 'victory' ? 'won' : meta.phase === 'result' ? 'lost' : undefined, playtimeSeconds: meta.time,
+-    score: meta.completed * 60, maxScore: 300, correctCount: Math.max(meta.completed, answered && meta.outcome === 'correct' ? meta.stage : 0),
++    score: meta.completed * 60, maxScore: 300, correctCount: Math.max(meta.completed, answered && meta.outcome === 'correct' ? Math.min(meta.stage,5) : 0),
+     incorrectCount: answered && meta.outcome !== 'correct' ? 1 : 0, skillsPracticed: ['Vận tốc v = s / t', 'Toán chuyển động đều'] });
+   return {meta,question,simulation,world,ready,loadError,saveError,sound,choose,replay,toggleSound,setPaused,exit};
+ }
+--- a/src/games/terrain-racing/screens/TerrainRacingScreen.tsx
++++ b/src/games/terrain-racing/screens/TerrainRacingScreen.tsx
+@@ -1,5 +1,5 @@
+ import React, { useState } from 'react';
+-import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { GameHUD, statusText } from '../components/GameHUD';
+ import { GameButton, PanelDock, PausePanel, QuestionPanel, ResultPanel } from '../components/GamePanels';
+@@ -10,33 +10,35 @@
+   const game=useSupercar(onExit);
+   const insets=useSafeAreaInsets(),window=useWindowDimensions();
+   const [layout,setLayout]=useState({width:window.width,height:window.height-insets.top-insets.bottom-56});
+-  const {meta}=game;
++  const {meta}=game,desktop=!!meta.policePlayer;
+   const status=statusText({...meta,speed:game.question.selected_speed??meta.speed});
++  const panel=meta.phase==='question'?<QuestionPanel question={game.question} onChoose={game.choose} policePlayer={desktop}/>
++    :['result','victory'].includes(meta.phase)?<ResultPanel meta={meta} question={game.question} onReplay={game.replay} saveError={game.saveError}/>:null;
+   return <View testID={`supercar-state-${meta.phase}-${meta.stage}`} style={[styles.container,{paddingTop:insets.top,paddingBottom:insets.bottom}]}>
+-    <GameHUD meta={meta} sound={game.sound} onSound={game.toggleSound} onPause={()=>game.setPaused(true)} />
+-    <View style={styles.viewport} onLayout={e=>setLayout(e.nativeEvent.layout)}>
+-      <WorldScene world={game.world} simulation={game.simulation} width={layout.width} height={layout.height} />
+-      {status&&<View pointerEvents="none" style={[styles.status,meta.phase==='collapse'&&styles.warning]}>
+-        <Text testID="supercar-status" style={styles.statusText}>{status}</Text>
+-      </View>}
+-      {meta.phase==='question'&&<PanelDock maxHeight={layout.height*.58}>
+-        <QuestionPanel question={game.question} onChoose={game.choose} />
+-      </PanelDock>}
+-      {['result','victory'].includes(meta.phase)&&<PanelDock maxHeight={layout.height*.65}>
+-        <ResultPanel meta={meta} question={game.question} onReplay={game.replay} saveError={game.saveError} />
+-      </PanelDock>}
+-      {!game.ready&&<View style={styles.loading}>
+-        {game.loadError?<><Text style={styles.error}>Không tải được tài nguyên Siêu Xe.</Text><GameButton label="THOÁT VỀ SẢNH" onPress={game.exit} /></>:
+-          <><ActivityIndicator color="#ffd169" size="large" /><Text style={styles.loadingText}>Đang chuẩn bị cuộc truy đuổi…</Text></>}
+-      </View>}
++    <GameHUD meta={meta} sound={game.sound} onSound={game.toggleSound} onPause={()=>game.setPaused(true)}/>
++    {desktop&&<Text testID="supercar-objective" style={styles.objective}>NHIỆM VỤ · CẢNH SÁT TRUY ĐUỔI</Text>}
++    <View testID="supercar-workspace" style={styles.viewport}>
++      <View testID="supercar-road" style={styles.viewport} onLayout={e=>setLayout(e.nativeEvent.layout)}>
++        <WorldScene world={game.world} simulation={game.simulation} width={layout.width} height={layout.height} desktop={desktop}/>
++        {status&&<View pointerEvents="none" style={[styles.status,meta.phase==='collapse'&&styles.warning]}><Text testID="supercar-status" style={styles.statusText}>{status}</Text></View>}
++        {!desktop&&panel&&<PanelDock maxHeight={layout.height*(meta.phase==='question'?.58:.65)}>{panel}</PanelDock>}
++        {!game.ready&&<View style={styles.loading}>{game.loadError?<><Text style={styles.error}>Không tải được tài nguyên Siêu Xe.</Text><GameButton label="THOÁT VỀ SẢNH" onPress={game.exit}/></>:<><ActivityIndicator color="#ffd169" size="large"/><Text style={styles.loadingText}>Đang chuẩn bị cuộc truy đuổi…</Text></>}</View>}
++      </View>
++      {desktop&&<ScrollView testID="supercar-control" contentContainerStyle={styles.control}>
++        {panel??<View testID="supercar-chase-note" style={styles.chaseNote}><Text accessibilityRole="header" style={styles.noteTitle}>{meta.stage===6?'VÒNG CUỐI':'BÁM SÁT MỤC TIÊU'}</Text><Text style={[styles.noteCopy,{color:'#53718a'}]}>{status||'Cuộc truy đuổi đang tiếp diễn.'}</Text></View>}
++        {meta.phase==='question'&&<Text style={styles.noteCopy}>Giải đúng phép tính để xe cảnh sát vượt rãnh và tiếp tục truy đuổi.</Text>}
++      </ScrollView>}
+     </View>
+-    {meta.paused&&<PausePanel onResume={()=>game.setPaused(false)} onExit={game.exit} />}
++    {desktop&&<View testID="supercar-progress" style={styles.progress}>{Array.from({length:6},(_,i)=><Text key={i} style={[styles.step,i+1===meta.stage&&styles.activeStep]}>{i===5?'Vòng cuối':`Chặng ${i+1}`}{i<meta.completed?' ✓':''}</Text>)}</View>}
++    {meta.paused&&<PausePanel onResume={()=>game.setPaused(false)} onExit={game.exit}/>}
+   </View>;
+ };
+ const styles=StyleSheet.create({
+-  container:{flex:1,backgroundColor:'#142942'},viewport:{flex:1,overflow:'hidden',backgroundColor:'#343d40'},
+-  status:{position:'absolute',top:8,left:18,right:18,paddingHorizontal:8,paddingVertical:8,borderRadius:10,backgroundColor:'#182d3ce6'},
+-  statusText:{fontSize:12,fontWeight:'800',color:'#fff1c9',textAlign:'center'},warning:{backgroundColor:'#803216ed'},
+-  loading:{...StyleSheet.absoluteFill,backgroundColor:'#142942',justifyContent:'center',alignItems:'center',gap:14,padding:20},
+-  loadingText:{color:'white',fontSize:15},error:{color:'#ffb0a0',fontSize:16,textAlign:'center'},
++ container:{flex:1,backgroundColor:'#142942'},viewport:{flex:1,minHeight:0,overflow:'hidden',backgroundColor:'#343d40'},
++ status:{position:'absolute',top:8,left:18,right:18,paddingHorizontal:8,paddingVertical:8,borderRadius:10,backgroundColor:'#182d3ce6'},
++ statusText:{fontSize:12,fontWeight:'800',color:'#fff1c9',textAlign:'center'},warning:{backgroundColor:'#803216ed'},
++ loading:{...StyleSheet.absoluteFill,backgroundColor:'#142942',justifyContent:'center',alignItems:'center',gap:14,padding:20},loadingText:{color:'white',fontSize:15},error:{color:'#ffb0a0',fontSize:16,textAlign:'center'},
++ objective:{padding:8,color:'#f9d37a',fontWeight:'900',fontSize:13},control:{flexGrow:1,gap:12},
++ progress:{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',gap:6,padding:12},step:{color:'#dfceb7',backgroundColor:'#44382f',padding:8,borderRadius:7,fontSize:11,fontWeight:'800'},activeStep:{color:'#3d2918',backgroundColor:'#f7d47c'},
++ chaseNote:{flex:1,justifyContent:'center',alignItems:'center',padding:22,borderRadius:22,backgroundColor:'#fff6e8',gap:20},noteTitle:{fontSize:24,fontWeight:'900',color:'#142746'},noteCopy:{fontSize:13,lineHeight:21,color:'#e7d8bd',textAlign:'center'},
+ });
+--- a/src/games/terrain-racing/types/index.ts
++++ b/src/games/terrain-racing/types/index.ts
+@@ -1,6 +1,6 @@
+ export type Phase = 'chase' | 'collapse' | 'question' | 'launch' | 'jump' | 'impact' |
+   'heroRun' | 'policeLaunch' | 'policeJump' | 'transition' | 'policeRoll' | 'escape' |
+-  'settle' | 'result' | 'victory';
++  'settle' | 'result' | 'victory' | 'targetJump' | 'targetCrash' | 'capture';
+ export type Outcome = 'correct' | 'low' | 'high';
+ export interface SpeedQuestion {
+   grade?: 2 | 3 | 4 | 5;
+@@ -23,6 +23,7 @@
+   outcome: Outcome;
+   paused: boolean;
+   completed: number;
++  policePlayer?: boolean;
+ }
+ export interface CarPose {
+   x: number;
+--- a/src/shared/integration/contracts.ts
++++ b/src/shared/integration/contracts.ts
+@@ -1,6 +1,6 @@
+ export const TRAINING_GAME_IDS = ['planet-rescue', 'race-to-finish', 'terrain-racing', 'energy-defense', 'block-island'] as const;
+ export type TrainingGameId = typeof TRAINING_GAME_IDS[number];
+-export const TRAINING_GAME_VERSION = '0.1.27';
++export const TRAINING_GAME_VERSION = '0.1.30';
+ export const RESULT_SCHEMA_VERSION = 1;
+ export type TrainingStatus = 'won' | 'lost' | 'abandoned' | 'restarted';
+ export interface TrainingSnapshot {
+--- /dev/null
++++ b/src/shared/ui/useDesktopGame.ts
+@@ -0,0 +1,8 @@
++import { useState } from 'react';
++import { Platform } from 'react-native';
++
++/** Keep the input mode for this mounted run, even when its window is resized. */
++export function useDesktopGame() {
++  return useState(() => Platform.OS === 'web' && typeof window !== 'undefined' &&
++    !!window.matchMedia?.('(pointer: fine)').matches)[0];
++}

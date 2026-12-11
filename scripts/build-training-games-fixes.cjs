@@ -6,12 +6,16 @@ const cp = require('node:child_process');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
+if (['0.1.30', '0.1.31', '0.1.32'].includes(JSON.parse(fs.readFileSync(path.join(root, 'vendor/training-games/PACKAGE_MANIFEST.json'), 'utf8')).version)) {
+  cp.execFileSync(process.execPath, [path.join(__dirname, 'build-training-games-desktop.cjs')], { stdio: 'inherit' });
+  process.exit(0);
+}
 const output = path.join(root, 'vendor/training-games');
-const baseline = 'mathvisionkid-training-games-0.1.22.tgz';
-const expectedHash = '9db91b8b2ebe906c04842c6ec812fd965751091b7add8795982456bfc7d5738f';
+const baseline = 'mathvisionkid-training-games-0.1.26.tgz';
+const expectedHash = '5a158c31487e22904368c699d0f1631f4a754b85a05de4301cd04d5dcc1c15fe';
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const patchName = 'profile-grade-and-portal-0.1.26.patch';
-const version = '0.1.26';
+const patchName = 'race-dice-0.1.27.patch';
+const version = '0.1.27';
 
 function verifyPackage(stage) {
   cp.execFileSync('tar', ['-xzf', path.join(output, baseline), '-C', stage]);
@@ -20,11 +24,11 @@ function verifyPackage(stage) {
   for (const [, relative] of patch.matchAll(/^\+\+\+ b\/(.+)$/gm)) {
     const target = path.resolve(pkg, relative);
     if (!target.startsWith(pkg + path.sep)) throw Error('Patch path escaped package');
-    fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n'));
+    if (fs.existsSync(target)) fs.writeFileSync(target, fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n'));
   }
   const patchPath = path.join(stage, 'fixes.patch');
   fs.writeFileSync(patchPath, patch);
-  cp.execFileSync('git', ['apply', patchPath], {
+  cp.execFileSync('git', ['-c', 'core.autocrlf=false', 'apply', patchPath], {
     cwd: pkg, env: { ...process.env, GIT_CEILING_DIRECTORIES: stage },
   });
   const manifestPath = path.join(pkg, 'MANIFEST.json');
@@ -32,6 +36,8 @@ function verifyPackage(stage) {
   manifest.version = version;
   manifest.baseline = { filename: baseline, sha256: expectedHash };
   manifest.patch = patchName;
+  manifest.files.push({ file: 'src/games/race-to-finish/logic/diceMotion.ts' });
+  manifest.files.sort((a, b) => a.file.localeCompare(b.file, 'en'));
   let changed = 0;
   for (const file of manifest.files) {
     const bytes = fs.readFileSync(path.join(pkg, file.file));
@@ -40,7 +46,7 @@ function verifyPackage(stage) {
     file.bytes = bytes.length;
     file.sha256 = digest;
   }
-  if (changed !== 8) throw Error(`Expected eight patched source files, found ${changed}`);
+  if (changed !== 5) throw Error(`Expected five patched source files, found ${changed}`);
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   const packagePath = path.join(pkg, 'package.json');
   const metadata = JSON.parse(fs.readFileSync(packagePath, 'utf8'));

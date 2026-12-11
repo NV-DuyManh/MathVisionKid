@@ -1,4 +1,4 @@
-import { test, expect, sites, login } from '../browser/fixtures.mjs';
+import { test, expect, sites, login, makeStudentProfile } from '../browser/fixtures.mjs';
 
 for (const width of [1280,1366,1440,1920,390]) test(`game catalog uses the available width at ${width}px`, async ({ page, app, isMobile }, info) => {
   test.skip(isMobile !== (width < 768), 'Use the corresponding desktop/touch input.');
@@ -9,18 +9,26 @@ for (const width of [1280,1366,1440,1920,390]) test(`game catalog uses the avail
   await page.goto(`${sites.portal.origin}/study/games`);
   const cards = page.locator('[data-testid^="training-card-"]');
   await expect(cards).toHaveCount(5);
+  const featured = page.getByTestId('game-star-quest');
+  const art = featured.locator('[data-featured-art]');
+  const footer = featured.locator('[data-featured-footer]');
+  await expect.poll(async () => {
+    const image = await art.boundingBox(), caption = await footer.boundingBox();
+    return !!image && !!caption && image.y + image.height <= caption.y + 1;
+  }).toBe(true);
+  expect(await footer.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
   if (width >= 768) {
     const heading = await page.getByRole('heading', { name: 'Khu trò chơi toán học', exact: true }).boundingBox();
     const grid = page.locator('[data-student-game-grid]');
-    const box = await grid.boundingBox();
-    expect(Math.abs(box.x + box.width - heading.x - heading.width), 'The grid must reach the same right edge as the page header').toBeLessThan(2);
+    const box = await page.locator('[data-student-game-library]').boundingBox();
+    expect(Math.abs(box.x + box.width - heading.x - heading.width), 'The games must reach the same right edge as the page header').toBeLessThan(2);
     const layout = await grid.evaluate(element => {
       const style = getComputedStyle(element);
       return { width: element.clientWidth, gap: parseFloat(style.columnGap), columns: style.gridTemplateColumns.split(' ').length };
     });
     const expected = Math.max(1, Math.floor((layout.width + layout.gap) / (240 + layout.gap)));
     expect(layout.columns).toBe(expected);
-    expect(expected).toBeGreaterThanOrEqual(3);
+    expect(expected).toBeGreaterThanOrEqual(2);
     const boxes = await cards.evaluateAll(elements => elements.map(element => ({ top: element.getBoundingClientRect().top })));
     expect(boxes.filter(rect => Math.abs(rect.top - boxes[0].top) < 2)).toHaveLength(Math.min(5,expected));
     await page.getByRole('button', { name: 'Phân số', exact: true }).click();
@@ -35,4 +43,127 @@ for (const width of [1280,1366,1440,1920,390]) test(`game catalog uses the avail
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await cards.first().scrollIntoViewIfNeeded();
   await info.attach('catalog grid', { body: await page.screenshot({ path: info.outputPath('catalog.png') }), contentType: 'image/png' });
+});
+
+test('games leaderboard retries, pages and finds the student using the existing private alias', async ({ page, app, isMobile }) => {
+  app.realStudent = true;
+  app.studentProfile = makeStudentProfile({ leaderboardVisible: true, publicAlias: 'Hươu Sao', displayName: 'Tên riêng của em' });
+  let failed = true;
+  const rank = { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 };
+  const entries = Array.from({ length: 12 }, (_, i) => ({ position: i + 1,
+    alias: i === 11 ? app.studentProfile.displayName : `Bí danh ${i + 1}`, avatar: 'star', stars: 20 - i, rank, self: i === 11 }));
+  await page.route('**/api/v1/student/leaderboard*', route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('allGrades')).toBe('true');
+    if (failed) return route.fulfill({ status: 503, json: { message: 'Unavailable' } });
+    const page = Number(query.get('page'));
+    return route.fulfill({ json: { gradeLevel: null, ownPosition: 12, page, totalPages: 2, entries: entries.slice((page - 1) * 10, page * 10) } });
+  });
+  await page.setViewportSize({ width: isMobile ? 390 : 1440, height: isMobile ? 844 : 900 });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/games`);
+  const board = page.getByTestId('student-leaderboard');
+  await expect(page.getByText('Phần thưởng đã nhận', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Lượt chơi gần đây', { exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-student-game-aside]').getByTestId('student-leaderboard')).toHaveCount(1);
+  await expect(board.getByText('Chưa mở được bảng xếp hạng', { exact: true })).toBeVisible();
+  failed = false;
+  await board.getByRole('button', { name: 'Tải lại bảng xếp hạng', exact: true }).click();
+  await expect(board.getByTestId('leaderboard-entry')).toHaveCount(5);
+  await expect(board.getByRole('button', { name: 'Trang xếp hạng trước', exact: true })).toBeDisabled();
+  await board.getByRole('button', { name: 'Trang xếp hạng sau', exact: true }).click();
+  await expect(board.getByText('Trang 2', { exact: true })).toBeVisible();
+  await expect(board.getByTestId('leaderboard-entry').first().getByLabel('Vị trí 6', { exact: true })).toBeVisible();
+  await board.getByRole('button', { name: 'Xem vị trí của em', exact: true }).click();
+  await expect(board.getByText('Trang 3', { exact: true })).toBeVisible();
+  await expect(board.getByTestId('leaderboard-entry')).toHaveCount(2);
+  await expect(board.getByTestId('leaderboard-entry').last()).toContainText('Hươu Sao');
+  await expect(board).not.toContainText(app.studentProfile.displayName);
+  await expect(board.getByRole('button', { name: 'Trang xếp hạng sau', exact: true })).toBeDisabled();
+  await board.getByRole('button', { name: 'Trang xếp hạng trước', exact: true }).click();
+  await expect(board.getByText('Trang 2', { exact: true })).toBeVisible();
+  await expect(board.getByTestId('leaderboard-entry')).toHaveCount(5);
+  await expect(board.getByTestId('leaderboard-entry').last().getByLabel('Vị trí 10', { exact: true })).toBeVisible();
+  await board.getByRole('button', { name: 'Trang xếp hạng trước', exact: true }).click();
+  await expect(board.getByText('Trang 1', { exact: true })).toBeVisible();
+  const list = page.getByTestId('game-leaderboard-rows');
+  await list.focus();
+  expect(await list.evaluate(element => element.scrollHeight <= element.clientHeight + 1), 'Five rows must fit without scrolling').toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
+test('games leaderboard reaches every half-page and jumps to a student in the second half', async ({ page, app, isMobile }) => {
+  test.skip(isMobile, 'Desktop leaderboard pagination.');
+  app.realStudent = true;
+  app.studentProfile = makeStudentProfile({ leaderboardVisible: true, publicAlias: 'Hươu Sao' });
+  const rank = { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 };
+  const entries = Array.from({ length: 22 }, (_, i) => ({ position: i + 1,
+    alias: `Bí danh ${i + 1}`, avatar: 'star', stars: 30 - i, rank, self: i === 16 }));
+  await page.route('**/api/v1/student/leaderboard*', route => {
+    const page = Number(new URL(route.request().url()).searchParams.get('page'));
+    return route.fulfill({ json: { gradeLevel: null, ownPosition: 17, page, totalPages: 3, entries: entries.slice((page - 1) * 10, page * 10) } });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/games`);
+  const board = page.getByTestId('student-leaderboard');
+  await board.getByRole('button', { name: 'Xem vị trí của em', exact: true }).click();
+  await expect(board.getByText('Trang 4', { exact: true })).toBeVisible();
+  await expect(board.getByTestId('leaderboard-entry')).toHaveCount(5);
+  await expect(board.getByTestId('leaderboard-entry').nth(1)).toContainText('Hươu Sao');
+  await board.getByRole('button', { name: 'Trang xếp hạng trước', exact: true }).click();
+  await expect(board.getByTestId('leaderboard-entry').first().getByLabel('Vị trí 11', { exact: true })).toBeVisible();
+  for (const [number, position, count] of [[4,16,5], [5,21,2]]) {
+    await board.getByRole('button', { name: 'Trang xếp hạng sau', exact: true }).click();
+    await expect(board.getByText(`Trang ${number}`, { exact: true })).toBeVisible();
+    await expect(board.getByTestId('leaderboard-entry')).toHaveCount(count);
+    await expect(board.getByTestId('leaderboard-entry').first().getByLabel(`Vị trí ${position}`, { exact: true })).toBeVisible();
+  }
+  await expect(board.getByRole('button', { name: 'Trang xếp hạng sau', exact: true })).toBeDisabled();
+});
+
+test('desktop catalog restores its columns after a compact resize and keeps the leaderboard beside the banner', async ({ page, context, app, isMobile }, info) => {
+  test.skip(isMobile, 'Desktop resize regression.');
+  app.realStudent = true;
+  await context.addInitScript(() => {
+    const studentId = '550e8400-e29b-41d4-a716-446655440000';
+    for (const gameId of ['race-to-finish', 'terrain-racing', 'energy-defense', 'planet-rescue', 'block-island']) {
+      localStorage.setItem(`@mathvisionkid:training:v1:${studentId}:${gameId}:host-results`, JSON.stringify({
+        schemaVersion: 1, events: [], results: [{ schemaVersion: 1, studentId, gameId,
+          sessionId: `catalog-${gameId}`, eventId: `catalog-${gameId}:result:v1`,
+          status: 'abandoned', score: 1234567, syncStatus: 'local-only', skillsPracticed: [] }],
+      }));
+    }
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/games`);
+  const overview = page.locator('[data-student-game-overview]');
+  const featured = page.getByTestId('game-star-quest');
+  const aside = page.locator('[data-student-game-aside]');
+  await expect(page.getByTestId('student-leaderboard')).toBeVisible();
+  const assertColumns = async () => {
+    await expect(overview).toBeVisible();
+    await expect.poll(async () => {
+      const hero = await featured.boundingBox(), side = await aside.boundingBox();
+      return Boolean(hero && side && side.x >= hero.x + hero.width && Math.abs(side.y - hero.y) < 2 && Math.abs(side.height - hero.height) < 2);
+    }).toBe(true);
+  };
+  await assertColumns();
+  await info.attach('Expanded menu', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.setViewportSize({ width: 600, height: 850 });
+  await expect(page.getByRole('heading', { name: 'Khu trò chơi', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await assertColumns();
+  await page.getByRole('button', { name: 'Thu gọn menu', exact: true }).click();
+  await assertColumns();
+  await info.attach('Collapsed menu', { body: await page.screenshot(), contentType: 'image/png' });
+  await page.getByRole('button', { name: 'Mở rộng menu', exact: true }).click();
+  await assertColumns();
+  await expect(page.getByTestId('game-recent-list')).toHaveCount(0);
+  await expect(page.getByText('Phần thưởng đã nhận', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });

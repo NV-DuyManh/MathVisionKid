@@ -33,7 +33,7 @@ public class StudentUsageController {
 
     @PostMapping("/game-heartbeat")
     StudentGameUsageService.Lease gameHeartbeat(Principal principal, @Valid @RequestBody Heartbeat heartbeat) {
-        return gameUsage.heartbeat(principal.getName(), heartbeat.connectionId(), heartbeat.active());
+        return gameUsage.heartbeat(principal.getName(), heartbeat.connectionId(), heartbeat.active(), Boolean.TRUE.equals(heartbeat.terminal()));
     }
 
     @GetMapping("/week")
@@ -46,5 +46,5 @@ public class StudentUsageController {
         return gameUsage.status(principal.getName());
     }
 
-    record Heartbeat(@NotNull UUID connectionId, @NotNull Boolean active) {}
+    record Heartbeat(@NotNull UUID connectionId, @NotNull Boolean active, Boolean terminal) {}
 }

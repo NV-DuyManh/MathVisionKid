@@ -63,9 +63,13 @@ public class StudentProfileController {
     }
 
     @PostMapping("/game-runs")
-    public Game start(Principal principal, @RequestParam(defaultValue = "ARITHMETIC_QUEST") GameMode mode) {
-        return games.start(principal.getName(), mode);
+    public Game start(Principal principal, @RequestParam(defaultValue = "ARITHMETIC_QUEST") GameMode mode,
+                      @RequestParam(defaultValue = "false") boolean fresh) {
+        return games.start(principal.getName(), mode, fresh);
     }
+
+    @PostMapping("/game-runs/{id}/resume")
+    public Game resume(Principal principal, @PathVariable UUID id) { return games.resume(principal.getName(), id); }
 
     @GetMapping("/game-runs/{id}")
     public Game game(Principal principal, @PathVariable UUID id) { return games.get(principal.getName(), id); }

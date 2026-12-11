@@ -49,7 +49,8 @@ function expectGameToBeReady() {
 }
 
 function expectGameToBePaused() {
-  expect(tree.root.findAllByProps({ testID: 'actual-game' })).toHaveLength(0);
+  expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'actual-game')).toHaveLength(1);
+  expect(tree.root.findByProps({ testID: 'game-playback-blocked' })).toBeTruthy();
   expect(tree.root.findAllByType(Text).some(node => node.props.children === 'connection')).toBe(true);
 }
 
@@ -138,7 +139,7 @@ it('pauses when a 503 arrives after the client has invalidated the session', asy
   expectGameToBePaused();
 });
 
-it('mounts only after an authenticated lease and removes the game when its duration expires', async () => {
+it('mounts only after an authenticated lease and preserves the game when its duration expires', async () => {
   jest.mocked(apiClient.post).mockResolvedValue({
     data: { leaseMillis: 800, remainingMillis: 800, gameLimitReached: false },
   });
@@ -148,12 +149,43 @@ it('mounts only after an authenticated lease and removes the game when its durat
     expect.objectContaining({ _identity: 'session-a' }));
   expectGameToBeReady();
   act(() => { jest.advanceTimersByTime(801); });
-  expect(tree.root.findAllByProps({ testID: 'actual-game' })).toHaveLength(0);
+  expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'actual-game')).toHaveLength(1);
+  expect(tree.root.findByProps({ testID: 'game-playback-blocked' })).toBeTruthy();
   expect(tree.root.findAllByType(Text).some(node => node.props.children === 'game-limit')).toBe(true);
 });
 
 it('never mounts a game on a failed server check', async () => {
   jest.mocked(apiClient.post).mockRejectedValue(new Error('offline'));
   await mountGame();
-  expectGameToBePaused();
+  expect(tree.root.findAllByProps({ testID: 'actual-game' })).toHaveLength(0);
+  expect(tree.root.findByProps({ testID: 'game-playback-blocked' })).toBeTruthy();
+});
+
+it('freezes the five-minute budget in the background and resumes the same mounted child', async () => {
+  const callbacks = new Set<(state: string) => void>();
+  const appEvents = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, callback) => {
+    const listener = callback as (state: string) => void; callbacks.add(listener);
+    return { remove: () => { callbacks.delete(listener); } };
+  });
+  let remaining = 300_000, activeAt: number | null = null, mounts = 0;
+  jest.mocked(apiClient.post).mockImplementation(async (_url, body) => {
+    const at = performance.now();
+    if (activeAt !== null) remaining -= at - activeAt;
+    activeAt = (body as { active: boolean }).active ? at : null;
+    return { data: { remainingMillis: remaining, leaseMillis: activeAt === null ? 0 : 10_000, gameLimitReached: false } };
+  });
+  function PersistentChild() { React.useEffect(() => { mounts++; }, []); return <Text testID="actual-game">My turn</Text>; }
+  await act(async () => { tree = TestRenderer.create(<StudentGameTimeGate onLeave={jest.fn()}><PersistentChild /></StudentGameTimeGate>); });
+  await advanceLeaseClock(1_500);
+  const clockText = () => tree.root.findByProps({ testID: 'game-time-remaining' }).props.children;
+  expect(clockText()).toBe('Còn 04:59');
+  await act(async () => { AppState.currentState = 'background'; callbacks.forEach(fn => fn('background')); });
+  const frozen = clockText();
+  await advanceLeaseClock(30_000);
+  expect(clockText()).toBe(frozen); expect(mounts).toBe(1);
+  await act(async () => { AppState.currentState = 'active'; callbacks.forEach(fn => fn('active')); });
+  await act(async () => { tree.root.findAll(node => node.props.title === 'Tiếp tục chơi')[0].props.onPress(); });
+  expect(clockText()).toBe(frozen); expect(mounts).toBe(1);
+  expect(tree.root.findByProps({ testID: 'game-playback-ready' })).toBeTruthy();
+  appEvents.mockRestore();
 });
