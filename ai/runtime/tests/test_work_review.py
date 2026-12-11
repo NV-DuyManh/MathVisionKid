@@ -2257,3 +2257,82 @@ async def test_source_math_and_counted_object_outweigh_an_agreeing_reviewer(monk
     result = await review.review_work(source)
     assert (result.status, result.complete) == (expected, True if expected == 'CORRECT' else None)
     assert [row.sourceText for row in result.rows] == work.splitlines()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('calculation', 'answer', 'expected', 'line'), [
+    ('37,5 + 8,25 = 45,75 lít.', '45,75 lít', 'CORRECT', None),
+    ('0,0375 m³ + 8250 cm³ = 45,75 L.', '45,75 L', 'CORRECT', None),
+    ('37,5 + 8,25 = 45,57 lít.', '45,57 lít', 'NEEDS_REVISION', 2),
+    ('37,5 + 8,25 = 45,75 lít.', '45750 cm³', 'NEEDS_REVISION', 3),
+])
+async def test_volume_sum_uses_the_converted_operands_and_requested_unit(monkeypatch, calculation, answer, expected, line):
+    source = request(
+        problemText='Tính 0,0375 m³ + 8250 cm³. Viết kết quả theo lít.',
+        workText=f'0,0375 m³ = 37,5 lít.\n8250 cm³ = 8,25 lít.\n{calculation}\nĐáp số: {answer}.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    result = await review.review_work(source)
+    assert result.status == expected
+    assert [row.sourceText for row in result.rows] == source.workText.splitlines()
+    if line is not None:
+        assert result.rows[line].status == 'FIX'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('ratio', 'answer', 'expected', 'line'), [
+    ('30 : 240 × 100 = 12,5 (%).', '12,5%', 'CORRECT', None),
+    ('30 : 240 = 0,125 = 12,5%.', '12,5%', 'CORRECT', None),
+    ('30 : 270 × 100 ≈ 11,11 (%).', '11,11%', 'NEEDS_REVISION', 1),
+    ('30 : 240 × 100 = 13,5 (%).', '13,5%', 'NEEDS_REVISION', 1),
+    ('30 : 240 × 100 = 12,5 (%).', '12,5', 'NEEDS_REVISION', 2),
+])
+async def test_relative_percent_uses_the_previous_count_and_percent_unit(monkeypatch, ratio, answer, expected, line):
+    source = request(
+        problemText='Tháng trước thư viện có 240 cuốn sách. Tháng này có 270 cuốn. '
+                    'Hỏi số sách tăng bao nhiêu phần trăm so với tháng trước?',
+        workText=f'Số sách tăng: 270 − 240 = 30 cuốn.\n{ratio}\nĐáp số: {answer}.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    result = await review.review_work(source)
+    assert result.status == expected
+    assert [row.sourceText for row in result.rows] == source.workText.splitlines()
+    if line is not None:
+        assert result.rows[line].status == 'FIX'
+
+
+@pytest.mark.asyncio
+async def test_relative_percent_does_not_approve_a_reversed_explanation(monkeypatch):
+    source = request(
+        problemText='Tháng trước thư viện có 240 cuốn sách. Tháng này có 270 cuốn. '
+                    'Hỏi số sách tăng bao nhiêu phần trăm so với tháng trước?',
+        workText='Số sách giảm: 270 − 240 = 30 cuốn.\n30 : 240 × 100 = 12,5 (%).\nĐáp số: 12,5%.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVISION'
+    assert result.rows[0].errorKind == 'EXPLANATION'
+
+
+@pytest.mark.asyncio
+async def test_volume_sum_does_not_approve_unrelated_operands_with_the_same_total(monkeypatch):
+    source = request(
+        problemText='Tính 0,0375 m³ + 8250 cm³. Viết kết quả theo lít.',
+        workText='0,0375 m³ = 37,5 lít.\n8250 cm³ = 8,25 lít.\n40 + 5,75 = 45,75 lít.\nĐáp số: 45,75 lít.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    assert (await review.review_work(source)).status != 'CORRECT'
+
+
+@pytest.mark.asyncio
+async def test_volume_sum_reports_a_proven_conversion_error_without_waiting_for_provider(monkeypatch):
+    source = request(
+        problemText='Tính 0,0375 m³ + 8250 cm³. Viết kết quả theo lít.',
+        workText='0,0375 m³ = 37,5 lít.\n8250 cm³ = 82,5 lít.\n37,5 + 82,5 = 120 lít.\nĐáp số: 120 lít.',
+    )
+    provider = AsyncMock(side_effect=review.TutorUnavailable('unavailable'))
+    monkeypatch.setattr(review, '_generate', provider)
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVISION'
+    assert result.rows[1].errorKind == 'CALCULATION'
+    provider.assert_not_awaited()
