@@ -495,7 +495,7 @@ def _quantity_terms(text: str) -> tuple[str, tuple[Fraction, ...]] | None:
     if any(amount is None for amount in amounts):
         return None
     dimension = amounts[0].quantity[0]
-    if dimension not in {'mass', 'time'} or any(amount.quantity[0] != dimension for amount in amounts):
+    if dimension not in {'mass', 'time', 'volume'} or any(amount.quantity[0] != dimension for amount in amounts):
         return None
     signs = (1, *(1 if operator == '+' else -1 for operator in terms[1::2]))
     return dimension, tuple(sign * amount.quantity[1] for sign, amount in zip(signs, amounts))
@@ -1146,7 +1146,8 @@ def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow
 
 def _review_quantity_sum(request: WorkReviewRequest, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
     source = normalized_units(request.problemText.translate(_DOT_GLYPHS)).strip()
-    prompt = re.fullmatch(r'tinh\s+(.+?)(?:,\s*viet ket qua theo ([a-z]+))?\s*[.?]?', source)
+    prompt = re.fullmatch(
+        fr'tinh\s+(.+?)(?:[,.]\s*viet ket qua theo ({_UNIT_TOKEN}))?\s*[.?]?', source)
     if not prompt:
         return None
     expression, unit = prompt.groups()
@@ -1159,9 +1160,10 @@ def _review_quantity_sum(request: WorkReviewRequest, rows: list[ReviewedRow]) ->
     target_unit = quantity_unit(unit) if unit else None
     if unit and (target_unit is None or target_unit[0] != dimension):
         return None
-    if any(row.status != 'OK' for row in rows):
-        return None
+    if any(row.status == 'FIX' for row in rows):
+        return _fallback(request, rows) if dimension == 'volume' else None
 
+    rows = rows.copy()
     expected = (dimension, sum(given))
     expected_terms = (dimension, sorted(given))
     givens = {(dimension, value) for value in given}
@@ -1170,12 +1172,33 @@ def _review_quantity_sum(request: WorkReviewRequest, rows: list[ReviewedRow]) ->
     answers = []
     comparisons = _written_comparison_rows([row.sourceText for row in rows], request.problemText)
     for row, written in zip(rows, comparisons):
-        if row.rowKind == 'CALCULATION':
-            left, *right = re.split(r'[=＝]', written)
+        if row.rowKind in {'CALCULATION', 'UNVERIFIABLE'}:
+            sides = re.split(r'[=＝]', written)
+            if len(sides) < 2:
+                return None
+            left, *right = sides
             amount = _written_quantity(right[-1])
             if amount is None:
                 return None
             terms = _quantity_terms(left)
+            # A written result unit can bind bare numbers to the converted quantities.
+            # Demand both exact operands, not just the right total.
+            if terms is None and target_unit and dimension == 'volume' and len(right) == 1:
+                calculation = checked_written_calculation(normalized_units(written))
+                operands = re.fullmatch(fr'\s*({_NUMBER})\s*\+\s*({_NUMBER})\s*', left)
+                if calculation and operands and amount.quantity == (dimension, amount.scalar * target_unit[1]):
+                    values = [_exact_number(value) for value in operands.groups()]
+                    if None not in values and sorted(value * target_unit[1] for value in values) == sorted(given):
+                        if not calculation[0]:
+                            rows[row.lineIndex] = row.model_copy(update={'status': 'FIX', 'rowKind': 'CALCULATION',
+                                'errorKind': 'CALCULATION', 'arithmeticCorrect': False,
+                                'feedback': 'Em cộng lại hai thể tích sau khi đã đổi về cùng đơn vị nhé.'})
+                            return _fallback(request, rows)
+                        terms = dimension, tuple(given)
+                        row = rows[row.lineIndex] = row.model_copy(update={'status': 'OK', 'rowKind': 'CALCULATION',
+                            'arithmeticCorrect': True, 'feedback': 'Em đã cộng đúng hai thể tích cùng đơn vị.'})
+            if row.status != 'OK':
+                return None
             if terms and (terms[0], sorted(terms[1])) == expected_terms:
                 if amount.quantity != expected:
                     return None
@@ -1193,7 +1216,10 @@ def _review_quantity_sum(request: WorkReviewRequest, rows: list[ReviewedRow]) ->
             amount = _written_quantity(written[label.end():]) if label else None
             if not solved or amount is None or amount.quantity != expected:
                 return None
+            rows[row.lineIndex] = row.model_copy(update={'status': 'OK', 'feedback': 'Đáp số khớp với phép cộng.'})
             answers.append((row.lineIndex, written[label.end():]))
+        elif row.status != 'OK':
+            return None
     if not solved or last_calculation is None or last_calculation[2] != expected:
         return None
 
@@ -1209,6 +1235,108 @@ def _review_quantity_sum(request: WorkReviewRequest, rows: list[ReviewedRow]) ->
     return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True, arithmeticVerified=True,
         rows=rows, summary='Phép cộng và đơn vị khớp với đề bài.', praise='Em đã cộng đúng hai đại lượng.',
         nextAction='Em đọc lại đáp số và đơn vị nhé.')
+
+
+def _review_relative_percent(request: WorkReviewRequest, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
+    # Require matching periods, counted objects, and an explicit comparison
+    # with the earlier period. Other percent word problems use normal review.
+    problem = ' '.join(_fold(request.problemText).split())
+    prompt = re.fullmatch(
+        r'(?P<period>tuan|thang|quy|nam) truoc (?:(?P<subject>[a-z ]+?) )?co '
+        r'(?P<base>[1-9]\d{0,8}) (?P<counter>cuon|quyen|cai|chiec|con|cay|hop|chai|nguoi) '
+        r'(?P<item>[a-z ]+)\. (?P=period) nay (?:(?P=subject) )?co '
+        r'(?P<current>[1-9]\d{0,8}) (?P=counter)(?: (?P=item))?\. '
+        r'hoi so (?P=item) (?P<direction>tang|giam) bao nhieu phan tram so voi (?P=period) truoc\s*\?', problem)
+    if not prompt:
+        return None
+    base, current = int(prompt['base']), int(prompt['current'])
+    first, second = (current, base) if prompt['direction'] == 'tang' else (base, current)
+    difference = first - second
+    if difference <= 0:
+        return None
+
+    comparisons = _written_comparison_rows([row.sourceText for row in rows], request.problemText)
+    work = [(row, _fold(written).replace('％', '%').rstrip(' .'))
+            for row, written in zip(rows, comparisons) if row.rowKind not in {'HEADING', 'EXPLANATION'}]
+    if len(work) not in (2, 3):
+        return None
+    (difference_row, subtraction), (ratio_row, division) = work[:2]
+    if len(work) == 3 and work[2][0].rowKind != 'ANSWER':
+        return None
+    label = r'(?:[a-z ]+\s*[:：]\s*)?'
+    delta = re.fullmatch(
+        fr'{label}({_NUMBER})\s*[-−]\s*({_NUMBER})\s*=\s*({_NUMBER})'
+        fr'(?:\s+\(?\s*{prompt["counter"]}(?: {prompt["item"]})?\s*\)?)?', subtraction)
+    ratio = re.fullmatch(
+        fr'{label}({_NUMBER})\s*[:÷/]\s*({_NUMBER})(\s*[×*x]\s*100)?\s*([=≈])\s*(.+)', division)
+    if not delta or not ratio or tuple(map(_exact_number, delta.groups()[:2])) != (first, second):
+        return None
+
+    expected = Fraction(difference, base)
+    revised = rows.copy()
+
+    def mark_error(row, kind, feedback):
+        revised[row.lineIndex] = row.model_copy(update={'status': 'FIX', 'rowKind': 'CALCULATION'
+            if row.rowKind == 'UNVERIFIABLE' else row.rowKind, 'errorKind': kind, 'feedback': feedback,
+            'arithmeticCorrect': False if kind == 'CALCULATION' else row.arithmeticCorrect, 'hints': []})
+
+    for row, written in ((difference_row, subtraction), (ratio_row, division)):
+        direction = re.match(r'^(?:so [a-z ]+|muc|ti le) (tang|giam)(?: la)?\s*[:：]', written)
+        if direction and direction[1] != prompt['direction']:
+            mark_error(row, 'EXPLANATION', 'Em kiểm tra lại số lượng đã tăng hay giảm so với kỳ trước nhé.')
+            return _fallback(request, revised)
+
+    if _exact_number(delta[3]) != difference:
+        mark_error(difference_row, 'CALCULATION', 'Em tính lại hiệu giữa hai số lượng trong đề nhé.')
+        return _fallback(request, revised)
+    numerator, denominator = map(_exact_number, ratio.groups()[:2])
+    if numerator != difference or denominator != base:
+        mark_error(ratio_row, 'OPERAND',
+                    'Em lấy phần chênh lệch chia cho số lượng của kỳ trước để so sánh với đúng mốc đề yêu cầu nhé.')
+        return _fallback(request, revised)
+
+    # “× 100 = 12,5 (%)” works in percent points. “= 0,125 = 12,5%”
+    # works in ratios. Check every visible equality in the chosen convention.
+    def percent_value(text, percent_points=False):
+        value = re.fullmatch(fr'\s*({_NUMBER})\s*(%|\(\s*%\s*\)|phan tram)?\s*', text)
+        if not value or (number := _exact_number(value[1])) is None:
+            return None, False
+        return number / 100 if value[2] or percent_points else number, bool(value[2])
+
+    if ratio[4] == '≈':
+        return None  # rounding precision needs its own evidence
+    results = [percent_value(value, percent_points=bool(ratio[3])) for value in re.split(r'\s*=\s*', ratio[5])]
+    if any(value is None for value, _ in results):
+        return None
+    if any(value != expected for value, _ in results):
+        mark_error(ratio_row, 'CALCULATION', 'Em tính lại tỉ số rồi đổi kết quả sang phần trăm nhé.')
+        return _fallback(request, revised)
+
+    answer_row = ratio_row
+    _, percent_unit = results[-1]
+    if len(work) == 3:
+        answer_row, answer = work[2]
+        answer_label = re.match(r'(?:dap so|dap an|ket qua)\s*[:：]', answer)
+        if not answer_label:
+            return None
+        value, percent_unit = percent_value(answer[answer_label.end():])
+        if value is None:
+            return None
+        if percent_unit and value != expected:
+            mark_error(answer_row, 'EXPLANATION', 'Đáp số chưa khớp với tỉ số phần trăm trong phép tính.')
+            return _fallback(request, revised)
+    if not percent_unit:
+        mark_error(answer_row, 'UNIT', 'Đề yêu cầu kết quả theo phần trăm. Em kiểm tra ký hiệu % ở kết quả nhé.')
+        return _fallback(request, revised)
+    for row, _ in work:
+        is_calculation = row is not answer_row or len(work) == 2
+        revised[row.lineIndex] = row.model_copy(update={'status': 'OK', 'errorKind': 'NONE', 'hints': [],
+            'rowKind': 'CALCULATION' if is_calculation else 'ANSWER',
+            'arithmeticCorrect': True if is_calculation else None,
+            'feedback': 'Phép tính khớp với số liệu trong đề.' if is_calculation else 'Đáp số khớp với phép tính.'})
+    return WorkReviewResponse(sourceId=request.sourceId, status='CORRECT', complete=True, arithmeticVerified=True,
+        rows=revised, summary='Phép tính phần trăm khớp với dữ kiện của đề.',
+        praise='Em đã dùng đúng mốc so sánh.', nextAction='Em đọc lại đáp số phần trăm nhé.')
 
 
 def _review_rectangle_area(request: WorkReviewRequest, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
@@ -1304,6 +1432,7 @@ async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
     if verified := (_review_crossing_paths(request, request.problemText, checked)
                     or _review_verified_sequence(request, checked)
                     or _review_quantity_sum(request, checked)
+                    or _review_relative_percent(request, checked)
                     or _review_rectangle_area(request, checked)):
         return verified
     arithmetic_verified = any(row.arithmeticCorrect is True for row in checked) and all(row.status == 'OK' for row in checked)
