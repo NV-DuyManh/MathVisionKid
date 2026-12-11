@@ -103,6 +103,8 @@ test('terrain answers, loss, replay, five stages, pause, resize and exit preserv
   await expect(page.getByTestId('training-play-terrain-racing')).toBeVisible();
   await expectCatalogCoversLoaded(page);
   await open(page, 'terrain-racing');
+  await expect(page.getByRole('heading', { name: 'Em có ván chơi đang dở', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Chơi tiếp', exact: true }).click();
   await expect(page.getByTestId('supercar-question')).toBeVisible({ timeout: 15000 });
   expect(app.gameAssetFailures).toEqual([]);
 });
@@ -206,6 +208,8 @@ test('race supports wrong and correct answers, turn handover, victory, replay an
   await expect(page.getByTestId('training-play-race-to-finish')).toBeVisible();
   await expectCatalogCoversLoaded(page);
   await open(page, 'race-to-finish');
+  await expect(page.getByRole('heading', { name: 'Em có ván chơi đang dở', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Chơi mới', exact: true }).click();
   await expect(startRace).toContainText('XUẤT PHÁT ĐUA NGAY');
   expect(app.gameAssetFailures).toEqual([]);
 });
@@ -350,6 +354,7 @@ for (const [width, height] of [...desktopSizes, ...zoomReflowSizes, ...mobileSiz
       await page.goto(`${sites.portal.origin}/study/games/race-to-finish`);
       await expect(page.getByRole('button', { name: 'Về danh sách trò chơi', exact: true })).toBeVisible();
       await page.setViewportSize({ width: height, height: width });
+      await page.getByRole('button', { name: 'Tiếp tục chơi', exact: true }).click();
     } else if (isMobile) {
       await page.setViewportSize({ width: height, height: width });
     }

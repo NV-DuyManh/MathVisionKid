@@ -20,6 +20,7 @@ async function openGame(page, game) {
     // Chromium cannot resize a fullscreen emulated phone window.
     await page.evaluate(async()=>{if(document.fullscreenElement)await document.exitFullscreen();});
     await page.setViewportSize({width:viewport.height,height:viewport.width});
+    await page.getByRole('button', { name: 'Tiếp tục chơi', exact: true }).click();
   }
   await expectTrainingGameReady(page, game);
 }
