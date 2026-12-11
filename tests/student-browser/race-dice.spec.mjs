@@ -55,3 +55,39 @@ for (const reduced of [false, true]) test(`Race dice lands correctly and resumes
   expect((await raceState(page)).currentDiceValue).toBe(value);
   await expect(overlay).toHaveCount(0);
 });
+
+test('Race keeps the submit button fully visible for a long question after rotating a 375x812 phone', async ({ page, app, isMobile }, info) => {
+  test.skip(!isMobile, 'The reproduction uses a touch viewport.');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    // Reproduce the wrapped distance question from the post-merge CI failure.
+    Math.random = () => 1339.5 / 0xffffffff;
+    HTMLElement.prototype.requestFullscreen = async () => { throw new Error('Controlled browser viewport'); };
+  });
+  app.realStudent = true;
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/games/race-to-finish`);
+  await expect(page.getByRole('button', { name: 'Về danh sách trò chơi', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 812, height: 375 });
+  await page.getByRole('button', { name: 'Tiếp tục chơi', exact: true }).click();
+  await page.getByTestId('start-race-button').click();
+  await page.getByTestId('roll-dice-button').click();
+
+  const prompt = page.getByTestId('math-prompt');
+  await expect(prompt).toHaveText('Xe chạy đều 179 km/h trong 5 giờ. Xe đi được bao nhiêu ki-lô-mét?');
+  await expect.poll(() => prompt.evaluate(element => {
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    return text.getClientRects().length;
+  })).toBeGreaterThan(1);
+
+  const submit = page.getByTestId('math-submit');
+  // Check the visible area within the scrolling dialog, as well as the viewport.
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('landscape-long-question.png') });
+  await page.getByTestId('math-answer-input').fill('895');
+  await submit.tap();
+  await expect(page.getByTestId('math-feedback')).toContainText('Đúng rồi');
+});

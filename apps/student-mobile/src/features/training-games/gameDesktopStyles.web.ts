@@ -118,3 +118,17 @@ export const GAME_DESKTOP_STYLES = `
   [data-game="planet-rescue"] :is([data-testid="rescue-fire"],[data-testid="rescue-next"]) > div { padding-block:8px!important; }
 }
 `;
+
+// Keep the existing touch targets while giving wrapped questions more room.
+export const RACE_LANDSCAPE_STYLES = `
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 450px) {
+  [data-game="race-to-finish"] [data-testid="math-feedback-layer"] > div {
+    padding-block: 4px;
+  }
+
+  [data-game="race-to-finish"] [data-testid="math-feedback-layer"] div:has(> [data-testid="math-prompt"]) {
+    padding-block: 4px;
+    row-gap: 4px;
+  }
+}
+`;
