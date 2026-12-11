@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 import { COLORS, FONTS } from '../../constants/theme';
 import type { TrainingGameId } from '@mathvisionkid/training-games';
 import { trainingScreenOptions } from './presentation';
-import { GAME_DESKTOP_STYLES } from './gameDesktopStyles.web';
+import { GAME_DESKTOP_STYLES, RACE_LANDSCAPE_STYLES } from './gameDesktopStyles.web';
 import { GamePlaybackContext } from '../student-profile/gamePlayback';
 
 type GameOrientation = ScreenOrientation & { lock?: (direction: string) => Promise<void> };
@@ -80,6 +80,7 @@ export function GameDisplay({ gameId, children, onExit, pauseInPortrait }: {
   }, [gameId]);
   return <View {...{ dataSet: { game: gameId } }} style={[styles.root, gameId === 'terrain-racing' && styles.terrain, fullscreenBesideGame && styles.landscape]}>
     {desktop && <style>{GAME_DESKTOP_STYLES}</style>}
+    {gameId === 'race-to-finish' && <style>{RACE_LANDSCAPE_STYLES}</style>}
     {portraitPhone ? <View style={styles.notice}>
       <Text accessibilityRole="header" style={styles.title}>Đua Về Đích</Text>
       <Text style={styles.text}>Xoay ngang điện thoại để xem đủ bàn đua và chọn nhân vật.</Text>
