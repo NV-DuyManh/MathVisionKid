@@ -9,7 +9,7 @@ from app.tutoring.lesson import calculate_exact, expression_at, Plan, written_ca
 from app.tutoring.math_knowledge import normalized_units, quantity_unit
 from app.tutoring.short_math import _measurement_expression
 from app.tutoring.work_review import (
-    _ANSWER_LABEL, _DOTTED_GROUP, _DOT_CLARIFICATION, _fallback, _written_comparison_rows,
+    _ANSWER_LABEL, _DOTTED_GROUP, _DOT_CLARIFICATION, _fallback, _written_comparison_rows, _written_quantity,
     ReviewedRow, WorkReviewResponse,
 )
 
@@ -21,13 +21,20 @@ _LABEL = re.compile(r'^([^\W\d_][^\d=+*/×÷:：−-]*?|sau (?:khi )?giam lan [1
 _NUMBER = r'[+−-]?\d+(?:[.,]\d+)?(?:\s*/\s*[1-9]\d*)?'
 _UNIT = r'[^\W\d_]+[²³]?(?:\s*/\s*[^\W\d_]+|\s+[a-z]+){0,2}|%'
 _AMOUNT = re.compile(fr'\s*({_NUMBER})\s*(?:\(\s*({_UNIT})\s*\)|({_UNIT}))?\s*[.。．]?')
+_PERCENT_CONVERSION = re.compile(fr'({_NUMBER})(?:\s*[*×]\s*100)?\s*=\s*(.+(?:%|phan tram)\s*\)?)\s*\.?')
 _SPLIT_ANSWER = re.compile(r'\s+va\s+|;\s*|,\s+(?=(?:o to|xe may)\b)')
+_PART_ANSWER = re.compile(r'^([ab])[.)]\s*')
 _VEHICLE_ANSWER = re.compile(r'^(o to|xe may)\s*(?:[:：]\s*)?(?=\d)')
 _ARITHMETIC = re.compile(r'[\d.,+*/()\-×÷:−–\s]+')
 _PERCENT = re.compile(r'(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%')
 _MAX_GROUPED_NUMBERS = 4
 _QUANTITY_LABEL = re.compile(r'^(?:do dai )?(chieu rong|chieu dai|chieu cao|day be|day lon|day [a-z]{2}|'
-                             r'nua chu vi|dien tich|the tich|tong van toc)\b')
+                             r'nua chu vi|dien tich|the tich|tong van toc|gia ban dau|gia moi)\b')
+_PERCENT_BASE_FEEDBACK = {
+    'Tìm tỉ số phần trăm giảm giá': 'Em chia phần chênh lệch cho giá ban đầu để tính phần trăm giảm nhé.',
+    'Tìm tỉ lệ vượt kế hoạch': 'Em chia phần vượt cho số sản phẩm theo kế hoạch nhé.',
+    'Tìm tỉ lệ nước': 'Em chia thể tích nước đang có cho thể tích cả bể nhé.',
+}
 
 
 @dataclass(frozen=True)
@@ -39,10 +46,11 @@ class _Operation:
     dependencies: tuple[int, ...] = ()
 
 
-def _expression(text):
+def _expression(text, fractions=False):
     text = text.strip().replace(',', '.')
-    if ':' in text or '÷' in text:
-        text = re.sub(r'(?<![\d.])(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)(?![\d.])', r'(\1/\2)', text)
+    if fractions or ':' in text or '÷' in text:
+        text = ''.join(f'({part.strip()})' if re.fullmatch(r'\s*\d+(?:\.\d+)?\s*/\s*\d+(?:\.\d+)?\s*', part)
+                       else part for part in re.split(r'([()+*×÷:−–-])', text))
     return text.translate(_OPERATOR).strip()
 
 
@@ -88,6 +96,38 @@ def _signature(expression, earned, fractions=False):
     return _form(node, expression, earned, fractions=fractions)
 
 
+def _expanded_sum(form):
+    if not form or form[0] != 'Product' or form[2] or len(form[1]) != 2:
+        return None
+    for factor, bracket in (form[1], form[1][::-1]):
+        if (isinstance(factor, Fraction) and isinstance(bracket, tuple)
+                and bracket[0] == 'Add' and all(isinstance(term, Fraction) for term in bracket[1])):
+            terms = [factor if term == 1 else ('Product', tuple(sorted((factor, term), key=repr)), ())
+                     for term in bracket[1]]
+            return 'Add', tuple(sorted(terms, key=repr))
+    return None
+
+
+def _fraction_division_review(calculation, operation, earned):
+    expected, submitted = (ast.parse(text, mode='eval').body for text in (operation.expression, calculation))
+    if not isinstance(expected, ast.BinOp) or not isinstance(submitted, ast.BinOp):
+        return None
+    if not isinstance(expected.op, ast.Div) or not isinstance(submitted.op, ast.Mult):
+        return None
+
+    def operands(node, text):
+        return [_form(side, text, earned, inner=True, fractions=True)
+                for side in (node.left, node.right)]
+
+    numerator, divisor = operands(expected, operation.expression)
+    factors = sorted(operands(submitted, calculation), key=repr)
+    if isinstance(divisor, Fraction) and divisor and factors == sorted((numerator, 1 / divisor), key=repr):
+        return 'RECIPROCAL'
+    if factors == sorted((numerator, divisor), key=repr):
+        return 'DIVISION'
+    return None
+
+
 def _same_unit(actual, expected):
     actual, expected = normalized_units(actual), normalized_units(expected)
     if actual == expected or {actual, expected} == {'que', 'que tinh'}:
@@ -100,7 +140,33 @@ def _amount(text):
     value = _AMOUNT.fullmatch(text)
     if not value:
         return None
-    return Fraction(value[1].replace(' ', '').replace(',', '.').replace('−', '-')), value[2] or value[3] or ''
+    unit = value[2] or value[3] or ''
+    number = Fraction(value[1].replace(' ', '').replace(',', '.').replace('−', '-'))
+    return number, '%' if unit == 'phan tram' else unit
+
+
+def _time_expression(text, unit):
+    terms = re.split(r'(?<=[a-z])\s*([+−-])\s*(?=\d)', text)
+    operands = [_measurement_expression(term, unit) for term in terms[::2]]
+    if all(operands):
+        operands = [operand.removeprefix('0+') for operand in operands]
+        expression = f'({operands[0]})'
+        for operator, operand in zip(terms[1::2], operands[1:]):
+            expression += f'{operator.translate(_OPERATOR)}({operand})'
+        return expression
+    return None
+
+
+def _equation_amount(text, target, *, allow_expression=False):
+    amount = _amount(text)
+    target_unit = quantity_unit(target)
+    if target_unit and target_unit[0] == 'time':
+        measured = _written_quantity(text)
+        if measured and measured.quantity[0] == 'time':
+            return measured.quantity[1] / target_unit[1], target
+    if amount is None and allow_expression and not target and _ARITHMETIC.fullmatch(text):
+        return calculate_exact(_expression(text)), ''
+    return amount
 
 
 def _groupings(text):
@@ -115,7 +181,7 @@ def _groupings(text):
                 lambda match: match[1].replace('.', '') if not match[2] and match[1] in grouped else match[0], text)
 
 
-def _answer(text, finals):
+def _answer(text, finals, *, lettered=False):
     parts = _SPLIT_ANSWER.split(text)
     if len(parts) != len(finals):
         return None
@@ -123,6 +189,9 @@ def _answer(text, finals):
     for index, part in enumerate(parts):
         part = part.strip()
         expected = finals[index]
+        if lettered and (label := _PART_ANSWER.match(part)):
+            expected = finals['ab'.index(label[1])]
+            part = part[label.end():]
         if label := _VEHICLE_ANSWER.match(part):
             expected = next((item for item in finals if normalized_units(item.title).endswith(label[1])), None)
             if expected is None:
@@ -131,7 +200,8 @@ def _answer(text, finals):
         if expected in matched:
             return 'EXPLANATION'
         matched.add(expected)
-        interpretations = [amount for option in _groupings(part) if (amount := _amount(option)) is not None]
+        interpretations = [amount for option in _groupings(part)
+                           if (amount := _equation_amount(option, normalized_units(expected.unit))) is not None]
         if not interpretations:
             return None
         if not any(value == expected.value for value, _ in interpretations):
@@ -141,7 +211,23 @@ def _answer(text, finals):
     return 'NONE'
 
 
-def _equation(text, operation, earned, fractions):
+def _wrong_percentage_basis(calculation, operation, final_unit):
+    if operation.title not in _PERCENT_BASE_FEEDBACK:
+        return False
+    quotient = r'(\([^()]+\)|\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)'
+    proposed = re.fullmatch(quotient + r'(\*100)?', ''.join(calculation.split()))
+    expected = re.fullmatch(quotient + r'\*100', operation.expression)
+    if not proposed or not expected or not (proposed[3] or final_unit == '%'):
+        return False
+    part, total = map(calculate_exact, expected.groups())
+    written_part, written_total = map(calculate_exact, proposed.groups()[:2])
+    if written_part == part and written_total != total:
+        return True
+    return (operation.title == 'Tìm tỉ lệ nước' and written_total == total
+            and written_part == total - part and written_part != part)
+
+
+def _equation(text, operation, earned, fractions, *, arithmetic=False):
     """Match the actual operation first, then check every written equality."""
     target = normalized_units(operation.unit)
     text = normalized_units(text)
@@ -167,14 +253,15 @@ def _equation(text, operation, earned, fractions):
             return None
         text = text[label.end():]
     sides = re.split(r'\s*([=＝≈])\s*', text)
-    if len(sides) < 3 or (amount := _amount(sides[-1])) is None:
+    if len(sides) < 3 or (amount := _equation_amount(sides[-1], target)) is None:
         return None
     lhs = sides[0]
     value, unit = amount
     percent = target == '%'
     # Some lessons present percentages as points, others use ratios in an
     # equality chain. The written LHS must match the proved operation either way.
-    calculation = _measurement_expression(lhs, target) if quantity_unit(target) else None
+    calculation = (_time_expression(lhs, target) if target == 'gio'
+                   else _measurement_expression(lhs, target) if quantity_unit(target) else None)
     if calculation is None:
         parsed = _PERCENT.sub(r'(\1/100)', lhs) if not percent else lhs
         if percent and '%' in lhs:
@@ -184,26 +271,32 @@ def _equation(text, operation, earned, fractions):
                 return None
         if not _ARITHMETIC.fullmatch(parsed):
             return None
-        calculation = _expression(parsed)
+        calculation = _expression(parsed, fractions)
     expected_forms = {_signature(operation.expression, prior, fractions=fractions)
                       for prior in (earned, set())}
     expected_forms.discard(None)
-    equivalent = _signature(calculation, set(), fractions=fractions) in expected_forms
+    actual_form = _signature(calculation, set(), fractions=fractions)
+    equivalent = actual_form in expected_forms or (
+        target == 'gio' and _signature(calculation, earned, fractions=fractions) in expected_forms)
+    expanded = _expanded_sum(actual_form) if arithmetic and not equivalent else None
+    division = _fraction_division_review(calculation, operation, earned) if fractions and not equivalent else None
+    equivalent = equivalent or expanded in expected_forms or division == 'RECIPROCAL'
     ratio = percent and '%' not in lhs and not equivalent and _signature(
         f'({calculation})*100', set(), fractions=fractions) in expected_forms
     if not equivalent and not ratio:
-        # A relative price change divides by the original price. Diagnose a
-        # wrong base even if the pupil's rounded quotient is internally valid.
-        if percent and 'giảm giá' in operation.title:
-            wrong_base = re.fullmatch(r'(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)(?:\*100)?', ''.join(calculation.split()))
-            correct_base = re.fullmatch(r'(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)\*100', operation.expression)
-            if wrong_base and correct_base and wrong_base[1] == correct_base[1] and wrong_base[2] != correct_base[2]:
-                return 'OPERAND'
+        if percent and _wrong_percentage_basis(calculation, operation, unit):
+            return 'OPERAND'
+        if division == 'DIVISION':
+            return 'DIVISION'
+        if expanded and any(form[0] == 'Add' and len(expanded[1]) < len(form[1])
+                            and all(expanded[1].count(term) <= form[1].count(term) for term in expanded[1])
+                            for form in expected_forms):
+            return 'FACTORS'
         return None
     if '≈' in sides[1::2]:
         return None
     for part in sides[2::2]:
-        written = _amount(part)
+        written = _equation_amount(part, target, allow_expression=True)
         if written is None:
             return None
         number, symbol = written
@@ -215,8 +308,6 @@ def _equation(text, operation, earned, fractions):
             return 'UNIT'
     if not _same_unit(unit, target) and unit:
         return 'UNIT'
-    if percent and not unit:
-        return None
     return 'LABEL' if mislabeled else 'NONE'
 
 
@@ -243,6 +334,22 @@ def _source_conflict(request, rows, texts, plan, finals):
         expected = finals[0]
         labels = {'gia von'}
         feedback = 'Đề tính tiền lãi theo giá bán. Em lấy giá bán nhân với tỉ lệ lãi, rồi trừ tiền lãi khỏi giá bán nhé.'
+    elif plan.topic == 'Giảm rồi tăng giá':
+        expected = finals[1]
+        labels = {'gia moi', 'gia sau khi tang'}
+        feedback = 'Em cộng số tiền tăng thêm vào giá đã giảm nhé.'
+    elif plan.topic == 'Lượng dầu còn lại':
+        expected = finals[0]
+        labels = {'so lit con lai', 'luong dau con lai'}
+        feedback = 'Đề hỏi lượng dầu còn lại. Em trừ lượng đã bán khỏi lượng ban đầu nhé.'
+    elif plan.topic == 'Chiều cao hình thang':
+        expected = finals[0]
+        labels = {'chieu cao', 'chieu cao hinh thang'}
+        feedback = 'Em nhân diện tích với hai rồi chia cho tổng độ dài hai đáy nhé.'
+    elif plan.topic == 'Đuổi kịp xe đi trước':
+        expected = finals[0]
+        labels = {'thoi gian duoi kip'}
+        feedback = 'Hai xe đi cùng chiều. Em chia quãng đường đi trước cho hiệu hai vận tốc nhé.'
     else:
         return None
     for row, text in zip(rows, texts):
@@ -268,32 +375,35 @@ def _source_conflict(request, rows, texts, plan, finals):
 
 def _pure_arithmetic(source):
     text = normalized_units(source).rstrip(' .?')
-    match = re.fullmatch(r'tinh(?: nhanh)?\s*:?\s*(.+)', text)
+    match = re.fullmatch(r'tinh(?: nhanh| bang cach thuan tien(?: nhat)?)?\s*:?\s*(.+)', text)
     return match is not None and _ARITHMETIC.fullmatch(match[1]) is not None
 
 
-def _review(request, rows):
+def _review(request, rows, proof=None):
     # Keep this path limited to complete source proofs. Other plans and
     # alternative derivations still use independent review.
     from app.tutoring.applied_tasks import verified_plan
     from app.tutoring.short_math import verified_plan as short_plan
 
     arithmetic = _pure_arithmetic(request.problemText)
-    if arithmetic and (sum(row.rowKind == 'CALCULATION' for row in rows) < 2
+    convenient = 'bang cach thuan tien' in normalized_units(request.problemText)
+    if arithmetic and ((not convenient and sum(row.rowKind == 'CALCULATION' for row in rows) < 2)
                        or any(row.feedback == _DOT_CLARIFICATION for row in rows)):
         return None
-    proof = short_plan(request.problemText) if arithmetic else verified_plan(request.problemText)
+    if proof is None:
+        proof = short_plan(request.problemText) if arithmetic else verified_plan(request.problemText)
     if not proof:
         return None
     plan = Plan.model_validate(proof)
     operations, finals = _operations(plan)
+    lettered = plan.topic in {'Giảm rồi tăng giá', 'Tỉ lệ nước trong bể'}
     texts = _written_comparison_rows([row.sourceText for row in rows], request.problemText)
     if conflict := _source_conflict(request, rows, texts, plan, finals):
         return conflict
     if any(row.rowKind == 'EXPLANATION' for row in rows):
         return None
 
-    fractions = arithmetic and '/' in request.problemText and ':' not in request.problemText
+    fractions = arithmetic and '/' in request.problemText
     subexpressions = []
     if arithmetic and len(operations) == 1:
         expression = operations[0].expression
@@ -311,14 +421,16 @@ def _review(request, rows):
             continue
         if answer_index is not None:
             return None
-        text = normalized_units(text)
+        text = normalized_units(text).replace('％', '%')
         if _ANSWER_LABEL.match(row.sourceText):
             if not all(item in finished for item in finals):
                 return None
             label = re.match(r'(?:dap so|dap an|ket qua)\s*[:：]', text)
-            result = _answer(text[label.end():], finals) if label else None
+            result = _answer(text[label.end():], finals, lettered=lettered) if label else None
             answer_index = row.lineIndex
         else:
+            label = _LABEL.match(text)
+            equality = text[label.end():] if label else text
             # Already earned values may replace subexpressions, such as the
             # bracketed sum of a calculation done on a preceding line.
             options = []
@@ -331,24 +443,43 @@ def _review(request, rows):
                     current_earned.add(calculate_exact(multiplier[0]))
                 for interpretation in _groupings(text):
                     try:
-                        outcome = _equation(interpretation, operation, current_earned, fractions)
+                        outcome = _equation(interpretation, operation, current_earned, fractions, arithmetic=arithmetic)
                     except (ValueError, SyntaxError, ArithmeticError):
                         continue
                     if outcome is not None:
                         options.append((outcome, operation, interpretation))
             accepted = {(operation, interpretation) for result, operation, interpretation in options if result == 'NONE'}
+            # A factored subtotal is a valid intermediate result. If it is
+            # followed straight by the answer, the omitted term still matters.
+            next_row = row.lineIndex + 1
+            final_subtotal = (next((item for item in options if item[0] == 'FACTORS' and item[1] in finals), None)
+                              if next_row < len(rows) and rows[next_row].rowKind == 'ANSWER' else None)
             if len(accepted) > 1:
                 return None
-            if accepted:
+            if final_subtotal:
+                result, operation, _ = final_subtotal
+            elif accepted:
                 operation, interpretation = accepted.pop()
                 finished.add(operation)
                 earned.add(operation.value)
-                amount = _amount(re.split(r'[=＝]', interpretation)[-1])
+                amount = _equation_amount(re.split(r'[=＝]', interpretation)[-1], normalized_units(operation.unit))
                 if amount and _same_unit(amount[1], operation.unit):
                     with_unit.add(operation)
                 result = 'NONE'
             elif options:
-                result = options[0][0]
+                result, operation, _ = options[0]
+            elif (conversion := _PERCENT_CONVERSION.fullmatch(equality)):
+                ratio_value = _amount(conversion[1])
+                amount = _amount(conversion[2])
+                if ratio_value is None or amount is None or amount[1] != '%':
+                    return None
+                percent_step = next((item for item in finished if item.unit == '%'
+                    and ratio_value[0] * 100 == item.value), None)
+                if percent_step is None:
+                    return None
+                if amount[0] == percent_step.value:
+                    with_unit.add(percent_step)
+                result = 'NONE' if amount[0] == percent_step.value else 'CALCULATION'
             elif fractions and (sides := written_calculation_sides(text)) and len(sides) == 2:
                 values = [calculate_exact(side) for side in sides]
                 if values[0] != values[1] or not any(values[0] == op.value for op in subexpressions):
@@ -360,15 +491,19 @@ def _review(request, rows):
         if result is None:
             return None
         if result != 'NONE':
-            feedback = {
+            feedback_by_error = {
                 'CALCULATION': 'Em kiểm tra lại phép tính và đổi đơn vị ở dòng này nhé.',
                 'UNIT': 'Em kiểm tra lại đơn vị của kết quả theo yêu cầu của đề nhé.',
-                'OPERAND': 'Em chia phần chênh lệch cho giá ban đầu để tính phần trăm giảm nhé.',
                 'EXPLANATION': 'Đáp số chưa khớp với phép tính. Em đối chiếu lại các kết quả nhé.',
                 'LABEL': 'Em ghi lại tên của đại lượng mà phép tính vừa tìm được nhé.',
-            }[result]
+                'DIVISION': 'Đề yêu cầu chia cho phân số. Em nhân với phân số đảo ngược của số chia nhé.',
+                'FACTORS': 'Em kiểm tra lại các số hạng đã đưa vào ngoặc để giữ đủ số hạng của đề nhé.',
+            }
+            feedback = (_PERCENT_BASE_FEEDBACK[operation.title] if result == 'OPERAND'
+                        else feedback_by_error[result])
             revised[row.lineIndex] = row.model_copy(update={'rowKind': kind, 'status': 'FIX',
-                'errorKind': 'EXPLANATION' if result == 'LABEL' else result, 'feedback': feedback, 'hints': [],
+                'errorKind': 'EXPLANATION' if result == 'LABEL' else 'OPERAND' if result in {'DIVISION', 'FACTORS'} else result,
+                'feedback': feedback, 'hints': [],
                 'arithmeticCorrect': False if result == 'CALCULATION' and kind == 'CALCULATION' else None})
             return _fallback(request, revised)
         revised[row.lineIndex] = row.model_copy(update={'rowKind': kind, 'status': 'OK', 'errorKind': 'NONE',
@@ -385,6 +520,12 @@ def _review(request, rows):
 
 def review_exact_work(request, rows: list[ReviewedRow]) -> WorkReviewResponse | None:
     try:
-        return _review(request, rows)
+        result = _review(request, rows)
+        if result is not None or 'dầu' not in request.problemText.lower():
+            return result
+        from app.tutoring.applied_tasks import remaining_oil_by_subtraction
+
+        if alternative := remaining_oil_by_subtraction(request.problemText):
+            return _review(request, rows, alternative)
     except (ValueError, SyntaxError, ArithmeticError, TypeError):
         return None

@@ -336,6 +336,16 @@ def written_calculation_sides(row: str) -> list[str] | None:
     row = numeric_notation(row).replace('％', '%')
     # A written percent is a numeric literal divided by 100, never modulo.
     row = re.sub(r'(?<=[\d%)])\s*[.。．]\s*$', '', row)
+    # In a ratio-to-percent calculation, the explicit × 100 switches the
+    # written result to percent points: 3 : 4 × 100 = 75 = 75%.
+    lhs, _, rhs = row.partition('=')
+    number = r'[+\-−]?\d+(?:[.,]\d+)?'
+    part = fr'(?:{number}|\([\d.,\s+\-−]+\))'
+    scale = r'\s*[*×]\s*100'
+    if re.fullmatch(fr'\s*{part}(?:{scale}\s*[:/÷]\s*{number}|\s*[:/÷]\s*{number}{scale})\s*', lhs):
+        results = [re.fullmatch(fr'\s*({number})\s*(%|\(\s*%\s*\))?\s*', part) for part in rhs.split('=')]
+        if all(results) and any(result[2] for result in results):
+            row = '='.join([f'({lhs.strip()})/100', *(f'({result[1]}/100)' for result in results)])
     # An unparenthesized slash/colon before percent may be a fraction percent
     # or division by a percentage; do not silently choose an interpretation.
     if re.search(r'[/÷:]\s*\d+(?:[.,]\d+)?\s*%', row):

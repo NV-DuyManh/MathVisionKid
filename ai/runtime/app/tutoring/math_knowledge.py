@@ -146,7 +146,7 @@ def contextual_facts(problem):
         facts.append(dict(id='decimal-place-value',constants=['9','10'],
                           statement='Dịch các chữ số sang trái một hàng nhân giá trị với 10; so với giá trị ban đầu thì có 10 − 1 phần.'))
     clocks = re.findall(r'(?<!\d)(?:[01]?\d|2[0-3])\s*(?::\s*[0-5]\d\b|gio\b|h(?=\b|[0-5]?\d\b))', text)
-    if len(clocks) >= 2 and 'van toc' in text:
+    if clocks and 'van toc' in text and (len(clocks) >= 2 or 'phut' in text):
         facts.append(dict(id='clock-minutes', constants=['0', '60'],
                           statement='Đổi giờ sang phút bằng cách nhân số giờ với 60 rồi cộng số phút.'))
     if '%' in text or 'phan tram' in text:
