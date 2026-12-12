@@ -1424,6 +1424,10 @@ async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
     if '\ufffd' in request.problemText or any(row.feedback == _SOURCE_CLARIFICATION for row in checked):
         # Do not let agreement between reviewers fill source text that neither saw.
         return _fallback(request, checked, _SOURCE_CLARIFICATION).model_copy(update={'nextAction': _SOURCE_CLARIFICATION})
+    from app.tutoring.exact_work import review_exact_work
+
+    if (verified := review_exact_work(request, checked)) is not None:
+        return verified
     if any(row.feedback == _DOT_CLARIFICATION for row in checked):
         result = _fallback(request, checked, _DOT_CLARIFICATION)
         if result.status == 'NEEDS_REVIEW':

@@ -60,6 +60,13 @@ def normalized_units(problem):
     return text
 
 
+def normalized_currency(text):
+    """Remove explicit VND thousands grouping without changing other decimals."""
+    return re.sub(r'(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(?=(?:,\d+)?\s*(?:đồng|dong|vnd|₫)'
+                  r'(?!\w|\s+(?:hồ|ho|xu)\b))',
+                  lambda match: match[1].replace('.', ''), text, flags=re.I)
+
+
 def quantity_unit(text):
     """Return the dimension and exact scale of a standalone known unit."""
     text = normalized_units(text).strip()
@@ -115,7 +122,10 @@ def unit_conversions(problem):
             units.add(unit)
     plain=units.intersection(_LENGTH)
     if re.search(r'dien tich|hinh vuong|hinh chu nhat',text):units.update(unit+'²' for unit in plain)
-    if re.search(r'the tich|hinh lap phuong|hinh hop chu nhat',text):units.update(unit+'³' for unit in plain)
+    if re.search(r'the tich|hinh lap phuong|hinh hop chu nhat|be(?: nuoc| ca)? chu nhat', text):
+        units.update(unit + '³' for unit in plain)
+    if re.search(r'\b(?:km|m)\s*/\s*(?:gio|h)\b', text):
+        units.add('giờ')
     ordered=sorted(units,key=lambda unit:(_UNITS[unit][0],-_UNITS[unit][1],unit))
     conversions=[]
     for index,large in enumerate(ordered):
