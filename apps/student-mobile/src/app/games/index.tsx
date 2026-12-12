@@ -37,7 +37,8 @@ export default function GamesScreen() {
   const opening = useRef(false);
   const gameCheck = useRef<AbortController | null>(null);
   const { width } = useWindowDimensions();
-  const desktopWeb = IS_STUDENT_WEB && !isCompactStudentWeb(width);
+  const compactWeb = isCompactStudentWeb(width);
+  const desktopWeb = IS_STUDENT_WEB && !compactWeb;
   const access = trainingAccess(auth?.user, !!auth?.isAuthenticated);
   const studentId = access.kind === 'student' ? access.studentId : null;
   const [notice, setNotice] = useState<{ owner: string; reason: 'game-limit' | 'connection' }>();
@@ -103,6 +104,11 @@ export default function GamesScreen() {
   if (auth?.isLoading) return null;
   if (!auth?.isAuthenticated) return <Redirect href="/login" />;
 
+  const leaderboard = IS_STUDENT_WEB && access.kind === 'student' && <View
+    style={[styles.webAside, compactWeb && styles.catalogSpacing]} {...{ dataSet: { studentGameAside: 'true' } }}>
+    <StudentLeaderboard key={studentId} owner={studentId ?? undefined} profile={webProfile.value} dense />
+  </View>;
+
   return <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}
     {...(IS_STUDENT_WEB ? { dataSet: { studentGameCatalog: 'true' } } : {})}>
     <ScrollView testID="student-page-scroll" aria-hidden={!!dialog || undefined} accessibilityElementsHidden={!!dialog}
@@ -130,9 +136,9 @@ export default function GamesScreen() {
     {access.kind === 'student' && <Pressable testID="game-star-quest" accessibilityRole="button"
       accessibilityLabel={STAR_QUEST.title} accessibilityHint={STAR_QUEST.description}
       onPress={() => { void openGame(undefined, () => router.push('/games/arithmetic-quest')); }}
-      {...(IS_STUDENT_WEB ? { dataSet: { featuredGame: 'true' } } : {})}
-      style={({ pressed }) => [styles.card, IS_STUDENT_WEB && styles.featured, pressed && styles.pressed]}>
-      {IS_STUDENT_WEB ? <>
+      {...(desktopWeb ? { dataSet: { featuredGame: 'true' } } : {})}
+      style={({ pressed }) => [styles.card, desktopWeb && styles.featured, pressed && styles.pressed]}>
+      {desktopWeb ? <>
         <View style={styles.featuredArt} {...{ dataSet: { featuredArt: 'true' } }}>
           <Image source={GAME_COVERS['star-quest']} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top center" accessible={false} />
           <View style={styles.featuredLabel}><Ionicons name="star" size={12} color="#A56B14" accessible={false} /><Text style={styles.featuredLabelText}>TRÒ CHƠI NỔI BẬT</Text></View>
@@ -154,9 +160,7 @@ export default function GamesScreen() {
       </>}
     </Pressable>}
     </Layout>
-    {IS_STUDENT_WEB && access.kind === 'student' && <View style={styles.webAside} {...{ dataSet: { studentGameAside: 'true' } }}>
-      <StudentLeaderboard key={studentId} owner={studentId ?? undefined} profile={webProfile.value} dense />
-    </View>}
+    {!compactWeb && leaderboard}
     </Layout>
     {desktopWeb && <View style={styles.skillSection}>
       <Text accessibilityRole="header" style={styles.heading}>Chọn trò chơi theo kỹ năng</Text>
@@ -166,10 +170,10 @@ export default function GamesScreen() {
         <Text style={[styles.filterLabel, index === filter && styles.selectedFilterLabel]}>{item.label}</Text>
       </Pressable>)}</View>
     </View>}
-    <View style={styles.section}>
+    {!compactWeb && <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>Chọn trò luyện toán</Text>
       {access.kind === 'student' && <Text style={styles.copy}>Kết quả chơi thông thường lưu trên thiết bị. Các thử thách tính sao ghi kết quả vào hồ sơ.</Text>}
-    </View>
+    </View>}
     {usesProfileGrade && grade === undefined && (webProfile.failed || webProfile.value
       ? <RecoveryNotice title="Chưa đọc được khối lớp" message="Em có thể kiểm tra khối lớp trong Của em."
           actions={[{ label: 'Thử lại', onPress: webProfile.retry }, { label: 'Về Của em', onPress: () => router.dismissTo('/(tabs)/profile') }]} />
@@ -177,7 +181,8 @@ export default function GamesScreen() {
     {usesProfileGrade && grade !== undefined && pageGames.length === 0 &&
       <Text accessibilityLiveRegion="polite" style={styles.copy}>Chưa có trò chơi lớp {grade} trong nhóm này.</Text>}
     <Layout {...(desktopWeb ? { style: styles.webLibrary, dataSet: { studentGameLibrary: access.kind === 'student' ? 'true' : undefined } } : {})}>
-    <View style={styles.grid} {...(desktopWeb ? { dataSet: { studentGameGrid: 'true' } } : {})}>{pageGames.map(game => {
+    <View style={[styles.grid, compactWeb && access.kind === 'student' && pageGames.length > 0 && styles.catalogSpacing]}
+      {...(desktopWeb ? { dataSet: { studentGameGrid: 'true' } } : {})}>{pageGames.map(game => {
       const result = recent.owner === studentId ? recent.rows[game.id] : undefined;
       const playable = game.ready && access.kind !== 'blocked';
       return <View key={game.id} testID={`training-card-${game.id}`} style={[styles.card, !desktopWeb && width >= 720 && styles.wideCard]}>
@@ -207,6 +212,7 @@ export default function GamesScreen() {
       </View>;
     })}</View>
     </Layout>
+    {compactWeb && leaderboard}
     </ScrollView>
     {dialog && <Modal visible transparent animationType="none" onRequestClose={closeNotice} aria-labelledby="student-game-catalog-heading">
       <StudentPauseScreen catalogDialog reason={dialog.reason} onContinue={closeNotice} onLeave={closeNotice} />
@@ -238,6 +244,7 @@ const styles = StyleSheet.create({
   heading: { fontFamily: FONTS.extraBold, color: COLORS.textPrimary, fontSize: 20, lineHeight: 28 },
   copy: { fontFamily: FONTS.regular, color: COLORS.textSecondary, fontSize: 14, lineHeight: 22 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  catalogSpacing: { marginTop: 16 },
   card: { width: '100%', borderRadius: 24, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: '#E8E3F4' },
   wideCard: { flexBasis: '48%', flexGrow: 1, maxWidth: '50%' },
   webLayout: { gap: 24 },

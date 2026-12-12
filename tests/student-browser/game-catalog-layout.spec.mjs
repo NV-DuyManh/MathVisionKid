@@ -10,14 +10,19 @@ for (const width of [1280,1366,1440,1920,390]) test(`game catalog uses the avail
   const cards = page.locator('[data-testid^="training-card-"]');
   await expect(cards).toHaveCount(5);
   const featured = page.getByTestId('game-star-quest');
-  const art = featured.locator('[data-featured-art]');
-  const footer = featured.locator('[data-featured-footer]');
-  await expect.poll(async () => {
-    const image = await art.boundingBox(), caption = await footer.boundingBox();
-    return !!image && !!caption && image.y + image.height <= caption.y + 1;
-  }).toBe(true);
-  expect(await footer.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+  const libraryHeading = page.getByRole('heading', { name: 'Chọn trò luyện toán', exact: true });
+  const libraryCopy = page.getByText(/^Kết quả chơi thông thường lưu trên thiết bị\./);
   if (width >= 768) {
+    const art = featured.locator('[data-featured-art]');
+    const footer = featured.locator('[data-featured-footer]');
+    await expect.poll(async () => {
+      const image = await art.boundingBox(), caption = await footer.boundingBox();
+      return !!image && !!caption && image.y + image.height <= caption.y + 1;
+    }).toBe(true);
+    expect(await footer.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
+    await expect(featured.getByText('Chơi ngay', { exact: true })).toBeVisible();
+    await expect(libraryHeading).toBeVisible();
+    await expect(libraryCopy).toBeVisible();
     const heading = await page.getByRole('heading', { name: 'Khu trò chơi toán học', exact: true }).boundingBox();
     const grid = page.locator('[data-student-game-grid]');
     const box = await page.locator('[data-student-game-library]').boundingBox();
@@ -36,13 +41,33 @@ for (const width of [1280,1366,1440,1920,390]) test(`game catalog uses the avail
     await page.getByRole('button', { name: 'Tất cả', exact: true }).click();
     await expect(cards).toHaveCount(5);
   } else {
+    await expect(libraryHeading).toHaveCount(0);
+    await expect(libraryCopy).toHaveCount(0);
+    await expect(featured.getByText('Chơi ngay', { exact: true })).toHaveCount(0);
+    await expect(featured.getByRole('heading', { name: 'Đường đua sao', exact: true })).toBeVisible();
+    const heroCover = await featured.locator('img').boundingBox();
+    const firstCover = await cards.first().locator('img').boundingBox();
+    expect(Math.abs(heroCover.height - firstCover.height)).toBeLessThan(2);
     const first = await cards.nth(0).boundingBox(), second = await cards.nth(1).boundingBox();
+    const hero = await featured.boundingBox();
+    const heroGap = first.y - hero.y - hero.height;
+    const cardGap = second.y - first.y - first.height;
+    expect(cardGap).toBeGreaterThanOrEqual(8);
+    expect(Math.abs(heroGap - cardGap)).toBeLessThan(2);
     expect(second.y).toBeGreaterThan(first.y);
     expect(Math.abs(first.x - second.x)).toBeLessThan(2);
+    const last = await cards.last().boundingBox();
+    const leaderboard = await page.getByTestId('student-leaderboard').boundingBox();
+    expect(leaderboard.y).toBeGreaterThanOrEqual(last.y + last.height);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await cards.first().scrollIntoViewIfNeeded();
   await info.attach('catalog grid', { body: await page.screenshot({ path: info.outputPath('catalog.png') }), contentType: 'image/png' });
+  if (isMobile) {
+    await featured.getByRole('heading', { name: 'Đường đua sao', exact: true }).tap();
+    await expect(page).toHaveURL(`${sites.portal.origin}/study/games/arithmetic-quest`);
+    await expect(page.getByRole('button', { name: 'Bắt đầu đường đua', exact: true })).toBeVisible();
+  }
 });
 
 test('games leaderboard retries, pages and finds the student using the existing private alias', async ({ page, app, isMobile }) => {
@@ -144,6 +169,7 @@ test('desktop catalog restores its columns after a compact resize and keeps the 
   const overview = page.locator('[data-student-game-overview]');
   const featured = page.getByTestId('game-star-quest');
   const aside = page.locator('[data-student-game-aside]');
+  const libraryHeading = page.getByRole('heading', { name: 'Chọn trò luyện toán', exact: true });
   await expect(page.getByTestId('student-leaderboard')).toBeVisible();
   const assertColumns = async () => {
     await expect(overview).toBeVisible();
@@ -156,7 +182,9 @@ test('desktop catalog restores its columns after a compact resize and keeps the 
   await info.attach('Expanded menu', { body: await page.screenshot(), contentType: 'image/png' });
   await page.setViewportSize({ width: 600, height: 850 });
   await expect(page.getByRole('heading', { name: 'Khu trò chơi', exact: true })).toBeVisible();
+  await expect(libraryHeading).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(libraryHeading).toBeVisible();
   await assertColumns();
   await page.getByRole('button', { name: 'Thu gọn menu', exact: true }).click();
   await assertColumns();
