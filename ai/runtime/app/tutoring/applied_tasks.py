@@ -140,6 +140,22 @@ def _cuboid_height(text):
 
 def _related_geometry(text):
     n = _NUMBER
+    trapezoid_height = re.fullmatch(
+        rf'(?:mot )?hinh thang(?: [a-z]{{4}})? co dien tich ({n})\s*(m|dm|cm|mm)²'
+        rf'(?:,| va) day be(?: [a-z]{{2}})? (?:dai |ab = )?({n})\s*\2\. '
+        r'day lon(?: [a-z]{2})? gap (?:doi|hai lan|2 lan) day be\. '
+        r'(?:tinh|tim) chieu cao(?: cua)? hinh thang(?: do)?[.?]', text)
+    if trapezoid_height:
+        area, unit, small = _values(trapezoid_height)
+        if min(Fraction(area), Fraction(small)) <= 0:
+            return None
+        return _word_problem_plan('Chiều cao hình thang', 'Tìm chiều cao từ diện tích và hai đáy.', [
+            ('Tìm đáy lớn', 'Đáy lớn gấp đôi đáy bé.', 'Nhân độ dài đáy bé với hai.', f'{small}*2', unit),
+            ('Tìm tổng hai đáy', 'Công thức diện tích dùng tổng độ dài hai đáy.',
+             'Cộng độ dài hai đáy.', f'{small}+{{s0}}', unit),
+            ('Tìm chiều cao', 'Diện tích bằng tổng hai đáy nhân chiều cao rồi chia hai.',
+             'Nhân diện tích với hai rồi chia cho tổng hai đáy.', f'{area}*2/{{s1}}', unit),
+        ])
     trapezoid = re.fullmatch(
         rf'(?:mot )?(?:manh dat|thua ruong|hinh) (?:dang )?hinh thang co (?:do dai )?day lon ({n}) m, '
         rf'day lon gap ({n}) lan day be\.?(?:,| va)? chieu cao bang ({n}) lan day lon\. '
@@ -201,6 +217,123 @@ def _rectangle_harvest(text):
                      'Đổi số ki-lô-gam vừa tìm sang đơn vị đề hỏi.', f'{{s4}}/{factor}', unit))
     return _word_problem_plan('Diện tích và sản lượng', 'Tính diện tích ruộng và khối lượng thóc thu được.',
                               rows, final_steps=(3, len(rows) - 1))
+
+
+def _hours_expression(text):
+    expression = _measurement_expression(text, 'gio')
+    return expression.removeprefix('0+') if expression else None
+
+
+def _single_traveller(text):
+    n = _NUMBER
+    distance = re.fullmatch(
+        rf'(?P<subject>(?:chi|anh|ban|bac|co|chu) [a-z]+) (?:dap xe|di xe dap|di xe may) voi van toc '
+        rf'(?P<speed>{n})\s*km\s*/\s*(?:gio|h) trong (?P<duration>\d{{1,3}} gio (?:[0-5]?\d) phut)\. '
+        r'(?:hoi )?(?P=subject) di duoc bao nhieu km[.?]', text)
+    if distance:
+        duration = _hours_expression(distance['duration'])
+        speed = distance['speed'].replace(',', '.')
+        if duration is None or Fraction(speed) <= 0:
+            return None
+        return _word_problem_plan('Quãng đường đi được', 'Đổi thời gian sang giờ rồi tính quãng đường.', [
+            ('Đổi thời gian sang giờ', 'Vận tốc đang tính theo ki-lô-mét mỗi giờ.',
+             'Chia số phút cho sáu mươi rồi cộng số giờ.', duration, 'giờ'),
+            ('Tính quãng đường', 'Quãng đường bằng vận tốc nhân thời gian đi.',
+             'Nhân vận tốc với thời gian đã đổi.', f'{speed}*{{s0}}', 'km'),
+        ])
+    clock = r'(?:[01]?\d|2[0-3]) gio(?: [0-5]?\d phut)?'
+    journey = re.fullmatch(
+        rf'(?:mot )?o to (?:roi|di tu) a luc (?P<start>{clock}),? (?:va )?den b luc (?P<arrival>{clock})'
+        rf'(?: va nghi doc duong |\. doc duong o to nghi (?:trong )?)'
+        rf'(?P<rest>\d{{1,3}} (?:gio(?: [0-5]?\d phut)?|phut))[.,] '
+        rf'(?:(?:a cach b|biet quang duong ab dai) (?P<distance>{n}) km\. tinh van toc luc xe chay|'
+        rf'hay tinh van toc cua o to, biet quang duong ab dai (?P<distance_last>{n}) km)[.?]', text)
+    if journey:
+        start, arrival, rest = (_hours_expression(journey[key]) for key in ('start', 'arrival', 'rest'))
+        distance_km = (journey['distance'] or journey['distance_last']).replace(',', '.')
+        from app.tutoring.lesson import calculate_exact
+        if (Fraction(distance_km) <= 0 or not all((start, arrival, rest))
+                or calculate_exact(f'({arrival})-({start})-({rest})') <= 0):
+            return None
+        return _word_problem_plan('Vận tốc có thời gian nghỉ', 'Tính thời gian xe chạy rồi tìm vận tốc.', [
+            ('Tính tổng thời gian', 'Thời gian từ lúc đi đến lúc đến có cả giờ nghỉ.',
+             'Lấy thời điểm đến trừ thời điểm đi.', f'({arrival})-({start})', 'giờ'),
+            ('Tính thời gian xe chạy', 'Xe đứng yên trong thời gian nghỉ.',
+             'Trừ thời gian nghỉ khỏi tổng thời gian.', f'{{s0}}-({rest})', 'giờ'),
+            ('Tính vận tốc', 'Vận tốc tính theo thời gian xe thực sự chạy.',
+             'Chia quãng đường cho thời gian xe chạy.', f'{distance_km}/{{s1}}', 'km/giờ'),
+        ])
+
+
+def _catch_up_from_clocks(text):
+    clock = r'(?:[01]?\d|2[0-3]) gio(?: [0-5]?\d phut)?'
+    match = re.fullmatch(
+        rf'luc (?P<early>{clock}),? (?:mot )?nguoi di xe dap tu a(?: den b)? voi van toc (?P<slow>{_NUMBER}) km\s*/\s*(?:gio|h)\. '
+        rf'(?:luc|den) (?P<late>{clock}),? (?:mot )?(?:nguoi di )?xe may '
+        r'(?:cung xuat phat tu a, di cung chieu voi van toc|tu a duoi theo nguoi di xe dap voi van toc) '
+        rf'(?P<fast>{_NUMBER}) km\s*/\s*(?:gio|h)\. '
+        r'(?:sau bao nhieu gio ke tu luc xuat phat, xe may duoi kip xe dap|hoi sau bao lau thi hai nguoi gap nhau)\s*\?', text)
+    if not match:
+        return None
+    early, late = (_hours_expression(match[key]) for key in ('early', 'late'))
+    slow, fast = (match[key].replace(',', '.') for key in ('slow', 'fast'))
+    from app.tutoring.lesson import calculate_exact
+    if not early or not late or calculate_exact(late) <= calculate_exact(early) or not 0 < Fraction(slow) < Fraction(fast):
+        return None
+    return _word_problem_plan('Đuổi kịp xe đi trước', 'Tìm số giờ xe máy đi đến khi đuổi kịp xe đạp.', [
+        ('Tìm thời gian đi trước', 'Xe đạp khởi hành sớm hơn xe máy.',
+         'Lấy thời điểm xe máy đi trừ thời điểm xe đạp đi.', f'({late})-({early})', 'giờ'),
+        ('Tìm quãng đường đi trước', 'Trong thời gian đầu chỉ xe đạp di chuyển.',
+         'Nhân thời gian đi trước với vận tốc xe đạp.', f'{slow}*{{s0}}', 'km'),
+        ('Tìm hiệu vận tốc', 'Hai xe xuất phát từ cùng một điểm và đi cùng chiều.',
+         'Lấy vận tốc xe máy trừ vận tốc xe đạp.', f'{fast}-{slow}', 'km/giờ'),
+        ('Tìm thời gian đuổi kịp', 'Xe máy thu hẹp khoảng cách theo hiệu hai vận tốc.',
+         'Chia quãng đường đi trước cho hiệu vận tốc.', '{s1}/{s2}', 'giờ'),
+    ])
+
+
+def _equal_containers(text, *, subtract_sold=False):
+    match = re.fullmatch(
+        rf'co ([1-9]\d{{0,5}}) can (?:giong nhau chua tong cong|dau nhu nhau dung tat ca la) ({_NUMBER}) l dau\. '
+        r'(?:da ban|nguoi ta dem ban di) (\d{1,6}) can(?: dau)?\. hoi con(?: lai)? bao nhieu l dau\s*\?', text)
+    if not match:
+        return None
+    count, volume, sold = _values(match)
+    if not 0 <= int(sold) <= int(count) or Fraction(volume) <= 0:
+        return None
+    per_container = ('Tìm lượng dầu mỗi can', 'Các can chứa cùng lượng dầu.',
+                     'Chia tổng số lít cho số can ban đầu.', f'{volume}/{count}', 'lít')
+    if subtract_sold:
+        return _word_problem_plan('Lượng dầu còn lại', 'Trừ phần đã bán khỏi lượng dầu ban đầu.', [
+            per_container,
+            ('Tìm lượng dầu đã bán', 'Số can đã bán được ghi trong đề.',
+             'Nhân số can đã bán với lượng dầu mỗi can.', f'{sold}*{{s0}}', 'lít'),
+            ('Tìm số lít còn lại', 'Lượng còn lại là phần chưa bán.',
+             'Trừ lượng dầu đã bán khỏi lượng ban đầu.', f'{volume}-{{s1}}', 'lít'),
+        ])
+    return _word_problem_plan('Lượng dầu còn lại', 'Tính số lít trong các can chưa bán.', [
+        per_container,
+        ('Tìm số can còn lại', 'Mỗi can bán đi làm số can còn lại giảm một.',
+         'Lấy số can ban đầu trừ số can đã bán.', f'{count}-{sold}', 'can'),
+        ('Tìm số lít còn lại', 'Các can còn lại có cùng dung tích.',
+         'Nhân lượng dầu mỗi can với số can còn lại.', '{s0}*{s1}', 'lít'),
+    ])
+
+
+def remaining_oil_by_subtraction(problem):
+    text = normalized_units(' '.join(numeric_notation(problem).split()))
+    return _equal_containers(text, subtract_sold=True)
+
+
+def _circle_area(text):
+    match = re.fullmatch(
+        rf'(?:mot )?hinh tron co ban kinh ({_NUMBER})\s*(m|dm|cm|mm)\. tinh dien tich hinh tron(?: do)?[.?]', text)
+    if match and Fraction(match[1].replace(',', '.')) > 0:
+        radius, unit = _values(match)
+        return _word_problem_plan('Diện tích hình tròn', 'Tính diện tích từ bán kính.', [
+            ('Tính diện tích hình tròn', 'Diện tích sử dụng hai thừa số đều là bán kính.',
+             'Nhân bán kính với chính nó rồi nhân với 3,14.', f'{radius}*{radius}*3.14', unit + '²'),
+        ])
 
 
 def _relative_motion(text):
@@ -361,6 +494,66 @@ def _price_change(text):
             ('Tìm tỉ số phần trăm giảm giá', 'Giá ban đầu là mốc so sánh.',
              'Chia số tiền giảm cho giá ban đầu rồi đổi sang phần trăm.', f'{{s0}}/{before}*100', '%'),
         ])
+    item = r'(?:mon do choi|mon hang|quyen sach|chiec ao)'
+    adjustment = re.fullmatch(
+        rf'(?:mot )?{item} (?:con ({n}) dong sau khi giam gia ({n})%|'
+        rf'sau khi giam gia ({n})% thi con ({n}) dong)\. '
+        r'a[.)]\s*(?:hoi |tinh )gia ban dau(?: cua (?:mon hang|mon do choi|quyen sach|chiec ao))?'
+        r'(?: la bao nhieu(?: dong)?)?[.?]\s*'
+        rf'b[.)]\s*neu (?:sau do lai tang them ({n})% so voi gia da giam thi gia moi la bao nhieu'
+        rf'|gia tang them ({n})% tinh tu muc gia da giam, gia moi la bao nhieu)(?: dong)?[.?]', text)
+    if adjustment:
+        sale = (adjustment[1] or adjustment[4]).replace(',', '.')
+        discount_rate = (adjustment[2] or adjustment[3]).replace(',', '.')
+        increase = (adjustment[5] or adjustment[6]).replace(',', '.')
+        if Fraction(sale) <= 0 or not 0 < Fraction(discount_rate) < 100 or Fraction(increase) <= 0:
+            return None
+        return _word_problem_plan('Giảm rồi tăng giá', 'Tìm giá ban đầu và giá sau khi tăng từ mức đã giảm.', [
+            ('Tìm tỉ lệ giá đã giảm', 'Giá ban đầu tương ứng với một trăm phần trăm.',
+             'Lấy một trăm phần trăm trừ tỉ lệ giảm.', f'100-{discount_rate}', '%'),
+            ('Tìm giá ban đầu', 'Giá sau giảm tương ứng với tỉ lệ vừa tìm.',
+             'Chia giá sau giảm cho tỉ lệ rồi nhân với một trăm.', f'{sale}/{{s0}}*100', 'đồng'),
+            ('Tìm số tiền tăng', 'Tỉ lệ tăng tính trên giá đã giảm.',
+             'Nhân giá đã giảm với tỉ lệ tăng rồi chia một trăm.', f'{sale}*{increase}/100', 'đồng'),
+            ('Tìm giá mới', 'Giá mới gồm giá đã giảm và số tiền tăng thêm.',
+             'Cộng tiền tăng thêm vào giá đã giảm.', f'{sale}+{{s2}}', 'đồng'),
+        ], final_steps=(1, 3))
+
+
+def _percentage_of_total(text):
+    n = _NUMBER
+    production = re.fullmatch(
+        r'(?:ke hoach cua mot to la san xuat |mot to san xuat du dinh lam )'
+        r'(?P<base>[1-9]\d{0,8}) san pham(?: moi ngay|/ngay)\. '
+        r'(?:thuc te )?to lam duoc (?P<actual>[1-9]\d{0,8}) san pham\. '
+        r'hoi to da vuot ke hoach bao nhieu phan tram\s*\?', text)
+    if production:
+        base, actual = _values(production)
+        if int(actual) <= int(base):
+            return None
+        return _word_problem_plan('Phần trăm vượt kế hoạch', 'So phần vượt với số sản phẩm theo kế hoạch.', [
+            ('Tìm số sản phẩm vượt kế hoạch', 'Số sản phẩm thực tế lớn hơn số theo kế hoạch.',
+             'Lấy số thực tế trừ số theo kế hoạch.', f'{actual}-{base}', 'sản phẩm'),
+            ('Tìm tỉ lệ vượt kế hoạch', 'Số theo kế hoạch là mốc so sánh.',
+             'Chia phần vượt cho số theo kế hoạch rồi đổi sang phần trăm.', f'{{s0}}/{base}*100', '%'),
+        ])
+    pool = re.fullmatch(
+        rf'(?:mot )?be boi (?:dang )?hinh hop chu nhat (?:co chieu )?dai ({n})\s*m, '
+        rf'(?:chieu )?rong ({n})\s*m va (?:chieu )?sau ({n})\s*m\. '
+        r'a[.)]\s*tinh the tich be(?: boi)?\. '
+        rf'b[.)]\s*(?:hien nay be dang co|trong be co) ({n})\s*m³ nuoc[.,] '
+        r'(?:hoi )?luong nuoc (?:trong be )?chiem bao nhieu phan tram the tich be\s*\?', text)
+    if pool:
+        length, width, depth, water = _values(pool)
+        a, b, h, volume = map(Fraction, (length, width, depth, water))
+        if min(a, b, h) <= 0 or not 0 <= volume <= a * b * h:
+            return None
+        return _word_problem_plan('Tỉ lệ nước trong bể', 'Tìm thể tích bể và phần trăm thể tích đã chứa nước.', [
+            ('Tìm thể tích bể', 'Bể có dạng hình hộp chữ nhật.',
+             'Nhân chiều dài, chiều rộng và chiều sâu.', f'{length}*{width}*{depth}', 'm³'),
+            ('Tìm tỉ lệ nước', 'So lượng nước đang có với thể tích của cả bể.',
+             'Chia thể tích nước cho thể tích bể rồi đổi sang phần trăm.', f'{water}/{{s0}}*100', '%'),
+        ], final_steps=(0, 1))
 
 
 def _cost_from_sale(text):
@@ -427,8 +620,9 @@ def verified_plan(problem):
     text = normalized_units(' '.join(numeric_notation(problem).split()))
     text = re.sub(r'^(?:(?:cau|bai)\s+\d+\s*[.):]\s*)?(?:[a-h][.)]\s+)?', '', text)
     for solve in (_measurement_sum, _rectangular_tank, _open_tank_measurements, _cuboid_height, _related_geometry,
-                  _rectangle_harvest, _relative_motion, _two_speeds, _percent_from_part,
-                  _price_change, _cost_from_sale, _three_shares):
+                  _rectangle_harvest, _circle_area, _equal_containers, _single_traveller,
+                  _catch_up_from_clocks, _relative_motion, _two_speeds, _percent_from_part,
+                  _price_change, _percentage_of_total, _cost_from_sale, _three_shares):
         if plan := solve(text):
             return plan
     return None

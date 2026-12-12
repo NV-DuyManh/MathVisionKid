@@ -1750,6 +1750,9 @@ def test_percent_numbers_do_not_enable_modulo_or_validate_wrong_result():
     assert review.checked_written_calculation('10 % 3 = 1') is None
     assert review.checked_written_calculation('1/2% = 50') is None
     assert review.checked_written_calculation('1 : (2%) = 50') == (True, Fraction(50))
+    assert review.checked_written_calculation('150 : 600 × 100 = 25 = 25%') == (True, Fraction(1, 4))
+    assert review.checked_written_calculation('150 : 600 × 100 = 20 (%)') == (False, Fraction(1, 5))
+    assert review.checked_written_calculation('150 × 100 : 600 = 25%') == (True, Fraction(1, 4))
 
 
 @pytest.mark.asyncio
@@ -2342,6 +2345,27 @@ _APPLIED_TANK = ('Bể cá hình hộp chữ nhật dài 2 m, rộng 0,8 m và c
                  'Cần bao nhiêu lít nước để mực nước cao 0,75 m?')
 _APPLIED_DISCOUNT = ('Quyển sách giá ban đầu 200 000 đồng, sau khi giảm giá còn 160 000 đồng. '
                      'Hỏi giá quyển sách đã giảm bao nhiêu phần trăm so với giá ban đầu?')
+_PRODUCTION_RATE = ('Kế hoạch của một tổ là sản xuất 600 sản phẩm mỗi ngày. Tổ làm được 750 sản phẩm. '
+                    'Hỏi tổ đã vượt kế hoạch bao nhiêu phần trăm?')
+_PRODUCTION_WORK = 'Số sản phẩm vượt kế hoạch: 750 − 600 = 150 sản phẩm\n'
+_POOL_RATE = ('Bể bơi hình hộp chữ nhật dài 15 m, rộng 8 m và sâu 1,2 m. a) Tính thể tích bể. '
+              'b) Trong bể có 129,6 m³ nước. Lượng nước chiếm bao nhiêu phần trăm thể tích bể?')
+_POOL_WORK = 'Thể tích bể: 15 × 8 × 1,2 = 144 m³\n'
+_PRICE_ADJUSTMENT = ('Một món đồ chơi sau khi giảm giá 20% thì còn 80.000 đồng. '
+                     'a) Hỏi giá ban đầu của món hàng là bao nhiêu? '
+                     'b) Nếu sau đó lại tăng thêm 30% so với giá đã giảm thì giá mới là bao nhiêu?')
+_PRICE_ADJUSTMENT_WORK = (
+    'Tỉ lệ giá đã giảm: 100% − 20% = 80%\nGiá ban đầu: 80.000 : 80 × 100 = 100.000 đồng\n'
+    'Số tiền tăng: 80.000 × 30 : 100 = 24.000 đồng\n'
+)
+_OIL = ('Có 12 can giống nhau chứa tổng cộng 30 lít dầu. Đã bán 7 can. Hỏi còn bao nhiêu lít dầu?')
+_TRIP_WITH_REST = ('Ô tô rời A lúc 8 giờ 10 phút, đến B lúc 12 giờ 40 phút và nghỉ dọc đường 0 giờ 45 phút. '
+                   'A cách B 150 km. Tính vận tốc lúc xe chạy.')
+_TRIP_WORK = ('Tổng thời gian: 12 giờ 40 phút − 8 giờ 10 phút = 4 giờ 30 phút\n'
+              'Thời gian chạy: 4 giờ 30 phút − 45 phút = 3 giờ 45 phút = 3,75 giờ\n'
+              'Vận tốc: 150 : 3,75 = 40 km/h\nĐáp số: 40 km/giờ.')
+_FRACTION_CHAIN = 'Tính (1/3 × 2/5 + 1/4 × 1/2) : 1/2.'
+_FRACTION_STEPS = '1/3 × 2/5 = 2/15\n1/4 × 1/2 = 1/8\n2/15 + 1/8 = 16/120 + 15/120 = 31/120\n'
 
 
 _OPEN_TANK = (
@@ -2397,6 +2421,44 @@ _TWO_SPEEDS_WORK = (
      'CORRECT', None, 'NONE'),
     (_APPLIED_DISCOUNT, '200000 − 160000 = 40000 đồng\n40000 : 160000 × 100 ≈ 25 (%).\nĐáp số: 25%.',
      'NEEDS_REVISION', 1, 'OPERAND'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 × 100 = 25%.\nĐáp số: 25%.', 'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 = 0,25 = 25 phần trăm.', 'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 = 0,25\nĐổi sang phần trăm: 0,25 = 25 (%).',
+     'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 = 0,25\n0,25 × 100 = 25％.', 'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 × 100 = 25\nĐáp số: 25%.', 'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 750 × 100 = 20%.\nĐáp số: 20%.', 'NEEDS_REVISION', 1, 'OPERAND'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 × 100 = 15%.\nĐáp số: 15%.', 'NEEDS_REVISION', 1, 'CALCULATION'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 = 0,25 = 25%.\nĐáp số: 25.', 'NEEDS_REVISION', 2, 'UNIT'),
+    (_POOL_RATE, _POOL_WORK + '129,6 : 144 × 100 = 90%\nĐáp số: b) 90%; a) 144 m³.', 'CORRECT', None, 'NONE'),
+    (_POOL_RATE, _POOL_WORK + '(144 − 129,6) : 144 × 100 = 10%\nĐáp số: a) 144 m³; b) 10%.',
+     'NEEDS_REVISION', 1, 'OPERAND'),
+    (_POOL_RATE, _POOL_WORK + '129,6 : 144 × 100 = 90%\nĐáp số: a) 144 m³; a) 90%.',
+     'NEEDS_REVISION', 2, 'EXPLANATION'),
+    (_PRICE_ADJUSTMENT, _PRICE_ADJUSTMENT_WORK + 'Giá mới: 80.000 + 24.000 = 104.000 đồng\n'
+     'Đáp số: a) 100.000 đồng; b) 104.000 đồng.', 'CORRECT', None, 'NONE'),
+    (_PRICE_ADJUSTMENT, _PRICE_ADJUSTMENT_WORK + 'Giá mới: 100.000 + 24.000 = 124.000 đồng\n'
+     'Đáp số: a) 100.000 đồng; b) 124.000 đồng.', 'NEEDS_REVISION', 3, 'OPERAND'),
+    (_OIL, '30 : 12 = 2,5 lít\n12 − 7 = 5 can\n2,5 × 5 = 12,5 lít\nĐáp số: 12,5 lít.',
+     'CORRECT', None, 'NONE'),
+    (_OIL, '30 : 12 = 2,5 lít\n2,5 × 7 = 17,5 lít\n30 − 17,5 = 12,5 lít\nĐáp số: 12,5 lít.',
+     'CORRECT', None, 'NONE'),
+    (_OIL, '30 : 12 = 2,5 lít\n2,5 × 7 = 17,5 lít\nĐáp số: 17,5 lít.',
+     'NEEDS_REVISION', 2, 'OPERAND'),
+    (_TRIP_WITH_REST, _TRIP_WORK, 'CORRECT', None, 'NONE'),
+    (_TRIP_WITH_REST, _TRIP_WORK.replace('= 3,75 giờ', '= 3,45 giờ'), 'NEEDS_REVISION', 1, 'CALCULATION'),
+    ('Một hình tròn có bán kính 9 dm. Tính diện tích hình tròn.', '9 × 9 × 3,14 = 254,34 dm\nĐáp số: 254,34 dm.',
+     'NEEDS_REVISION', 0, 'UNIT'),
+    ('Hình thang có diện tích 15 m² và đáy bé dài 2 m. Đáy lớn gấp đôi đáy bé. Tính chiều cao hình thang.',
+     '2 × 2 = 4 m\n2 + 4 = 6 m\nChiều cao: 15 × 2 : 6 = 5 m\nĐáp số: 5 m.', 'CORRECT', None, 'NONE'),
+    (_FRACTION_CHAIN, _FRACTION_STEPS + '31/120 : 1/2 = 31/60\nĐáp số: 31/60.', 'CORRECT', None, 'NONE'),
+    (_FRACTION_CHAIN, _FRACTION_STEPS + '31/120 × 2/1 = 31/60\nĐáp số: 31/60.', 'CORRECT', None, 'NONE'),
+    (_FRACTION_CHAIN, _FRACTION_STEPS + '31/120 × 1/2 = 31/240\nĐáp số: 31/240.',
+     'NEEDS_REVISION', 3, 'OPERAND'),
+    ('Tính bằng cách thuận tiện: 12,5 × 30 + 69 × 12,5 + 12,5.',
+     '12,5 × (30 + 69 + 1) = 12,5 × 100 = 1250\nĐáp số: 1250.', 'CORRECT', None, 'NONE'),
+    ('Tính bằng cách thuận tiện: 12,5 × 30 + 69 × 12,5 + 12,5.',
+     '12,5 × (30 + 69) = 12,5 × 99 = 1237,5\nĐáp số: 1237,5.', 'NEEDS_REVISION', 0, 'OPERAND'),
     ('Tính 5/6 + 2/9.', '5/6 = 15/18\n2/9 = 4/18\n15/18 + 4/18 = 19/18\nĐáp số: 19/18.',
      'CORRECT', None, 'NONE'),
 ])
@@ -2415,6 +2477,11 @@ async def test_exact_work_uses_source_operations_and_preserves_written_rows(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(('problem', 'work'), [
     (_OPEN_TANK, _OPEN_TANK_WORK.rsplit('\n',1)[0]),
+    (_POOL_RATE, _POOL_WORK + 'Đáp số: a) 144 m³; b) 90%.'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 × 100 = 25.'),
+    (_TRIP_WITH_REST.replace('nghỉ dọc đường 0 giờ 45 phút', 'chạy chậm trong 0 giờ 45 phút'), _TRIP_WORK),
+    ('Có 12 can chứa tổng cộng 30 lít dầu. Đã bán 7 can. Hỏi còn bao nhiêu lít dầu?',
+     '30 : 12 = 2,5 lít\n12 − 7 = 5 can\n2,5 × 5 = 12,5 lít\nĐáp số: 12,5 lít.'),
     (_APPLIED_TANK, '1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.'),
     (_APPLIED_TANK, '6 × 0,8 × 0,25 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.'),
     (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.\nCũng có thể ghi 12 lít.'),
