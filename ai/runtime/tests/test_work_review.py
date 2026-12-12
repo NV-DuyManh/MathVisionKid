@@ -2336,3 +2336,91 @@ async def test_volume_sum_reports_a_proven_conversion_error_without_waiting_for_
     assert result.status == 'NEEDS_REVISION'
     assert result.rows[1].errorKind == 'CALCULATION'
     provider.assert_not_awaited()
+
+
+_APPLIED_TANK = ('Bể cá hình hộp chữ nhật dài 2 m, rộng 0,8 m và cao 1 m. '
+                 'Cần bao nhiêu lít nước để mực nước cao 0,75 m?')
+_APPLIED_DISCOUNT = ('Quyển sách giá ban đầu 200 000 đồng, sau khi giảm giá còn 160 000 đồng. '
+                     'Hỏi giá quyển sách đã giảm bao nhiêu phần trăm so với giá ban đầu?')
+
+
+_OPEN_TANK = (
+    'Bể hình hộp chữ nhật không có nắp, dài 4 m, rộng 2,5 m, cao 1,8 m. '
+    'a) Tính diện tích xung quanh và diện tích toàn phần của bể. b) Bể chứa tối đa bao nhiêu lít? '
+    'c) Nếu có 13,5 m³ nước thì mực nước cao bao nhiêu mét?'
+)
+_OPEN_TANK_WORK = (
+    'a) Diện tích xung quanh: (4 + 2,5) × 2 × 1,8 = 23,4 m²\n'
+    'Diện tích đáy: 4 × 2,5 = 10 m²\nDiện tích toàn phần: 23,4 + 10 = 33,4 m²\n'
+    'b) Thể tích: 4 × 2,5 × 1,8 = 18 m³\n18 m³ = 18 000 lít\n'
+    'c) Chiều cao mực nước: 13,5 : 10 = 1,35 m.'
+)
+_BICYCLE_COST = (
+    'Bán một chiếc xe đạp với giá 260.000 đồng thì được lãi 30% giá bán. '
+    'Hỏi giá vốn của chiếc xe đạp đó?'
+)
+_TWO_SPEEDS = (
+    'Đoạn AB dài 180 km. Ô tô từ A và xe máy từ B khởi hành cùng lúc, đi về phía nhau và gặp sau 3 giờ. '
+    'Ô tô nhanh hơn xe máy 12 km/giờ. Tính vận tốc mỗi xe.'
+)
+_TWO_SPEEDS_WORK = (
+    'Tổng vận tốc: 180 : 3 = 60 km/giờ\nVận tốc ô tô: (60 + 12) : 2 = 36 km/giờ\n'
+    'Vận tốc xe máy: 36 − 12 = 24 km/giờ\n'
+)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work', 'status', 'error_line', 'kind'), [
+    (_BICYCLE_COST, 'Tiền lãi: 260 000 × 30 : 100 = 78 000 đồng\n'
+     'Giá vốn: 260 000 − 78 000 = 182 000 đồng\nĐáp số: 182 000 đồng.', 'CORRECT', None, 'NONE'),
+    (_BICYCLE_COST, 'Giá vốn: 260 000 : 130 × 100 = 200 000 đồng\nĐáp số: 200 000 đồng.',
+     'NEEDS_REVISION', 0, 'OPERAND'),
+    (_BICYCLE_COST, '260 000 : 130 × 100 = 200 000 đồng\nĐáp số: 200 000 đồng.',
+     'NEEDS_REVISION', 1, 'OPERAND'),
+    (_BICYCLE_COST, 'Đáp số: 200 000.', 'NEEDS_REVISION', 0, 'OPERAND'),
+    (_BICYCLE_COST.replace('30% giá bán', '30% giá vốn'),
+     'Giá vốn: 260 000 : 130 × 100 = 200 000 đồng\nĐáp số: 200 000 đồng.', 'CORRECT', None, 'NONE'),
+    (_OPEN_TANK, _OPEN_TANK_WORK, 'CORRECT', None, 'NONE'),
+    (_OPEN_TANK, _OPEN_TANK_WORK.replace('23,4 + 10 = 33,4 m²', '23,4 + 2 × 10 = 43,4 m²'),
+     'NEEDS_REVISION', 2, 'OPERAND'),
+    (_TWO_SPEEDS, _TWO_SPEEDS_WORK + 'Đáp số: Xe máy 24 km/giờ, ô tô 36 km/giờ.', 'CORRECT', None, 'NONE'),
+    (_TWO_SPEEDS, _TWO_SPEEDS_WORK + 'Đáp số: Ô tô 24 km/giờ, xe máy 36 km/giờ.',
+     'NEEDS_REVISION', 3, 'EXPLANATION'),
+    (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.',
+     'CORRECT', None, 'NONE'),
+    (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 120 lít\nĐáp số: 120 lít.',
+     'NEEDS_REVISION', 1, 'CALCULATION'),
+    (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 kg.',
+     'NEEDS_REVISION', 2, 'UNIT'),
+    ('Tam giác MNP có diện tích 60 cm² và chiều cao MH = 12 cm. Tính độ dài đáy NP.',
+     'Chiều cao: 60 × 2 : 12 = 10 cm\nĐáp số: 10 cm.', 'NEEDS_REVISION', 0, 'EXPLANATION'),
+    (_APPLIED_DISCOUNT, '200000 − 160000 = 40000 đồng\n40000 : 200000 = 0,2 = 20%.\nĐáp số: 20%.',
+     'CORRECT', None, 'NONE'),
+    (_APPLIED_DISCOUNT, '200000 − 160000 = 40000 đồng\n40000 : 160000 × 100 ≈ 25 (%).\nĐáp số: 25%.',
+     'NEEDS_REVISION', 1, 'OPERAND'),
+    ('Tính 5/6 + 2/9.', '5/6 = 15/18\n2/9 = 4/18\n15/18 + 4/18 = 19/18\nĐáp số: 19/18.',
+     'CORRECT', None, 'NONE'),
+])
+async def test_exact_work_uses_source_operations_and_preserves_written_rows(
+        monkeypatch, problem, work, status, error_line, kind):
+    cloud = AsyncMock(side_effect=AssertionError('Exact evidence is available'))
+    monkeypatch.setattr(review, '_generate', cloud)
+    verified = await review.review_work(request(problemText=problem, workText=work))
+    assert verified.status == status
+    assert [row.sourceText for row in verified.rows] == work.splitlines()
+    if error_line is not None:
+        assert (verified.rows[error_line].status, verified.rows[error_line].errorKind) == ('FIX', kind)
+    cloud.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work'), [
+    (_OPEN_TANK, _OPEN_TANK_WORK.rsplit('\n',1)[0]),
+    (_APPLIED_TANK, '1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.'),
+    (_APPLIED_TANK, '6 × 0,8 × 0,25 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.'),
+    (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.\nCũng có thể ghi 12 lít.'),
+    ('Tính 10 − 2 × (3 + 1).', '2 + 2 = 4\n2 × 4 = 8\n10 − 8 = 2\nĐáp số: 2.'),
+])
+async def test_exact_work_requires_the_actual_derivation(monkeypatch, problem, work):
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    verified = await review.review_work(request(problemText=problem, workText=work))
+    assert verified.status != 'CORRECT'

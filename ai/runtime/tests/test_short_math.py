@@ -670,3 +670,55 @@ def test_prepare_and_complete_worksheet_without_provider(monkeypatch, source, ex
 ])
 def test_exact_path_leaves_ambiguous_or_contradictory_sources_to_review(source):
     assert lesson.exact_plan_for_source(source) is None
+
+
+@pytest.mark.parametrize(('source', 'expected'), [
+    ('Bể nước hình hộp chữ nhật dài 5 m, rộng kém chiều dài 2,5 m và cao 0,8 m. '
+     'Bể đầy chứa được bao nhiêu lít nước?', [(10000, 'lít')]),
+    ('Đoạn AB dài 100 km. Ô tô đi từ A về B với 40 km/giờ. Sau 30 phút, xe máy đi từ B về A '
+     'với 20 km/giờ. Hỏi tính từ lúc xe máy chạy bao lâu hai xe gặp nhau, và điểm gặp cách A bao nhiêu ki-lô-mét?',
+     [('4/3', 'giờ'), ('220/3', 'km')]),
+    ('Quyển sách giá 200.000 đồng. Mỗi lần giảm 10% so với giá ngay trước đó, giảm hai lần liên tiếp. '
+     'Sau hai lần, giá bán là bao nhiêu đồng?', [(162000, 'đồng')]),
+
+    ('Cùng một lúc, một ô tô đi từ tỉnh A đến tỉnh B với vận tốc lớn hơn vận tốc xe máy đi từ tỉnh B '
+     'đến tỉnh A là 12 km/giờ. Sau 3 giờ ô tô và xe máy gặp nhau. Khoảng cách từ tỉnh A đến tỉnh B '
+     'là 180 km. Tính vận tốc mỗi xe.', [(36, 'km/giờ'), (24, 'km/giờ')]),
+    ('Bể hình hộp chữ nhật không có nắp, dài 4 m, rộng 2,5 m, cao 1,8 m. '
+     'a) Tính diện tích xung quanh và diện tích toàn phần của bể. b) Bể chứa tối đa bao nhiêu lít? '
+     'c) Nếu có 13,5 m³ nước thì mực nước cao bao nhiêu mét?', [('23.4', 'm²'), ('33.4', 'm²'), (18000, 'lít'), ('1.35', 'm')]),
+    ('Bán một chiếc xe đạp với giá 260.000 đồng thì được lãi 30% giá bán. '
+     'Hỏi giá vốn của chiếc xe đạp đó?', [(182000, 'đồng')]),
+    ('Bán một chiếc xe đạp với giá 260.000 đồng thì được lãi 30% giá vốn. '
+     'Hỏi giá vốn của chiếc xe đạp đó?', [(200000, 'đồng')]),
+    ('Bài 7. Viết số thích hợp vào chỗ chấm: 3 m³ 250 dm³ + 1 m³ 50 dm³ = ... lít.', [(4300, 'lít')]),
+])
+@pytest.mark.asyncio
+async def test_checked_applied_lessons_ground_every_final_result(source, expected, monkeypatch):
+    cloud = AsyncMock(side_effect=AssertionError('The source supports an exact lesson'))
+    monkeypatch.setattr(lesson, 'generate_plan', cloud)
+    req = lesson.LessonRequest(owner='applied-test', problemText=source, problemConfirmed=True)
+    plan = await lesson.checked_plan(req)
+    values = []
+    for step in plan.steps:
+        values.append(str(lesson.calculate_exact(lesson.expression_at(step, values))))
+    indices = plan.finalAnswerSteps or (plan.finalAnswerStep,)
+    assert [(Fraction(values[index]), plan.steps[index].unit) for index in indices] == [
+        (Fraction(value), unit) for value, unit in expected
+    ]
+    cloud.assert_not_awaited()
+
+
+@pytest.mark.parametrize('source', [
+    'Bể hình hộp chữ nhật có nắp, dài 4 m, rộng 2,5 m, cao 1,8 m. '
+    'a) Tính diện tích xung quanh và diện tích toàn phần của bể. b) Bể chứa tối đa bao nhiêu lít? '
+    'c) Nếu có 13,5 m³ nước thì mực nước cao bao nhiêu mét?',
+    'Bán xe đạp với giá 260.000 đồng thì được lãi 30%. Hỏi giá vốn của xe đạp?',
+    'Bể cá hình hộp chữ nhật dài 2 m, rộng 1 m và cao 1 m. Cần bao nhiêu lít nước để mực nước cao 2 m?',
+    'Lớp 5A có 14 học sinh nữ. Số học sinh nam chiếm 50% số học sinh cả lớp. Hỏi lớp có bao nhiêu học sinh?',
+    'Quyển sách giá 200.000 đồng. Mỗi lần giảm 10% so với giá ngay trước đó, giảm hai lần liên tiếp. '
+    'Sau hai lần, giá bán là bao nhiêu đồng? Sau đó mua thêm vở.',
+])
+def test_applied_proof_declines_inconsistent_and_extra_conditions(source):
+    from app.tutoring.applied_tasks import verified_plan as applied_plan
+    assert applied_plan(source) is None

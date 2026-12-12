@@ -1081,6 +1081,9 @@ def _verified_plan(problem):
         r'^(dat tinh roi tinh|tinh gia tri bieu thuc|tinh bang cach thuan tien nhat|tim [a-z])\s*'
         r'(?:\(\d+(?:[.,]\d+)? diem\))?\s*:\s*(?:[a-h][.)]\s+)?', r'\1: ', text)
     if not options:
+        from app.tutoring.applied_tasks import verified_plan as applied_plan
+        if plan := applied_plan(stem):
+            return plan
         conversion = _standalone_conversion(normalized_units(text))
         if conversion:
             return conversion

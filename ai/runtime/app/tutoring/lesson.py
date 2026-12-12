@@ -710,7 +710,7 @@ def source_numbers(text: str) -> set[str]:
     # Relative time clauses give explicit quantities even when written in words.
     # Leave compound numbers and general prose to the source reader.
     from app.tutoring.public_source_library import expand_quantity_fractions
-    return numeric_values(expand_quantity_fractions(text)) | {
+    return numeric_values(expand_quantity_fractions(math_knowledge.normalized_currency(text))) | {
         _RELATIVE_YEAR_WORDS[(match.group('after') or match.group('before')).lower()]
         for pattern in (_RELATIVE_YEARS, _RELATIVE_HOURS) for match in pattern.finditer(text)
     }
