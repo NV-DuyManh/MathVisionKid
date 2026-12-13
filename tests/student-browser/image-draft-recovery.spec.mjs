@@ -575,16 +575,22 @@ test('reload keeps the same approved photo and OCR cooldown', async ({ page, app
   });
   await start(page);
   await openCrop(page, { mode: 'MATH_TUTOR', masks: false });
-  await page.clock.install();
+  const pausedAt = Date.now();
+  await page.clock.install({ time: pausedAt - 5_000 });
+  await page.clock.pauseAt(pausedAt);
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' });
   const retry = dialog.getByRole('button', { name: 'Đọc lại ảnh', exact: true });
-  await expect.poll(() => reads).toBe(1);
-  await page.clock.fastForward(59_000);
+  await expect.poll(() => page.evaluate(() => {
+    const saved = JSON.parse(sessionStorage.getItem('mathvision.math-guide.active.v1') ?? 'null');
+    return saved?.checkpoint.photoRetryAt;
+  })).toBe(pausedAt + 90_000);
+  await page.clock.fastForward(59_999);
   await expect(dialog).toHaveCount(0);
-  await page.clock.fastForward(1_500);
+  await page.clock.fastForward(1);
   await expect(retry).toBeDisabled();
 
+  await page.clock.resume();
   await page.reload();
   await expect(retry).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Nhập đề bằng chữ' })).toBeEnabled();
