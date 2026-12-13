@@ -17,14 +17,15 @@ from app.tutoring.work_review import (
 _OPERATOR = str.maketrans('×÷:−–⁄∕', '*//--//')
 # Strict labels for equations that contain an ordinal. Other prose labels may
 # contain letters, but their numbers cannot be mistaken for operands.
-_LABEL = re.compile(r'^([^\W\d_][^\d=+*/×÷:：−-]*?|sau (?:khi )?giam lan [12])\s*[:：]\s*(?=[\d(+−-])', re.I)
+_LABEL = re.compile(r'^([^\W\d_][^\d=+*/×÷:：−-]*?|sau (?:khi )?giam lan [12]|dien tich \d{1,2} cua (?:ra vao|so))\s*[:：]\s*(?=[\d(+−-])', re.I)
 _NUMBER = r'[+−-]?\d+(?:[.,]\d+)?(?:\s*/\s*[1-9]\d*)?'
 _UNIT = r'[^\W\d_]+[²³]?(?:\s*/\s*[^\W\d_]+|\s+[a-z]+){0,2}|%'
 _AMOUNT = re.compile(fr'\s*({_NUMBER})\s*(?:\(\s*({_UNIT})\s*\)|({_UNIT}))?\s*[.。．]?')
 _PERCENT_CONVERSION = re.compile(fr'({_NUMBER})(?:\s*[*×]\s*100)?\s*=\s*(.+(?:%|phan tram)\s*\)?)\s*\.?')
-_SPLIT_ANSWER = re.compile(r'\s+va\s+|;\s*|,\s+(?=(?:o to|xe may)\b)')
+_SPLIT_ANSWER = re.compile(r'\s+va\s+|;\s*|,\s+(?=(?:o to|xe may|xe thu (?:nhat|hai|ba))\b)')
 _PART_ANSWER = re.compile(r'^([ab])[.)]\s*')
-_VEHICLE_ANSWER = re.compile(r'^(o to|xe may)\s*(?:[:：]\s*)?(?=\d)')
+_TRUCK_RESULT = re.compile(r'^xe thu (nhat|hai|ba) (?:cho|cho duoc)$')
+_VEHICLE_ANSWER = re.compile(r'^(o to|xe may|xe thu (?:nhat|hai|ba))\s*(?:[:：]\s*)?(?=\d)')
 _ARITHMETIC = re.compile(r'[\d.,+*/()\-×÷:−–\s]+')
 _PERCENT = re.compile(r'(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%')
 _MAX_GROUPED_NUMBERS = 4
@@ -244,6 +245,9 @@ def _equation(text, operation, earned, fractions, *, arithmetic=False):
             elif re.fullmatch(r'day [a-z]{2}', role) and role != 'day be':
                 role = 'day'
             mislabeled = not re.search(r'\b' + re.escape(role) + r'\b', title)
+        truck = _TRUCK_RESULT.fullmatch(name)
+        if truck and title.startswith('tim luong hang xe thu '):
+            mislabeled = not title.endswith('xe thu ' + truck[1])
         direction = re.fullmatch(r'(?:khoang )?cach (a|b)', name)
         if direction and f'từ {direction[1].upper()} ' not in operation.title:
             return None
@@ -252,6 +256,8 @@ def _equation(text, operation, earned, fractions, *, arithmetic=False):
                 or (name.endswith('2') and 'lần giảm thứ hai' not in operation.title)):
             return None
         text = text[label.end():]
+    if not mislabeled and (edge_witness := _cube_edge_witness(text, operation)):
+        return edge_witness
     sides = re.split(r'\s*([=＝≈])\s*', text)
     if len(sides) < 3 or (amount := _equation_amount(sides[-1], target)) is None:
         return None
@@ -373,6 +379,77 @@ def _source_conflict(request, rows, texts, plan, finals):
     return None
 
 
+_NAMED_RESULTS = {
+    'Tìm diện tích phủ kem': (r'dien tich (?:phan banh )?(?:duoc |can )?phu kem',
+        'Chỉ các mặt bên và mặt trên được phủ kem. Em đếm lại số mặt được phủ nhé.'),
+    'Tìm tỉ số số lần xuất hiện': (r'ti so (?:can tim|so lan xuat hien)',
+        'Em dùng số lần mặt được hỏi xuất hiện làm tử số và tổng số lần gieo làm mẫu số nhé.'),
+    'Tìm diện tích cần quét vôi': (r'dien tich (?:can |phan )?quet voi',
+        'Em kiểm tra tổng diện tích tường và trần, rồi trừ cả cửa ra vào lẫn cửa sổ nhé.'),
+    'Tìm chiều dài đáy': (r'chieu dai day(?: hop)?',
+        'Mỗi đầu đều bị cắt một góc. Em trừ hai lần cạnh hình vuông ở hai đầu chiều dài tấm bìa nhé.'),
+    'Tìm chiều rộng đáy': (r'chieu rong day(?: hop)?',
+        'Mỗi đầu đều bị cắt một góc. Em trừ hai lần cạnh hình vuông ở hai đầu chiều rộng tấm bìa nhé.'),
+    'Tìm vận tốc trung bình': (r'van toc trung binh(?: ca quang duong)?',
+        'Hai chiều mất thời gian khác nhau. Em lấy tổng quãng đường chia cho tổng thời gian nhé.'),
+    'Tìm thể tích hình nhỏ': (r'the tich(?: hinh nho)?',
+        'Em lấy cạnh hình nhỏ nhân với chính nó đủ ba thừa số. Kết quả dùng đơn vị khối nhé.'),
+    'Tìm lượng hàng xe thứ hai': (r'xe thu hai (?:cho|cho duoc)',
+        'Em cộng đúng phần chênh lệch giữa xe thứ hai và xe thứ ba nhé.'),
+}
+
+
+def _dice_source_fact(source, text, operation):
+    fact = re.fullmatch(r'so lan mat ([1-6]) cham xuat hien la (\d+) trong (\d+) lan (?:gieo|tung)[.]?', text)
+    face = re.search(r'\bmat ([1-6]) cham\b', normalized_units(source))
+    return bool(fact and face and fact[1] == face[1] and operation.expression == f'{fact[2]}/{fact[3]}')
+
+
+def _named_result_error(source, equality, label, plan, operations):
+    """Give a targeted correction only when a named, known result conflicts."""
+    if label is None:
+        return None
+    for operation in operations:
+        rule = _NAMED_RESULTS.get(operation.title)
+        if (operation.title in {'Tìm chiều dài đáy', 'Tìm chiều rộng đáy'}
+                and plan.topic != 'Gấp hộp không nắp từ tấm bìa'):
+            rule = None
+        # Use the requested activity from the question, not a hard-coded label.
+        if operation.title == 'Tìm số học sinh của nhóm được hỏi':
+            question = re.search(r'\bb[.)]\s*co bao nhieu hoc sinh thich ([a-z ]{2,45}?) nhat', normalized_units(source))
+            if question and label[1].strip() == 'so hoc sinh thich ' + question[1]:
+                rule = (re.escape(label[1].strip()), 'Em nhân sĩ số với tỉ lệ của nhóm được hỏi nhé.')
+        if rule is None or not re.fullmatch(rule[0], label[1].strip()):
+            continue
+        parts = re.split(r'[=＝]', equality)
+        if len(parts) != 2:
+            return None
+        number = _equation_amount(parts[-1], normalized_units(operation.unit))
+        if number is None or number[0] == operation.value:
+            return None  # A different valid derivation may still be independently verified.
+        return 'SOURCE_RESULT', rule[1]
+    return None
+
+
+_EQUAL_TRIP_DISTANCE = re.compile(
+    rf'(?:xet|gia su(?: quang duong(?: a den b)? (?:la|bang))?) ({_NUMBER})\s*km (?:moi chieu|moi luot)[.]?')
+
+
+def _cube_edge_witness(text, operation):
+    if not operation.expression.startswith('sqrt('):
+        return None
+    value, unit = operation.value, normalized_units(operation.unit)
+    shape = re.fullmatch(rf'({_NUMBER})\s*[×*x]\s*({_NUMBER})\s*=\s*(.+?)'
+                         r'\s+nen\s+canh (?:dai|la) (.+)', text)
+    if not shape:
+        return None
+    if (_amount(shape[1]) != (value, '') or _amount(shape[2]) != (value, '')
+            or _amount(shape[3]) != (value * value, unit + '²')
+            or _amount(shape[4]) != (value, unit)):
+        return None
+    return 'NONE'
+
+
 def _pure_arithmetic(source):
     text = normalized_units(source).rstrip(' .?')
     match = re.fullmatch(r'tinh(?: nhanh| bang cach thuan tien(?: nhat)?)?\s*:?\s*(.+)', text)
@@ -382,7 +459,7 @@ def _pure_arithmetic(source):
 def _review(request, rows, proof=None):
     # Keep this path limited to complete source proofs. Other plans and
     # alternative derivations still use independent review.
-    from app.tutoring.applied_tasks import verified_plan
+    from app.tutoring.applied_tasks import round_trip_plan, verified_plan
     from app.tutoring.short_math import verified_plan as short_plan
 
     arithmetic = _pure_arithmetic(request.problemText)
@@ -396,12 +473,21 @@ def _review(request, rows, proof=None):
         return None
     plan = Plan.model_validate(proof)
     operations, finals = _operations(plan)
-    lettered = plan.topic in {'Giảm rồi tăng giá', 'Tỉ lệ nước trong bể'}
+    lettered = plan.topic in {'Giảm rồi tăng giá', 'Tỉ lệ nước trong bể', 'Tỉ số từ số liệu khảo sát',
+                              'Gấp hộp không nắp từ tấm bìa'}
     texts = _written_comparison_rows([row.sourceText for row in rows], request.problemText)
+    trip_fact = None
+    if plan.topic == 'Vận tốc trung bình trên đường đi và về':
+        first_row = next((row for row in rows if row.rowKind != 'HEADING'), None)
+        if first_row and (match := _EQUAL_TRIP_DISTANCE.fullmatch(normalized_units(texts[first_row.lineIndex]))):
+            distance = Fraction(match[1].replace(',', '.').replace('−', '-').replace(' ', ''))
+            source = normalized_units(' '.join(request.problemText.split()))
+            if (alternative := round_trip_plan(source, distance)) is not None:
+                plan = Plan.model_validate(alternative)
+                operations, finals = _operations(plan)
+                trip_fact = first_row.lineIndex
     if conflict := _source_conflict(request, rows, texts, plan, finals):
         return conflict
-    if any(row.rowKind == 'EXPLANATION' for row in rows):
-        return None
 
     fractions = arithmetic and '/' in request.problemText
     subexpressions = []
@@ -422,6 +508,17 @@ def _review(request, rows, proof=None):
         if answer_index is not None:
             return None
         text = normalized_units(text).replace('％', '%')
+        if row.lineIndex == trip_fact or row.rowKind == 'EXPLANATION':
+            if row.lineIndex == trip_fact:
+                feedback = 'Có thể chọn cùng một độ dài cho cả hai chiều để tính vận tốc trung bình.'
+            elif plan.topic == 'Tỉ số số lần xuất hiện' and _dice_source_fact(request.problemText, text, operations[0]):
+                feedback = 'Em đã ghi lại đúng số lần gieo.'
+            else:
+                return None
+            revised[row.lineIndex] = row.model_copy(update={
+                'status': 'OK', 'errorKind': 'NONE', 'feedback': feedback, 'hints': [],
+            })
+            continue
         if _ANSWER_LABEL.match(row.sourceText):
             if not all(item in finished for item in finals):
                 return None
@@ -441,6 +538,8 @@ def _review(request, rows, proof=None):
                 # The pupil may compute a percent multiplier mentally.
                 if operation.unit == 'đồng' and (multiplier := re.search(r'\(100[+-][\d.]+\)', operation.expression)):
                     current_earned.add(calculate_exact(multiplier[0]))
+                if plan.topic == 'Diện tích các mặt phủ kem' and operation in finals:
+                    current_earned.add(Fraction(5))  # Four side faces and the top.
                 for interpretation in _groupings(text):
                     try:
                         outcome = _equation(interpretation, operation, current_earned, fractions, arithmetic=arithmetic)
@@ -485,6 +584,8 @@ def _review(request, rows, proof=None):
                 if values[0] != values[1] or not any(values[0] == op.value for op in subexpressions):
                     return None
                 result = 'NONE'
+            elif (named_error := _named_result_error(request.problemText, equality, label, plan, operations)):
+                result, quantity_feedback = named_error
             else:
                 return None
         kind = 'ANSWER' if answer_index == row.lineIndex else 'CALCULATION'
@@ -499,10 +600,13 @@ def _review(request, rows, proof=None):
                 'DIVISION': 'Đề yêu cầu chia cho phân số. Em nhân với phân số đảo ngược của số chia nhé.',
                 'FACTORS': 'Em kiểm tra lại các số hạng đã đưa vào ngoặc để giữ đủ số hạng của đề nhé.',
             }
-            feedback = (_PERCENT_BASE_FEEDBACK[operation.title] if result == 'OPERAND'
-                        else feedback_by_error[result])
+            if result == 'SOURCE_RESULT':
+                feedback = quantity_feedback
+            else:
+                feedback = (_PERCENT_BASE_FEEDBACK[operation.title] if result == 'OPERAND'
+                            else feedback_by_error[result])
             revised[row.lineIndex] = row.model_copy(update={'rowKind': kind, 'status': 'FIX',
-                'errorKind': 'EXPLANATION' if result == 'LABEL' else 'OPERAND' if result in {'DIVISION', 'FACTORS'} else result,
+                'errorKind': 'EXPLANATION' if result == 'LABEL' else 'OPERAND' if result in {'DIVISION', 'FACTORS', 'SOURCE_RESULT'} else result,
                 'feedback': feedback, 'hints': [],
                 'arithmeticCorrect': False if result == 'CALCULATION' and kind == 'CALCULATION' else None})
             return _fallback(request, revised)

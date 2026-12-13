@@ -284,8 +284,17 @@ _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, as
 _SYMBOLS = str.maketrans({'×': '*', '÷': '/', ':': '/', '−': '-'})
 
 
+def exact_square_root(value: Fraction) -> Fraction:
+    if value < 0:
+        raise ValueError("Square root requires a nonnegative number")
+    num, den = math.isqrt(value.numerator), math.isqrt(value.denominator)
+    if num * num != value.numerator or den * den != value.denominator:
+        raise ValueError("Square root is not rational")
+    return Fraction(num, den)
+
+
 def calculate_exact(expression: str) -> Fraction:
-    """Only basic arithmetic; never eval model or pupil code."""
+    """Evaluate only supported exact arithmetic operations."""
     normalized = expression.translate(_SYMBOLS)
     tree = ast.parse(normalized, mode="eval")
     if len(list(ast.walk(tree))) > 50:
@@ -297,6 +306,9 @@ def calculate_exact(expression: str) -> Fraction:
             return Fraction(ast.get_source_segment(normalized, node))
         if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
             return _OPS[type(node.op)](visit(node.left), visit(node.right))
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'sqrt'
+                and len(node.args) == 1 and not node.keywords):
+            return exact_square_root(visit(node.args[0]))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
             value = visit(node.operand)
             return -value if isinstance(node.op, ast.USub) else value
@@ -413,6 +425,7 @@ def expression_at(step: Step, answers: list[str], *, for_display=False) -> str:
 
 
 def display_expression(expression: str, fractions=False) -> str:
+    expression = re.sub(r'\bsqrt\(', '√(', expression)
     # A ratio of compound terms is division; only literal fraction pairs stack.
     if fractions:
         expression = re.sub(r'(?<![\w/.,])\(-([0-9]+)\)/([1-9]\d*)(?![\w/]|[.,]\d)', r'-\1/\2', expression)

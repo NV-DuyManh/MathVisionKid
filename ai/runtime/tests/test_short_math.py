@@ -426,6 +426,8 @@ def test_missing_mixed_number_whole_part_separator_is_not_inferred_from_the_answ
     from app.tutoring.choice_source import numeric_notation
     assert numeric_notation('4(3)/(5)') == '4(3)/(5)'
     assert numeric_notation('4 (3)/(5)') == '4 3/5'
+    assert numeric_notation('1 : 10 000 000, đường dài 6 cm.') == '1 : 10000000, đường dài 6 cm.'
+    assert numeric_notation('10 000 000/2') == '10 000 000/2'
 
 
 @pytest.mark.parametrize('left,right', [(a, b) for a in range(0, 20, 3) for b in range(1, 10, 2)])
@@ -722,3 +724,61 @@ async def test_checked_applied_lessons_ground_every_final_result(source, expecte
 def test_applied_proof_declines_inconsistent_and_extra_conditions(source):
     from app.tutoring.applied_tasks import verified_plan as applied_plan
     assert applied_plan(source) is None
+
+
+@pytest.mark.parametrize(('source', 'expected'), [
+    ('Trên bản đồ xã Minh An tỉ lệ 1 : 15 000, đoạn đường đến bến xe dài 4 cm. '
+     'Hỏi độ dài thật của đường này bằng bao nhiêu m?', [(600, 'm')]),
+    ('Một hình lập phương có diện tích toàn phần 864 dm². Tính thể tích của hình lập phương có cạnh bằng '
+     'một nửa cạnh của hình ban đầu.', [(216, 'dm³')]),
+    ('Một hình lập phương có diện tích toàn phần là 13,5 m². Tính thể tích hình lập phương có cạnh bằng '
+     'nửa cạnh hình lập phương đó.', [('27/64', 'm³')]),
+    ('Tấm bìa dài 22 cm, rộng 18 cm. Cắt ở mỗi góc một hình vuông cạnh 3 cm rồi gấp thành hộp không nắp. '
+     'a) Tính diện tích bìa còn lại. b) Tính thể tích hộp.', [(360, 'cm²'), (576, 'cm³')]),
+    ('Một người đi ô tô từ A đến B với vận tốc 60 km/giờ, rồi đi xe máy trở về A với vận tốc 40 km/giờ. '
+     'Tính vận tốc trung bình của người đó trên cả quãng đường đi và về.', [(48, 'km/giờ')]),
+    ('Vy có chiếc bánh hình lập phương cạnh 8 cm. Bạn phủ kem lên bốn mặt bên và mặt trên. '
+     'Tính diện tích phần bánh cần phủ kem.', [(320, 'cm²')]),
+    ('Bể ban đầu rỗng. Một vòi chảy vào bể, mỗi giờ được 2/9 bể. '
+     'Sau 4 giờ, bể còn trống bao nhiêu phần?', [('1/9', 'bể')]),
+    ('Vy tung xúc xắc 21 lần thì mặt 4 chấm xuất hiện 6 lần. '
+     'Viết tỉ số giữa số lần mặt 4 chấm xuất hiện và tổng số lần tung dưới dạng phân số.', [('2/7', '')]),
+    ('Theo khảo sát ở lớp 5B có 50 học sinh, 20% thích nhất vẽ tranh, 30% thích nhất ca hát và '
+     '40% thích nhất đá bóng. Mỗi bạn chọn một hoạt động. a) Ca hát và đá bóng cộng lại chiếm '
+     'bao nhiêu phần trăm? b) Có bao nhiêu học sinh thích vẽ tranh nhất?', [(70, '%'), (10, 'học sinh')]),
+    ('Ba xe tải chở hàng. Xe thứ nhất nhiều hơn xe thứ hai 45 kg; xe thứ hai nhiều hơn xe thứ ba 55 kg. '
+     'Xe thứ nhất và xe thứ ba chở tổng cộng 700 kg. Hỏi mỗi xe chở bao nhiêu kg?',
+     [(400, 'kg'), (355, 'kg'), (300, 'kg')]),
+])
+@pytest.mark.asyncio
+async def test_applied_lesson_uses_complete_source_and_changed_values(source, expected, monkeypatch):
+    request = lesson.LessonRequest(owner='source-grounded-test', problemText=source, problemConfirmed=True)
+    monkeypatch.setattr(lesson, 'generate_plan', AsyncMock(side_effect=AssertionError('Exact plan available')))
+    plan = await lesson.checked_plan(request)
+    answers = []
+    for step in plan.steps:
+        answers.append(str(lesson.calculate_exact(lesson.expression_at(step, answers))))
+    assert [(Fraction(answers[index]), plan.steps[index].unit)
+            for index in plan.finalAnswerSteps or (plan.finalAnswerStep,)] == [
+        (Fraction(value), unit) for value, unit in expected
+    ]
+
+
+@pytest.mark.parametrize('problem', [
+    'Trên bản đồ tỉ lệ 1 : 10 000, đoạn đường A không dài 6 cm. Hỏi độ dài thật là bao nhiêu m?',
+    'Trên bản đồ tỉ lệ 1 : 10 000, đoạn đường A dài 6 cm. Hỏi độ dài thật của đường B là bao nhiêu m?',
+    'Bể ban đầu rỗng. Một vòi chảy đều vào bể, mỗi giờ được 2/3 bể. Sau 3 giờ, bể còn trống bao nhiêu phần?',
+    'Vy tung xúc xắc 21 lần thì mặt 4 chấm xuất hiện 6 lần. '
+    'Viết tỉ số giữa số lần mặt 5 chấm xuất hiện và tổng số lần tung dưới dạng phân số.',
+    'Vy có chiếc bánh hình lập phương cạnh 8 cm. Bạn phủ kem lên bốn mặt bên và mặt trên. '
+    'Tính diện tích phần bánh cần phủ kem. Biết một mặt bên chỉ phủ một nửa.',
+])
+def test_applied_lesson_declines_an_unsupported_condition(problem):
+    from app.tutoring.applied_tasks import verified_plan
+    assert verified_plan(problem) is None
+
+
+@pytest.mark.parametrize('expression', ['sqrt(2)', 'sqrt(-4)', 'other(4)', 'sqrt(value=4)', 'sqrt(4, 9)'])
+def test_exact_square_root_rejects_inexact_or_unsupported_expressions(expression):
+    with pytest.raises(ValueError):
+        lesson.calculate_exact(expression)
