@@ -2491,3 +2491,73 @@ async def test_exact_work_requires_the_actual_derivation(monkeypatch, problem, w
     monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
     verified = await review.review_work(request(problemText=problem, workText=work))
     assert verified.status != 'CORRECT'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work', 'status', 'line'), [
+    ('Vy có chiếc bánh hình lập phương cạnh 8 cm. Bạn phủ kem lên bốn mặt bên và mặt trên. '
+     'Tính diện tích phần bánh cần phủ kem.',
+     'Diện tích một mặt: 8 × 8 = 64 cm²\nDiện tích phủ kem: 64 × 5 = 320 cm²\nĐáp số: 320 cm².',
+     'CORRECT', None),
+    ('Vy có chiếc bánh hình lập phương cạnh 8 cm. Bạn phủ kem lên bốn mặt bên và mặt trên. '
+     'Tính diện tích phần bánh cần phủ kem.',
+     'Diện tích một mặt: 8 × 8 = 64 cm²\nDiện tích phủ kem: 64 × 6 = 384 cm²\nĐáp số: 384 cm².',
+     'NEEDS_REVISION', 1),
+    ('Phòng dài 8 m, rộng 5 m, cao 4 m. Người ta quét vôi trần và bốn tường, bỏ qua cửa. '
+     'Phòng có 2 cửa ra vào, mỗi cửa rộng 1 m và cao 2 m; 3 cửa sổ, mỗi cửa rộng 1 m và cao 1 m. '
+     'Tính diện tích cần quét vôi.',
+     'Diện tích bốn tường: (8 + 5) × 2 × 4 = 104 m²\nDiện tích trần: 8 × 5 = 40 m²\n'
+     'Diện tích 2 cửa ra vào: 1 × 2 × 2 = 4 m²\nDiện tích 3 cửa sổ: 1 × 1 × 3 = 3 m²\n'
+     'Diện tích cần quét vôi: 104 + 40 − 4 = 140 m²\nĐáp số: 140 m².',
+     'NEEDS_REVISION', 4),
+    ('Ba xe tải chở hàng. Xe thứ nhất nhiều hơn xe thứ hai 45 kg; xe thứ hai nhiều hơn xe thứ ba 55 kg. '
+     'Xe thứ nhất và xe thứ ba chở tổng cộng 700 kg. Hỏi mỗi xe chở bao nhiêu kg?',
+     'Chênh lệch: 45 + 55 = 100 kg\nXe thứ ba chở: (700 − 100) : 2 = 300 kg\n'
+     'Xe thứ nhất chở: 300 + 55 = 355 kg\nXe thứ hai chở: 355 + 45 = 400 kg\n'
+     'Đáp số: xe thứ nhất 400 kg, xe thứ hai 355 kg, xe thứ ba 300 kg.',
+     'NEEDS_REVISION', 2),
+])
+async def test_applied_review_uses_source_quantities_before_cloud(monkeypatch, problem, work, status, line):
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=AssertionError('Source can be verified')))
+    summary = await review.review_work(request(problemText=problem, workText=work))
+    assert summary.status == status
+    if line is not None:
+        assert next(row.lineIndex for row in summary.rows if row.status == 'FIX') == line
+
+
+_CUBE_HALF = ('Một hình lập phương có diện tích toàn phần 864 dm². '
+              'Tính thể tích của hình lập phương có cạnh bằng một nửa cạnh của hình ban đầu.')
+_CUBE_WORK = ('Diện tích một mặt: 864 : 6 = 144 dm².\n'
+              'Cạnh hình lớn: 12 × 12 = 144 dm² nên cạnh dài 12 dm.\n'
+              'Cạnh hình nhỏ: 12 : 2 = 6 dm.\n')
+_FOLDED_BOX = ('Tấm bìa dài 22 cm, rộng 18 cm. Cắt ở mỗi góc một hình vuông cạnh 3 cm rồi gấp thành hộp không nắp. '
+               'a) Tính diện tích bìa còn lại. b) Tính thể tích hộp.')
+_FOLDED_BOX_WORK = ('Diện tích bìa ban đầu: 22 × 18 = 396 cm².\nDiện tích bốn góc cắt: 3 × 3 × 4 = 36 cm².\n'
+                    'Diện tích bìa còn lại: 396 − 36 = 360 cm².\n')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work', 'first_error'), [
+    (_CUBE_HALF, _CUBE_WORK + 'Thể tích: 6 × 6 × 6 = 216 dm³.\nĐáp số: 216 dm³.', None),
+    (_CUBE_HALF, _CUBE_WORK + 'Thể tích: 6 × 6 = 36 dm³.\nĐáp số: 36 dm³.', 3),
+    (_FOLDED_BOX, _FOLDED_BOX_WORK + 'Chiều dài đáy: 22 − 3 × 2 = 16 cm.\nChiều rộng đáy: 18 − 3 × 2 = 12 cm.\n'
+     'Thể tích: 16 × 12 × 3 = 576 cm³.\nĐáp số: a) 360 cm²; b) 576 cm³.', None),
+    (_FOLDED_BOX, _FOLDED_BOX_WORK + 'Chiều dài đáy: 22 − 3 = 19 cm.\nChiều rộng đáy: 18 − 3 × 2 = 12 cm.\n'
+     'Thể tích: 19 × 12 × 3 = 684 cm³.\nĐáp số: a) 360 cm²; b) 684 cm³.', 3),
+    ('Trên bản đồ tỉ lệ 1 : 3 000, một con đường dài 2 cm. Hỏi độ dài thật của con đường đó là bao nhiêu mét?',
+     'Độ dài thật: 2 × 3000 = 6000 cm.\nĐổi sang mét: 6000 cm = 600 m.\nĐáp số: 600 m.', 1),
+    ('Một người đi ô tô từ A đến B với vận tốc 60 km/giờ, rồi đi xe máy trở về A với vận tốc 40 km/giờ. '
+     'Tính vận tốc trung bình của người đó trên cả quãng đường đi và về.',
+     'Xét 240 km mỗi chiều.\n240 : 60 = 4 giờ.\n240 : 40 = 6 giờ.\n4 + 6 = 10 giờ.\n'
+     '240 × 2 = 480 km.\n480 : 10 = 48 km/giờ.\nĐáp số: 48 km/giờ.', None),
+])
+async def test_exact_work_checks_travel_and_geometry_before_cloud(monkeypatch, problem, work, first_error):
+    cloud = AsyncMock(side_effect=AssertionError('Exact proof must stay available without providers'))
+    monkeypatch.setattr(review, '_generate', cloud)
+    result = await review.review_work(request(problemText=problem, workText=work))
+    if first_error is None:
+        assert result.status == 'CORRECT' and result.complete is True
+    else:
+        assert result.status == 'NEEDS_REVISION'
+        assert next(row.lineIndex for row in result.rows if row.status == 'FIX') == first_error
+    cloud.assert_not_awaited()

@@ -4,7 +4,7 @@ from fractions import Fraction
 
 from app.tutoring.choice_source import numeric_notation
 from app.tutoring.math_knowledge import normalized_currency, normalized_units, quantity_unit
-from app.tutoring.short_math import _NUMBER, _measurement_expression, _word_problem_plan
+from app.tutoring.short_math import _KM_PER_HOUR, _NUMBER, _measurement_expression, _word_problem_plan
 
 
 def _values(match):
@@ -613,6 +613,271 @@ def _three_shares(text):
     ])
 
 
+
+def _map_distance(text):
+    length = r'km|hm|dam|m|dm|cm|mm'
+    match = re.fullmatch(
+        r'(?:tren )?ban do(?: (?:cua )?xa [a-z ]+?)?(?: ve theo| theo| co)? ti le 1\s*:\s*'
+        r'(?P<scale>[1-9]\d{0,8}|[1-9]\d{0,2}(?: \d{3}){1,2})[,.]?\s+'
+        rf'(?:mot )?(?:duong|con duong|doan duong|quang duong|khoang cach)(?: [a-z ]+?)? '
+        rf'(?:co do dai |dai |do duoc )(?P<distance>{_NUMBER})\s*(?P<unit>{length})\. '
+        r'(?:hoi|tinh) (?:(?:chieu dai|do dai|khoang cach) (?:that|thuc te)'
+        r'(?: cua (?:(?:con |doan )?duong|quang duong|khoang cach) (?:nay|do))? (?:la|bang)'
+        r'|(?:trong )?thuc te (?:quang duong|doan duong|khoang cach) (?:do |nay )?dai)'
+        rf' (?:khoang )?bao nhieu (?P<target>{length})[.?]', text)
+    if not match or re.search(r'\b(?:khong|thay vi|duong khac|doan khac)\b', text):
+        return None
+    scale = match['scale'].replace(' ', '')
+    distance = match['distance'].replace(',', '.')
+    unit, target = match['unit'], match['target']
+    if Fraction(distance) <= 0:
+        return None
+    ratio = quantity_unit(unit)[1] / quantity_unit(target)[1]
+    rows = [('Tìm độ dài thật theo đơn vị trên bản đồ', 'Mỗi đơn vị trên bản đồ ứng với nhiều đơn vị cùng loại ngoài thực tế.',
+             'Nhân độ dài đo trên bản đồ với mẫu số của tỉ lệ.', f'{distance}*{scale}', unit)]
+    if ratio != 1:
+        expression = f'{{s0}}*{ratio}' if ratio > 1 else f'{{s0}}/{1/ratio}'
+        rows.append(('Đổi độ dài thật sang đơn vị cần tìm', 'Đề yêu cầu kết quả theo một đơn vị đo khác.',
+                     'Đổi độ dài thật theo quan hệ giữa hai đơn vị.', expression, target))
+    return _word_problem_plan('Độ dài thật theo tỉ lệ bản đồ', 'Tính độ dài thật theo đơn vị đề yêu cầu.', rows)
+
+
+def _half_edge_cube(text):
+    match = re.fullmatch(
+        rf'(?:mot )?(?:hinh|khoi) lap phuong co dien tich toan phan (?:(?:la|bang) )?({_NUMBER})\s*(km|hm|dam|m|dm|cm|mm)²\. '
+        r'(?:tinh|tim) the tich (?:cua )?(?:hinh|khoi) lap phuong co canh bang (?:mot )?nua'
+        r'(?: canh)? (?:cua )?(?:(?:hinh|khoi) lap phuong do|(?:hinh|khoi) ban dau)[.?]', text)
+    if not match:
+        return None
+    area, unit = match[1].replace(',', '.'), match[2]
+    from app.tutoring.lesson import exact_square_root
+
+    face = Fraction(area) / 6
+    if face <= 0:
+        return None
+    try:
+        side = exact_square_root(face)
+    except ValueError:
+        return None
+    if (side / 2) ** 3 > 10**12:
+        return None
+    return _word_problem_plan('Thể tích hình lập phương có cạnh bằng một nửa', 'Tìm cạnh mới rồi tính thể tích.', [
+        ('Tìm diện tích một mặt', 'Hình lập phương có sáu mặt vuông bằng nhau.',
+         'Chia diện tích toàn phần cho sáu.', f'{area}/6', unit + '²'),
+        ('Tìm cạnh hình lớn', 'Diện tích một mặt bằng cạnh nhân với chính nó.',
+         'Tìm số dương nhân với chính nó bằng diện tích một mặt.', 'sqrt({s0})', unit),
+        ('Tìm cạnh hình nhỏ', 'Cạnh hình nhỏ bằng một nửa cạnh hình lớn.',
+         'Chia cạnh hình lớn cho hai.', '{s1}/2', unit),
+        ('Tìm thể tích hình nhỏ', 'Thể tích hình lập phương dùng ba kích thước bằng nhau.',
+         'Nhân cạnh hình nhỏ với cạnh đó thêm hai lần.', '{s2}*{s2}*{s2}', unit + '³'),
+    ])
+
+
+def _folded_open_box(text):
+    number = _NUMBER
+    match = re.fullmatch(
+        rf'(?:mot )?tam bia(?: cung)?(?: hinh chu nhat)? (?:chieu )?dai ({number})\s*(m|dm|cm|mm), '
+        rf'(?:chieu )?rong ({number})\s*\2\. (?:nguoi ta )?cat o moi goc mot hinh vuong canh ({number})\s*\2'
+        r' roi gap thanh hop khong (?:co )?nap\. '
+        r'a[.)]\s*tinh dien tich (?:bia con lai|(?:cua )?hop)[.?] '
+        r'b[.)]\s*tinh the tich (?:cua )?hop[.?]', text)
+    if not match:
+        return None
+    length, width, cut = [match[i].replace(',', '.') for i in (1, 3, 4)]
+    unit = match[2]
+    l, w, c = map(Fraction, (length, width, cut))
+    if not 0 < 2*c < min(l, w) or max(l*w, (l-2*c)*(w-2*c)*c) > 10**12:
+        return None
+    return _word_problem_plan('Gấp hộp không nắp từ tấm bìa', 'Tính diện tích bìa còn lại và thể tích hộp.', [
+        ('Tìm diện tích bìa ban đầu', 'Tấm bìa ban đầu là hình chữ nhật.',
+         'Nhân chiều dài với chiều rộng.', f'{length}*{width}', unit + '²'),
+        ('Tìm diện tích bốn góc cắt', 'Bốn góc cắt ra là bốn hình vuông bằng nhau.',
+         'Nhân cạnh với cạnh, rồi nhân bốn.', f'{cut}*{cut}*4', unit + '²'),
+        ('Tìm diện tích bìa còn lại', 'Phần bị cắt ra không thuộc chiếc hộp.',
+         'Lấy diện tích ban đầu trừ diện tích bốn góc.', '{s0}-{s1}', unit + '²'),
+        ('Tìm chiều dài đáy', 'Chiều dài đáy ngắn đi một cạnh hình vuông ở mỗi đầu.',
+         'Lấy chiều dài bìa trừ hai cạnh hình vuông.', f'{length}-{cut}*2', unit),
+        ('Tìm chiều rộng đáy', 'Chiều rộng đáy ngắn đi một cạnh hình vuông ở mỗi đầu.',
+         'Lấy chiều rộng bìa trừ hai cạnh hình vuông.', f'{width}-{cut}*2', unit),
+        ('Tìm thể tích hộp', 'Chiều cao hộp bằng cạnh hình vuông đã cắt.',
+         'Nhân hai kích thước đáy với chiều cao.', f'{{s3}}*{{s4}}*{cut}', unit + '³'),
+    ], final_steps=(2, 5))
+
+
+def round_trip_plan(text, distance=None):
+    match = re.fullmatch(
+        r'(?:mot )?nguoi di (?:o to|xe may|xe dap) tu a (?:den|ve) b voi van toc (?:la )?'
+        rf'({_NUMBER})\s*{_KM_PER_HOUR},? (?:roi|sau do) (?:lai )?di (?:o to|xe may|xe dap) '
+        rf'(?:tro )?ve a voi van toc (?:la )?({_NUMBER})\s*{_KM_PER_HOUR}\. '
+        r'(?:tinh|tim) van toc trung binh (?:cua nguoi do )?tren ca quang duong (?:ca )?di va ve[.?]', text)
+    if not match:
+        return None
+    outbound, inbound = _values(match)
+    first, second = map(Fraction, (outbound, inbound))
+    if min(first, second) <= 0:
+        return None
+    reference = distance if distance is not None else Fraction(1)
+    if not 0 < reference <= 10**9 or reference / min(first, second) > 5 * 10**11:
+        return None
+    value = str(reference)
+    text_distance = value.replace('.', ',')
+    why = f'Hai chiều dài bằng nhau. Em có thể lấy {text_distance} km cho mỗi chiều để tính.'
+    outward = 'Tìm thời gian đi một ki-lô-mét' if reference == 1 else 'Tìm thời gian đi từ A đến B'
+    returning = 'Tìm thời gian về một ki-lô-mét' if reference == 1 else 'Tìm thời gian về từ B đến A'
+    return _word_problem_plan('Vận tốc trung bình trên đường đi và về', 'Chia tổng quãng đường cho tổng thời gian.', [
+        (outward, why, 'Chia quãng đường giả sử cho vận tốc lúc đi.',
+         f'({value})/{outbound}', 'giờ'),
+        (returning, 'Đường về dài bằng đường đi.',
+         'Chia cùng quãng đường cho vận tốc lúc về.', f'({value})/{inbound}', 'giờ'),
+        ('Tìm thời gian cả đi và về trên một ki-lô-mét' if reference == 1 else 'Tìm tổng thời gian',
+         'Phải tính thời gian của cả hai chiều.',
+         'Cộng thời gian đi và thời gian về.', '{s0}+{s1}', 'giờ'),
+        ('Tìm tổng quãng đường một ki-lô-mét mỗi lượt' if reference == 1 else 'Tìm tổng quãng đường',
+         why, 'Nhân quãng đường một chiều với hai.', f'({value})*2', 'km'),
+        ('Tìm vận tốc trung bình', 'Hai chiều có thể mất thời gian khác nhau.',
+         'Chia tổng quãng đường cho tổng thời gian.', '{s3}/{s2}', 'km/giờ'),
+    ])
+
+
+def _five_cube_faces(text):
+    match = re.fullmatch(
+        rf'(?:[a-z]+ co (?:chiec )?banh|(?:mot )?chiec banh(?: co dang)?) hinh lap phuong canh ({_NUMBER})\s*(cm|dm|m)\. '
+        r'(?:(?:ban|[a-z]+) )?phu kem (?:len )?(?:4|bon) mat (?:ben|xung quanh) va mat tren(?: cung)?\. '
+        r'tinh dien tich phan banh (?:duoc|can) phu(?: kem)?[.?]', text)
+    if not match or Fraction(match[1].replace(',', '.')) <= 0:
+        return None
+    edge, unit = match[1].replace(',', '.'), match[2] + '²'
+    return _word_problem_plan('Diện tích các mặt phủ kem', 'Tính diện tích các mặt thật sự được phủ kem.', [
+        ('Tìm diện tích một mặt', 'Các mặt của khối lập phương là các hình vuông bằng nhau.',
+         'Nhân cạnh với chính nó.', f'{edge}*{edge}', unit),
+        ('Tìm diện tích phủ kem', 'Các mặt bên và mặt trên được phủ kem. Mặt đáy để nguyên.',
+         'Nhân diện tích một mặt với số mặt được phủ.', '{s0}*(4+1)', unit),
+    ])
+
+
+def _empty_tank_after_filling(text):
+    match = re.fullmatch(
+        r'(?:mot )?be (?:ban dau )?(?:khong co nuoc|rong)\. '
+        r'(?:mot )?voi(?: nuoc)? chay (?:deu )?vao be, (?:trung binh )?moi gio (?:chay )?duoc '
+        r'([1-9]\d{0,3})\s*/\s*([1-9]\d{0,3}) be\. '
+        rf'(?:hoi )?sau ({_NUMBER}) gio,? (?:phan be chua co nuoc bang bao nhieu phan cua ca be'
+        r'|be con trong bao nhieu phan|con may phan be chua co nuoc)[.?]', text)
+    if not match:
+        return None
+    numerator, denominator, duration = _values(match)
+    rate = Fraction(int(numerator), int(denominator))
+    if not 0 < rate <= 1 or not 0 < rate * Fraction(duration) <= 1:
+        return None
+    plan = _word_problem_plan('Phần bể còn trống', 'Tìm phần chưa có nước so với cả bể.', [
+        ('Tìm phần bể đã có nước', 'Vòi chảy đều vào bể và mỗi giờ làm đầy cùng một phần như nhau.',
+         'Nhân phần bể được làm đầy mỗi giờ với số giờ.', f'({numerator}/{denominator})*{duration}', 'bể'),
+        ('Tìm phần bể chưa có nước', 'Cả bể là một đơn vị. Một phần đã có nước và phần kia còn trống.',
+         'Lấy cả bể trừ phần đã có nước.', '1-{s0}', 'bể'),
+    ])
+    for step in plan['steps']:
+        step['fractionNotation'] = True
+    return plan
+
+
+def _dice_observed_ratio(text):
+    match = re.fullmatch(
+        r'(?:(?:ban )?[a-z]+ )?(?:gieo|tung) (?:mot con )?xuc xac ([1-9]\d{0,8}) lan(?: lien tiep)? '
+        r'(?:va thay mat ([1-6]) cham xuat hien ([1-9]\d{0,8}) lan|thi mat ([1-6]) cham xuat hien ([1-9]\d{0,8}) lan)\. '
+        r'(?:hay )?viet ti so giua so lan mat ([1-6]) cham xuat hien va tong so lan (?:gieo|tung) duoi dang phan so[.?]', text)
+    if not match:
+        return None
+    total, face, count, other_face, other_count, asked = match.groups()
+    face, count = face or other_face, count or other_count
+    if face != asked or int(count) > int(total):
+        return None
+    return _word_problem_plan('Tỉ số số lần xuất hiện', 'Viết tỉ số từ kết quả của các lần gieo.', [
+        ('Tìm tỉ số số lần xuất hiện', 'Số lần xuất hiện mặt được hỏi là tử số, tổng số lần gieo là mẫu số.',
+         'Chia số lần xuất hiện cho tổng số lần gieo, rồi viết dưới dạng phân số.', f'{count}/{total}', ''),
+    ])
+
+
+def _painted_room(text):
+    match = re.fullmatch(
+        rf'(?:mot )?(?:can )?phong dai ({_NUMBER})\s*m, rong ({_NUMBER})\s*m,? (?:va )?cao ({_NUMBER})\s*m\. '
+        r'nguoi ta quet voi tran(?: nha)? va (?:bon|4) (?:mat )?tuong, (?:bo qua cua|khong quet cua)\. '
+        rf'(?:phong|tuong) co ([1-9]\d?) cua ra vao, moi cua rong ({_NUMBER})\s*m va cao ({_NUMBER})\s*m[;,] '
+        rf'([1-9]\d?) cua so, moi cua rong ({_NUMBER})\s*m va cao ({_NUMBER})\s*m\. '
+        r'tinh dien tich (?:can quet voi|phan quet voi)[.?]', text)
+    if not match:
+        return None
+    length, width, height, doors, dw, dh, windows, ww, wh = _values(match)
+    a, b, h, d, x, y, w, u, v = map(Fraction, (length, width, height, doors, dw, dh, windows, ww, wh))
+    if min(a, b, h, d, x, y, w, u, v) <= 0 or max(y, v) > h or max(x, u) > max(a, b) or d*x*y+w*u*v >= 2*(a+b)*h:
+        return None
+    return _word_problem_plan('Diện tích quét vôi căn phòng', 'Tính phần cần quét vôi sau khi trừ các cửa.', [
+        ('Tìm diện tích bốn tường', 'Bốn mặt tường có tổng chiều ngang bằng chu vi sàn.',
+         'Nhân chu vi sàn với chiều cao.', f'({length}+{width})*2*{height}', 'm²'),
+        ('Tìm diện tích trần', 'Trần có cùng kích thước dài và rộng với sàn.',
+         'Nhân chiều dài với chiều rộng.', f'{length}*{width}', 'm²'),
+        ('Tìm diện tích cửa ra vào', 'Các cửa ra vào có cùng kích thước.',
+         'Tính diện tích của một cửa rồi nhân với số cửa ra vào.', f'{dw}*{dh}*{doors}', 'm²'),
+        ('Tìm diện tích cửa sổ', 'Các cửa sổ có cùng kích thước.',
+         'Tính diện tích của một cửa sổ rồi nhân với số cửa sổ.', f'{ww}*{wh}*{windows}', 'm²'),
+        ('Tìm diện tích cần quét vôi', 'Tường và trần đều được quét, trừ những chỗ có cửa ra vào hoặc cửa sổ.',
+         'Cộng diện tích tường và trần rồi trừ diện tích của cả hai loại cửa.', '{s0}+{s1}-{s2}-{s3}', 'm²'),
+    ])
+
+
+def _activity_survey(text):
+    # Match all three categories and both questions. Derive roles by matching
+    # each question to its exact category, never by keyword or percentage order.
+    match = re.fullmatch(
+        rf'theo khao sat o lop [1-5][a-z]{{0,2}} co (?P<total>[1-9]\d{{0,4}}) hoc sinh, '
+        rf'(?P<a>{_NUMBER})\s*% thich nhat (?P<activity_a>[a-z ]{{2,45}}?), '
+        rf'(?P<b>{_NUMBER})\s*% thich nhat (?P<activity_b>[a-z ]{{2,45}}?) va '
+        rf'(?P<c>{_NUMBER})\s*% thich nhat (?P<activity_c>[a-z ]{{2,45}}?)\. '
+        r'moi ban chon mot hoat dong\. a[.)]\s*(?P<pair>[a-z ]{7,95}?) cong lai chiem bao nhieu phan tram\? '
+        r'b[.)]\s*co bao nhieu hoc sinh thich (?P<single>[a-z ]{2,45}?) nhat[.?]', text)
+    if not match:
+        return None
+    students = match['total']
+    rates = {match['activity_' + key]: match[key].replace(',', '.') for key in 'abc'}
+    values = [Fraction(rate) for rate in rates.values()]
+    group = [(a, b) for a in rates for b in rates if a != b
+             and match['pair'] in {' va '.join((a, b)), ' va '.join((a.removeprefix('choi '), b.removeprefix('choi ')))}]
+    if len(rates) != 3 or len(group) != 1 or match['single'] not in rates or sum(values) > 100:
+        return None
+    if any((int(students) * value / 100).denominator != 1 for value in values):
+        return None
+    first, second = (rates[activity] for activity in group[0])
+    single = rates[match['single']]
+    return _word_problem_plan('Tỉ số từ số liệu khảo sát', 'Tính tỉ số của hai nhóm và số bạn của nhóm được hỏi.', [
+        ('Tìm tỉ lệ của hai nhóm được hỏi', 'Mỗi bạn chỉ chọn một hoạt động, nên hai nhóm không trùng nhau.',
+         'Cộng số phần trăm của hai nhóm được nêu ở ý đầu.', f'{first}+{second}', '%'),
+        ('Tìm số học sinh của nhóm được hỏi', 'Tỉ lệ của nhóm được hỏi được tính trên toàn bộ học sinh của lớp.',
+         'Nhân sĩ số với tỉ lệ của nhóm ghi ở ý sau rồi chia một trăm.', f'{students}*{single}/100', 'học sinh'),
+    ], final_steps=(0, 1))
+
+
+def _three_trucks(text):
+    match = re.fullmatch(
+        rf'(?:ba|3) xe tai (?:cung )?cho hang\. xe thu nhat (?:cho )?nhieu hon xe thu hai ({_NUMBER})\s*kg[;,] '
+        rf'xe thu hai (?:cho )?nhieu hon xe thu ba ({_NUMBER})\s*kg\. '
+        rf'xe thu nhat va xe thu ba cho tong cong ({_NUMBER})\s*kg\. '
+        r'(?:hoi|tinh) moi xe cho bao nhieu kg[.?]', text)
+    if not match:
+        return None
+    upper, lower, total = _values(match)
+    a, b, c = map(Fraction, (upper, lower, total))
+    if min(a, b) <= 0 or c <= a+b:
+        return None
+    return _word_problem_plan('Khối lượng hàng trên ba xe', 'Tìm lượng hàng của từng xe theo thứ tự.', [
+        ('Tìm chênh lệch xe thứ nhất và thứ ba', 'Hai chênh lệch đề cho nối qua xe thứ hai.',
+         'Cộng hai chênh lệch đã biết.', f'{upper}+{lower}', 'kg'),
+        ('Tìm lượng hàng xe thứ ba', 'Xe thứ nhất và thứ ba có tổng và hiệu đã biết.',
+         'Lấy tổng trừ hiệu rồi chia đôi để tìm xe chở ít hơn.', f'({total}-{{s0}})/2', 'kg'),
+        ('Tìm lượng hàng xe thứ hai', 'Xe thứ hai chở nhiều hơn xe thứ ba một lượng đã biết.',
+         'Cộng chênh lệch giữa xe thứ hai và thứ ba vào lượng vừa tính.', f'{{s1}}+{lower}', 'kg'),
+        ('Tìm lượng hàng xe thứ nhất', 'Xe thứ nhất chở nhiều hơn xe thứ hai một lượng đã biết.',
+         'Cộng chênh lệch giữa xe thứ nhất và thứ hai vào lượng của xe thứ hai.', f'{{s2}}+{upper}', 'kg'),
+    ], final_steps=(3, 2, 1))
+
+
 def verified_plan(problem):
     """Recognize one complete exercise or return control to the reviewed path."""
     if len(problem) > 4000 or '[?]' in problem or '\ufffd' in problem:
@@ -622,7 +887,10 @@ def verified_plan(problem):
     for solve in (_measurement_sum, _rectangular_tank, _open_tank_measurements, _cuboid_height, _related_geometry,
                   _rectangle_harvest, _circle_area, _equal_containers, _single_traveller,
                   _catch_up_from_clocks, _relative_motion, _two_speeds, _percent_from_part,
-                  _price_change, _percentage_of_total, _cost_from_sale, _three_shares):
+                  _price_change, _percentage_of_total, _cost_from_sale, _three_shares, _map_distance,
+                  _five_cube_faces, _half_edge_cube, _folded_open_box, round_trip_plan,
+                  _empty_tank_after_filling, _dice_observed_ratio,
+                  _painted_room, _activity_survey, _three_trucks):
         if plan := solve(text):
             return plan
     return None

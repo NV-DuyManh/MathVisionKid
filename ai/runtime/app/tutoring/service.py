@@ -243,6 +243,9 @@ async def _call_gemini(system_prompt: str, user_text: str, image_b64: ImageInput
     for _ in range(3):
         entry = pool.lease_key(exclude_safe_ids=attempted)
         if entry is None:
+            delay, quota = pool.cooldown()
+            if delay:
+                raise TutorUnavailable('rate_limit' if quota else 'unavailable', retry_after=delay)
             break
         attempted.add(entry.safe_id)
         try:
@@ -304,9 +307,10 @@ async def _call_gemini(system_prompt: str, user_text: str, image_b64: ImageInput
                 raise TutorUnavailable('unavailable', retry_after=max(exc.retry_after or 0, record_outage())) from None
             # Invalid credentials cannot consume quota: disable them and try an
             # untried credential. Every quota/transient failure stops immediately.
+            if exc.error_class == "RATE_LIMIT_429":
+                raise TutorUnavailable('rate_limit', retry_after=exc.retry_after or pool.cooldown_seconds) from None
             if exc.error_class != "AUTH_ERROR":
-                raise TutorUnavailable('rate_limit' if exc.error_class == 'RATE_LIMIT_429' else 'unavailable',
-                                       retry_after=exc.retry_after) from None
+                raise TutorUnavailable('unavailable', retry_after=exc.retry_after) from None
         except (httpx.TimeoutException, TimeoutError):
             pool.mark_failure(entry, 'TIMEOUT_OR_MALFORMED_RESPONSE')
             raise TutorUnavailable('timeout', retry_after=record_outage()) from None
@@ -412,7 +416,9 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
                 retry_delays.append(exc.retry_after if isinstance(exc, TutorUnavailable) else 0.0)
                 logger.info('Math tutor provider unavailable source=%s reason=%s; trying configured fallback',name,reason)
         reason = next((kind for kind in ('rate_limit', 'timeout', 'unavailable', 'configuration') if kind in failures), 'configuration')
-        retry_after = min((delay for kind, delay in zip(failures, retry_delays) if kind == reason), default=0.0)
+        # Either provider can unblock the next request. Ignore unknown delays
+        # rather than converting a real provider cooldown into an immediate retry.
+        retry_after = min((delay for delay in retry_delays if delay > 0), default=0.0)
         raise TutorUnavailable(reason, retry_after=retry_after)
 
     acquired = False

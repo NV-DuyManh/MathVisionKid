@@ -8,7 +8,7 @@ def numeric_notation(source):
     source = re.sub(r'(?<![\d)])\\(?:d?frac)\s*\{\s*(\d+)\s*\}\s*\{\s*(\d+)\s*\}', r'\1/\2', source)
     source = re.sub(r'(?<![\d)])\(\s*(\d+)\s*\)\s*/\s*\(\s*(\d+)\s*\)', r'\1/\2', source)
     # Grouped thousands are one number; a mixed number's whole part remains separate.
-    return re.sub(r'(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f\u2009]+\d{3})+(?![\d.,]|\s*/)',
+    return re.sub(r'(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f\u2009]+\d{3})++(?!\d|[.,]\d|\s*/)',
                   lambda match: re.sub(r'\s', '', match[0]), source)
 
 
