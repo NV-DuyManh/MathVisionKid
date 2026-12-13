@@ -312,7 +312,7 @@ it('inspects a privacy-reviewed notebook and preserves line geometry', async () 
   try {
     await expect(TutorService.inspect('file:///masked.jpg', true)).resolves.toEqual(result);
     expect(parts[0]).toEqual(['file', { uri: 'file:///masked.jpg', name: 'notebook.jpg', type: 'image/jpeg' }]);
-    expect(apiClient.post).toHaveBeenCalledWith('/student/tutor/inspect', expect.anything(), expect.objectContaining({ timeout: 45000 }));
+    expect(apiClient.post).toHaveBeenCalledWith('/student/tutor/inspect', expect.anything(), expect.objectContaining({ timeout: 60000 }));
   } finally { Platform.OS = oldOS; global.FormData = oldFormData; }
 });
 

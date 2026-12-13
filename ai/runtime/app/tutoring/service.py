@@ -243,6 +243,9 @@ async def _call_gemini(system_prompt: str, user_text: str, image_b64: ImageInput
     for _ in range(3):
         entry = pool.lease_key(exclude_safe_ids=attempted)
         if entry is None:
+            delay, quota = pool.cooldown()
+            if delay:
+                raise TutorUnavailable('rate_limit' if quota else 'unavailable', retry_after=delay)
             break
         attempted.add(entry.safe_id)
         try:
@@ -304,9 +307,10 @@ async def _call_gemini(system_prompt: str, user_text: str, image_b64: ImageInput
                 raise TutorUnavailable('unavailable', retry_after=max(exc.retry_after or 0, record_outage())) from None
             # Invalid credentials cannot consume quota: disable them and try an
             # untried credential. Every quota/transient failure stops immediately.
+            if exc.error_class == "RATE_LIMIT_429":
+                raise TutorUnavailable('rate_limit', retry_after=exc.retry_after or pool.cooldown_seconds) from None
             if exc.error_class != "AUTH_ERROR":
-                raise TutorUnavailable('rate_limit' if exc.error_class == 'RATE_LIMIT_429' else 'unavailable',
-                                       retry_after=exc.retry_after) from None
+                raise TutorUnavailable('unavailable', retry_after=exc.retry_after) from None
         except (httpx.TimeoutException, TimeoutError):
             pool.mark_failure(entry, 'TIMEOUT_OR_MALFORMED_RESPONSE')
             raise TutorUnavailable('timeout', retry_after=record_outage()) from None
@@ -377,7 +381,7 @@ class ProviderResult(dict):
         self.provider = provider
 
 
-async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = None, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False, preferred_provider: Literal['groq', 'gemini'] | None = None, only_provider: Literal['groq', 'gemini'] | None = None, slot_wait_seconds: float = 0.25) -> dict:
+async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = None, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False, preferred_provider: Literal['groq', 'gemini'] | None = None, only_provider: Literal['groq', 'gemini'] | None = None, slot_wait_seconds: float = 0.25, fallback_after_seconds: float = PROVIDER_TIMEOUT_SECONDS) -> dict:
     # Detailed lessons need more space than a single hint. Other callers keep
     # their existing budget. Quota failures never trigger key sweeps.
     _image_inputs(image_b64)
@@ -400,19 +404,25 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
         for index,(name,provider) in enumerate(providers):
             try:
                 provider_options = {**options, "reasoning": True} if reasoning and name == 'groq' else options
-                budget = options.get('timeout_seconds',14.0)
-                if index < len(providers)-1:budget=min(budget,PROVIDER_TIMEOUT_SECONDS)
-                if name == 'gemini' and budget < options.get('timeout_seconds', 14.0):
+                budget = options.get('timeout_seconds', 14.0)
+                if index < len(providers) - 1:
+                    budget = min(budget, fallback_after_seconds)
+                if budget < options.get('timeout_seconds', 14.0) and (
+                    name == 'gemini' or fallback_after_seconds != PROVIDER_TIMEOUT_SECONDS
+                ):
                     provider_options = {**provider_options, 'timeout_seconds': budget}
-                result=await asyncio.wait_for(provider(system_prompt,user_text,image_b64,**provider_options),timeout=budget)
-                return ProviderResult(result,name)
+                result = await asyncio.wait_for(
+                    provider(system_prompt, user_text, image_b64, **provider_options), timeout=budget)
+                return ProviderResult(result, name)
             except (TutorUnavailable,TimeoutError) as exc:
                 reason=exc.reason if isinstance(exc,TutorUnavailable) else 'timeout'
                 failures.append(reason)
                 retry_delays.append(exc.retry_after if isinstance(exc, TutorUnavailable) else 0.0)
                 logger.info('Math tutor provider unavailable source=%s reason=%s; trying configured fallback',name,reason)
         reason = next((kind for kind in ('rate_limit', 'timeout', 'unavailable', 'configuration') if kind in failures), 'configuration')
-        retry_after = min((delay for kind, delay in zip(failures, retry_delays) if kind == reason), default=0.0)
+        # Either provider can unblock the next request. Ignore unknown delays
+        # rather than converting a real provider cooldown into an immediate retry.
+        retry_after = min((delay for delay in retry_delays if delay > 0), default=0.0)
         raise TutorUnavailable(reason, retry_after=retry_after)
 
     acquired = False

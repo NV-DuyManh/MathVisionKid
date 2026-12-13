@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,21 @@ import { trainingAccess } from '../../features/training-games/identity';
 import { tokenStorage } from '../../services/auth/tokenStorage';
 import { StudentGameTimeGate } from '../../features/student-profile/StudentGameTimeGate';
 import { isAxiosError } from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { GAME_COVERS } from '../../features/training-games/GameCover';
+import { GamePlaybackContext } from '../../features/student-profile/gamePlayback';
+
+type SavedQuest = { schemaVersion: 1; id: string; question: number; input: string; pending: number | null };
+const questWrites = new Map<string, Promise<void>>();
+function storeQuest(key: string, value: SavedQuest | null) {
+  const write = () => value ? AsyncStorage.setItem(key, JSON.stringify(value)) : AsyncStorage.removeItem(key);
+  if (Platform.OS === 'web') return write();
+  const next = (questWrites.get(key) ?? Promise.resolve()).catch(() => {}).then(write);
+  questWrites.set(key, next);
+  return next;
+}
 
 const rewardMessages = {
   REPEAT: 'Hôm nay em đã nhận sao từ thử thách này. Kết quả lượt này vẫn được ghi nhận.',
@@ -38,14 +53,17 @@ export default function ArithmeticQuestScreen() {
   const gameMode = training?.mode ?? 'ARITHMETIC_QUEST';
   if (!focused) return null;
   return <StudentGameTimeGate key={`${access.studentId}:${gameMode}`} onLeave={() => router.dismissTo('/games')}>
-    <Quest mode={gameMode} />
+    <Quest mode={gameMode} studentId={access.studentId} />
   </StudentGameTimeGate>;
 }
 
-function Quest({ mode }: { mode: GameMode }) {
+function Quest({ mode, studentId }: { mode: GameMode; studentId: string }) {
   const router = useRouter();
+  const playback = useContext(GamePlaybackContext);
+  const saveKey = `@mathvisionkid:quest:v1:${studentId}:${mode}`;
   const { width } = useWindowDimensions();
   const desktopWeb = Platform.OS === 'web' && isDesktopStudentWeb(width);
+  const finePointerWeb = Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches;
   const game = TRAINING_CATALOG.find(item => item.mode === mode) ?? STAR_QUEST;
   const title = mode === 'ARITHMETIC_QUEST' ? game.title : `${game.title} · Thử thách tính sao`;
   const [run, setRun] = useState<GameRun>();
@@ -57,18 +75,58 @@ function Quest({ mode }: { mode: GameMode }) {
   const identity = useRef<Promise<string | null> | null>(null);
   const [pending, setPending] = useState<number | null>(null);
   const [pageWidth, setPageWidth] = useState(0);
+  const [saved, setSaved] = useState<SavedQuest | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const latest = useRef({ run, input, pending });
+  useLayoutEffect(() => { latest.current = { run, input, pending }; }, [run, input, pending]);
+  useLayoutEffect(() => { playback?.setPlaying(!!run && !run.completed && !saved); }, [playback, run, saved]);
+  const save = useCallback(() => {
+    const current = latest.current;
+    return current.run ? storeQuest(saveKey, current.run.completed ? null : { schemaVersion: 1, id: current.run.id, question: current.run.question, input: current.input, pending: current.pending }) : Promise.resolve();
+  }, [saveKey]);
+  const leave = () => { void save().then(() => router.dismissTo('/games')).catch(() => setError('Chưa lưu được ván chơi. Em thử lưu và thoát lại nhé.')); };
+  useEffect(() => playback?.registerExit(leave));
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await questWrites.get(saveKey)?.catch(() => {});
+      const raw = await AsyncStorage.getItem(saveKey);
+      if (!raw || raw.length > 10_000) return;
+      const value = JSON.parse(raw) as SavedQuest;
+      if (active && value?.schemaVersion === 1 && typeof value.id === 'string' && value.id.length <= 100
+        && Number.isInteger(value.question) && value.question >= 0 && value.question < 5
+        && typeof value.input === 'string' && /^\d{0,4}$/.test(value.input)
+        && (value.pending === null || (Number.isInteger(value.pending) && value.pending >= 0 && value.pending <= 9999))) setSaved(value);
+    })().catch(() => { if (active) setError('Chưa đọc được ván chơi đã lưu. Em thử mở lại trò chơi nhé.'); }).finally(() => { if (active) setLoaded(true); });
+    return () => { active = false; void save().catch(() => {}); };
+    // The key captures the account and mode of this mounted screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveKey]);
+  useEffect(() => { if (run) void save().catch(() => setError('Chưa lưu được ván chơi trên thiết bị.')); }, [run, input, pending, save]);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const capture = () => { void save().catch(() => {}); };
+    window.addEventListener('pagehide', capture);
+    return () => window.removeEventListener('pagehide', capture);
+  });
   useEffect(() => () => request.current?.abort(), []);
 
-  const perform = async (operation: (signal: AbortSignal, session: string | null) => Promise<GameRun>) => {
+  const perform = async (operation: (signal: AbortSignal, session: string | null) => Promise<GameRun>, draft?: SavedQuest) => {
     if (request.current) return;
     const call = new AbortController();
     request.current = call; setError(''); setBusy(true);
     try {
+      await playback?.ensureGrant();
+      if (call.signal.aborted) return;
       const session = await (identity.current ??= tokenStorage.getSessionId());
       const next = await operation(call.signal, session);
-      if (!call.signal.aborted) { setPending(null); setExpired(false); setRun(next); setInput(''); }
+      if (!call.signal.aborted) {
+        const sameQuestion = draft && draft.question === next.question && !next.completed;
+        setPending(sameQuestion ? draft.pending : null); setExpired(false); setRun(next); setInput(sameQuestion ? draft.input : ''); setSaved(null);
+      }
     } catch (failure) {
       if (call.signal.aborted) return;
+      if (!run || run.completed || saved) playback?.setPlaying(false);
       const code = isAxiosError(failure) ? failure.response?.data?.error?.code : undefined;
       if (code === 'GAME_EXPIRED' || code === 'GAME_NOT_FOUND') {
         setPending(null);
@@ -88,7 +146,23 @@ function Quest({ mode }: { mode: GameMode }) {
       if (!call.signal.aborted) setBusy(false);
     }
   };
-  const start = () => { void perform((signal, session) => profileApi.startGame(mode, signal, session)); };
+  const start = (fresh = !!run?.completed || !!saved) => { void perform((signal, session) => profileApi.startGame(mode, signal, session, fresh)); };
+  const resumeSaved = () => { if (saved) void perform((signal, session) => profileApi.resumeGame(saved.id, signal, session), saved); };
+  const recheck = useRef(false);
+  const recheckRun = useRef(() => {});
+  useLayoutEffect(() => { recheckRun.current = () => {
+    if (run && !run.completed && !request.current) {
+      recheck.current = false;
+      void perform((signal, session) => profileApi.resumeGame(run.id, signal, session), { schemaVersion: 1, id: run.id, question: run.question, input, pending });
+    }
+  }; });
+  useEffect(() => playback?.registerControls({ pause: () => { void save().catch(() => setError('Chưa lưu được hành trình. Em thử lưu lại trước khi thoát nhé.')); }, resume: () => { recheck.current = true; } }), [playback, save]);
+  const suspended = React.useSyncExternalStore(playback?.subscribe ?? (() => () => {}), playback?.getSuspended ?? (() => false), () => false);
+  useEffect(() => {
+    if (!suspended && recheck.current && run && !run.completed && !request.current) {
+      recheckRun.current();
+    }
+  }, [suspended, run]);
   const sync = () => {
     if (run) void perform((signal, session) => profileApi.readGame(run.id, signal, session));
   };
@@ -100,7 +174,7 @@ function Quest({ mode }: { mode: GameMode }) {
     void perform((signal, session) => profileApi.answer(run, answer, signal, session));
   };
   const reward = run?.rewardStatus;
-  const wide = pageWidth >= 840;
+  const wide = finePointerWeb ? desktopWeb : pageWidth >= 840;
   const completed = run?.completed === true;
   const desktopPlay = Platform.OS === 'web' && wide && !!run && !completed;
   const stage = run?.question ?? 0;
@@ -108,19 +182,21 @@ function Quest({ mode }: { mode: GameMode }) {
   return <SafeAreaView style={s.screen} edges={['top', 'left', 'right', 'bottom']}>
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <ScrollView testID="student-page-scroll" contentContainerStyle={[s.content, desktopWeb && s.webContent, desktopPlay && s.playContent]} keyboardShouldPersistTaps="handled">
-      <StudentPageHeader compact title={title} backLabel="Quay lại danh sách trò chơi" onBack={() => router.dismissTo('/games')} />
-      <View onLayout={event => setPageWidth(event.nativeEvent.layout.width)} style={[s.workspace, desktopPlay && s.playWorkspace]} testID="quest-workspace" {...(Platform.OS === 'web' ? { dataSet: { challenge: 'true' } } : {})}>
+      <StudentPageHeader compact title={title} backLabel="Quay lại danh sách trò chơi" onBack={leave} />
+      <View onLayout={finePointerWeb ? undefined : event => setPageWidth(event.nativeEvent.layout.width)} style={[s.workspace, desktopPlay && s.playWorkspace]} testID="quest-workspace" {...(Platform.OS === 'web' ? { dataSet: { challenge: 'true', questPlay: desktopPlay && desktopWeb ? 'true' : undefined } } : {})}>
       <ChallengeWebStyles />
       {!desktopPlay && <View style={[s.hero, wide && s.heroWide]}>
+        {desktopWeb && <><Image source={GAME_COVERS['star-quest']} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="right center" accessible={false} /><LinearGradient colors={['#211148F5', '#392077A8', '#39207733']} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill} /></>}
         <View style={s.heroCopy}>
           <Text style={s.eyebrow}>MỖI PHÉP TÍNH, MỘT BƯỚC TIẾN</Text>
           <Text accessibilityRole="header" style={[s.heroTitle, wide && s.heroTitleWide]}>{mode === 'ARITHMETIC_QUEST' ? 'Đường đua sao' : game.title}</Text>
           <Text style={s.heroBody}>{!run ? 'Năm chặng nhỏ. Một hành trình khám phá khả năng tính nhẩm của em.' : completed ? 'Mỗi lần thử là một bước tiến. Cùng nhìn lại hành trình của em nhé!' : 'Bình tĩnh suy nghĩ, rồi chinh phục từng chặng theo nhịp của em.'}</Text>
         </View>
-        {wide && <StarMedal size={170} />}
+        {wide && !desktopWeb && <StarMedal size={170} />}
       </View>}
       <View style={[s.trackCard, desktopPlay && s.playTrack]} testID="quest-track" accessibilityLabel={`Đã hoàn thành ${completed ? length : stage} trên ${length} chặng`}>
-        <View style={s.trackHeading}><Text style={s.title}>Hành trình của em</Text><Text style={s.small}>{completed ? length : stage}/{length} chặng</Text></View>
+        {desktopPlay && <><Image source={GAME_COVERS['star-quest']} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="right center" accessible={false} /><LinearGradient colors={['#261452DB', '#39287AD9']} style={StyleSheet.absoluteFill} /></>}
+        <View style={s.trackHeading}><Text style={[s.title, desktopPlay && s.lightTitle]}>Hành trình của em</Text><Text style={[s.small, desktopPlay && s.lightTitle]}>{completed ? length : stage}/{length} chặng</Text></View>
         <View style={s.track}>
           <View style={s.trackLine} />
           {Array.from({ length }, (_, index) => {
@@ -128,18 +204,21 @@ function Quest({ mode }: { mode: GameMode }) {
             const current = !!run && !completed && index === stage;
             return <View key={index} style={s.checkpoint} testID={`quest-checkpoint-${index + 1}`} accessibilityLabel={`Chặng ${index + 1}: ${passed ? 'Đã hoàn thành' : current ? 'Đang thực hiện' : 'Chưa bắt đầu'}`}>
               <View style={[s.checkpointIcon, passed && s.passed, current && s.current]}><Ionicons name={passed ? 'checkmark' : 'star'} size={22} color={passed ? '#FFFFFF' : current ? '#18164C' : '#8A80AA'} accessible={false} /></View>
-              <Text style={[s.checkpointText, current && { color: C.deepPurple }]}>Chặng {index + 1}</Text>
+              <Text style={[s.checkpointText, desktopPlay && s.lightTitle, current && { color: desktopPlay ? '#FFDE83' : C.deepPurple }]}>Chặng {index + 1}</Text>
             </View>;
           })}
         </View>
       </View>
-      <View style={[s.columns, wide && s.columnsWide]}>
-      <View style={[s.card, wide && s.main, desktopPlay && s.playCard]}>
-        {!run ? <>
+      <View testID="quest-columns" style={[s.columns, wide && s.columnsWide]}>
+      <View testID="quest-question" style={[s.card, wide && s.main, desktopPlay && s.playCard]}>
+        {!loaded ? <Text style={s.body}>Đang đọc hành trình của em…</Text> : saved ? <>
+          <Text accessibilityRole="header" style={s.heading}>Chơi tiếp hành trình?</Text><Text style={s.body}>Em đang ở chặng {saved.question + 1}/5. Chơi tiếp từ câu hỏi đã lưu hoặc bắt đầu một ván mới.</Text>
+          <AppButton title="Chơi tiếp" disabled={busy} onPress={resumeSaved} /><AppButton title="Chơi mới" disabled={busy} variant="secondary" onPress={() => start(true)} />
+        </> : !run ? <>
           <View style={s.sectionIcon}><Ionicons name="flag-outline" size={26} color={C.deepPurple} accessible={false} /></View>
           <Text accessibilityRole="header" style={s.heading}>Sẵn sàng xuất phát?</Text>
           <Text style={s.body}>Câu hỏi được chọn theo khối lớp trong hồ sơ. Em chỉ cần tính nhẩm và nhập đáp án.</Text>
-          <AppButton title={mode === 'ARITHMETIC_QUEST' ? 'Bắt đầu đường đua' : 'Bắt đầu hoặc học tiếp'} loadingTitle="Đang mở lượt chơi…" loading={busy} disabled={busy} onPress={start} icon={<Ionicons name="arrow-forward" size={20} color="#FFFFFF" accessible={false} />} />
+          <AppButton title={mode === 'ARITHMETIC_QUEST' ? 'Bắt đầu đường đua' : 'Bắt đầu hoặc học tiếp'} loadingTitle="Đang mở lượt chơi…" loading={busy} disabled={busy} onPress={() => start(false)} icon={<Ionicons name="arrow-forward" size={20} color="#FFFFFF" accessible={false} />} />
           <Text style={s.small}>Nếu có lượt đang dở, em sẽ được học tiếp.</Text>
         </> : run.completed ? <>
           <View style={s.resultArt}><StarMedal size={116} /></View>
@@ -150,7 +229,7 @@ function Quest({ mode }: { mode: GameMode }) {
             {reward && reward !== 'AWARDED' ? rewardMessages[reward] : 'Lượt này đã được ghi nhận vào tiến độ của em.'}
           </Text>}
           {run.correct < 4 && <Text style={s.body}>Cần đúng ít nhất 4 câu để vượt thử thách. Kết quả lượt này đã được ghi nhận.</Text>}
-          <AppButton title="Chơi lượt mới" loading={busy} disabled={busy} onPress={start} />
+          <AppButton title="Chơi lượt mới" loading={busy} disabled={busy} onPress={() => start(true)} />
           <AppButton title="Xem thành tích" variant="secondary" onPress={() => router.push('/(tabs)/achievements')} />
         </> : <>
           <Animated.Text key={stage} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={s.stage}>Chặng {run.question + 1}/{run.length} · {run.correct} câu đúng</Animated.Text>
@@ -158,14 +237,14 @@ function Quest({ mode }: { mode: GameMode }) {
           <Text style={s.title}>Đáp án của em</Text>
           <TextInput accessibilityLabel="Đáp án" aria-describedby={error ? 'quest-error' : undefined} style={[s.input, desktopPlay && s.playInput]} keyboardType="number-pad" maxLength={4} value={input} placeholder="Nhập kết quả…" autoComplete="off" autoCorrect={false}
             editable={!busy && pending === null && !expired} onChangeText={setInput} onSubmitEditing={submit} />
-          {expired ? <AppButton title="Mở lượt mới" disabled={busy} onPress={start} /> : <>
+          {expired ? <AppButton title="Mở lượt mới" disabled={busy} onPress={() => start(true)} /> : <>
             <AppButton title={pending !== null ? 'Gửi lại đáp án' : 'Gửi đáp án'} loadingTitle="Đang kiểm tra…" loading={busy} disabled={busy} onPress={submit} />
             {error !== '' && pending !== null && <AppButton title="Kiểm tra lại lượt chơi" variant="secondary" disabled={busy} onPress={sync} />}
           </>}
         </>}
         {error !== '' && <Text nativeID="quest-error" accessibilityRole="alert" style={s.error}>{error}</Text>}
       </View>
-      <View style={[s.aside, wide && s.sideColumn]}>
+      <View testID="quest-summary" style={[s.aside, wide && s.sideColumn]}>
         <Text style={s.asideEyebrow}>{run ? 'TIẾN ĐỘ THẬT CỦA EM' : 'ĐÍCH ĐẾN HÔM NAY'}</Text>
         <View style={s.fact}><View style={s.factIcon}><Ionicons name="flag" size={22} color={C.deepPurple} accessible={false} /></View><View style={s.factCopy}><Text style={s.factValue}>{length} chặng</Text><Text style={s.small}>Từng câu hỏi, từng bước tiến</Text></View></View>
         <View style={s.fact}><View style={[s.factIcon, { backgroundColor: '#E5F5ED' }]}><Ionicons name="checkmark-done" size={23} color={C.green} accessible={false} /></View><View style={s.factCopy}><Text style={s.factValue}>{run ? `${run.correct} câu đúng` : 'Đúng ít nhất 4 câu'}</Text><Text accessibilityLiveRegion="polite" style={s.small}>{run ? `Đã ghi nhận ${completed ? length : stage} chặng` : 'Để vượt thử thách này'}</Text></View></View>
@@ -189,14 +268,15 @@ const s = StyleSheet.create({
   playCard: { padding: 18, gap: 10 },
   playProblem: { padding: 14, gap: 4 },
   playInput: { minHeight: 54, padding: 10 },
-  hero: { backgroundColor: C.ink, padding: 24, borderRadius: 26, gap: 16 },
+  hero: { backgroundColor: C.ink, padding: 24, borderRadius: 26, gap: 16, overflow: 'hidden' },
   heroWide: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 36, paddingVertical: 18 },
   heroCopy: { flex: 1, minWidth: 0, gap: 12 },
   eyebrow: { color: C.yellow, fontFamily: FONTS.extraBold, fontSize: 11, lineHeight: 18, letterSpacing: 1.5 },
   heroTitle: { color: '#FFFFFF', fontFamily: FONTS.black, fontSize: 32, lineHeight: 40 },
   heroTitleWide: { fontSize: 42, lineHeight: 52 },
   heroBody: { color: '#E3DDF8', fontFamily: FONTS.regular, fontSize: 16, lineHeight: 25, maxWidth: 550 },
-  trackCard: { padding: 20, gap: 20, backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: C.line },
+  trackCard: { padding: 20, gap: 20, backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: C.line, overflow: 'hidden' },
+  lightTitle: { color: '#F5EFFF' },
   trackHeading: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
   track: { flexDirection: 'row', justifyContent: 'space-between', position: 'relative' },
   trackLine: { position: 'absolute', top: 21, left: 22, right: 22, height: 3, backgroundColor: C.line },

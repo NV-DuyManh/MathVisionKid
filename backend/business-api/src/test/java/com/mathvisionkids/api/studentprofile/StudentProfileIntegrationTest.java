@@ -398,6 +398,21 @@ class StudentProfileIntegrationTest {
         assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM student_profile_preferences WHERE student_id = ?", Integer.class, pupil.getId()));
     }
 
+    @Test void terminalGameStopRejectsLateRenewalsAndKeepsTheRemainingBudget() {
+        var id = pupil.getId();
+        var now = Instant.parse("2026-12-11T02:00:00Z");
+        var connection = UUID.randomUUID();
+        db.update("INSERT INTO student_parent_control(student_id, pin_hash, game_minutes) VALUES (?, ?, ?)", id, "unused-test-hash", 5);
+        assertEquals(300_000L, gameUsage.observeLocked(id, connection, true, now).remainingMillis());
+        assertEquals(0, gameUsage.observeLocked(id, connection, false, true, now.plusMillis(2_500)).leaseMillis());
+        assertEquals(0, gameUsage.observeLocked(id, connection, true, now.plusSeconds(4)).leaseMillis());
+        assertEquals(0, gameUsage.observeLocked(id, connection, false, true, now.plusSeconds(8)).leaseMillis());
+        var next = gameUsage.observeLocked(id, UUID.randomUUID(), true, now.plusSeconds(60));
+        assertEquals(297_500L, next.remainingMillis());
+        assertEquals(10_000, next.leaseMillis());
+        assertNull(gameUsage.observeLocked(other.getId(), UUID.randomUUID(), true, now).remainingMillis());
+    }
+
     @Test void onlyVerifiedInteractiveCompletionIsCountedAndCannotBeFarmed() {
         String email = pupil.getEmail();
         lessons.record(email, "LESSON", "read", "2 + 2", false);
@@ -604,6 +619,31 @@ class StudentProfileIntegrationTest {
         assertEquals(0, profiles.get(owner).stars());
     }
 
+    @Test void savedGameResumesAfterItsAccessExpiresWithoutChangingAnswersOrOwnership() throws Exception {
+        String owner = pupil.getEmail();
+        Game first = games.start(owner);
+        Game progressed = games.answer(owner, first.id(), new GameAnswer(0, answer(first.prompt())));
+        Instant originalStart = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).minusSeconds(86_400);
+        db.update("UPDATE student_game_runs SET started_at = ? WHERE id = ?", Timestamp.from(originalStart), first.id());
+        mvc.perform(post("/api/v1/student/game-runs/{id}/resume", first.id()).with(user(other.getEmail()).roles("STUDENT")))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/student/game-runs/{id}/resume", first.id()).with(user(owner).roles("TEACHER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/student/game-runs/{id}/resume", first.id()).with(user(owner).roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(first.id().toString()))
+                .andExpect(jsonPath("$.question").value(1)).andExpect(jsonPath("$.correct").value(1))
+                .andExpect(jsonPath("$.prompt").value(progressed.prompt()));
+        assertEquals(originalStart.toEpochMilli(), db.queryForObject("SELECT started_at FROM student_game_runs WHERE id = ?", Timestamp.class, first.id()).toInstant().toEpochMilli());
+        assertEquals(first.id(), games.start(owner).id());
+        Game next = games.answer(owner, first.id(), new GameAnswer(1, answer(progressed.prompt())));
+        assertEquals(2, next.question());
+        assertEquals(next, games.answer(owner, first.id(), new GameAnswer(1, answer(progressed.prompt()))));
+        assertEquals(0, profiles.get(owner).stars());
+        Game fresh = games.start(owner, GameMode.ARITHMETIC_QUEST, true);
+        assertNotEquals(first.id(), fresh.id());
+        assertEquals(0, fresh.question());
+    }
+
     @Test void everyTrainingModeGradesItsOwnQuestionsAndAwardsAStar() {
         pupil.setGradeLevel(5);
         students.saveAndFlush(pupil);
@@ -705,7 +745,8 @@ class StudentProfileIntegrationTest {
 
     @Test void profileAndBoardUseAuthorizationAndPrivacyDefaults() throws Exception {
         rewards.record(pupil.getId(), StudentRewards.Source.LESSON, "one", "content");
-        assertNull(profiles.get(pupil.getEmail()).position());
+        assertTrue(profiles.get(pupil.getEmail()).leaderboardVisible());
+        assertNotNull(profiles.get(pupil.getEmail()).position());
         assertFalse(profiles.leaderboard(other.getEmail(), null).entries().stream().anyMatch(e -> e.alias().equals("Học Sinh")));
         mvc.perform(get("/api/v1/student/profile")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/student/profile").with(user("teacher").roles("TEACHER"))).andExpect(status().isForbidden());
@@ -788,6 +829,11 @@ class StudentProfileIntegrationTest {
         mvc.perform(get("/api/v1/student/leaderboard").param("allGrades", "true").header("X-MathVision-Client", "student-rank-v2")
                         .with(user(pupil.getEmail()).roles("STUDENT")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.entries[199].rank.name").value("Huyền Thoại"));
+        mvc.perform(get("/api/v1/student/leaderboard").param("allGrades", "true").param("page", "21")
+                        .with(user(other.getEmail()).roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(21))
+                .andExpect(jsonPath("$.totalPages").isNumber()).andExpect(jsonPath("$.ownPosition").value(201))
+                .andExpect(jsonPath("$.entries[0].alias").value("Rank 201")).andExpect(jsonPath("$.entries[0].self").value(true));
         db.update("""
                 INSERT INTO student_verified_activities VALUES (?, 'QUIZ', 'rank-up', 'rank-up', CURRENT_TIMESTAMP, CURRENT_DATE, 1)
                 """, other.getId());
@@ -843,8 +889,7 @@ class StudentProfileIntegrationTest {
         rewards.record(pupil.getId(), StudentRewards.Source.LESSON, "private", "private-content");
         var privateProfile = saveProfile(pupil.getEmail(), new Edit("Minh Anh", "moon", true, null));
         assertTrue(privateProfile.leaderboardNameHidden());
-        assertTrue(StudentAnimalAliases.ANIMALS.contains(privateProfile.publicAlias())
-                || privateProfile.publicAlias().matches(".+ \\d+"));
+        assertEquals(StudentAnimalAliases.forNewProfile(pupil.getId()), privateProfile.publicAlias());
         var board = profiles.leaderboard(other.getEmail(), null);
         assertEquals(5, board.gradeLevel());
         assertTrue(board.entries().stream().anyMatch(entry -> entry.alias().equals(privateProfile.publicAlias())));
@@ -866,7 +911,9 @@ class StudentProfileIntegrationTest {
         rewards.record(pupil.getId(), StudentRewards.Source.LESSON, "rank-5", "rank-5");
         rewards.record(pupil.getId(), StudentRewards.Source.LESSON, "rank-5-extra", "rank-5-extra");
         rewards.record(other.getId(), StudentRewards.Source.LESSON, "rank-3", "rank-3");
-        var gradeFive = saveProfile(pupil.getEmail(), new Edit("Tên lớp năm", "moon", true, null, false, true));
+        var gradeFive = saveProfile(pupil.getEmail(), new Edit("Tên lớp năm", "moon", true, null, false, false));
+        db.update("UPDATE student_profile_preferences SET leaderboard_avatar = ? WHERE student_id = ?",
+                "data:image/jpeg;base64,YQ==", pupil.getId());
         var gradeThree = saveProfile(other.getEmail(), new Edit("Tên lớp ba", "star", true, null, false, true));
 
         var all = profiles.leaderboard(other.getEmail(), null, true);
@@ -881,7 +928,9 @@ class StudentProfileIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ownPosition").value(own.position()))
                 .andExpect(jsonPath("$.gradeLevel").doesNotExist())
-                .andExpect(jsonPath("$.entries[?(@.alias == '%s')]".formatted(gradeFive.publicAlias())).isNotEmpty());
+                .andExpect(jsonPath("$.entries[?(@.alias == '%s')].avatar".formatted(gradeFive.publicAlias())).value("moon"))
+                .andExpect(jsonPath("$.entries[?(@.alias == 'Tên lớp năm')]").isEmpty())
+                .andExpect(jsonPath("$.entries[*].avatarPhoto").doesNotExist());
         mvc.perform(get("/api/v1/student/leaderboard").param("allGrades", "true")
                         .param("classroom", UUID.randomUUID().toString()).with(user(other.getEmail()).roles("STUDENT")))
                 .andExpect(status().isBadRequest());
@@ -890,6 +939,30 @@ class StudentProfileIntegrationTest {
         assertFalse(profiles.leaderboard(other.getEmail(), null, true).entries().stream()
                 .anyMatch(entry -> entry.alias().equals(gradeFive.publicAlias())));
         assertNull(profiles.leaderboard(pupil.getEmail(), null, true).ownPosition());
+    }
+
+    @Test void allGradesIncludesZeroStarsBeforeTheFirstProfileVisitAndKeepsTheSameIdentity() throws Exception {
+        Student active = createStudent("@new-leaderboard.test");
+        active.setGradeLevel(null);
+        students.saveAndFlush(active);
+        Student demo = createStudent("@mathvision.local");
+        var initial = profiles.leaderboard(active.getEmail(), null, true, 1L);
+        assertNotNull(initial.ownPosition());
+        var ownPage = profiles.leaderboard(active.getEmail(), null, true, (initial.ownPosition() + 9) / 10);
+        var own = ownPage.entries().stream().filter(Entry::self).findFirst().orElseThrow();
+        assertEquals(0L, own.stars());
+        assertEquals("star", own.avatar());
+        assertEquals(own.position(), initial.ownPosition());
+        assertNull(profiles.leaderboard(demo.getEmail(), null, true, 1L).ownPosition());
+
+        var profile = profiles.get(active.getEmail());
+        assertEquals(own.alias(), profile.publicAlias());
+        assertEquals(own.avatar(), profile.avatar());
+        assertEquals(own.position(), profiles.leaderboard(active.getEmail(), null, true).ownPosition());
+        saveProfile(active.getEmail(), new Edit(null, null, false, null));
+        assertNull(profiles.leaderboard(active.getEmail(), null, true).ownPosition());
+        mvc.perform(get("/api/v1/student/leaderboard").param("allGrades", "true").param("page", "0")
+                .with(user(other.getEmail()).roles("STUDENT"))).andExpect(status().isBadRequest());
     }
 
     @Test void legacyAliasesAreReplacedOnFirstProfileReadAndConcurrentReadsKeepOneAlias() throws Exception {

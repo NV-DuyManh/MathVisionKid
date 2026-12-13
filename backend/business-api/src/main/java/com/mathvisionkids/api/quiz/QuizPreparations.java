@@ -76,7 +76,10 @@ class QuizPreparations {
         // Finish/retry may recover a failed background attempt using the same deterministic validator.
         if ("FAILED".equals(row.status)) return null;
         if (!"READY".equals(row.status)) return null;
-        try { return decode(row); }
+        try {
+            var draft = decode(row);
+            return QuizGenerator.REVIEW.equals(draft.code()) ? null : draft;
+        }
         catch (JsonProcessingException | IllegalArgumentException ex) { throw error("QUIZ_GENERATION_FAILED","Chưa mở được câu đố. Em thử chuẩn bị lại nhé.",HttpStatus.SERVICE_UNAVAILABLE); }
     }
     private QuizMath.Verified decode(QuizPreparation row) throws JsonProcessingException {

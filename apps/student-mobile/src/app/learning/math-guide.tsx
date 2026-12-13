@@ -16,7 +16,7 @@ import { COLORS, FONTS, SHADOWS } from '../../constants/theme';
 import { ImageDraft, recognitionDraftStore } from '../../features/recognition/state/recognitionDraftStore';
 import { imageDraftPersistence } from '../../features/recognition/state/imageDraftPersistence';
 import { RecognitionProgress } from '../../features/recognition/components/RecognitionProgress';
-import { LESSON_WAIT_MS, LESSON_WAIT_SECONDS, divisionText, savedDivision, CompletedLessonStep, LessonResponse, NotebookLine, NotebookRead, TutorService, trimWorkReviewLine, workReviewLines, unreadReviewProblem, unreadReviewWorkLines } from '../../features/tutoring/api/TutorService';
+import { LESSON_WAIT_MS, LESSON_WAIT_SECONDS, OCR_WAIT_MS, divisionText, savedDivision, CompletedLessonStep, LessonResponse, NotebookLine, NotebookRead, TutorService, trimWorkReviewLine, workReviewLines, unreadReviewProblem, unreadReviewWorkLines } from '../../features/tutoring/api/TutorService';
 import { DivisionReview } from '../../features/tutoring/DivisionReview';
 import { AuthContext } from '../../context/AuthContext';
 import { saveLesson } from '../../features/tutoring/learningHistory';
@@ -331,7 +331,6 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     ? worksheetDraft?.problem === problem ? worksheetDraft.progress : restoreWorksheet(worksheetParts)
     : null, [problem, worksheetDraft, worksheetParts]);
   const updateWorksheet = (progress: WorksheetProgress) => setWorksheetDraft({ problem, progress });
-  useQuizPreparation(quizPreparationKey, problem, !worksheet && problemConfirmed && !needsSourceClarification);
   const [workConfirmed, setWorkConfirmed] = useState(checkpoint?.workConfirmed ?? (context?.workConfirmed === true));
   const [lesson, setLesson] = useState<LessonResponse | null>(null);
   const [initialStart, setInitialStart] = useState(checkpoint?.initialStart);
@@ -391,6 +390,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [editing, setEditing] = useState<EditableField | null>(checkpoint ? checkpoint.editing : initialEdit ?? null);
   const [reviewFocused, setReviewFocused] = useState(checkpoint?.reviewFocused ?? false);
   const [reviewStarted, setReviewStarted] = useState(checkpoint?.reviewStarted ?? false);
+  const hasWork = !!work.trim() || reading?.kind === 'MIXED' || reading?.kind === 'WORK';
+  useQuizPreparation(quizPreparationKey, problem, !worksheet && problemConfirmed && !needsSourceClarification
+    && !reviewStarted && (!hasWork || !!initialStart || !!lesson));
   const [workReviewCheckpoint, setWorkReviewCheckpoint] = useState<WorkReviewCheckpoint | null>(checkpoint?.workReview ?? null);
   const [autoStartReview, setAutoStartReview] = useState(!checkpoint?.reviewStarted);
   const [workOptionsOpen, setWorkOptionsOpen] = useState(false);
@@ -805,26 +807,35 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       if (draft) await imageDraftPersistence.beginProcessing(draft);
       if (signal.aborted) throw new Error('Cancelled');
       const identity = await tokenStorage.getSessionId();
-      const deadline = Date.now() + LESSON_WAIT_MS;
+      const deadline = Date.now() + OCR_WAIT_MS;
+      let upstreamRetryAt = 0;
       for (let attempt = 0; ; attempt += 1) {
         try {
           return await TutorService.inspect(imageUri, true, signal, identity, Math.max(1, deadline - Date.now()));
         } catch (failure) {
-          const response = (failure as { response?: { status: number; headers?: Record<string, string>; data?: { error?: { code?: string } } } }).response;
+          const { code: networkCode, response } = failure as {
+            code?: string;
+            response?: { status: number; headers?: Record<string, string>; data?: { error?: { code?: string } } };
+          };
           const code = response?.data?.error?.code;
-          // A client timeout can leave the upload in flight.
-          const retryable = response?.status === 429
-            || response?.status === 503 && ['TUTOR_BUSY', 'TUTOR_TIMEOUT', 'TUTOR_RATE_LIMITED'].includes(code ?? '');
+          const retryable = [429, 502, 504].includes(response?.status ?? 0)
+            || response?.status === 503 && (!code || ['TUTOR_BUSY', 'TUTOR_TIMEOUT', 'TUTOR_RATE_LIMITED', 'TUTOR_UNAVAILABLE'].includes(code))
+            || !response && ['ERR_NETWORK', 'ETIMEDOUT', 'ECONNABORTED'].includes(networkCode ?? '');
           if (signal.aborted || !retryable) throw failure;
-          const retryAfter = retryAfterMs(response.headers?.['retry-after']);
+          const retryAfter = retryAfterMs(response?.headers?.['retry-after']);
           if (web && retryAfter > 0) {
-            setPhotoRetryAt(Date.now() + retryAfter);
+            upstreamRetryAt = Date.now() + retryAfter;
+            setPhotoRetryAt(upstreamRetryAt);
             setPhotoRetrySeconds(Math.ceil(retryAfter / 1000));
           }
-          const delay = Math.max(1000 + Math.random() * 250, retryAfter);
-          if (attempt || Date.now() + delay + 1000 >= deadline) throw failure;
-          await quizWait(delay, signal);
-          if (signal.aborted || Date.now() >= deadline) throw failure;
+          const delay = Math.max(Math.min(8000, 1000 * 2 ** attempt) + Math.random() * 250, retryAfter);
+          const remaining = deadline - Date.now();
+          if (remaining > 0) await quizWait(Math.min(delay, remaining), signal);
+          if (signal.aborted) throw failure;
+          if (Date.now() >= deadline) {
+            if (web) setPhotoRetrySeconds(Math.max(0, Math.ceil((upstreamRetryAt - Date.now()) / 1000)));
+            throw failure;
+          }
         }
       }
     }, result => {

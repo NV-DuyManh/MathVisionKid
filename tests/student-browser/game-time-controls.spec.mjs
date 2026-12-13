@@ -1,0 +1,63 @@
+import { test, expect, sites, login } from '../browser/fixtures.mjs';
+
+test('a parent sets five minutes with PIN confirmation and the child sees the countdown', async ({ page, app, isMobile }, info) => {
+  test.setTimeout(60000);
+  app.realStudent = true;
+  let gameMinutes = null;
+  app.responses.set('GET /student/parent-control/status', ({ json }) => json({ pinConfigured: true, dailyLimitConfigured: false, dailyLimitReached: false, activityVerified: true }));
+  app.responses.set('POST /student/parent-control/unlock', ({ body, json }) => body.pin === '123456' ? json({ dailyMinutes: null, gameMinutes }) : json({ error: { code: 'PARENT_PIN_INVALID' } }, 403));
+  app.responses.set('PUT /student/parent-control/game-limit', ({ body, json }) => {
+    expect(body).toEqual({ pin: '123456', minutes: 5 });
+    gameMinutes = body.minutes;
+    return json({ dailyMinutes: null, gameMinutes });
+  });
+  app.responses.set('GET /student/app-usage/week', ({ json }) => json({ today: '2026-12-11', totalMillis: 0, days: [{ date: '2026-12-11', elapsedMillis: 0, gameElapsedMillis: 0 }] }));
+  await page.addInitScript(() => { HTMLElement.prototype.requestFullscreen = async () => { throw new Error('Controlled viewport'); }; });
+  await login(page, 'STUDENT');
+  await expect(page.getByRole('heading', { name: 'Tiện ích nhanh', exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/profile`);
+  await page.getByRole('button', { name: 'Góc phụ huynh', exact: true }).click();
+  await page.getByLabel('Mã PIN', { exact: true }).fill('123456');
+  await expect(page).toHaveURL(`${sites.portal.origin}/study/parent-mode`);
+  await page.getByRole('button', { name: 'Giới hạn', exact: true }).click();
+  await page.getByRole('button', { name: 'Chơi trò chơi', exact: true }).click();
+  await page.getByRole('button', { name: 'Giới hạn mỗi ngày', exact: true }).click();
+  await page.getByLabel('Số phút chơi trò chơi mỗi ngày', { exact: true }).fill('5');
+  await page.getByRole('button', { name: 'Xác nhận thay đổi', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Xác nhận bằng mã PIN', exact: true });
+  await confirm.getByLabel('Mã PIN để lưu', { exact: true }).fill('123456');
+  await confirm.getByRole('button', { name: 'Lưu giới hạn', exact: true }).click();
+  await expect(page.getByText(/Đã lưu giới hạn trên tài khoản. Mức mới: 5 phút/)).toBeVisible();
+  expect(gameMinutes).toBe(5);
+  await page.getByRole('button', { name: 'Khóa Góc phụ huynh', exact: true }).click();
+  await page.setViewportSize({ width: isMobile ? 900 : 1440, height: isMobile ? 500 : 900 });
+  await page.route('**/api/v1/student/app-usage/game-heartbeat', route => route.fulfill({ json: { remainingMillis: gameMinutes * 60000, leaseMillis: 10000, gameLimitReached: false } }));
+  await page.goto(`${sites.portal.origin}/study/games/terrain-racing`);
+  await expect(page.getByTestId('supercar-question')).toBeVisible({ timeout: 18000 });
+  await expect(page.getByTestId('game-time-remaining')).toHaveText(/Còn 0[45]:/);
+  await info.attach('parent-five-minute-countdown', { body: await page.screenshot(), contentType: 'image/png' });
+});
+
+test('rotating the touch race to portrait keeps the same mounted game and usable exit controls', async ({ page, app, isMobile }) => {
+  test.skip(!isMobile, 'Touch orientation recovery.');
+  test.setTimeout(60000);
+  app.realStudent = true;
+  await page.setViewportSize({ width: 900, height: 500 });
+  await page.addInitScript(() => { HTMLElement.prototype.requestFullscreen = async () => { throw new Error('Controlled viewport'); }; });
+  await login(page, 'STUDENT');
+  await expect(page.getByRole('heading', { name: 'Tiện ích nhanh', exact: true })).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/games/race-to-finish`);
+  await page.getByTestId('start-race-button').click();
+  await expect(page.getByTestId('roll-dice-button')).toBeEnabled({ timeout: 18000 });
+  const mounted = await page.getByTestId('training-player-race-to-finish').elementHandle();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const exit = page.getByRole('button', { name: 'Về danh sách trò chơi', exact: true });
+  await expect(exit).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Trò chơi đã tạm dừng', exact: true })).toHaveCount(0);
+  expect(await mounted.evaluate(element => element.isConnected)).toBe(true);
+  await page.setViewportSize({ width: 900, height: 500 });
+  await expect(page.getByRole('heading', { name: 'Trò chơi đã tạm dừng', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Tiếp tục chơi', exact: true }).click();
+  await expect(page.getByTestId('roll-dice-button')).toBeEnabled();
+  expect(await mounted.evaluate(element => element.isConnected)).toBe(true);
+});

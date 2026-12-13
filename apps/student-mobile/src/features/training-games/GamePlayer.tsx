@@ -1,4 +1,4 @@
-import React, { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { Component, Suspense, lazy, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePreventRemove } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -14,6 +14,7 @@ import { trainingStatusBarHidden } from './presentation';
 import { useTrainingNativeDiagnostics } from './nativeDiagnostics';
 import { GameDisplay } from './GameDisplay';
 import { StudentGameTimeGate } from '../student-profile/StudentGameTimeGate';
+import { GamePlaybackContext } from '../student-profile/gamePlayback';
 import type { PrimaryGrade } from '../../data/primaryMathLessons';
 
 const GAMES = {
@@ -49,11 +50,11 @@ type GamePlayerProps = { studentId: string; gameId: TrainingGameId; trial?: bool
 export function GamePlayer({ studentId, gameId, trial = false, grade, onExit }: GamePlayerProps) {
   const session = <TrainingGameSession key={`${studentId}:${gameId}:${trial}:${grade}`} studentId={studentId}
     trial={trial} gameId={gameId} grade={grade} onExit={onExit} Game={GAMES[gameId]} />;
-  return <GameDisplay key={gameId} gameId={gameId} onExit={onExit} pauseInPortrait={!trial}>
-    {trial ? session : <StudentGameTimeGate onLeave={onExit}>{session}</StudentGameTimeGate>}
-  </GameDisplay>;
+  const display = <GameDisplay key={gameId} gameId={gameId} onExit={onExit} pauseInPortrait={!trial}>{session}</GameDisplay>;
+  return trial ? display : <StudentGameTimeGate key={`${studentId}:${gameId}:${grade}`} onLeave={onExit}>{display}</StudentGameTimeGate>;
 }
 export function TrainingGameSession({ studentId, gameId, trial = false, grade, onExit, Game }: GamePlayerProps & { Game: React.ComponentType<{ onExit: () => void }> }) {
+  const playback = useContext(GamePlaybackContext);
   useTrainingNativeDiagnostics(gameId, trial);
   const [runtime, setRuntime] = useState<ReturnType<typeof createTrainingRuntime> | null>(null);
   const runtimeOwner = useRef<ReturnType<typeof createTrainingRuntime> | null>(null);
@@ -64,30 +65,51 @@ export function TrainingGameSession({ studentId, gameId, trial = false, grade, o
   const currentSettingsError = settingsError?.owner === activeRuntime ? settingsError.message : null;
   const [leaving, setLeaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [selection, setSelection] = useState<ReturnType<typeof createTrainingRuntime> | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const error = useSyncExternalStore(trainingResults.subscribe, () => trial ? null : trainingResults.error(studentId), () => null);
   const requestExit = useCallback(() => {
     if (!alive.current || exitRequested.current || (runtime && runtimeOwner.current !== runtime)) return;
-    exitRequested.current = true; runtimeOwner.current?.dispose(); setLeaving(true);
-  }, [runtime]);
+    exitRequested.current = true;
+    playback?.setSaveError(null);
+    const owner = runtimeOwner.current;
+    void (owner?.saveCheckpoint() ?? Promise.resolve()).then(() => {
+      if (!alive.current || runtimeOwner.current !== owner) return;
+      owner?.dispose(); setLeaving(true);
+    }).catch(() => {
+      exitRequested.current = false;
+      playback?.setSaveError('Chưa lưu được ván chơi. Em thử chọn Lưu và thoát lại nhé.');
+      if (owner && alive.current) setSettingsError({ owner, message: 'Chưa lưu được ván chơi. Em thử thoát lại để lưu nhé.' });
+    });
+  }, [runtime, playback]);
   usePreventRemove(gameId !== 'race-to-finish' && !leaving && !failed, () => { if (!activeRuntime?.requestBack()) requestExit(); });
   useEffect(() => { if (leaving && !exitDelivered.current) { exitDelivered.current = true; onExit(); } }, [leaving, onExit]);
+  useEffect(() => playback?.registerExit(requestExit), [playback, requestExit]);
   useEffect(() => {
     // Each effect setup owns its runtime, including StrictMode's setup/cleanup replay.
     let active = true;
     alive.current = true;
     const next = createTrainingRuntime(studentId, gameId, trial,
       hidden => { if (active) setStatusBar({ owner: next, hidden }); },
-      message => { if (active) setSettingsError({ owner: next, message }); }, grade);
+      message => { if (active) setSettingsError({ owner: next, message }); }, grade, playback ?? undefined);
     runtimeOwner.current = next;
     void next.ready.then(() => { if (active) setRuntime(next); });
     return () => { active = false; alive.current = false; if (runtimeOwner.current === next) runtimeOwner.current = null; next.dispose(); };
-  }, [studentId, gameId, trial, grade]);
+  }, [studentId, gameId, trial, grade, playback]);
+  const needsSelection = !!activeRuntime?.getCheckpoint() && selection !== activeRuntime;
   return <GestureHandlerRootView style={styles.root} testID={`training-player-${gameId}`}>
     {activeRuntime && !leaving && !failed && <StatusBar style="dark" hidden={statusBar?.owner === activeRuntime ? statusBar.hidden : trainingStatusBarHidden(gameId)} />}
     {trial && <Text accessibilityRole="alert" style={styles.errorText}>Chơi thử · Không lưu thành tích</Text>}
     {(error || currentSettingsError) && <View accessibilityRole="alert" style={styles.error}><Text style={styles.errorText}>{error ?? currentSettingsError}</Text>{error && <Pressable accessibilityRole="button" accessibilityLabel="Thử lưu kết quả" onPress={() => { void trainingResults.retry(studentId).catch(() => {}); }}><Text style={styles.errorText}>Thử lưu lại</Text></Pressable>}</View>}
     <GameBoundary onBack={requestExit} onFailure={() => { trainingTrace('game-error', { gameId, mode: trial ? 'trial' : 'student' }); runtime?.dispose(); setFailed(true); }}>
-      {activeRuntime ? <TrainingServicesContext.Provider value={activeRuntime.services}>
+      {activeRuntime && needsSelection ? <RecoveryNotice dialog title="Em có ván chơi đang dở"
+        message={currentSettingsError ?? 'Chơi tiếp từ chỗ đã lưu, hoặc bắt đầu một ván mới. Thời gian chơi còn lại trong ngày được giữ nguyên.'}
+        actions={[{ label: 'Chơi tiếp', disabled: choosing, onPress: () => setSelection(activeRuntime) },
+          { label: 'Chơi mới', disabled: choosing, onPress: () => { const owner = activeRuntime; setChoosing(true); void owner.discardCheckpoint().then(() => {
+            if (runtimeOwner.current === owner) setSelection(owner);
+          }).catch(() => setSettingsError({ owner, message: 'Chưa mở được ván mới. Bản lưu cũ vẫn được giữ nguyên.' })).finally(() => { if (alive.current) setChoosing(false); }); } },
+          { label: 'Về danh sách trò chơi', disabled: choosing, onPress: requestExit }]} />
+        : activeRuntime ? <TrainingServicesContext.Provider value={activeRuntime.services}>
         <Suspense fallback={<View style={styles.fallback}><ActivityIndicator color={COLORS.primary} /><Text style={styles.message}>Đang mở trò chơi…</Text><Pressable accessibilityRole="button" onPress={requestExit}><Text style={styles.message}>Quay lại</Text></Pressable></View>}>
           {!leaving && <GameEntry Game={Game} gameId={gameId} trial={trial} onExit={requestExit} />}
         </Suspense>

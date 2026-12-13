@@ -1,15 +1,15 @@
 {
   "name": "@mathvisionkid/training-games",
-  "version": "0.1.26",
-  "filename": "mathvisionkid-training-games-0.1.26.tgz",
-  "sha256": "5a158c31487e22904368c699d0f1631f4a754b85a05de4301cd04d5dcc1c15fe",
-  "bytes": 17481936,
-  "sourceFiles": 226,
+  "version": "0.1.32",
+  "filename": "mathvisionkid-training-games-0.1.32.tgz",
+  "sha256": "16d735aab407ea6727685fdfb3b9e27c5b475dbb4cd6f476a770ff8637946fb5",
+  "bytes": 17486416,
+  "sourceFiles": 229,
   "baseline": {
-    "filename": "mathvisionkid-training-games-0.1.22.tgz",
-    "sha256": "9db91b8b2ebe906c04842c6ec812fd965751091b7add8795982456bfc7d5738f"
+    "filename": "mathvisionkid-training-games-0.1.27.tgz",
+    "sha256": "e474b41a6da77060accd4a597a524971958166fc15738b5e183dbe8d91ea87d6"
   },
-  "patch": "profile-grade-and-portal-0.1.26.patch",
+  "patch": "continuation-games-0.1.32.patch",
   "files": [
     {
       "file": "src/games/block-island/components/IslandArt.tsx",
@@ -53,13 +53,13 @@
     },
     {
       "file": "src/games/block-island/hooks/useIsland.ts",
-      "bytes": 7806,
-      "sha256": "0e1f2656a77b22fe97d156bc9ca14013f1af32cc96bcecb7949afdca97116fdf"
+      "bytes": 8574,
+      "sha256": "257411adf21a5c09f41f058d7760a2c2ec8ee9c5891d319a63508955e41850f1"
     },
     {
       "file": "src/games/block-island/hooks/useIslandCamera.ts",
-      "bytes": 2017,
-      "sha256": "d8a140b28bdd8f2add9f5b46cd1621334d25dafe84b0cd51782480c8e8df6a39"
+      "bytes": 2135,
+      "sha256": "4a236bb1bb65c0b07f761263f338882053f0150ac4fabf7812e766a96d0dbbe5"
     },
     {
       "file": "src/games/block-island/index.ts",
@@ -113,8 +113,8 @@
     },
     {
       "file": "src/games/block-island/screens/ConstructionScreen.tsx",
-      "bytes": 18585,
-      "sha256": "7c9c7058f5d681b9e2e7e04d375181282ae0becaa0098369f17f58022d471093"
+      "bytes": 18672,
+      "sha256": "752e0e6f6dc2eb0051e9bd3d2d13ba464136cba75819584a3e5f6e5c51d7d293"
     },
     {
       "file": "src/games/energy-defense/assets/round3/citadel.png",
@@ -158,8 +158,8 @@
     },
     {
       "file": "src/games/energy-defense/components/Battlefield.tsx",
-      "bytes": 11161,
-      "sha256": "0c14fa47cebd3f7592b601554df546b98d27d51d9b4c69e3bb9d29e914119d1a"
+      "bytes": 11573,
+      "sha256": "dec7c3912268170b021d4cd1c22dfe133c302692bff5e04be7efa940f812d634"
     },
     {
       "file": "src/games/energy-defense/components/CombatStage.tsx",
@@ -218,8 +218,8 @@
     },
     {
       "file": "src/games/energy-defense/hooks/useBattleClock.ts",
-      "bytes": 674,
-      "sha256": "69315415e1201950776799de434e09ae016b9faea8373d4ee971ba468901b079"
+      "bytes": 693,
+      "sha256": "8a22ef72031ecb5c1aa0348ba9e9901e3b6ebdf8038548d18eaeae3eaab7a328"
     },
     {
       "file": "src/games/energy-defense/index.ts",
@@ -233,8 +233,8 @@
     },
     {
       "file": "src/games/energy-defense/logic/controller.ts",
-      "bytes": 11594,
-      "sha256": "3d36cd3e5f861d6cfed47ebb6c36d6b0f6ea45c872112c43df26020bd33edab0"
+      "bytes": 12379,
+      "sha256": "658fef5eed99e1cc6957e07960823d4c4949503b8146b3b7e5672bd90b07010c"
     },
     {
       "file": "src/games/energy-defense/logic/history.ts",
@@ -278,8 +278,8 @@
     },
     {
       "file": "src/games/energy-defense/screens/EnergyDefenseScreen.tsx",
-      "bytes": 14243,
-      "sha256": "c26de21fe1bc0aa2c43cd35219f21cc4789ec90d2f6aff1645fb40deb430ec31"
+      "bytes": 14506,
+      "sha256": "264c0526a9ac729ccc2a23e12aebd54635751f241ac800b246cc6bb9ee13ece6"
     },
     {
       "file": "src/games/energy-defense/theme.ts",
@@ -343,8 +343,8 @@
     },
     {
       "file": "src/games/planet-rescue/hooks/useRescue.ts",
-      "bytes": 6131,
-      "sha256": "0fb13877d310ae107ffe7f6b680414cf3a18f9a919497f9d6b0ea6c9079cd22a"
+      "bytes": 7397,
+      "sha256": "2b176d0502998c4c4167a9142e6ddfab3a80c9f9d1c9b3522830fd4cec2325df"
     },
     {
       "file": "src/games/planet-rescue/index.ts",
@@ -373,8 +373,8 @@
     },
     {
       "file": "src/games/planet-rescue/screens/PlanetRescueScreen.tsx",
-      "bytes": 34236,
-      "sha256": "2bcb75c2e4e262d9a2089ce806c7258df5055ae4a84b3eafff113fcb565f81cf"
+      "bytes": 34425,
+      "sha256": "d303ccb3d1b8c709f15a5d6ef2c384142336fc5fed8f828d5c1b7379a9e800d9"
     },
     {
       "file": "src/games/race-to-finish/assets/background.png",
@@ -673,13 +673,13 @@
     },
     {
       "file": "src/games/race-to-finish/components/DiceModel.tsx",
-      "bytes": 2833,
-      "sha256": "8a3949badb6054a9069610d2a8333bf7daacfa9c47c1702d58bbef2e52d72c80"
+      "bytes": 2922,
+      "sha256": "ce0111a7b1b48c2cd4a15633393c0ae0988ff414155d0759a4db5e283b6eaa31"
     },
     {
       "file": "src/games/race-to-finish/components/DiceOverlay.tsx",
-      "bytes": 3523,
-      "sha256": "b7f02f0ca1507f1e1825fbf55833079e1d0509675e070e3b9cb2e96348f9edfa"
+      "bytes": 4793,
+      "sha256": "0b44707532f5bd889bed961f60305b4f500365195002f2e6dbd4ff6e6494b89b"
     },
     {
       "file": "src/games/race-to-finish/components/GameBoardView.tsx",
@@ -703,8 +703,8 @@
     },
     {
       "file": "src/games/race-to-finish/components/RaceHUD.tsx",
-      "bytes": 3734,
-      "sha256": "7b79112d40d1bab28d96394f06bda893f9766bf4ffd7636b947c1303ce26ed7e"
+      "bytes": 3738,
+      "sha256": "dac25934eee0aaccc53fefab17c78782dc35594c4a0081b2f39628bdfabc59ca"
     },
     {
       "file": "src/games/race-to-finish/components/RaceModal.tsx",
@@ -738,8 +738,8 @@
     },
     {
       "file": "src/games/race-to-finish/hooks/useRaceGame.ts",
-      "bytes": 4234,
-      "sha256": "19db576560aba6c43b53cd1cb5697c8892336308c3747be77a3f5cd7990d692e"
+      "bytes": 4623,
+      "sha256": "2d83ef17a36aa34064e6d25c390e8c2c72b071b2a09e47d94e26309f17852437"
     },
     {
       "file": "src/games/race-to-finish/hooks/useReducedMotion.ts",
@@ -758,8 +758,13 @@
     },
     {
       "file": "src/games/race-to-finish/logic/cameraGeometry.ts",
-      "bytes": 1781,
-      "sha256": "27194b1b4e03201b730eb5caee8499e71be54dfc9447dbf3782212ac95ddb1bf"
+      "bytes": 1743,
+      "sha256": "55249b12d700807e632ad600dfa7ba317456d08f49c25e7a26f5fbd2c9c030d5"
+    },
+    {
+      "file": "src/games/race-to-finish/logic/diceMotion.ts",
+      "bytes": 2433,
+      "sha256": "ae4eb0d10a65a5be68d0725e4ab7c51774b46c6df87721007469d6768e7ba52b"
     },
     {
       "file": "src/games/race-to-finish/logic/exactAnswer.ts",
@@ -808,13 +813,13 @@
     },
     {
       "file": "src/games/race-to-finish/screens/RaceToFinishScreen.tsx",
-      "bytes": 12717,
-      "sha256": "0b1afba8a073bbd18507efe148e4e68f0a8ed8ceb19269496eebe5f48678964d"
+      "bytes": 12686,
+      "sha256": "dc31237d4f59bd5db788f3f381c0ab48c1ee4f5f60e5eed97253d9705372217a"
     },
     {
       "file": "src/games/race-to-finish/state/RaceController.ts",
-      "bytes": 9480,
-      "sha256": "3d978af96df7d2e3f9e4dcced6f572427fce7aa75358b99f13853e8e2d68089f"
+      "bytes": 12015,
+      "sha256": "c753f6395a12819b534c6f3e5b636bdc5319fe3a70d019ea24566f78d30fb5d9"
     },
     {
       "file": "src/games/race-to-finish/state/raceReducer.ts",
@@ -828,8 +833,8 @@
     },
     {
       "file": "src/games/race-to-finish/state/turnTiming.ts",
-      "bytes": 350,
-      "sha256": "6c852ca6a900fe8e7204179363b7c4a86f66567047fd60555e9092923705898d"
+      "bytes": 344,
+      "sha256": "6c4f3ee20b76d7351661c24d8bc2e62b5f8fb3575c3d258183bef3b2443690b3"
     },
     {
       "file": "src/games/race-to-finish/types/index.ts",
@@ -963,28 +968,28 @@
     },
     {
       "file": "src/games/terrain-racing/components/GameHUD.tsx",
-      "bytes": 2161,
-      "sha256": "811ba42145403bb89bfd94a9730eb32643f4ac5fa7768ddaac62764f2ee14c00"
+      "bytes": 2798,
+      "sha256": "6013ac19d9be513beef5c0b659a5e1ae8b82942f296144ed251177f1a07a59e0"
     },
     {
       "file": "src/games/terrain-racing/components/GamePanels.tsx",
-      "bytes": 6687,
-      "sha256": "b71951d79a24709641f76a189fa1e95a3eb5307b6c0eab3a9465a15866c11e5e"
+      "bytes": 6918,
+      "sha256": "525d9e2c90fb0d80cac914150a4f9430c1a78e402a71113a9986ca8a4458faa2"
     },
     {
       "file": "src/games/terrain-racing/components/SpriteCar.tsx",
-      "bytes": 2702,
-      "sha256": "4665b9c4c8f5bbb80ce92195c7f3eb33f30ecfb692ee78c26861a89e70001415"
+      "bytes": 3346,
+      "sha256": "1ea84fc358fae5d8c3752713c080a20385901d6d8215ae81fe5bd5a3612814ea"
     },
     {
       "file": "src/games/terrain-racing/components/WorldEffects.tsx",
-      "bytes": 2883,
-      "sha256": "dc616b9e88916aacc38562e31c9744bb684ef1932740195a250b31c086932d59"
+      "bytes": 2899,
+      "sha256": "6e28a4afe9f34e73aaa89c7f7f5e04299bee137cdef7e326c4daa496de7a9788"
     },
     {
       "file": "src/games/terrain-racing/components/WorldScene.tsx",
-      "bytes": 4720,
-      "sha256": "51a6c12dd7974aa34cdfbba5f80ed1735145d2d7126a1b7c44b2d27712c4ec3b"
+      "bytes": 4878,
+      "sha256": "31a89c1dabbf1f01758b8a54e02f123c8feab8bb0b642e4c7d25f65469fe0fe6"
     },
     {
       "file": "src/games/terrain-racing/data/questionGenerator.ts",
@@ -998,18 +1003,18 @@
     },
     {
       "file": "src/games/terrain-racing/engine/simulation.ts",
-      "bytes": 3153,
-      "sha256": "f3c9a0ad54904854cf06719a6476c2fb27eb298b5d577b4fab1a42363c42d169"
+      "bytes": 3485,
+      "sha256": "548a23c8f62de833acb648a45f0b3170d5ed8c875987b5882b6e53493dcf58da"
     },
     {
       "file": "src/games/terrain-racing/engine/world.ts",
-      "bytes": 4165,
-      "sha256": "c900566956a6b5cec0df25a49cba839389355fbcb9f403128041f214b1f3aabb"
+      "bytes": 5785,
+      "sha256": "43dfebf136ec2c4d0efb5c3dfc7790355d0da3bb1a349813578c43c53c07ba9f"
     },
     {
       "file": "src/games/terrain-racing/hooks/useSupercar.ts",
-      "bytes": 8710,
-      "sha256": "301ba57d4da70008f4054d09d47ee0a53b9863a11a2610caf3fcc7557feb860c"
+      "bytes": 10020,
+      "sha256": "9da615161462c2ce580d9c5a36c13962f229944d496090a3c6c6f4a72f02901d"
     },
     {
       "file": "src/games/terrain-racing/index.ts",
@@ -1018,13 +1023,13 @@
     },
     {
       "file": "src/games/terrain-racing/screens/TerrainRacingScreen.tsx",
-      "bytes": 3043,
-      "sha256": "530a6870f9552025358a53dd849b3fb7a381207778f988f81cac586f84910fda"
+      "bytes": 4311,
+      "sha256": "207584824f18924900e3c459c9f5b5ab240de75f1a63305b58c47b6fb2b80d40"
     },
     {
       "file": "src/games/terrain-racing/types/index.ts",
-      "bytes": 1003,
-      "sha256": "6efa9a61cdd1101276b1e724ec2972cd1b925024f5aed8a977cb3ba6a9fd202f"
+      "bytes": 1028,
+      "sha256": "c2f5183421d2636e6fc49a48e29a3cf3c942b110849bb62f3b32dcc258917e34"
     },
     {
       "file": "src/integration/entries/block-island.ts",
@@ -1063,18 +1068,23 @@
     },
     {
       "file": "src/shared/hooks/useGameTimer.ts",
-      "bytes": 1961,
-      "sha256": "df0128b04fe11d387fb1bf0474248220b13c237331780f21cfdd6c6e9049a3e4"
+      "bytes": 2471,
+      "sha256": "68f1e509c0da18aa28e4074b0d971e92c94fea3181135c3408bf0b0e154fba8c"
     },
     {
       "file": "src/shared/integration/context.tsx",
-      "bytes": 1946,
-      "sha256": "9ad91a651b56c2b8517378f3e33bef2da5f43fa25b7db02eb03ab6b377e894ef"
+      "bytes": 2073,
+      "sha256": "f2eeb27f20f1bf632b41603895b2904441520d52393cab4fa283ab8380a195d6"
+    },
+    {
+      "file": "src/shared/integration/continuation.ts",
+      "bytes": 1364,
+      "sha256": "2cdf336f563c28cbe8fd7c52074eda79b39ece7293809b35273e52b01199e98e"
     },
     {
       "file": "src/shared/integration/contracts.ts",
       "bytes": 1702,
-      "sha256": "2f946e26475655f68ab7a4f369fa21325cc9835ef3d1dd65008bdd6bcf7b2542"
+      "sha256": "8a495b88759e73e433c3b19d3b879e25905cfed7dd9f75274c850b0792389e81"
     },
     {
       "file": "src/shared/integration/scopedStorage.ts",
@@ -1083,8 +1093,8 @@
     },
     {
       "file": "src/shared/integration/sessionBridge.ts",
-      "bytes": 3302,
-      "sha256": "58764641cd0ff0fa7b1ee720919a8ceedf0c76dbbe3074ef2d014b751da423cb"
+      "bytes": 3333,
+      "sha256": "cec10b9c306821236fda2f209933dd8d5f731d538533ad2720ba3872283c63ff"
     },
     {
       "file": "src/shared/math/fraction.ts",
@@ -1140,6 +1150,11 @@
       "file": "src/shared/types/index.ts",
       "bytes": 1461,
       "sha256": "6b2915703a4d22309f652fdb61b9eb360a2fc4539c2af8a303978999d6eb17a6"
+    },
+    {
+      "file": "src/shared/ui/useDesktopGame.ts",
+      "bytes": 335,
+      "sha256": "df09d437a958ce3afc285ef9f829e36ee4e4eed4f5efd27373841321c51b8d0a"
     }
   ]
 }

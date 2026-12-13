@@ -6,11 +6,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { COLORS, FONTS } from '../../constants/theme';
 
-export function LessonSheet({ title, onClose, children, footer, compact = false, appearance }: {
+export function LessonSheet({ title, onClose, children, footer, compact = false, appearance, confirmationIcon }: {
   title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; compact?: boolean; appearance?: 'hint';
+  confirmationIcon?: React.ReactNode;
 }) {
   const { width, height } = useWindowDimensions();
   const hint = appearance === 'hint';
+  const confirmation = Boolean(confirmationIcon);
   const [opacity] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (!hint) return;
@@ -31,10 +33,10 @@ export function LessonSheet({ title, onClose, children, footer, compact = false,
   const horizontalPadding = width < 360 ? (hint ? 12 : 16) : (hint ? 18 : 24);
   return <Modal visible animationType="none" transparent accessibilityLabel={title} onRequestClose={onClose}>
     <SafeAreaView style={[styles.scrim, hint && styles.hintScrim]}><KeyboardAvoidingView testID={hint ? 'hint-sheet-safe-viewport' : undefined}
-      style={styles.shell} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Animated.View testID={hint ? 'hint-sheet-panel' : undefined}
-        style={[styles.sheet, hint ? [styles.hintSheet, { opacity }] : !compact && { minHeight: Math.min(height * .6, 480) }]} accessibilityViewIsModal>
-      <View style={[styles.header, hint && styles.hintHeader, short&&{paddingVertical:7}]}>
+      style={[styles.shell, confirmation && styles.confirmationShell]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Animated.View testID={hint ? 'hint-sheet-panel' : confirmation ? 'confirmation-sheet-panel' : undefined}
+        style={[styles.sheet, confirmation && styles.confirmationSheet, hint ? [styles.hintSheet, { opacity }] : !compact && { minHeight: Math.min(height * .6, 480) }]} accessibilityViewIsModal>
+      <View style={[styles.header, hint && styles.hintHeader, confirmation && styles.confirmationHeader, short&&{paddingVertical:7}]}>
         {hint ? <>
           <LinearGradient colors={['#F7E5FF', '#E8E3FD', '#E9F0FF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false} />
@@ -44,16 +46,17 @@ export function LessonSheet({ title, onClose, children, footer, compact = false,
           </Svg>
           <View style={styles.hintIcon}><Ionicons name="bulb" size={22} color="#906000" accessible={false} aria-hidden /></View>
         </> : null}
+        {confirmationIcon && <View style={styles.confirmationIcon} aria-hidden>{confirmationIcon}</View>}
         {hint ? <View style={styles.hintTitleWrap}>
           <Text accessibilityRole="header" style={[styles.title, styles.hintTitle, short && { fontSize: 18 }]}>{title}</Text>
           <View style={styles.hintAccent} aria-hidden />
         </View> : <Text accessibilityRole="header" style={[styles.title,short&&{fontSize:18}]}>{title}</Text>}
         <Pressable accessibilityRole="button" accessibilityLabel={`Đóng ${title}`} onPress={onClose}
-          style={({ pressed }) => [styles.close, hint && styles.hintClose, hint && pressed && styles.pressed]}>
-          <Ionicons name="close" size={24} color={hint ? COLORS.primaryDark : COLORS.textPrimary} accessible={false} /></Pressable></View>
+          style={({ pressed }) => [styles.close, hint && styles.hintClose, confirmation && styles.confirmationClose, (hint || confirmation) && pressed && styles.pressed]}>
+          <Ionicons name="close" size={confirmation ? 20 : 24} color={hint ? COLORS.primaryDark : COLORS.textPrimary} accessible={false} /></Pressable></View>
       <ScrollView testID={hint ? 'hint-sheet-body' : undefined} style={hint ? styles.hintScroll : compact && styles.compactScroll}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-        contentContainerStyle={[styles.content, hint && styles.hintContent, { paddingHorizontal: horizontalPadding },short&&{paddingVertical:12}]}>{children}</ScrollView>
+        contentContainerStyle={[styles.content, hint && styles.hintContent, { paddingHorizontal: horizontalPadding }, confirmation && styles.confirmationContent,short&&{paddingVertical:12}]}>{children}</ScrollView>
       {footer && <View style={[styles.footer, { paddingHorizontal: horizontalPadding }]}>{footer}</View>}
     </Animated.View></KeyboardAvoidingView></SafeAreaView>
   </Modal>;
@@ -68,6 +71,12 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: 23, paddingBottom: 30, gap: 20 },
   compactScroll: { flexGrow: 0 },
   footer: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#EEE9F8', flexShrink: 0 },
+  confirmationShell: { maxWidth: 416 },
+  confirmationSheet: { borderRadius: 22, boxShadow: '0 16px 48px #21164733' },
+  confirmationHeader: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 0, borderBottomWidth: 0 },
+  confirmationIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: COLORS.primaryLight, alignItems: 'center', justifyContent: 'center' },
+  confirmationClose: { width: 44, height: 44, borderRadius: 12, backgroundColor: 'transparent' },
+  confirmationContent: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 20, gap: 14 },
   hintScrim: { padding: 8 },
   hintSheet: { flexShrink: 1, maxHeight: '100%', backgroundColor: '#FCFAFF', borderColor: '#DED0F5', borderRadius: 28 },
   hintScroll: { flexGrow: 0, flexShrink: 1 },

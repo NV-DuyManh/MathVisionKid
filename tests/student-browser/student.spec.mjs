@@ -67,11 +67,6 @@ test('Work Review edits all affected calculations with compact stacked fractions
   const problem = 'Có 30 kg táo, bán 15 kg. Sau đó bán một nửa số táo còn lại. Hỏi lần sau bán bao nhiêu kg táo?';
   const work = 'Bài giải:\n30 - 15 = 14 (kg)\n14 × 1/2 = 7 (kg)';
   const corrected = 'Bài giải:\n30 - 15 = 15 (kg)\n15 × 1/2 = 7,5 (kg)';
-  app.responses.set('POST /student/quizzes/prepare', ({ json }) => json({ status: 'READY' }));
-  app.responses.set('POST /student/quizzes/from-learning', ({ body, json }) => {
-    expect(body.sourceType).toBe('WORK_REVIEW');
-    return json({ offered: false, quiz: null });
-  });
   app.responses.set('POST /student/tutor/work-review', ({ body, json }) => {
     expect(body.problemText).toBe(problem);
     expect(body.problemConfirmed && body.workConfirmed).toBe(true);
@@ -111,6 +106,7 @@ test('Work Review edits all affected calculations with compact stacked fractions
   const reviews = app.requests.filter(request => request.path === '/student/tutor/work-review');
   expect(reviews).toHaveLength(2);
   expect(reviews[1].body.sourceId).not.toBe(reviews[0].body.sourceId);
+  expect(app.requests.filter(({ path }) => path === '/student/quizzes/prepare' || path === '/student/quizzes/from-learning')).toEqual([]);
 });
 
 test('Student retries photo reading after a temporary service failure', async ({ page, app, browserName }) => {
@@ -146,13 +142,8 @@ test('Student retries photo reading after a temporary service failure', async ({
   await page.getByRole('button', { name: 'Tiếp tục xem lại' }).click();
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh' }).click();
   await expect(page).toHaveURL(/\/study\/learning\/math-guide/);
-  await expect(page.getByText(/Đang có nhiều yêu cầu đọc ảnh/)).toBeVisible();
-  expect(inspections).toBe(2);
-  const retry = page.getByRole('button', { name: 'Đọc lại ảnh', exact: true });
-  await expect(retry).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Nhập đề bằng chữ', exact: true })).toBeVisible();
-  await retry.click();
   await expect(page.getByText(problemText, { exact: true })).toBeVisible();
+  await expect(page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' })).toHaveCount(0);
   expect(app.requests.filter(({ path }) => path === '/student/tutor/inspect')).toHaveLength(3);
 });
 
@@ -461,12 +452,31 @@ test('Của em keeps saved work and offers logout without opening account settin
   await expect(page).toHaveURL(`${sites.portal.origin}/study/profile`);
   const logout = page.getByRole('button', { name: 'Đăng xuất', exact: true });
   await logout.click();
+  const confirmation = page.getByTestId('confirmation-sheet-panel');
   const cancel = page.getByRole('button', { name: 'Ở lại', exact: true });
+  const confirm = page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true });
+  await expect(confirmation).toBeInViewport();
+  await expect(cancel).toBeInViewport();
+  await expect(confirm).toBeInViewport();
   await cancel.click();
+  await expect(logout).toBeFocused();
   await expect(page).toHaveURL(`${sites.portal.origin}/study/profile`);
   expect(app.requests.filter(({ path }) => path === '/auth/logout')).toHaveLength(0);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
   await logout.click();
-  await page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true }).click();
+  await expect(confirmation).toBeInViewport({ ratio: 1 });
+  expect(await confirmation.evaluate(panel => panel.offsetWidth)).toBeLessThanOrEqual(420);
+  const [cancelBox, confirmBox] = await Promise.all([cancel.boundingBox(), confirm.boundingBox()]);
+  expect(cancelBox.y).toBeCloseTo(confirmBox.y, 0);
+  expect(cancelBox.x + cancelBox.width).toBeLessThan(confirmBox.x);
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  await expect(logout).toBeFocused();
+  expect(app.requests.filter(({ path }) => path === '/auth/logout')).toHaveLength(0);
+
+  await logout.click();
+  await confirm.click();
   await expect(page).toHaveURL(`${sites.portal.origin}/`);
   await expect(page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
   await expect.poll(() => app.requests.filter(({ path }) => path === '/auth/logout').length).toBe(1);
@@ -750,7 +760,8 @@ test('learning journey and private achievements show avatar and paginate the com
   await expect(rankCard.locator(localPhoto)).toHaveCount(0);
   await expect(headerAvatar.locator(localPhoto)).toBeVisible();
   const rows = page.getByTestId('leaderboard-entry');
-  await expect(rows.first().locator(localPhoto)).toBeVisible();
+  await expect(rows.first()).toContainText(profile.publicAlias);
+  await expect(rows.first().locator(localPhoto)).toHaveCount(0);
   await expect(rows.last().locator(localPhoto)).toHaveCount(0);
   if (isMobile) {
     await rows.first().scrollIntoViewIfNeeded();
@@ -786,7 +797,7 @@ test('learning journey and private achievements show avatar and paginate the com
   await expect(rows.first().locator(localPhoto)).toHaveCount(0);
 });
 
-test('student can find global ranking, choose name privacy and open all six games on a narrow screen', async ({ page, app }, testInfo) => {
+test('student sees only a ranking alias after editing profile privacy and can open all six games at 320 px', async ({ page, app }, testInfo) => {
   app.realStudent = true;
   const rank = { name: 'Thách Đấu', masterStars: 127, progress: 0, goal: 0, scheme: 2 };
   let profile = {
@@ -806,12 +817,15 @@ test('student can find global ranking, choose name privacy and open all six game
     await route.fulfill({ json: profile });
   });
   await page.route('**/api/v1/student/leaderboard*', async route => {
-    expect(new URL(route.request().url()).searchParams.has('classroom')).toBe(false);
-    expect(new URL(route.request().url()).searchParams.get('allGrades')).toBe('true');
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.has('classroom')).toBe(false);
+    expect(params.get('allGrades')).toBe('true');
+    const page = Number(params.get('page'));
     const globalEntries = entries.toSorted((a, b) => b.stars - a.stars).map(({ gradeLevel, ...entry }, index) => ({
-      ...entry, position: index + 1, alias: entry.self ? profile.leaderboardNameHidden ? profile.publicAlias : profile.displayName : entry.alias,
+      ...entry, position: index + 1, alias: entry.self ? profile.publicAlias : entry.alias,
     }));
-    await route.fulfill({ json: { entries: globalEntries, ownPosition: 2, gradeLevel: null } });
+    await route.fulfill({ json: { entries: globalEntries.slice((page - 1) * 10, page * 10), ownPosition: 2,
+      gradeLevel: null, page, totalPages: 2 } });
   });
   app.responses.set('GET /student/rank-milestones', ({ json }) => json([
     { name: 'Đồng', stars: 0, top: null, scheme: 2 },
@@ -827,6 +841,7 @@ test('student can find global ranking, choose name privacy and open all six game
   await page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng', exact: true }).click();
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Bạn nhỏ thích tính nhẩm' })).toBeVisible();
+  await expect.poll(() => profile.leaderboardNameHidden).toBe(false);
   await testInfo.attach('Profile and rank at 320 px', { body: await page.screenshot(), contentType: 'image/png' });
   await page.goto(`${sites.portal.origin}/study/achievements`);
   await expect(page.getByText('Đạt Top 200 toàn hệ thống để lên Huyền Thoại.')).toBeVisible();
@@ -836,7 +851,8 @@ test('student can find global ranking, choose name privacy and open all six game
   await page.getByRole('button', { name: 'Đóng Các bậc xếp hạng' }).click();
   const board = page.getByRole('heading', { name: 'Bảng xếp hạng', exact: true });
   await board.scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('leaderboard-entry').getByText('Bạn nhỏ thích tính nhẩm', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('leaderboard-entry').getByText('Sư Tử', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('leaderboard-entry').getByText('Bạn nhỏ thích tính nhẩm', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Bạn Khác Khối', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Toàn hệ thống', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Lớp 5A', exact: true })).toHaveCount(0);
@@ -967,7 +983,7 @@ test('all five games load their artwork and keep desktop navigation during gamep
       await page.getByRole('button', { name: 'Xác nhận bắt đầu', exact: true }).click();
       await expect(page.getByTestId('island-material-items')).toBeVisible();
     } else {
-      await expect(page.getByTestId('supercar-status')).toBeVisible();
+      await expect(page.getByTestId('supercar-question')).toBeVisible({ timeout: 15000 });
     }
     await expect.poll(() => page.locator('img').evaluateAll(images =>
       images.filter(image => image.currentSrc && (!image.complete || image.naturalWidth === 0)).length,
@@ -1023,6 +1039,7 @@ test('each game opens with its own mobile display policy', async ({ page, app, i
       await expect(page.locator(selector)).toBeHidden();
       await page.setViewportSize({ width: viewport.height, height: viewport.width });
       await expectTrainingGameReady(page,game);
+      await page.getByRole('button', { name: 'Tiếp tục chơi', exact: true }).click();
       await page.locator(selector).click();
       await expect(page.getByTestId(`training-play-${game}`)).toBeVisible();
       expect(await page.evaluate(() => window.gameDisplayCalls.slice(-2))).toEqual(['exit', 'unlock']);

@@ -33,10 +33,12 @@ test('training stops when the account limit cannot be verified and can reopen af
   await expect(player).toBeVisible();
   online = false;
   await expect(page.getByText(/Chưa xác minh được thời gian sử dụng/)).toBeVisible({ timeout: 10_000 });
-  await expect(player).toHaveCount(0);
+  await expect(page.getByTestId('game-playback-blocked')).toBeVisible();
+  await expect(player.locator('xpath=ancestor::*[@aria-hidden="true"]').first()).toBeAttached();
   online = true;
   await page.getByRole('button', { name: 'Kiểm tra lại', exact: true }).click();
   await expect(player).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('game-playback-ready')).toBeVisible();
 });
 
 test('a temporary game heartbeat failure keeps the run during its valid lease', async ({ page, app, isMobile }) => {
@@ -81,6 +83,8 @@ for (const status of [401, 403]) {
     await page.goto(`${sites.portal.origin}/study/games/race-to-finish`);
     const player = page.getByTestId('training-player-race-to-finish');
     await expect(player).toBeVisible();
+    // The allowance runs during play, not while choosing characters.
+    await page.getByTestId('start-race-button').click();
 
     if (status === 401) {
       await expect(page).toHaveURL(`${sites.portal.origin}/session-expired`);
@@ -88,7 +92,11 @@ for (const status of [401, 403]) {
       await expect(page.getByRole('heading', { name: 'Chưa xác minh được thời gian sử dụng' })).toBeVisible();
       await expect(page).toHaveURL(`${sites.portal.origin}/study/games/race-to-finish`);
     }
-    await expect(player).toHaveCount(0);
+    if (status === 401) await expect(player).toHaveCount(0);
+    else {
+      await expect(page.getByTestId('game-playback-blocked')).toBeVisible();
+      await expect(player.locator('xpath=ancestor::*[@aria-hidden="true"]').first()).toBeAttached();
+    }
   });
 }
 
@@ -107,8 +115,10 @@ test('the game player stops when its server lease expires and does not lock lear
   await page.goto(`${sites.portal.origin}/study/games/race-to-finish`);
   const player = page.getByTestId('training-player-race-to-finish');
   await expect(player).toBeVisible();
+  await page.getByTestId('start-race-button').click();
   await expect(page.getByRole('heading', { name: 'Đã hết giờ chơi hôm nay' })).toBeVisible();
-  await expect(player).toHaveCount(0);
+  await expect(page.getByTestId('game-playback-blocked')).toBeVisible();
+  await expect(player.locator('xpath=ancestor::*[@aria-hidden="true"]').first()).toBeAttached();
   await page.getByRole('button', { name: 'Kiểm tra lại', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Đã hết giờ chơi hôm nay' })).toBeVisible();
   await page.getByRole('button', { name: 'Trở về danh sách trò chơi' }).click();

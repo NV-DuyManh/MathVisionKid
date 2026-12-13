@@ -55,6 +55,7 @@ test('scope covers shared/CI changes, docs-only changes, deleted files and unusu
   for (const path of ['tests/browser/workflows.spec.mjs', 'tests/browser/fixtures.mjs', 'playwright.config.mjs']) assert.equal(planChecks([path]).web, true);
   assert.ok(Object.values(planChecks(['infra/docker/docker-compose.yml'])).every(Boolean));
   assert.ok(Object.values(planChecks(['.github/workflows/ci.yml'])).every(Boolean));
+  assert.ok(Object.values(planChecks(['scripts/ci/dependabot-ci.mjs'])).every(Boolean));
   assert.ok(Object.values(planChecks(['package-lock.json'])).every(Boolean));
   assert.ok(Object.values(planChecks([], true)).every(Boolean));
   assert.ok(Object.values(planChecks(['report/file with spaces;$(command).png'])).every(v => !v));

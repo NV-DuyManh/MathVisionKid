@@ -92,7 +92,7 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
   useFocusEffect(useCallback(() => {
     if (!desktopWeb || !userKey) return;
     const request = new AbortController();
-    void profileApi.leaderboard(undefined, request.signal, true).then(data => {
+    void profileApi.leaderboard(undefined, request.signal, true, 1).then(data => {
       if (!request.signal.aborted && data.gradeLevel == null) setRanking({ owner: userKey, data });
     }).catch(() => {});
     return () => {
@@ -102,7 +102,7 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
     };
     // Refresh the board when the account changes how it appears in the rankings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desktopWeb, userKey, profile.value?.leaderboardVisible, profile.value?.leaderboardNameHidden, profile.value?.publicAlias]));
+  }, [desktopWeb, userKey, profile.value?.leaderboardVisible, profile.value?.publicAlias]));
   const leaders = ranking && ranking.owner === userKey
     ? ranking.data.entries.filter(entry => !entry.self || profile.value?.leaderboardVisible === true).slice(0, 3) : undefined;
   const quickActions = [
@@ -228,9 +228,9 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
       {leaders?.length === 0 && <Text style={styles.leaderEmpty}>Chưa có bạn nào được xếp hạng.</Text>}
       {leaders?.map((entry, index) => <View key={entry.position} testID="home-leaderboard-entry" style={[styles.leader, index === 0 && styles.leaderTop]}>
         <Text style={styles.link}>#{entry.position}</Text>
-        <StudentAvatar id={entry.self ? profile.value?.avatar ?? entry.avatar : entry.avatar} photo={entry.self ? profile.value?.avatarPhoto : entry.avatarPhoto} size={25} />
+        <StudentAvatar id={entry.avatar} size={25} />
         <View style={styles.leaderIdentity}>
-          <Text numberOfLines={2} style={styles.leaderName}>{entry.self && profile.value?.leaderboardNameHidden ? profile.value.publicAlias : entry.alias}</Text>
+          <Text numberOfLines={2} style={styles.leaderName}>{entry.self ? profile.value?.publicAlias || entry.alias : entry.alias}</Text>
           <View style={styles.leaderRankRow}>
             <RankEmblem name={entry.rank.name} size={20} />
             <Text style={styles.leaderRank}>{entry.rank.name}</Text>

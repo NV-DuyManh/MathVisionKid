@@ -1,7 +1,10 @@
 package com.mathvisionkids.api.studentprofile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 final class StudentAnimalAliases {
@@ -22,6 +25,12 @@ final class StudentAnimalAliases {
             var available = ANIMALS.stream().map(name -> name + ending).filter(name -> !used.contains(name)).toList();
             if (!available.isEmpty()) return available.get(ThreadLocalRandom.current().nextInt(available.size()));
         }
+    }
+
+    static String forNewProfile(UUID id) {
+        var digest = UUID.nameUUIDFromBytes(("leaderboard:" + id).getBytes(StandardCharsets.UTF_8));
+        String animal = ANIMALS.get(Math.floorMod(digest.hashCode(), ANIMALS.size()));
+        return animal + " " + Long.toUnsignedString(digest.getLeastSignificantBits(), 36).toUpperCase(Locale.ROOT);
     }
 
     private StudentAnimalAliases() {}

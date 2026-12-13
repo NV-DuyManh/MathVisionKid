@@ -41,6 +41,32 @@ def verified_choice(text, options):
             'Em rút gọn hoặc quy đồng hai phân số rồi đối chiếu. Luôn chia hoặc nhân cả tử và mẫu với cùng một số.',
             [_number(option) == _number(equivalent[1]) for option in options])
 
+    decimal_choice = re.fullmatch(
+        rf'(?:trong cac so sau, )?so nao bang so ({_NUMBER})\?'
+        rf'|phan so thap phan (\d{{1,9}}\s*/\s*10{{1,8}}) viet duoi dang so thap phan la[:?]'
+        rf'|thuong cua ({_NUMBER}) va ({_NUMBER}) viet duoi dang so thap phan la[:?]', text)
+    if decimal_choice:
+        equivalent, fraction, numerator, denominator = decimal_choice.groups()
+        value = _number(equivalent or fraction) if numerator is None else _number(numerator) / _number(denominator)
+        return choose('Tìm số thập phân', 'Các cách viết phải biểu diễn cùng một giá trị.',
+            'Giữ đúng vị trí các chữ số thập phân. Nếu đề cho phân số hoặc thương, chia số thứ nhất cho số thứ hai.',
+            numeric_choices(value))
+
+    place = re.fullmatch(rf'chu so (\d) trong so thap phan ({_NUMBER}) thuoc hang nao\?', text)
+    select_digit = re.fullmatch(r'so nao duoi day co chu so (\d) o hang (phan muoi|phan tram|phan nghin)\?', text)
+    places = ['phan muoi', 'phan tram', 'phan nghin']
+    if place and place[2].count(place[1]) == 1 and ',' in place[2]:
+        tail = place[2].split(',')[1]
+        if place[1] in tail and tail.index(place[1]) < len(places):
+            expected = 'hang ' + places[tail.index(place[1])]
+            return choose('Xác định hàng của chữ số', 'Chữ số đầu tiên sau dấu phẩy thuộc hàng phần mười.',
+                'Đếm từ dấu phẩy sang phải để xác định hàng.', [option == expected for option in options])
+    if select_digit and all(re.fullmatch(r'\d{1,9}(?:,\d{1,9})?', option) for option in options):
+        position = places.index(select_digit[2])
+        return choose('Xác định chữ số ở hàng đã cho', 'Các hàng thập phân được đọc từ dấu phẩy sang phải.',
+            'Xem chữ số cùng vị trí trong mỗi phương án, rồi chọn số có chữ số đúng ở hàng được hỏi.',
+            [option.partition(',')[2].ljust(3, '0')[position] == select_digit[1] for option in options])
+
     maximum_rounding = re.fullmatch(r'so thap phan lon nhat nao duoc lam tron den (' + _NUMBER +
         r') (?:khi lam tron )?(?:den )?so tu nhien gan nhat\?', text)
     if maximum_rounding:
@@ -104,11 +130,11 @@ def verified_choice(text, options):
             'Đổi mỗi lượng nước về mi li lít, giữ chính xác phần phân số rồi tìm ca có giá trị nhỏ nhất.',
             [option == f'ca so {values.index(min(values))+1}' for option in options])
 
-    m = re.fullmatch(r'(?:so thap phan (?:gom|co) )?(.+?) (?:duoc )?viet la[:?]?', text)
+    m = re.fullmatch(r'(?:so (?:thap phan )?(?:gom|co) |so thap phan )?["“]?(.+?)["”]? (?:duoc )?viet la[:?]?', text)
     if m:
         value = Fraction(0)
         places = set()
-        for part in m[1].split(','):
+        for part in re.split(r',\s*|\s+va\s+', m[1]):
             item = re.fullmatch(r'\s*(\d+|[a-z ]+?) (chuc|don vi|phan muoi|phan tram|phan nghin)\s*', part)
             if not item or item[2] in places:
                 return None
@@ -181,13 +207,13 @@ def verified_choice(text, options):
             'Thương là phần nguyên, số dư là tử số của phần phân số; giữ mẫu số ban đầu.',
             [tuple(map(int, item.groups())) == wanted for item in choices])
 
-    m = re.fullmatch(r'hon so (\d+)\s+(\d+)\s*/\s*([1-9]\d*) (?:chuyen thanh|duoc viet duoi dang) so thap phan la[:?]?', text)
+    m = re.fullmatch(r'hon so (\d+)\s+(?:va )?(\d+)\s*/\s*([1-9]\d*) (?:chuyen thanh|(?:duoc )?viet duoi dang) so thap phan la[:?]?', text)
     if m:
         w, n, d = map(int, m.groups())
-        if not 0 < n < d or not re.fullmatch(r'10+', str(d)):
+        if not 0 < n < d or (Fraction(n, d) * 10**9).denominator != 1:
             return None
         return choose('Viết hỗn số thành số thập phân', 'Hỗn số bằng phần nguyên cộng với phần phân số.',
-            'Mẫu số cho biết cần bao nhiêu hàng thập phân. Giữ các số không chỉ vị trí nếu có.',
+            'Chia tử số cho mẫu số để đổi phần phân số rồi cộng với phần nguyên. Giữ các số không chỉ vị trí nếu có.',
             numeric_choices(Fraction(w) + Fraction(n, d)))
 
     m = re.fullmatch(r'so thap phan ('+_NUMBER+r') (?:duoc )?viet duoi dang hon so (?:la)?[:?]?', text)
@@ -200,10 +226,10 @@ def verified_choice(text, options):
             'Đếm số hàng sau dấu phẩy để xác định mẫu số. Tử số là phần chữ số sau dấu phẩy.',
             [tuple(map(int, item.groups())) == (int(w), int(tail), 10**len(tail)) for item in candidates])
 
-    m = re.fullmatch(r'chu so (\d) trong so thap phan ('+_NUMBER+r') co gia tri la[:?]?', text)
+    m = re.fullmatch(r'(?:gia tri cua )?chu so (\d) trong so (?:thap phan )?('+_NUMBER+r') (?:co gia tri )?la[:?]?', text)
     if m:
         digits = m[2].split(',')
-        if m[2].count(m[1]) != 1:
+        if '.' in m[2] or m[2].count(m[1]) != 1:
             return None
         if m[1] in digits[0]:
             value = Fraction(int(m[1])*10**(len(digits[0])-digits[0].index(m[1])-1))
@@ -212,7 +238,7 @@ def verified_choice(text, options):
         return choose('Giá trị của chữ số theo hàng', 'Giá trị của chữ số phụ thuộc vào hàng mà nó đứng.',
             'Xác định vị trí so với dấu phẩy: phần mười, phần trăm, phần nghìn; không chỉ nhìn mặt chữ số.', numeric_choices(value))
 
-    m = re.fullmatch(r'so thap phan (be|lon) nhat trong cac so ('+_NUMBER+r'(?:\s*;\s*'+_NUMBER+r')+)\s*(?:la)?[:?]?', text)
+    m = re.fullmatch(r'so (?:thap phan )?(be|lon) nhat trong cac so\s*:?\s*('+_NUMBER+r'(?:\s*;\s*'+_NUMBER+r')+)\s*(?:la)?[:?]?', text)
     if m:
         values = numbers(m[2])
         return choose('So sánh số thập phân', 'So sánh phần nguyên trước, rồi từng hàng thập phân từ trái sang phải.',

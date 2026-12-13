@@ -23,6 +23,17 @@ export function ChallengeWebStyles() {
     @media (hover: hover) and (pointer: fine) {
       [data-challenge="true"] [role="button"]:hover:not([aria-disabled="true"]) { box-shadow: 0 0 0 2px #7055F6; }
       [data-challenge="true"] [role="radio"]:hover:not([aria-disabled="true"]) { border-color: #7055F6; }
+      [data-quest-play="true"] { display:grid; grid-template-columns:280px minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; gap:18px; min-height:calc(100svh - 200px); }
+      [data-quest-play="true"] [data-testid="quest-columns"] { display:contents; }
+      [data-quest-play="true"] [data-testid="quest-track"] { grid-area:1 / 1 / 3 / 2; padding:22px; gap:20px; border-color:#AA8BE6; background:#362168; }
+      [data-quest-play="true"] [data-testid="quest-track"] > div:last-child { flex-direction:column; flex:1; justify-content:space-around; gap:16px; }
+      [data-quest-play="true"] [data-testid="quest-track"] > div:last-child > div:first-child { left:25px; top:26px; bottom:26px; right:auto; height:auto; width:3px; }
+      [data-quest-play="true"] [data-testid^="quest-checkpoint-"] { flex:none; flex-direction:row; justify-content:flex-start; align-items:center; gap:14px; padding:9px; border:1px solid #FFFFFF24; border-radius:18px; background:#FFFFFF12; }
+      [data-quest-play="true"] [data-testid="quest-question"] { grid-area:1 / 2; width:auto; flex:none; justify-content:center; padding:30px; gap:16px; box-shadow:0 8px 30px #2B145A0A; }
+      [data-quest-play="true"] [data-testid="quest-summary"] { grid-area:2 / 2; width:auto; flex:none; padding:18px; flex-direction:row; flex-wrap:wrap; align-items:center; gap:14px; }
+      [data-quest-play="true"] [data-testid="quest-summary"] > div { flex:1; min-width:160px; }
+      [data-quest-play="true"] input { min-height:60px; }
+      [data-quest-play="true"] [role="button"] { min-height:54px; }
     }
   `}</style>;
 }

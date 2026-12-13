@@ -66,6 +66,26 @@ it('shows recovery controls when the fallback render also fails', async () => {
   expect(button('Tải lại lời giảng')).toBeTruthy();
 });
 
+it('reserves time for fallback and keeps one overall deadline on Web', async () => {
+  jest.useFakeTimers();
+  jest.replaceProperty(Platform, 'OS', 'web');
+  const download = downloadNarration as jest.Mock;
+  download.mockImplementation(() => new Promise(() => {}));
+  await render();
+  await act(async () => jest.advanceTimersByTimeAsync(39_999));
+  expect(download).toHaveBeenCalledTimes(1);
+  await act(async () => jest.advanceTimersByTimeAsync(1));
+  expect(download).toHaveBeenCalledTimes(2);
+  expect(download.mock.calls[0][2].aborted).toBe(true);
+  expect(download.mock.calls[1][0]).toEqual({ ...source, useFallback: true });
+  expect(download.mock.calls[1][3]).toBe(download.mock.calls[0][3]);
+  await act(async () => jest.advanceTimersByTimeAsync(19_999));
+  expect(text()).not.toContain('Đã hết thời gian chờ');
+  await act(async () => jest.advanceTimersByTimeAsync(1));
+  expect(text()).toContain('Đã hết thời gian chờ');
+  expect(download.mock.calls[1][2].aborted).toBe(true);
+});
+
 it.each([
   ['Giọng nam', 'vi-VN-NamMinhNeural'],
   ['Giọng nữ', 'vi-VN-HoaiMyNeural'],

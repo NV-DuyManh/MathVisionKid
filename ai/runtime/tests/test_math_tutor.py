@@ -687,3 +687,34 @@ def test_read_stream_rejects_oversized_body_before_inference(monkeypatch):
     response = endpoint("/internal/v1/tutor/read", content=b"x" * (service.MAX_IMAGE_BYTES + 1), headers={"X-Internal-API-Key": settings.internal_api_key, "Content-Type": "image/jpeg"})
     assert response.status_code == 413
     cloud.assert_not_called()
+
+
+def test_tutor_reports_gemini_cooldown_without_reusing_blocked_key(monkeypatch):
+    pool = GeminiKeyPool('quota-key,disabled-key', cooldown_seconds=50)
+    limited, disabled = pool.entries
+    pool.mark_failure(limited, 'RATE_LIMIT_429')
+    pool.mark_failure(disabled, 'AUTH_ERROR')
+    # An older in-flight success or a transient failure cannot shorten a quota window.
+    original_end = limited.cooldown_until
+    pool.mark_success(limited)
+    pool.mark_failure(limited, 'SERVER_ERROR_5XX', retry_after=1)
+    assert limited.cooldown_until == original_end
+    monkeypatch.setattr(service, 'get_gemini_pool', lambda: pool)
+    transport = AsyncMock(side_effect=AssertionError('Cooling credentials must not trigger a network call'))
+    monkeypatch.setattr(service.httpx, 'AsyncClient', transport)
+    with pytest.raises(service.TutorUnavailable) as blocked:
+        run(service._call_gemini('policy', 'source', 'photo'))
+    assert blocked.value.reason == 'rate_limit'
+    assert 0 < blocked.value.retry_after <= 50
+    transport.assert_not_called()
+
+
+def test_shorter_transient_provider_cooldown_is_a_valid_retry_window(monkeypatch):
+    monkeypatch.setattr(service, '_call_groq', AsyncMock(
+        side_effect=service.TutorUnavailable('rate_limit', retry_after=50)))
+    monkeypatch.setattr(service, '_call_gemini', AsyncMock(
+        side_effect=service.TutorUnavailable('unavailable', retry_after=6)))
+    with pytest.raises(service.TutorUnavailable) as blocked:
+        run(service._generate('read', 'source', 'photo'))
+    assert blocked.value.reason == 'rate_limit'
+    assert blocked.value.retry_after == 6

@@ -799,7 +799,7 @@ function DailyUsageLimit({
               {game ? 'Giới hạn chơi trò chơi' : 'Giới hạn thời gian'}
             </Text>
             <Text style={styles.body}>{game
-              ? 'Tính thời gian mở màn hình chơi trên web và ứng dụng. Thời gian chơi nằm trong tổng thời gian sử dụng.'
+              ? 'Chỉ tính khi em đang chơi. Tạm dừng, chuyển ứng dụng hoặc về danh sách trò chơi thì dừng tính. Giới hạn dùng chung cho các trò mỗi ngày.'
               : 'Tính chung thời gian học, làm Quiz và chơi trên web và ứng dụng.'}</Text>
           </View>
         </View>

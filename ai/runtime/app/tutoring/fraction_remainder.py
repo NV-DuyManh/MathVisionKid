@@ -1,4 +1,4 @@
-"""Exact, deliberately bounded solver for two shares of one counted population.
+"""Exact, deliberately bounded solvers for two shares of one whole.
 
 Unknown wording returns None and keeps the independently reviewed cloud path.
 The grammar mirrors Smart Quiz's verified relation, not a particular exercise.
@@ -7,7 +7,63 @@ import re
 import unicodedata
 from fractions import Fraction
 
+from app.tutoring.choice_source import numeric_notation
 from app.tutoring.service import _fold
+
+
+TANK_CONTEXTS = {
+    _fold(context): context for context in (
+        'Người ta cho một vòi nước chảy vào bể chứa nước',
+        'Ở sân trường, người ta mở một vòi nước để đổ nước vào bể',
+        'Trong khu vườn, một vòi nước được mở để đưa nước vào bể',
+    )
+}
+TANK_FILLING = re.compile(
+    r'lan thu (?:nhat|1) chay vao (\d{1,3}/\d{1,3}) be[,;.] '
+    r'lan thu (?:hai|2) chay vao them (\d{1,3}/\d{1,3}) be[.] '
+    r'hoi con may phan be chua co nuoc[?]?'
+)
+
+
+def alternate_tank_context(stem, rng):
+    intro, dot, rest = stem.partition('.')
+    key = _fold(' '.join(intro.split()))
+    if not dot or key not in TANK_CONTEXTS:
+        return stem
+    return rng.choice([context for label, context in TANK_CONTEXTS.items() if label != key]) + dot + rest
+
+
+def tank_filling_plan(text):
+    intro, dot, rest = _fold(numeric_notation(text)).partition('.')
+    if not dot or intro not in TANK_CONTEXTS:
+        return None
+    match = TANK_FILLING.fullmatch(re.sub(r'\s*/\s*', '/', rest.strip()))
+    if not match:
+        return None
+    first, second = match.groups()
+    try:
+        a, b = Fraction(first), Fraction(second)
+    except ZeroDivisionError:
+        return None
+    if a <= 0 or b <= 0 or a + b >= 1:
+        return None
+    return {
+        'topic': 'Cộng và trừ phân số',
+        'goal': 'Tìm phần bể chưa có nước sau hai lần.',
+        'finalAnswerStep': 1,
+        'steps': [
+            {'title': 'Tính phần bể đã có nước', 'solutionSentence': 'Sau hai lần, phần bể đã có nước là:',
+             'expression': f'{first}+{second}', 'unit': 'phần', 'fractionNotation': True,
+             'explanation': 'Hai lần thêm nước vào cùng một bể, nên cộng hai phần đã đổ vào.',
+             'question': 'Sau hai lần, nước chiếm mấy phần bể?',
+             'hints': ['Quy đồng hai phân số nếu khác mẫu rồi cộng các tử số.']},
+            {'title': 'Tính phần bể chưa có nước', 'solutionSentence': 'Phần bể chưa có nước là:',
+             'expression': '1-{s0}', 'unit': 'phần', 'fractionNotation': True,
+             'explanation': 'Coi cả bể là một đơn vị, rồi trừ đi phần đã có nước.',
+             'question': 'Phần còn trống chiếm mấy phần bể?',
+             'hints': ['Viết một đơn vị dưới dạng phân số cùng mẫu với phần đã có nước, rồi thực hiện phép trừ.']},
+        ],
+    }
 
 
 def subject_pattern():
@@ -58,6 +114,10 @@ def _verified_content(problem: str, *, summary_only: bool = False) -> dict | Non
     text = _fold(original)
     if len(original) != len(text):
         return None
+    if not summary_only:
+        tank = tank_filling_plan(original)
+        if tank is not None:
+            return tank
     if re.search(r"\b(khong|chua|them|bot|mat|sau khi|truoc khi)\b", text):
         return None
     fractions = re.findall(r"\d{1,3}\s*/\s*\d{1,3}", text)

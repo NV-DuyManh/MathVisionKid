@@ -1,0 +1,1122 @@
+--- a/src/games/block-island/hooks/useIsland.ts
++++ b/src/games/block-island/hooks/useIsland.ts
+@@ -2,19 +2,23 @@
+ import { AppState, Platform } from 'react-native';
+ import { useTrainingServices, useTrainingSession } from '../../../shared/integration/context';
+ import { useGameTimer } from '../../../shared/hooks/useGameTimer';
++import { useTrainingSuspended } from '../../../shared/integration/continuation';
+ import { BuildPoint, createIsland, Difficulty, InputOwner, IslandEvent, IslandState, islandReducer, MaterialId, ownerOf, restoreGarden, resultMaximum, SAVE_KEY, SavedGarden, SavedJourneys, saveGarden, Tool } from '../logic/island';
+ 
+ let sequence=0;
+ const session=()=>{sequence=Math.max(Date.now(),sequence+1);return sequence;};
+ export function useIsland(){
+-  const { profileManager, profileId: PROFILE, soundManager } = useTrainingServices();
+-  const [state,send]=useReducer(islandReducer,undefined,()=>createIsland());
+-  const [started,setStarted]=useState(false),[loaded,setLoaded]=useState(false),[storageError,setStorageError]=useState(false);
++  const { profileManager, profileId: PROFILE, soundManager, continuation } = useTrainingServices();
++  const saved = continuation?.initial as { kind?: string; state: IslandState; elapsed: number } | null;
++  const restored = saved?.kind === 'block-island' && saved.state?.version === 4 && Array.isArray(saved.state.blocks) && saved.state.quests[saved.state.index] ? saved : null;
++  const [state,send]=useReducer(islandReducer,undefined,()=>restored ? { ...restored.state, preview: null } : createIsland());
++  const suspended=useTrainingSuspended();
++  const [started,setStarted]=useState(!!restored),[loaded,setLoaded]=useState(false),[storageError,setStorageError]=useState(false);
+   const [savedModes,setSavedModes]=useState<Difficulty[]>([]);
+-  const journeys=useRef<Partial<Record<Difficulty,SavedGarden>>>({}),latest=useRef(state),active=useRef(true),running=useRef(false),paused=useRef(true);
+-  const startedRef=useRef(false);
++  const journeys=useRef<Partial<Record<Difficulty,SavedGarden>>>({}),latest=useRef(state),active=useRef(true),running=useRef(!!restored),paused=useRef(!restored);
++  const startedRef=useRef(!!restored);
+   const writes=useRef(Promise.resolve()),savedResults=useRef(new Set<number>());
+-  const timer=useGameTimer({autoStart:false}),{pause,resume,reset}=timer;
++  const timer=useGameTimer({autoStart:!!restored,initialSeconds:restored?.elapsed ?? 0,suspended}),{pause,resume,reset}=timer;
+   useLayoutEffect(()=>{latest.current=state;},[state]);
+   const publish=useCallback((event:IslandEvent)=>{const before=latest.current,next=islandReducer(before,event);latest.current=next;send(event);return {before,next};},[]);
+   const hold=useCallback(()=>{paused.current=true;publish({type:'PREVIEW',point:null,...ownerOf(latest.current)});pause();},[pause,publish]);
+@@ -80,5 +84,6 @@
+   useTrainingSession({ attemptId: String(state.session), started: started && !(state.phase === 'complete' && state.resultRecorded), paused: timer.isPaused, mode: state.difficulty, difficulty: state.difficulty,
+     status: state.phase === 'complete' ? 'won' : undefined, playtimeSeconds: timer.elapsedSeconds, score: state.score, maxScore: resultMaximum(state),
+     correctCount: state.correct, incorrectCount: state.incorrect, skillsPracticed: ['Diện tích mặt bằng', 'Tổng diện tích sàn', 'Chu vi tầng 1', 'Cạnh chung và hình dạng'] });
+-  return {state,timer:{...timer,pause:hold,resume:play},loaded,started,storageError,savedModes,start,restart,backToStart,cell,preview,tool,floor,check,undo,clear,next,selectMaterial,hint};
++  const checkpoint=()=>startedRef.current && latest.current.phase!=='complete' ? {kind:'block-island',state:{...latest.current,preview:null},elapsed:timer.getElapsedSeconds()} : null;
++  return {state,checkpoint,timer:{...timer,isPaused:timer.isPaused||suspended,pause:hold,resume:play},loaded,started,storageError,savedModes,start,restart,backToStart,cell,preview,tool,floor,check,undo,clear,next,selectMaterial,hint};
+ }
+--- a/src/games/block-island/hooks/useIslandCamera.ts
++++ b/src/games/block-island/hooks/useIslandCamera.ts
+@@ -1,3 +1,4 @@
++import { useDesktopGame } from '../../../shared/ui/useDesktopGame';
+ import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+ import { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+ import { IslandState } from '../logic/island';
+@@ -5,7 +6,8 @@
+ 
+ /** Mission changes never move this camera. Only the player controls framing. */
+ export function useIslandCamera(state:IslandState,width:number,height:number,paused:boolean,hero=false){
+-  const key=state.session,initial=useMemo(()=>hero?DEFAULT_CAMERA:focusCamera(),[hero]);
++  const desktop=useDesktopGame();
++  const key=state.session,initial=useMemo(()=>hero||desktop?DEFAULT_CAMERA:focusCamera(),[hero,desktop]);
+   const [manual,setManual]=useState<{key:number;camera:Camera}>(()=>({key,camera:initial}));
+   const camera=manual.key===key?manual.camera:initial;
+   const setCamera=useCallback((update:Camera|((previous:Camera)=>Camera))=>setManual(previous=>({key,camera:typeof update==='function'?update(previous.key===key?previous.camera:initial):update})),[key,initial]);
+--- a/src/games/block-island/screens/ConstructionScreen.tsx
++++ b/src/games/block-island/screens/ConstructionScreen.tsx
+@@ -4,6 +4,7 @@
+ import Svg, { Path } from 'react-native-svg';
+ import { useEmbeddedTraining, useTrainingBack, useTrainingServices } from '../../../shared/integration/context';
+ import { useIsland } from '../hooks/useIsland';
++import { useTrainingContinuation } from '../../../shared/integration/continuation';
+ import { activeBlocks, asFloor, BuildPoint, Difficulty, InputOwner, material, measureWorld, MODE_NAMES, objectiveIssue, resultMaximum } from '../logic/island';
+ import { IslandButton } from '../components/IslandButton';
+ import { IslandIcon, INK, Ocean, PAPER } from '../components/IslandArt';
+@@ -21,6 +22,7 @@
+   const [menu,setMenu]=useState<'pause'|'help'|'clear'|'result'|'floors'|'new-run'|null>(null);
+   const locked=timer.isPaused||state.phase!=='editing',finished=state.phase!=='editing',ready=useMemo(()=>!objectiveIssue(state.blocks,q),[state.blocks,q]);
+   const open=(value:typeof menu)=>{timer.pause();setMenu(value);},resume=()=>{setMenu(null);timer.resume();},exit=()=>{timer.pause();onExit();};
++  useTrainingContinuation(game.checkpoint,()=>open('pause'),resume);
+   useTrainingBack(() => { if (!game.started) exit(); else open('pause'); });
+   useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(!game.started)return false;timer.pause();setMenu('pause');return true;});return()=>sub.remove();},[game.started,timer]);
+   const onCell=game.cell,onPreview=game.preview;
+--- a/src/games/energy-defense/components/Battlefield.tsx
++++ b/src/games/energy-defense/components/Battlefield.tsx
+@@ -1,3 +1,4 @@
++import { useDesktopGame } from '../../../shared/ui/useDesktopGame';
+ import React, { useEffect, useRef, useState } from 'react';
+ import { Image, StyleSheet, Text, View } from 'react-native';
+ import Animated, { useAnimatedStyle, useDerivedValue, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
+@@ -16,9 +17,10 @@
+   clock: SharedValue<number>; shotStart: SharedValue<number>; award?: number;
+ };
+ export function Battlefield({ creeps, hp, correct, charged, target, active, compact = false, landscape = false, clock, shotStart, award = 25, fullscreen = false, hudHeight = 104 }: Props) {
++  const desktop=useDesktopGame();
+   const [width, setWidth] = useState(0);
+   const [height, setHeight] = useState(0);
+-  const scale = width / MAP.width;
++  const scale = desktop?Math.min(width / MAP.width,height / MAP.height):width / MAP.width;
+   const lastBirth = Math.max(-10000,...creeps.map(e=>e.bornAt));
+   const targetPoint = useSharedValue({ x: 120, y: 100 });
+   const damageStart = useSharedValue(-1000), oldHp = useSharedValue(hp);
+@@ -77,8 +79,9 @@
+       </View>
+       {compact ? health : <View style={s.live}><View style={[s.liveDot, !active && { backgroundColor: '#EBC576' }]} /><Text style={s.liveText}>{status}</Text></View>}
+     </View>}
+-    <View testID="energy-combat-viewport" style={[s.scene, landscape && { aspectRatio: 700 / 400 }]} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+-      {width > 0 && <>
++    <View testID="energy-combat-viewport" style={[s.scene, landscape && { aspectRatio: 700 / 400 }]} onLayout={event => {setWidth(event.nativeEvent.layout.width);setHeight(event.nativeEvent.layout.height);}}>
++      {desktop&&<Image source={require('../assets/round3/ground.webp')} resizeMode="cover" fadeDuration={0} style={StyleSheet.absoluteFill}/>}
++      {width > 0 && <View testID="energy-painted-stage" style={desktop?{position:'absolute',left:(width-700*scale)/2,top:(height-440*scale)/2,width:700*scale,height:440*scale}:StyleSheet.absoluteFill}>
+         <View pointerEvents="none" style={[s.world, { transform: [{ scale }], transformOrigin: [0, 0, 0] }]}>
+           <PaintedGround />
+           <AncientPortal clock={clock} lastBirth={lastBirth}/>
+@@ -96,7 +99,7 @@
+           <CombatEffects clock={clock} start={shotStart} targetPoint={targetPoint} firing={charged} hasTarget={!!target} award={award} />
+         </View>}
+         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.damageOutline, outline]} />
+-      </>}
++      </View>}
+       {(!compact || landscape) && health}
+     </View>
+     {!compact && <View style={s.bottom}><View style={s.missionIcon}><DefenseIcon name="shield" color="#C3EACB" size={25} /></View>
+--- a/src/games/energy-defense/hooks/useBattleClock.ts
++++ b/src/games/energy-defense/hooks/useBattleClock.ts
+@@ -2,8 +2,8 @@
+ import { useFrameCallback, useSharedValue, type FrameInfo } from 'react-native-reanimated';
+ 
+ /** One gameplay/presentation clock. Suspended frames never create catch-up spawn bursts. */
+-export function useBattleClock(active: boolean) {
+-  const clock = useSharedValue(0);
++export function useBattleClock(active: boolean, initial = 0) {
++  const clock = useSharedValue(initial);
+   const advance = useCallback((info: FrameInfo) => {
+     'worklet';
+     clock.set(clock.get() + Math.min(100, Math.max(0, info.timeSincePreviousFrame ?? 0)));
+--- a/src/games/energy-defense/logic/controller.ts
++++ b/src/games/energy-defense/logic/controller.ts
+@@ -56,6 +56,17 @@
+     this.journeyLength=length; return true;
+   }
+   getSnapshot = () => this.state;
++  checkpoint = () => this.state.status !== 'running' ? null : ({ kind: 'energy-defense', state: this.state,
++    clock: this.clock, nextSpawn: this.nextSpawn, nextEnemy: this.nextEnemy, nextShot: this.nextShot,
++    questions: this.questions, endlessStart: this.endlessStart, pathLength: this.journeyLength });
++  restore(value: unknown) {
++    const saved = value as ReturnType<DefenseController['checkpoint']>;
++    if (!saved || saved.kind !== 'energy-defense') return;
++    if (saved.state?.status !== 'running' || !Array.isArray(saved.state.enemies) || !Number.isFinite(saved.clock) || !WAVE_CONFIG[saved.state.mode]) throw new Error('Invalid saved defense');
++    this.state = { ...saved.state, paused: false }; this.clock = saved.clock;
++    this.nextSpawn = saved.nextSpawn; this.nextEnemy = saved.nextEnemy; this.nextShot = saved.nextShot;
++    this.questions = saved.questions; this.endlessStart = saved.endlessStart; this.journeyLength = saved.pathLength;
++  }
+   subscribe = (listener: () => void) => {
+     // React development effect replay may attach the same store after cleanup.
+     this.disposed = false;
+--- a/src/games/energy-defense/screens/EnergyDefenseScreen.tsx
++++ b/src/games/energy-defense/screens/EnergyDefenseScreen.tsx
+@@ -9,6 +9,7 @@
+ import { useSharedValue } from 'react-native-reanimated';
+ import { useEmbeddedTraining, useTrainingBack, useTrainingServices, useTrainingSession } from '../../../shared/integration/context';
+ import { DefenseController, type EndlessRecord } from '../logic/controller';
++import { useTrainingContinuation, useTrainingSuspended } from '../../../shared/integration/continuation';
+ import { WAVE_CONFIG } from '../logic/config';
+ import { PATH_LENGTH, pathPosition, travelled } from '../logic/path';
+ import { EndlessHistory, endlessHistory as standaloneEndlessHistory } from '../logic/history';
+@@ -25,7 +26,8 @@
+   const { profileManager, profileId, soundManager, questionHistory } = useTrainingServices();
+   const embedded = useEmbeddedTraining();
+   const [endlessHistory] = useState(() => embedded ? new EndlessHistory(embedded.storage) : standaloneEndlessHistory);
+-  const [controller]=useState(()=>new DefenseController({}, questionHistory, useGrade));
++  const [controller]=useState(()=>{const next=new DefenseController({}, questionHistory, useGrade);next.restore(embedded?.continuation?.initial);return next;});
++  const suspended=useTrainingSuspended();
+   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
+   const mobileCombat = state.status !== 'select' && controller.pathLength > PATH_LENGTH;
+   useLayoutEffect(() => { embedded?.setStatusBarHidden?.(mobileCombat); }, [embedded, mobileCombat]);
+@@ -46,8 +48,8 @@
+   const mobilePortrait=width<600&&height>width;
+   const [hudHeight,setHudHeight]=useState(104);
+   const compact=width<1000||height<1000,landscape=compact&&width>=700&&width>height;
+-  const active=state.status==='running'&&!state.paused;
+-  const clock=useBattleClock(active),shotStart=useSharedValue(0);
++  const active=state.status==='running'&&!state.paused&&!suspended;
++  const clock=useBattleClock(active,controller.now),shotStart=useSharedValue(0);
+   useEffect(()=>{if(state.shot)shotStart.set(state.shot.startAt);},[state.shot,shotStart]);
+   useEffect(()=>{
+     if(!active)return;
+@@ -57,6 +59,7 @@
+   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.dispose();};},[controller]);
+   const pause=useCallback(()=>{controller.advanceTo(clock.get());controller.pause();},[clock,controller]);
+   const resume=()=>{clock.set(controller.now);setView(null);controller.resume();};
++  useTrainingContinuation(()=>{controller.advanceTo(clock.get());return controller.checkpoint();},pause,resume);
+   const readHistory=useCallback(async()=>{
+     try{const rows=await endlessHistory.list();if(mounted.current){setRecords(rows);setError(null);}}
+     catch{if(mounted.current)setError('Không đọc được lịch sử. Dữ liệu cũ được giữ nguyên; em có thể thử lại.');}
+@@ -74,7 +77,7 @@
+   },[controller,clock,persist]);
+   const exit=useCallback(async()=>{
+     if(leaving.current)return;leaving.current=true;
+-    controller.advanceTo(clock.get());controller.finish('exit');
++    controller.advanceTo(clock.get());controller.pause();
+     try{await persist();onExit();}
+     catch{if(mounted.current)setError('Chưa lưu được lịch sử. Em hãy thử lại.');leaving.current=false;}
+   },[clock,controller,onExit,persist]);
+@@ -138,8 +141,8 @@
+   const modeName=MODES.find(m=>m.id===state.mode)!.label;
+   return <SafeAreaView edges={['top','bottom','left','right']} style={s.root} testID="energy-defense">
+     {!embedded&&<><Stack.Screen options={{orientation:'portrait'}}/><StatusBar hidden={false}/></>}
+-    <ScrollView scrollEnabled={!compact} contentContainerStyle={[s.page,compact&&{flex:1,paddingHorizontal:8,paddingBottom:2}]} showsVerticalScrollIndicator={false}>
+-      <View style={[s.content,compact&&{flex:1,minHeight:0}]}>
++    <ScrollView testID="energy-page" scrollEnabled={!compact} contentContainerStyle={[s.page,compact&&{flex:1,paddingHorizontal:8,paddingBottom:2}]} showsVerticalScrollIndicator={false}>
++      <View testID="energy-content" style={[s.content,compact&&{flex:1,minHeight:0}]}>
+         <DefenseHUD score={state.endless?state.endlessScore:state.score} elapsed={state.endless?state.endlessSeconds:state.elapsedSeconds} total={360} sound={sound}
+           compact={compact||width<800} combat={compact} dense={height<900} endless={state.endless} onExit={()=>void exit()} onSound={toggleSound} onPause={pause} onHelp={()=>{pause();setView('help');}}/>
+         <View style={[s.progress,compact&&{paddingVertical:5,marginBottom:6}]} testID="energy-progression">
+@@ -148,7 +151,7 @@
+           <Text testID="energy-wave-count" style={s.waveCount}>{state.endless?state.endlessKills+' hạ':state.enemies.length+' trên đường'}</Text>
+         </View>
+         <View testID="energy-layout" style={[s.layout,(width>=1000||landscape)&&s.wide,compact&&{flex:1,minHeight:0,gap:7},landscape&&{alignItems:'stretch'}]}>
+-          <View style={[(width>=1000||landscape)?{flex:1.5,minWidth:0}:{width:'100%'},compact&&!landscape&&height<700&&{maxWidth:304,alignSelf:'center'},landscape&&{flex:1}]}>
++          <View testID="energy-map-column" style={[(width>=1000||landscape)?{flex:1.5,minWidth:0}:{width:'100%'},compact&&!landscape&&height<700&&{maxWidth:304,alignSelf:'center'},landscape&&{flex:1}]}>
+             <View style={state.paused?{opacity:0}:undefined}><Battlefield creeps={state.enemies} hp={state.hp} correct={state.correct} charged={!!state.shot} target={target} active={active} compact={compact} landscape={landscape} clock={clock} shotStart={shotStart} award={state.endless?10:25}/></View>
+           </View>
+           <View testID="energy-question-column" style={[width>=1000?{flex:1,minWidth:0,maxWidth:490}:compact?{flex:1,minHeight:0}:undefined,landscape&&{flex:1}]}>
+--- a/src/games/planet-rescue/hooks/useRescue.ts
++++ b/src/games/planet-rescue/hooks/useRescue.ts
+@@ -1,20 +1,25 @@
+-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
++import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+ import { AppState, Platform } from 'react-native';
+ import { useEmbeddedTraining, useTrainingServices, useTrainingSession } from '../../../shared/integration/context';
+ import { Card, createRun, Event, isTerminal, maxScore, Mode, RescueState, rescueReducer } from '../logic/rescue';
+ import { HIT_MS, METEOR_MS, SHOT_MS, TRAVEL_MS } from '../logic/planets';
++import { useTrainingContinuation, useTrainingSuspended } from '../../../shared/integration/continuation';
+ 
+ type Command = Event | { type: 'START'; state: RescueState } | { type: 'DISCARD' };
+ const reducer = (s: RescueState, e: Command) => e.type === 'START' ? e.state : e.type === 'DISCARD' ? { ...createRun(), paused: true } : rescueReducer(s, e);
+-// Runs exist only in memory. History/settings remain in their existing stores.
+ let lastSession = 0;
+ const nextSession = () => { lastSession = Math.max(Date.now(), lastSession + 1); return lastSession; };
+ 
+ export function useRescue(enabled = false) {
+   const { profileManager, profileId, soundManager } = useTrainingServices();
+   const grade = useEmbeddedTraining()?.gradeLevel;
+-  const [state, rawDispatch] = useReducer(reducer, undefined, () => ({ ...createRun(), paused: true }));
+-  const [hasRun, setHasRun] = useState(false);
++  const initial = useEmbeddedTraining()?.continuation?.initial as { kind?: string; state: RescueState } | null;
++  const restored = initial?.kind === 'planet-rescue' && Array.isArray(initial.state?.rooms) && initial.state.rooms[initial.state.index] ? initial.state : null;
++  const [state, rawDispatch] = useReducer(reducer, undefined, () => restored ? { ...restored, paused: false } : ({ ...createRun(), paused: true }));
++  const [hasRun, setHasRun] = useState(!!restored);
++  const suspended = useTrainingSuspended();
++  const latestState = useRef(state);
++  useLayoutEffect(() => { latestState.current = state; }, [state]);
+   const [storageError, setStorageError] = useState(false);
+   const savedResults = useRef(new Set<number>());
+   const lastSound = useRef('');
+@@ -24,15 +29,18 @@
+     const now = performance.now(), segment = clock.current;
+     const ms = now - segment.at;
+     segment.at = now;
+-    rawDispatch({ type: 'TICK', ms, session: segment.session, revision: segment.revision });
++    const event = { type: 'TICK', ms, session: segment.session, revision: segment.revision } as const;
++    latestState.current = rescueReducer(latestState.current, event);
++    rawDispatch(event);
+   }, []);
+   const dispatch = useCallback((event: Event) => {
+     if (event.type !== 'TICK') flushTime();
++    latestState.current = rescueReducer(latestState.current, event);
+     rawDispatch(event);
+   }, [flushTime]);
+ 
+   useEffect(() => {
+-    if (!enabled || !hasRun || state.paused || state.phase === 'won' || state.phase === 'lost') return;
++    if (!enabled || !hasRun || state.paused || suspended || state.phase === 'won' || state.phase === 'lost') return;
+     const segment = { at: performance.now(), session: state.session, revision: state.revision };
+     clock.current = segment;
+     const tick = () => { if (clock.current === segment) flushTime(); };
+@@ -43,7 +51,14 @@
+       : state.phase === 'firing' ? SHOT_MS - state.shotMs : null;
+     const timer = duration === null ? setInterval(tick, 1000) : setTimeout(tick, Math.max(1, Math.ceil(duration) + 1));
+     return () => { clearTimeout(timer); clearInterval(timer); if (clock.current === segment) clock.current = null; };
+-  }, [enabled, hasRun, state.paused, state.phase, state.session, state.revision, state.attack, state.shotMs, state.travelMs, flushTime]);
++  }, [enabled, hasRun, state.paused, suspended, state.phase, state.session, state.revision, state.attack, state.shotMs, state.travelMs, flushTime]);
++  useLayoutEffect(() => { if (suspended) flushTime(); }, [suspended, flushTime]);
++  useTrainingContinuation(() => {
++    if (!hasRun || isTerminal(state)) return null;
++    const segment = clock.current;
++    const current = segment ? rescueReducer(latestState.current, { type: 'TICK', ms: performance.now() - segment.at, session: segment.session, revision: segment.revision }) : latestState.current;
++    return { kind: 'planet-rescue', state: current };
++  }, () => dispatch({ type: 'PAUSE', value: true }), () => dispatch({ type: 'PAUSE', value: false }));
+ 
+   useEffect(() => {
+     const pause = () => dispatch({ type: 'PAUSE', value: true });
+@@ -84,7 +99,8 @@
+   const start = useCallback((mode: Mode) => {
+     clock.current = null;
+     soundManager.playTap(); setHasRun(true); setStorageError(false);
+-    rawDispatch({ type: 'START', state: createRun(mode, nextSession(), grade) });
++    const next = createRun(mode, nextSession(), grade); latestState.current = next;
++    rawDispatch({ type: 'START', state: next });
+   }, [grade, soundManager]);
+   const discard = useCallback(() => {
+     clock.current = null; setHasRun(false); rawDispatch({ type: 'DISCARD' });
+@@ -94,5 +110,5 @@
+     status: state.phase === 'won' ? 'won' : state.phase === 'lost' ? 'lost' : undefined,
+     playtimeSeconds: state.elapsed / 1000, score: state.score, maxScore: maxScore(state), correctCount: state.correct, incorrectCount: state.incorrect,
+     skillsPracticed: ['Phân số', 'Rút gọn', 'Quy đồng', 'So sánh phân số'] });
+-  return { state, dispatch, start, discard, select, loaded: true, storageError, hasRun };
++  return { state: { ...state, paused: state.paused || suspended }, dispatch, start, discard, select, loaded: true, storageError, hasRun };
+ }
+--- a/src/games/planet-rescue/screens/PlanetRescueScreen.tsx
++++ b/src/games/planet-rescue/screens/PlanetRescueScreen.tsx
+@@ -3,7 +3,7 @@
+ import { BackHandler, Modal, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { toMixedFraction } from '../../../shared/math/fraction';
+-import { useTrainingBack, useTrainingServices } from '../../../shared/integration/context';
++import { useEmbeddedTraining, useTrainingBack, useTrainingServices } from '../../../shared/integration/context';
+ import { useRescue } from '../hooks/useRescue';
+ import { useMobileFlow } from '../hooks/useMobileFlow';
+ import { Button, Fraction } from '../components/RescuePrimitives';
+@@ -94,7 +94,8 @@
+   const compact = width < 1000;
+   const phone = width < 600 || width < 1000 && height < 500;
+   const portrait = phone && height >= width;
+-  const [stage, setStage] = useState<'choose' | 'play'>('choose');
++  const initial = useEmbeddedTraining()?.continuation?.initial as { kind?: string } | null;
++  const [stage, setStage] = useState<'choose' | 'play'>(initial?.kind === 'planet-rescue' ? 'play' : 'choose');
+   const [draftMode, setDraftMode] = useState<Mode>('easy');
+   const game = useRescue(stage === 'play');
+   const { state, dispatch, start, select, loaded, storageError, discard } = game;
+@@ -106,7 +107,7 @@
+   const terminal = isTerminal(state), showModal = stage === 'play' && (state.paused || terminal);
+   const MenuButton = phone ? MobileAction : Button;
+   const resume = () => { setHelp(false); dispatch({ type: 'PAUSE', value: false }); };
+-  const exit = () => { discard(); onExit(); };
++  const exit = () => { dispatch({ type: 'PAUSE', value: true }); onExit(); };
+   const back = () => { if (stage === 'choose' || terminal) exit(); else { setHelp(false); dispatch({ type: 'PAUSE', value: true }); } };
+   useTrainingBack(back);
+   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; }); return () => sub.remove(); });
+--- a/src/games/race-to-finish/components/RaceHUD.tsx
++++ b/src/games/race-to-finish/components/RaceHUD.tsx
+@@ -10,7 +10,7 @@
+   player: Player; players: Player[]; canRoll: boolean; rolling: boolean; intro: boolean; message: string; onRoll: () => void; onPause: () => void;
+ }) {
+   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+-    <View pointerEvents="box-none" style={styles.top}>
++    <View testID="race-hud-top" pointerEvents="box-none" style={styles.top}>
+       <View testID="race-current-player" accessibilityLabel={player.id} style={styles.player}>
+         <View><Text numberOfLines={1} style={styles.name}>{player.name}</Text>
+           <Text style={styles.state}>{intro ? 'Khám phá đường đua' : canRoll ? 'Đến lượt em' : 'Đang chơi'}{player.hasShield ? ' • 🛡' : ''}{player.cleanseCount ? ` • ⭐ ${player.cleanseCount}` : ''}</Text></View>
+@@ -23,7 +23,7 @@
+       </View>
+       <PauseButton onPress={onPause} />
+     </View>
+-    {!rolling && !intro && <View pointerEvents="box-none" style={styles.bottom}>
++    {!rolling && !intro && <View testID="race-hud-bottom" pointerEvents="box-none" style={styles.bottom}>
+       <Text numberOfLines={2} style={styles.message}>{message}</Text>
+       {canRoll && <Pressable testID="roll-dice-button" accessibilityLabel="Tung xúc xắc" accessibilityRole="button" onPress={onRoll} style={styles.roll}>
+         <Text style={styles.rollText}>🎲 TUNG</Text></Pressable>}
+--- a/src/games/race-to-finish/hooks/useRaceGame.ts
++++ b/src/games/race-to-finish/hooks/useRaceGame.ts
+@@ -1,12 +1,15 @@
+-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
++import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { useGameGrade } from '../../../shared/math/gameGrade';
+ import { RaceController } from '../state/RaceController';
+ import { useTrainingServices, useTrainingSession } from '../../../shared/integration/context';
++import { useTrainingSuspended } from '../../../shared/integration/continuation';
+ 
+ export function useRaceGame() {
+   const grade = useGameGrade();
+-  const { profileManager, profileId, soundManager, questionHistory } = useTrainingServices();
+-  const [controller] = useState(() => new RaceController(undefined, questionHistory, grade));
++  const { profileManager, profileId, soundManager, questionHistory, continuation } = useTrainingServices();
++  const [controller] = useState(() => { const next = new RaceController(undefined, questionHistory, grade); next.restore(continuation?.initial); return next; });
++  const suspended = useTrainingSuspended();
++  useLayoutEffect(() => { controller.setSuspended(suspended); }, [controller, suspended]);
+   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+   const startedAt = state.startedAt;
+   const savedSession = useRef(0);
+@@ -41,7 +44,7 @@
+     playtimeSeconds: controller.getActivePlaytime() / 1000, score: counts.correct, maxScore: counts.correct + counts.incorrect,
+     correctCount: counts.correct, incorrectCount: counts.incorrect, skillsPracticed: [`Toán lớp ${grade}`, 'Đếm bước', 'Chiến thuật đường tắt'] });
+   return {
+-    ...state, saveError: saveFailure?.sessionId === state.sessionId ? saveFailure.message : null,
++    ...state, isPaused: state.isPaused || suspended, checkpoint: controller.checkpoint, saveError: saveFailure?.sessionId === state.sessionId ? saveFailure.message : null,
+     activePlayer: state.players[state.activePlayerIndex] || null,
+     setIsPaused: (paused: boolean) => controller.send({ type: 'PAUSE', paused }),
+     startGame: controller.startGame, handleRollDice: () => controller.roll(state.actionId),
+--- a/src/games/race-to-finish/logic/cameraGeometry.ts
++++ b/src/games/race-to-finish/logic/cameraGeometry.ts
+@@ -10,7 +10,7 @@
+   return { width: w, height: h, worldWidth, worldHeight,
+     origin: { x: (worldWidth - 1024) / 2, y: (worldHeight - 460.8) / 2 },
+     // About 9.5% less magnification on landscape phones; every focus/follow mode shares this target.
+-    fit, zoom: overview ? fit * 1.65 : Math.max(fit, Math.min(1.6, h / 315)) };
++    fit, zoom: overview ? fit : Math.max(fit, Math.min(1.6, h / 315)) };
+ }
+ export function clampToBounds(point: Point, scale: number, bounds: CameraBounds): Point {
+   'worklet';
+--- a/src/games/race-to-finish/screens/RaceToFinishScreen.tsx
++++ b/src/games/race-to-finish/screens/RaceToFinishScreen.tsx
+@@ -5,6 +5,7 @@
+ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { StatusBar } from 'expo-status-bar';
+ import { useEmbeddedTraining } from '../../../shared/integration/context';
++import { useTrainingContinuation } from '../../../shared/integration/continuation';
+ import { useRaceGame } from '../hooks/useRaceGame';
+ import { GameCamera } from '../components/GameCamera';
+ import { RaceHUD, PauseButton } from '../components/RaceHUD';
+@@ -104,6 +105,7 @@
+     pendingRoll.current = { request, actionId: game.actionId, complete: false };
+     setFocusPending(true); setFocusRequest(request);
+   };
++  useTrainingContinuation(game.checkpoint, requestPause, resume);
+   const finishFocus = (request: number) => {
+     const pending = pendingRoll.current, current = latest.current;
+     if (!pending || pending.request !== request || pending.actionId !== current.game.actionId || exiting.current) return;
+--- a/src/games/race-to-finish/state/RaceController.ts
++++ b/src/games/race-to-finish/state/RaceController.ts
+@@ -26,6 +26,10 @@
+   private pausedDuration = 0;
+   private finishedAt: number | null = null;
+   private learnerCounts = { correct: 0, incorrect: 0 };
++  private suspended = false;
++  private suspendedAt: number | null = null;
++  private suspendedDuration = 0;
++  private restoredDelay: number | null = null;
+   getLearnerCounts = () => this.learnerCounts;
+   constructor(rng?: RandomSource, private readonly history?: QuestionHistory, private readonly grade: 1|2|3|4|5 = 5) {
+     const random = new PRNG();
+@@ -34,8 +38,9 @@
+   }
+   getSnapshot = () => this.state;
+   getActivePlaytime = () => Math.max(0, (this.finishedAt ?? Date.now()) - this.state.startedAt - this.pausedDuration
+-    - (this.pausedAt === null ? 0 : Date.now() - this.pausedAt));
+-  getDiceTimeRemaining = () => this.state.gamePhase !== 'rolling' ? 0 : this.state.isPaused
++    - (this.pausedAt === null ? 0 : Date.now() - this.pausedAt) - this.suspendedDuration
++    - (this.suspendedAt === null ? 0 : Date.now() - this.suspendedAt));
++  getDiceTimeRemaining = () => this.state.gamePhase !== 'rolling' ? 0 : this.state.isPaused || this.suspended
+     ? this.remainingDelay ?? DICE_ROLL_DURATION_MS : Math.max(0, this.deadline - Date.now());
+   getQuestionTimeRemaining = () => this.questionDeadline === null ? this.questionRemaining
+     : Math.max(0, this.questionDeadline - Date.now());
+@@ -44,10 +49,38 @@
+     this.questionDeadline = null;
+   }
+   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
++  checkpoint = () => this.state.gamePhase === 'setup' || this.state.gamePhase === 'finished' ? null : ({
++    kind: 'race-to-finish', state: this.state, activeMillis: this.getActivePlaytime(), learnerCounts: this.learnerCounts,
++    questionRemaining: this.getQuestionTimeRemaining(), delay: this.timer !== null ? Math.max(0, this.deadline - Date.now()) : this.remainingDelay,
++  });
++  restore(value: unknown) {
++    const saved = value as ReturnType<RaceController['checkpoint']>;
++    if (!saved || saved.kind !== 'race-to-finish') return;
++    if (!Array.isArray(saved.state?.players) || saved.state.players.length < 2 || !Number.isFinite(saved.activeMillis)) throw new Error('Invalid saved race');
++    this.state = { ...saved.state, isPaused: false };
++    this.learnerCounts = saved.learnerCounts;
++    this.questionRemaining = saved.questionRemaining;
++    this.restoredDelay = saved.delay;
++    this.pausedDuration = Math.max(0, Date.now() - this.state.startedAt - saved.activeMillis);
++  }
++  setSuspended(value: boolean) {
++    if (value === this.suspended) return;
++    this.suspended = value;
++    if (value) {
++      if (!this.state.isPaused) this.suspendedAt = Date.now();
++      this.freezeQuestionClock();
++      if (this.timer !== null) { this.remainingDelay = Math.max(0, this.deadline - Date.now()); clearTimeout(this.timer); this.timer = null; }
++    } else {
++      if (this.suspendedAt !== null) { this.suspendedDuration += Date.now() - this.suspendedAt; this.suspendedAt = null; }
++      if (this.state.gamePhase === 'showing_question' && !this.state.isPaused) this.questionDeadline = Date.now() + this.questionRemaining;
++      if (!this.state.isPaused && this.timerAction && this.remainingDelay !== null) this.delay(this.remainingDelay, this.timerAction);
++      else this.schedule();
++    }
++  }
+   connect = () => {
+     if (this.connected) return;
+     this.connected = true;
+-    if (this.state.gamePhase === 'showing_question' && !this.state.isPaused)
++    if (this.state.gamePhase === 'showing_question' && !this.state.isPaused && !this.suspended)
+       this.questionDeadline = Date.now() + this.questionRemaining;
+     this.schedule();
+   };
+@@ -57,6 +90,7 @@
+     this.timer = null; this.timerAction = null; this.remainingDelay = null;
+   }
+   send = (event: RaceEvent) => {
++    if (this.suspended && event.type !== 'PAUSE') return;
+     // An answer arriving at/after the deadline is a timeout, even if the JS
+     // timeout callback was delayed by rendering or a background browser tab.
+     if (event.type === 'ANSWER' && event.id === this.state.actionId && !this.state.isPaused &&
+@@ -71,8 +105,10 @@
+       this.learnerCounts = { correct: this.learnerCounts.correct + next.correctCount - this.state.correctCount,
+         incorrect: this.learnerCounts.incorrect + next.incorrectCount - this.state.incorrectCount };
+     }
+-    if (event.type === 'START') { this.pausedAt = null; this.pausedDuration = 0; this.finishedAt = null; }
++    if (event.type === 'START') { this.pausedAt = null; this.pausedDuration = 0; this.finishedAt = null; this.suspendedAt = null; this.suspendedDuration = 0; }
+     else if (event.type === 'PAUSE') {
++      if (event.paused && this.suspendedAt !== null) { this.suspendedDuration += Date.now() - this.suspendedAt; this.suspendedAt = null; }
++      if (!event.paused && this.suspended) this.suspendedAt = Date.now();
+       if (event.paused) this.pausedAt = Date.now();
+       else if (this.pausedAt !== null) { this.pausedDuration += Date.now() - this.pausedAt; this.pausedAt = null; }
+     }
+@@ -111,7 +147,8 @@
+   acknowledgeAnswer = (id = this.state.actionId) => this.send({ type: 'ACKNOWLEDGE_ANSWER', id });
+   apply = (cleanse = false, id = this.state.actionId) => this.send({ type: 'APPLY', id, cleanse });
+   private delay(ms: number, action: () => void) {
+-    if (!this.connected) return;
++    if (!this.connected || this.suspended) return;
++    if (this.restoredDelay !== null) { ms = this.restoredDelay; this.restoredDelay = null; }
+     this.timerAction = action; this.remainingDelay = null; this.deadline = Date.now() + ms;
+     this.timer = setTimeout(() => {
+       this.timer = null; this.timerAction = null;
+@@ -119,7 +156,7 @@
+     }, ms);
+   }
+   private schedule() {
+-    if (!this.connected || this.state.isPaused || this.timer !== null) return;
++    if (!this.connected || this.suspended || this.state.isPaused || this.timer !== null) return;
+     const { actionId: id, gamePhase, players, activePlayerIndex } = this.state;
+     const player = players[activePlayerIndex];
+     const send = (event: RaceEvent) => () => this.send(event);
+--- a/src/games/terrain-racing/components/GameHUD.tsx
++++ b/src/games/terrain-racing/components/GameHUD.tsx
+@@ -3,6 +3,14 @@
+ import type { Simulation } from '../types';
+ 
+ export function statusText(s: Simulation): string {
++  if(s.policePlayer){
++    if(s.phase==='chase')return s.stage===6?'VÒNG CUỐI · BÁM SÁT XE PHÍA TRƯỚC':'GIÚP XE CẢNH SÁT BẮT KỊP XE PHÍA TRƯỚC';
++    if(s.phase==='targetJump')return 'XE PHÍA TRƯỚC ĐANG VƯỢT RÃNH';
++    if(s.phase==='targetCrash')return 'XE PHÍA TRƯỚC VƯỢT RÃNH THẤT BẠI';
++    if(s.phase==='capture')return 'CẢNH SÁT ĐÃ BẮT KỊP';
++    if(s.phase==='transition'&&s.stage===5)return 'TIẾN TỚI VÒNG CUỐI';
++    if(['heroRun','policeLaunch','policeJump'].includes(s.phase))return 'TIẾP TỤC TRUY ĐUỔI';
++  }
+   switch(s.phase){
+     case 'chase':return 'Cảnh sát đang đuổi phía sau!';
+     case 'collapse':return 'ĐƯỜNG PHÍA TRƯỚC SẠT LỞ!';
+@@ -20,9 +28,9 @@
+ }
+ export function GameHUD({meta,sound,onSound,onPause}: {
+   meta:Simulation;sound:boolean;onSound:()=>void;onPause:()=>void;
+-}){return <View style={styles.hud}>
++}){return <View testID="supercar-hud" style={styles.hud}>
+   <Text style={styles.title}>SIÊU XE</Text>
+-  <Text testID="supercar-stage" style={styles.stage}>Chặng {meta.stage}/5</Text>
++  <Text testID="supercar-stage" style={styles.stage}>{meta.stage===6?'Vòng cuối':`Chặng ${meta.stage}/5`}</Text>
+   <Pressable accessibilityRole="button" accessibilityLabel={sound?'Tắt âm thanh':'Bật âm thanh'}
+     testID="supercar-sound" onPress={onSound} style={styles.control}><Text style={styles.icon}>{sound?'♪':'♪ ×'}</Text></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel="Tạm dừng" testID="supercar-pause"
+--- a/src/games/terrain-racing/components/GamePanels.tsx
++++ b/src/games/terrain-racing/components/GamePanels.tsx
+@@ -10,9 +10,9 @@
+   <Text style={[styles.buttonText,secondary&&{color:'#243952'}]}>{label}</Text>
+ </Pressable>;}
+ 
+-export function QuestionPanel({question,onChoose}: {question:SpeedQuestion;onChoose:(speed:number)=>void}){
++export function QuestionPanel({question,onChoose,policePlayer=false}: {question:SpeedQuestion;onChoose:(speed:number)=>void;policePlayer?:boolean}){
+   return <View testID="supercar-question" style={styles.panel}>
+-    <Text style={styles.title}>{question.grade && question.grade < 5 ? 'GIẢI PHÉP CHIA ĐỂ TĂNG TỐC' : 'CHỌN VẬN TỐC ĐỂ VƯỢT RÃNH'}</Text>
++    <Text style={styles.title}>{policePlayer?'CHỌN VẬN TỐC CHO XE CẢNH SÁT':question.grade && question.grade < 5 ? 'GIẢI PHÉP CHIA ĐỂ TĂNG TỐC' : 'CHỌN VẬN TỐC ĐỂ VƯỢT RÃNH'}</Text>
+     <View style={styles.parameters}>
+       <View style={styles.parameter}><Text style={styles.caption}>Quãng đường</Text><Text style={styles.value}>{question.distance} m</Text></View>
+       <View style={styles.parameter}><Text style={styles.caption}>Thời gian</Text><Text style={styles.value}>{question.time} s</Text></View>
+@@ -35,8 +35,8 @@
+   return <View testID={win?'supercar-victory':'supercar-loss'} style={[styles.panel,win?styles.winPanel:styles.lossPanel]}>
+     <Text accessibilityRole="header" style={[styles.resultTitle,{color:win?'#00867b':'#cb3338'}]}>{win?'CHIẾN THẮNG!':'ĐÃ THUA'}</Text>
+     {win?<>
+-      <Text style={styles.message}>Bạn đã thoát khỏi cuộc truy đuổi!</Text>
+-      <Text style={styles.completed}>Hoàn thành 5/5 chặng</Text>
++      <Text style={styles.message}>{meta.policePlayer?'Xe cảnh sát đã bắt kịp xe phía trước!':'Bạn đã thoát khỏi cuộc truy đuổi!'}</Text>
++      <Text style={styles.completed}>{meta.policePlayer?'Hoàn thành 5 chặng + vòng cuối':'Hoàn thành 5/5 chặng'}</Text>
+     </>:<>
+       <View style={styles.reason}><Text style={styles.reasonText}>{question.selected_speed ?? meta.speed} m/s: {meta.outcome==='low'?'chưa đủ vận tốc, xe rơi xuống rãnh':'vượt ngưỡng an toàn, xe mất kiểm soát và lật'}</Text></View>
+       <View style={styles.solution}>
+--- a/src/games/terrain-racing/components/SpriteCar.tsx
++++ b/src/games/terrain-racing/components/SpriteCar.tsx
+@@ -1,5 +1,6 @@
++import { useDesktopGame } from '../../../shared/ui/useDesktopGame';
+ import React from 'react';
+-import { StyleSheet, View } from 'react-native';
++import { StyleSheet, Text, View } from 'react-native';
+ import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
+ import { ART } from '../assets';
+ import { HERO_CELL, POLICE_CELL } from '../engine/world';
+@@ -19,7 +20,9 @@
+ }
+ 
+ export function SpriteCar({kind,world,simulation,scaleX,scale}: Props) {
++  const desktop=useDesktopGame();
+   const cell=kind==='hero'?HERO_CELL:POLICE_CELL;
++  const label=useAnimatedStyle(()=>({transform:[{translateX:Math.min(540*scaleX-140,world.value[kind].x*scaleX+cell*scale*.35)},{translateY:(world.value[kind].y-world.value[kind].jump)*scale-8}]}));
+   const body=useAnimatedStyle(()=>{
+     const pose=world.value[kind];
+     return {opacity:pose.alpha,transform:[
+@@ -48,6 +51,7 @@
+         <Animated.View style={[{width:11*scale,height:6*scale,backgroundColor:'#35bfff'},blue]} />
+       </Animated.View>}
+     </Animated.View>
++    {desktop&&<Animated.View testID={`supercar-label-${kind}`} style={[{position:'absolute',left:0,top:0,padding:6,borderRadius:7,backgroundColor:kind==='police'?'#e3f2fa':'#fff4d9'},label]}><Text style={{fontSize:10,fontWeight:'900',color:'#203c5a'}}>{kind==='police'?'EM · XE CẢNH SÁT':'XE PHÍA TRƯỚC'}</Text></Animated.View>}
+   </>;
+ }
+ const styles=StyleSheet.create({
+--- a/src/games/terrain-racing/components/WorldEffects.tsx
++++ b/src/games/terrain-racing/components/WorldEffects.tsx
+@@ -11,7 +11,7 @@
+     const s=simulation.value,w=world.value;
+     const collapse=s.phase==='collapse',roll=s.phase==='policeRoll',impact=s.phase==='impact';
+     const visible=collapse||roll||impact||(!['question','result','victory','settle'].includes(s.phase)&&index<4);
+-    const pose=roll?w.police:w.hero;
++    const pose=roll||s.policePlayer?w.police:w.hero;
+     const life=(s.time*.55+index*.037)%1.1,p=life/1.1;
+     const x=collapse?270:pose.x,y=collapse?ANCHOR+w.C-w.gap:pose.y+40;
+     return {opacity:visible?(1-p)*.35:0,transform:[
+--- a/src/games/terrain-racing/components/WorldScene.tsx
++++ b/src/games/terrain-racing/components/WorldScene.tsx
+@@ -8,7 +8,7 @@
+ import { SpriteCar } from './SpriteCar';
+ import { WorldEffects } from './WorldEffects';
+ 
+-interface Props {world: SharedValue<World>;simulation: SharedValue<Simulation>;width:number;height:number;}
++interface Props {world: SharedValue<World>;simulation: SharedValue<Simulation>;width:number;height:number;desktop?:boolean;}
+ interface Geometry extends Props {scale:number;scaleX:number;}
+ function Road({world,width,scale,index}: Geometry & {index:number}){
+   const style=useAnimatedStyle(()=>({transform:[{translateY:((world.value.C%ROAD_STRIDE+ROAD_STRIDE)%ROAD_STRIDE+index*ROAD_STRIDE)*scale}]}));
+@@ -47,9 +47,9 @@
+ }
+ function SkidMarks({world,simulation,scale,scaleX}:Geometry){
+   const style=useAnimatedStyle(()=>{
+-    const police=['policeRoll','escape','victory'].includes(simulation.value.phase);
++    const police=!simulation.value.policePlayer&&['policeRoll','escape','victory'].includes(simulation.value.phase);
+     const high=['impact','settle','result'].includes(simulation.value.phase)&&simulation.value.outcome==='high';
+-    const pose=police?world.value.police:world.value.hero;
++    const pose=police||simulation.value.policePlayer?world.value.police:world.value.hero;
+     return {opacity:police||high ? .5 : 0,transform:[{translateX:(pose.x-22)*scaleX},
+       {translateY:(pose.y+20)*scale},{rotate:`${pose.angle}rad`}]};
+   });
+@@ -61,7 +61,7 @@
+ export function WorldScene(props: Props){
+   const scaleX=props.width/540;
+   // Keep cars/gap above a real 48dp answer grid on short phones. Sprite aspect stays 1:1.
+-  const scale=Math.min(scaleX,Math.max(.20,(props.height-290)/680));
++  const scale=props.desktop?Math.min(scaleX,props.height/680):Math.min(scaleX,Math.max(.20,(props.height-290)/680));
+   const geometry={...props,scale,scaleX};
+   const shake=useAnimatedStyle(()=>({transform:[{translateX:props.world.value.shake*scaleX},
+     {translateY:props.world.value.shake*.35*scale}]}));
+@@ -71,7 +71,7 @@
+       {Array.from({length:count},(_,index)=><Road key={index} {...geometry} index={index-1} />)}
+       <LaneMarks {...geometry} />
+       <Crack {...geometry} />
+-      {[0,1,2,3,4].map(index=><Gap key={index} {...geometry} index={index} />)}
++      {(props.desktop?[0,1,2,3,4,5]:[0,1,2,3,4]).map(index=><Gap key={index} {...geometry} index={index} />)}
+       <SkidMarks {...geometry} />
+       <WorldEffects {...geometry} />
+       <SpriteCar kind="police" {...geometry} />
+--- a/src/games/terrain-racing/engine/simulation.ts
++++ b/src/games/terrain-racing/engine/simulation.ts
+@@ -3,10 +3,10 @@
+ import { finaleComplete } from './world';
+ 
+ const T = timing.seconds;
+-export function initialSimulation(session = 1, target = 20): Simulation {
++export function initialSimulation(session = 1, target = 20, policePlayer = false): Simulation {
+   'worklet';
+   return {session,revision:0,phase:'chase',stage:1,elapsed:0,time:0,speed:target,target,
+-    outcome:'correct',paused:false,completed:0};
++    outcome:'correct',paused:false,completed:0,policePlayer};
+ }
+ export function phaseDuration(s: Simulation): number {
+   'worklet';
+@@ -15,6 +15,9 @@
+     case 'impact': return s.outcome==='correct'?T.impact_correct:T.impact_wrong;
+     case 'settle': return T.settle_wrong;
+     case 'heroRun': return T.hero_run;
++    case 'targetJump': return 1.4;
++    case 'targetCrash': return 1.2;
++    case 'capture': return 2.2;
+     case 'policeLaunch': return T.police_launch;
+     case 'policeJump': return T.police_jump;
+     case 'policeRoll': return T.police_roll_final;
+@@ -31,10 +34,11 @@
+ function nextPhase(s: Simulation): Phase {
+   'worklet';
+   switch(s.phase){
+-    case 'chase':return 'collapse';case 'collapse':return 'question';case 'launch':return 'jump';
++    case 'chase':return 'collapse';case 'collapse':return s.policePlayer&&s.stage===6?'targetJump':'question';case 'launch':return 'jump';
+     case 'jump':return 'impact';case 'impact':return s.outcome==='correct'?'heroRun':'settle';
+     case 'settle':return 'result';case 'heroRun':return 'policeLaunch';case 'policeLaunch':return 'policeJump';
+-    case 'policeJump':return s.stage===5?'policeRoll':'transition';case 'transition':return 'chase';
++    case 'policeJump':return s.stage===5&&!s.policePlayer?'policeRoll':'transition';case 'transition':return 'chase';
++    case 'targetJump':return 'targetCrash';case 'targetCrash':return 'capture';case 'capture':return 'victory';
+     case 'policeRoll':return 'escape';case 'escape':return 'victory';default:return s.phase;
+   }
+ }
+@@ -56,7 +60,7 @@
+     const stage=previous==='transition'?next.stage+1:next.stage;
+     next={...next,phase,stage,elapsed:0,revision:next.revision+1,
+       completed:previous==='impact'&&next.outcome==='correct'?next.stage:next.completed,
+-      ...(previous==='transition'?{target:targets[stage-1],speed:targets[stage-1],outcome:'correct' as const}:{})};
++      ...(previous==='transition'?{target:targets[Math.min(stage,5)-1],speed:targets[Math.min(stage,5)-1],outcome:'correct' as const}:{})};
+     if(phase==='question'||phase==='result'||phase==='victory')break;
+   }
+   return next;
+--- a/src/games/terrain-racing/engine/world.ts
++++ b/src/games/terrain-racing/engine/world.ts
+@@ -20,14 +20,14 @@
+ }
+ 
+ /** Exact world paths from the Canvas prototype, with explicit padded sprite bounds. */
+-export function worldAt(s: Simulation): World {
++function classicWorldAt(s: Simulation): World {
+   'worklet';
+   const B = stageBase(s.stage), Q = stageApproach(s.stage), t = s.elapsed;
+   const correct = s.outcome === 'correct';
+   const duration = s.phase === 'impact' && correct ? .55 :
+     ({ chase:2.2, collapse:1.2, launch:.9, jump:1.4, impact:1.2, settle:.8,
+       heroRun:.3, policeLaunch:1.2, policeJump:1.4, transition:3, policeRoll:1.8,
+-      escape:2.2, question:1, result:1, victory:1 }[s.phase]);
++      escape:2.2, question:1, result:1, victory:1, targetJump:1.4, targetCrash:1.2, capture:2.2 }[s.phase]);
+   const p = clamp(t / duration);
+   let H=Q, P=Q-170, C=Q, jh=0, jp=0, hs=.88, ps=.8, hf=0, pf=0, ha=0, pa=0, alpha=1, px=0;
+   switch (s.phase) {
+@@ -83,6 +83,36 @@
+   return (w.police.y-w.police.jump-paddedHalfExtent(POLICE_CELL,w.police.scale,w.police.angle)) -
+     (w.hero.y-w.hero.jump+paddedHalfExtent(HERO_CELL,w.hero.scale,w.hero.angle));
+ }
++
++
++/** Police follows the same five assessed jumps; the sixth lap is a story finale. */
++export function worldAt(s: Simulation): World {
++  'worklet';
++  if (!s.policePlayer) return classicWorldAt(s);
++  const B=stageBase(s.stage),Q=stageApproach(s.stage);
++  if (s.stage<6) {
++    const w=classicWorldAt(s),C=Math.max(w.C,w.H-150)+100,police={...w.hero,y:w.hero.y+C-w.C};
++    const before=Q+194;
++    const H=B+(s.phase==='chase'?w.H-B+230:s.phase==='collapse'
++      ?herm(before,Q+452,60,145,s.elapsed,1.2):Math.max(w.H-B+230,Q+452));
++    const jumping=s.phase==='collapse'?58*bell(clamp(s.elapsed/1.2)):0;
++    return {...w,H,P:w.H,C,police:{...police,alpha:police.alpha},
++      hero:{x:270,y:ANCHOR+C-H,scale:.88,frame:0,angle:0,alpha:1,jump:jumping}};
++  }
++  const p=clamp(s.elapsed/(s.phase==='targetJump'?1.4:s.phase==='targetCrash'?1.2:2.2));
++  let P=Q,H=Q+170,C=Q,jump=0,angle=0,frame=0;
++  if(s.phase==='chase'){P=herm(0,Q-36,145,60,s.elapsed,2.2);H=P+230-60*ease(p);C=P;}
++  else if(s.phase==='collapse'){P=herm(Q-36,Q,60,0,s.elapsed,1.2);H=P+170;C=P;}
++  else if(s.phase==='targetJump'){H=herm(Q+170,Q+202,80,0,s.elapsed,1.4);jump=58*bell(p);}
++  else {H=Q+210;frame=2;angle=-.32;
++    if(s.phase==='targetCrash'){jump=-24*ease(p);angle=-.32*ease(p);frame=2*ease(p);}
++    else {P=Q+40*ease(s.phase==='victory'?1:p);C=Q+20*ease(s.phase==='victory'?1:p);jump=-24;}}
++  C+=100;
++  return {H:B+H,P:B+P,C:B+C,gap:gapWorld(s.stage),shake:0,
++    hero:{x:286,y:ANCHOR+C-H,scale:.88,frame,angle,alpha:1,jump},
++    police:{x:270,y:ANCHOR+C-P,scale:.88,frame:0,angle:0,alpha:1,jump:0}};
++}
++
+ export function finaleComplete(s: Simulation): boolean {
+   'worklet';
+   const w=worldAt(s);
+--- a/src/games/terrain-racing/hooks/useSupercar.ts
++++ b/src/games/terrain-racing/hooks/useSupercar.ts
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useRef, useState } from 'react';
++import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+ import { AppState, BackHandler } from 'react-native';
+ import { Asset } from 'expo-asset';
+ import { useIsFocused } from 'expo-router';
+@@ -8,21 +8,28 @@
+ import { GameAudio, type SoundName, type PlayerPort } from '../audio/GameAudio';
+ import { QUESTIONS } from '../data/questions';
+ import { useGameGrade } from '../../../shared/math/gameGrade';
+-import { TerrainQuestions } from '../data/questionGenerator';
++import { TerrainQuestions, validateTerrainQuestion } from '../data/questionGenerator';
++import { useTrainingContinuation, useTrainingSuspended } from '../../../shared/integration/continuation';
+ import { useEmbeddedTraining, useTrainingBack, useTrainingServices, useTrainingSession } from '../../../shared/integration/context';
+ import { advanceSimulation, chooseSpeed, initialSimulation } from '../engine/simulation';
+ import { worldAt } from '../engine/world';
+-import type { Simulation } from '../types';
++import type { Simulation, SpeedQuestion } from '../types';
++
++import { useDesktopGame } from '../../../shared/ui/useDesktopGame';
+ 
+ const TARGETS=QUESTIONS.map(q=>q.correct_speed);
+ export function useSupercar(onExit: () => void) {
+   const grade = useGameGrade();
++  const policePlayer = useDesktopGame();
+   const { profileManager, profileId, questionHistory } = useTrainingServices();
+   const embedded = useEmbeddedTraining();
++  const savedGame = embedded?.continuation?.initial as { kind?: string; simulation: Simulation; question: SpeedQuestion; started: string } | null;
++  const restored = savedGame?.kind === 'terrain-racing' && savedGame.simulation?.stage >= 1 && savedGame.simulation.stage <= 6 && validateTerrainQuestion(savedGame.question) ? savedGame : null;
++  const suspended = useTrainingSuspended();
+   const focused=useIsFocused();
+-  const [meta,setMeta]=useState(()=>initialSimulation());
++  const [meta,setMeta]=useState(()=>restored ? { ...restored.simulation, paused: false } : initialSimulation(1, TARGETS[0], policePlayer));
+   const [questionBank]=useState(()=>new TerrainQuestions(undefined, questionHistory, grade));
+-  const [question,setQuestion]=useState(QUESTIONS[0]);
++  const [question,setQuestion]=useState(restored?.question ?? QUESTIONS[0]);
+   const questionRef=useRef(question);
+   const simulation=useSharedValue(meta);
+   const alive=useSharedValue(true);
+@@ -32,9 +39,9 @@
+   const [sound,setSound]=useState(() => embedded ? embedded.soundManager.isSoundEnabled() : false);
+   const initialSound = useRef(sound);
+   const audio=useRef<GameAudio|null>(null);
+-  const active=useRef(true),session=useRef(1),revision=useRef(0),locked=useRef(false);
++  const active=useRef(true),session=useRef(meta.session),revision=useRef(meta.revision),locked=useRef(false);
+   const saved=useRef(new Set<number>());
+-  const started=useRef(new Date().toISOString());
++  const started=useRef(restored?.started ?? new Date().toISOString());
+   const [saveError,setSaveError]=useState<string|null>(null);
+ 
+   const publish=useCallback((next: Simulation)=>{
+@@ -43,15 +50,15 @@
+     if(next.phase==='question'&&!next.paused)locked.current=false;
+     audio.current?.setSuspended(next.paused);
+     audio.current?.setPhase(next.phase,next.outcome!=='correct');
+-    if(next.stage!==questionRef.current.stage){const q=questionBank.forStage(next.stage);questionRef.current=q;setQuestion(q);}
++    if(next.stage<=5&&next.stage!==questionRef.current.stage){const q=questionBank.forStage(next.stage);questionRef.current=q;setQuestion(q);}
+     setMeta(next);
+   },[questionBank]);
+ 
+   useEffect(()=>{
+     let cancelled=false;
+-    void questionHistory.ready.then(()=>{if(!cancelled){const q=questionBank.forStage(1);questionRef.current=q;setQuestion(q);}});
++    void questionHistory.ready.then(()=>{if(!cancelled&&!restored){const q=questionBank.forStage(1);questionRef.current=q;setQuestion(q);}});
+     return()=>{cancelled=true;};
+-  },[questionBank,questionHistory]);
++  },[questionBank,questionHistory,restored]);
+ 
+   const frame=useFrameCallback(info=>{
+     'worklet';
+@@ -81,10 +88,11 @@
+     };
+   },[alive,embedded]);
+ 
+-  useEffect(()=>{
+-    setFrameActive(ready&&focused);
++  useLayoutEffect(()=>{
++    setFrameActive(ready&&focused&&!suspended);
+     return ()=>setFrameActive(false);
+-  },[ready,focused,setFrameActive]);
++  },[ready,focused,suspended,setFrameActive]);
++  useEffect(()=>{audio.current?.setSuspended(suspended||meta.paused);},[suspended,meta.paused]);
+ 
+   const setPaused=useCallback((paused: boolean)=>{
+     if(!active.current)return;
+@@ -133,9 +141,9 @@
+     session.current++;revision.current=0;locked.current=false;started.current=new Date().toISOString();
+     audio.current?.activate();audio.current?.replay();setSaveError(null);
+     questionBank.reset();const q=questionBank.forStage(1);questionRef.current=q;setQuestion(q);
+-    const next=initialSimulation(session.current,TARGETS[0]);
++    const next=initialSimulation(session.current,TARGETS[0],policePlayer);
+     simulation.set(next);setMeta(next);
+-  },[simulation,questionBank]);
++  },[simulation,questionBank,policePlayer]);
+   const toggleSound=useCallback(()=>{
+     const enabled=!sound;setSound(enabled);audio.current?.setEnabled(enabled);
+     embedded?.soundManager.setSoundEnabled(enabled);
+@@ -157,10 +165,14 @@
+     }).catch(error=>{if(active.current&&session.current===id)setSaveError(String(error));});
+   },[meta,profileId,profileManager]);
+   useTrainingBack(() => setPaused(true));
++  useTrainingContinuation(() => {
++    const current = simulation.get();
++    return ready && !['result','victory'].includes(current.phase) ? { kind: 'terrain-racing', simulation: current, question: questionRef.current, started: started.current } : null;
++  }, () => setPaused(true), () => setPaused(false));
+   const answered = !['chase','collapse','question'].includes(meta.phase);
+   useTrainingSession({ attemptId: String(meta.session), started: ready, paused: meta.paused, mode: 'five-stages', difficulty: 'medium',
+     status: meta.phase === 'victory' ? 'won' : meta.phase === 'result' ? 'lost' : undefined, playtimeSeconds: meta.time,
+-    score: meta.completed * 60, maxScore: 300, correctCount: Math.max(meta.completed, answered && meta.outcome === 'correct' ? meta.stage : 0),
++    score: meta.completed * 60, maxScore: 300, correctCount: Math.max(meta.completed, answered && meta.outcome === 'correct' ? Math.min(meta.stage,5) : 0),
+     incorrectCount: answered && meta.outcome !== 'correct' ? 1 : 0, skillsPracticed: ['Vận tốc v = s / t', 'Toán chuyển động đều'] });
+   return {meta,question,simulation,world,ready,loadError,saveError,sound,choose,replay,toggleSound,setPaused,exit};
+ }
+--- a/src/games/terrain-racing/screens/TerrainRacingScreen.tsx
++++ b/src/games/terrain-racing/screens/TerrainRacingScreen.tsx
+@@ -1,5 +1,5 @@
+ import React, { useState } from 'react';
+-import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { GameHUD, statusText } from '../components/GameHUD';
+ import { GameButton, PanelDock, PausePanel, QuestionPanel, ResultPanel } from '../components/GamePanels';
+@@ -10,33 +10,32 @@
+   const game=useSupercar(onExit);
+   const insets=useSafeAreaInsets(),window=useWindowDimensions();
+   const [layout,setLayout]=useState({width:window.width,height:window.height-insets.top-insets.bottom-56});
+-  const {meta}=game;
++  const {meta}=game,desktop=!!meta.policePlayer;
+   const status=statusText({...meta,speed:game.question.selected_speed??meta.speed});
++  const panel=meta.phase==='question'?<QuestionPanel question={game.question} onChoose={game.choose} policePlayer={desktop}/>
++    :['result','victory'].includes(meta.phase)?<ResultPanel meta={meta} question={game.question} onReplay={game.replay} saveError={game.saveError}/>:null;
+   return <View testID={`supercar-state-${meta.phase}-${meta.stage}`} style={[styles.container,{paddingTop:insets.top,paddingBottom:insets.bottom}]}>
+-    <GameHUD meta={meta} sound={game.sound} onSound={game.toggleSound} onPause={()=>game.setPaused(true)} />
+-    <View style={styles.viewport} onLayout={e=>setLayout(e.nativeEvent.layout)}>
+-      <WorldScene world={game.world} simulation={game.simulation} width={layout.width} height={layout.height} />
+-      {status&&<View pointerEvents="none" style={[styles.status,meta.phase==='collapse'&&styles.warning]}>
+-        <Text testID="supercar-status" style={styles.statusText}>{status}</Text>
+-      </View>}
+-      {meta.phase==='question'&&<PanelDock maxHeight={layout.height*.58}>
+-        <QuestionPanel question={game.question} onChoose={game.choose} />
+-      </PanelDock>}
+-      {['result','victory'].includes(meta.phase)&&<PanelDock maxHeight={layout.height*.65}>
+-        <ResultPanel meta={meta} question={game.question} onReplay={game.replay} saveError={game.saveError} />
+-      </PanelDock>}
+-      {!game.ready&&<View style={styles.loading}>
+-        {game.loadError?<><Text style={styles.error}>Không tải được tài nguyên Siêu Xe.</Text><GameButton label="THOÁT VỀ SẢNH" onPress={game.exit} /></>:
+-          <><ActivityIndicator color="#ffd169" size="large" /><Text style={styles.loadingText}>Đang chuẩn bị cuộc truy đuổi…</Text></>}
+-      </View>}
++    <GameHUD meta={meta} sound={game.sound} onSound={game.toggleSound} onPause={()=>game.setPaused(true)}/>
++    {desktop&&<Text testID="supercar-objective" style={styles.objective}>NHIỆM VỤ · CẢNH SÁT TRUY ĐUỔI</Text>}
++    <View testID="supercar-workspace" style={styles.viewport}>
++      <View testID="supercar-road" style={styles.viewport} onLayout={e=>setLayout(e.nativeEvent.layout)}>
++        <WorldScene world={game.world} simulation={game.simulation} width={layout.width} height={layout.height} desktop={desktop}/>
++        {!desktop&&panel&&<PanelDock maxHeight={layout.height*(meta.phase==='question'?.58:.65)}>{panel}</PanelDock>}
++        {!game.ready&&<View style={styles.loading}>{game.loadError?<><Text style={styles.error}>Không tải được tài nguyên Siêu Xe.</Text><GameButton label="THOÁT VỀ SẢNH" onPress={game.exit}/></>:<><ActivityIndicator color="#ffd169" size="large"/><Text style={styles.loadingText}>Đang chuẩn bị cuộc truy đuổi…</Text></>}</View>}
++      </View>
++      {desktop&&<ScrollView testID="supercar-control" contentContainerStyle={styles.control}>
++        {panel??<View testID="supercar-chase-note" style={styles.chaseNote}><Text accessibilityRole="header" style={styles.noteTitle}>{meta.stage===6?'VÒNG CUỐI':'BÁM SÁT MỤC TIÊU'}</Text><Text style={[styles.noteCopy,{color:'#53718a'}]}>{status||'Cuộc truy đuổi đang tiếp diễn.'}</Text></View>}
++        {meta.phase==='question'&&<Text style={styles.noteCopy}>Giải đúng phép tính để xe cảnh sát vượt rãnh và tiếp tục truy đuổi.</Text>}
++      </ScrollView>}
+     </View>
+-    {meta.paused&&<PausePanel onResume={()=>game.setPaused(false)} onExit={game.exit} />}
++    {desktop&&<View testID="supercar-progress" style={styles.progress}>{Array.from({length:6},(_,i)=><Text key={i} style={[styles.step,i+1===meta.stage&&styles.activeStep]}>{i===5?'Vòng cuối':`Chặng ${i+1}`}{i<meta.completed?' ✓':''}</Text>)}</View>}
++    {meta.paused&&<PausePanel onResume={()=>game.setPaused(false)} onExit={game.exit}/>}
+   </View>;
+ };
+ const styles=StyleSheet.create({
+-  container:{flex:1,backgroundColor:'#142942'},viewport:{flex:1,overflow:'hidden',backgroundColor:'#343d40'},
+-  status:{position:'absolute',top:8,left:18,right:18,paddingHorizontal:8,paddingVertical:8,borderRadius:10,backgroundColor:'#182d3ce6'},
+-  statusText:{fontSize:12,fontWeight:'800',color:'#fff1c9',textAlign:'center'},warning:{backgroundColor:'#803216ed'},
+-  loading:{...StyleSheet.absoluteFill,backgroundColor:'#142942',justifyContent:'center',alignItems:'center',gap:14,padding:20},
+-  loadingText:{color:'white',fontSize:15},error:{color:'#ffb0a0',fontSize:16,textAlign:'center'},
++ container:{flex:1,backgroundColor:'#142942'},viewport:{flex:1,minHeight:0,overflow:'hidden',backgroundColor:'#343d40'},
++ loading:{...StyleSheet.absoluteFill,backgroundColor:'#142942',justifyContent:'center',alignItems:'center',gap:14,padding:20},loadingText:{color:'white',fontSize:15},error:{color:'#ffb0a0',fontSize:16,textAlign:'center'},
++ objective:{padding:8,color:'#f9d37a',fontWeight:'900',fontSize:13},control:{flexGrow:1,gap:12},
++ progress:{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',gap:6,padding:12},step:{color:'#dfceb7',backgroundColor:'#44382f',padding:8,borderRadius:7,fontSize:11,fontWeight:'800'},activeStep:{color:'#3d2918',backgroundColor:'#f7d47c'},
++ chaseNote:{flex:1,justifyContent:'center',alignItems:'center',padding:22,borderRadius:22,backgroundColor:'#fff6e8',gap:20},noteTitle:{fontSize:24,fontWeight:'900',color:'#142746'},noteCopy:{fontSize:13,lineHeight:21,color:'#e7d8bd',textAlign:'center'},
+ });
+--- a/src/games/terrain-racing/types/index.ts
++++ b/src/games/terrain-racing/types/index.ts
+@@ -1,6 +1,6 @@
+ export type Phase = 'chase' | 'collapse' | 'question' | 'launch' | 'jump' | 'impact' |
+   'heroRun' | 'policeLaunch' | 'policeJump' | 'transition' | 'policeRoll' | 'escape' |
+-  'settle' | 'result' | 'victory';
++  'settle' | 'result' | 'victory' | 'targetJump' | 'targetCrash' | 'capture';
+ export type Outcome = 'correct' | 'low' | 'high';
+ export interface SpeedQuestion {
+   grade?: 2 | 3 | 4 | 5;
+@@ -23,6 +23,7 @@
+   outcome: Outcome;
+   paused: boolean;
+   completed: number;
++  policePlayer?: boolean;
+ }
+ export interface CarPose {
+   x: number;
+--- a/src/shared/hooks/useGameTimer.ts
++++ b/src/shared/hooks/useGameTimer.ts
+@@ -1,33 +1,37 @@
+-import { useState, useEffect, useRef, useCallback } from 'react';
++import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+ import { AppState, AppStateStatus } from 'react-native';
+ 
+ interface UseGameTimerProps {
+   initialSeconds?: number;
+   autoStart?: boolean;
++  suspended?: boolean;
+ }
+ 
+-export function useGameTimer({ initialSeconds = 0, autoStart = true }: UseGameTimerProps = {}) {
++export function useGameTimer({ initialSeconds = 0, autoStart = true, suspended = false }: UseGameTimerProps = {}) {
+   const [elapsedSeconds, setElapsedSeconds] = useState(initialSeconds);
+   const [isPaused, setIsPaused] = useState(!autoStart);
+ 
+   const isPausedRef = useRef(isPaused);
+-  useEffect(() => { isPausedRef.current = isPaused; }, [isPaused]);
++  const blocked = useRef(suspended);
++  const preciseSeconds = useRef(initialSeconds);
+ 
+   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+-  const lastTickTime = useRef<number>(0);
++  const lastTickTime = useRef<number>(Date.now());
+ 
+   const tick = useCallback(() => {
+-    if (!isPausedRef.current) {
++    if (!isPausedRef.current && !blocked.current) {
+       const now = Date.now();
+       const delta = (now - lastTickTime.current) / 1000;
+-      if (delta >= 1) {
+-        setElapsedSeconds((prev) => prev + Math.floor(delta));
++      if (delta >= 0) {
++        preciseSeconds.current += delta;
++        setElapsedSeconds(Math.floor(preciseSeconds.current));
+         lastTickTime.current = now;
+       }
+     } else {
+       lastTickTime.current = Date.now();
+     }
+   }, []);
++  useLayoutEffect(() => { tick(); blocked.current = suspended; lastTickTime.current = Date.now(); }, [suspended, tick]);
+ 
+   useEffect(() => {
+     lastTickTime.current = Date.now();
+@@ -36,7 +40,7 @@
+     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
+       if (nextAppState !== 'active') {
+         // Automatically pause when app enters background
+-        setIsPaused(true);
++        tick(); isPausedRef.current = true; setIsPaused(true);
+       }
+     });
+ 
+@@ -47,16 +51,19 @@
+   }, [tick]);
+ 
+   const pause = useCallback(() => {
++    tick(); isPausedRef.current = true;
+     setIsPaused(true);
+-  }, []);
++  }, [tick]);
+ 
+   const resume = useCallback(() => {
+     lastTickTime.current = Date.now();
++    isPausedRef.current = false;
+     setIsPaused(false);
+   }, []);
+ 
+   const reset = useCallback((newInitial = 0) => {
+     lastTickTime.current = Date.now();
++    preciseSeconds.current = newInitial;
+     setElapsedSeconds(newInitial);
+   }, []);
+ 
+@@ -66,5 +73,6 @@
+     pause,
+     resume,
+     reset,
++    getElapsedSeconds: () => preciseSeconds.current + (!isPausedRef.current && !blocked.current ? Math.max(0, Date.now() - lastTickTime.current) / 1000 : 0),
+   };
+ }
+--- a/src/shared/integration/context.tsx
++++ b/src/shared/integration/context.tsx
+@@ -6,6 +6,7 @@
+ import type { TrainingSessionBridge } from './sessionBridge';
+ import type { TrainingSnapshot } from './contracts';
+ import type { Grade } from '../math/gameGrade';
++import type { TrainingContinuation } from './continuation';
+ 
+ export interface TrainingServices {
+   profileId: string;
+@@ -15,12 +16,13 @@
+   soundManager: AudioController;
+   storage: IStorageAdapter;
+   bridge: TrainingSessionBridge;
++  continuation?: TrainingContinuation;
+   registerBack: (handler: () => void) => () => void;
+   /** Embedded games request presentation; the focused host owns native chrome. */
+   setStatusBarHidden?: (hidden: boolean) => void;
+ }
+ export const TrainingServicesContext = createContext<TrainingServices | null>(null);
+-const standalone = { profileId: 'local-learner-sandbox-01', profileManager: standaloneProfileManager, questionHistory: standaloneQuestionHistory, soundManager: standaloneSoundManager };
++const standalone = { profileId: 'local-learner-sandbox-01', profileManager: standaloneProfileManager, questionHistory: standaloneQuestionHistory, soundManager: standaloneSoundManager, continuation: undefined as TrainingContinuation | undefined };
+ export function useTrainingServices() { return useContext(TrainingServicesContext) ?? standalone; }
+ export function useTrainingSession(snapshot: TrainingSnapshot) {
+   const services = useContext(TrainingServicesContext);
+--- /dev/null
++++ b/src/shared/integration/continuation.ts
+@@ -0,0 +1,29 @@
++import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
++import { useEmbeddedTraining } from './context';
++
++export interface TrainingContinuation {
++  initial: unknown;
++  register(capture: () => unknown | null): () => void;
++  playback?: {
++    subscribe: (listener: () => void) => () => void;
++    getSuspended: () => boolean;
++    registerControls: (controls: { pause: () => void; resume: () => void }) => () => void;
++  };
++}
++const subscribe = () => () => {};
++const active = () => false;
++export function useTrainingSuspended() {
++  const playback = useEmbeddedTraining()?.continuation?.playback;
++  return useSyncExternalStore(playback?.subscribe ?? subscribe, playback?.getSuspended ?? active, active);
++}
++export function useTrainingContinuation(capture: () => unknown | null, pause: () => void, resume: () => void) {
++  const continuation = useEmbeddedTraining()?.continuation;
++  const latest = useRef({ capture, pause, resume });
++  useLayoutEffect(() => { latest.current = { capture, pause, resume }; });
++  useLayoutEffect(() => {
++    if (!continuation) return;
++    const unregister = continuation.register(() => latest.current.capture());
++    const controls = continuation.playback?.registerControls({ pause: () => latest.current.pause(), resume: () => latest.current.resume() });
++    return () => { unregister(); controls?.(); };
++  }, [continuation]);
++}
+--- a/src/shared/integration/contracts.ts
++++ b/src/shared/integration/contracts.ts
+@@ -1,6 +1,6 @@
+ export const TRAINING_GAME_IDS = ['planet-rescue', 'race-to-finish', 'terrain-racing', 'energy-defense', 'block-island'] as const;
+ export type TrainingGameId = typeof TRAINING_GAME_IDS[number];
+-export const TRAINING_GAME_VERSION = '0.1.27';
++export const TRAINING_GAME_VERSION = '0.1.32';
+ export const RESULT_SCHEMA_VERSION = 1;
+ export type TrainingStatus = 'won' | 'lost' | 'abandoned' | 'restarted';
+ export interface TrainingSnapshot {
+--- a/src/shared/integration/sessionBridge.ts
++++ b/src/shared/integration/sessionBridge.ts
+@@ -48,5 +48,5 @@
+       score: snapshot.score, maxScore: snapshot.maxScore, correctCount: snapshot.correctCount, incorrectCount: snapshot.incorrectCount,
+       skillsPracticed: [...snapshot.skillsPracticed], pauseCount: current.pauseCount, syncStatus: 'local-only' });
+   }
+-  dispose() { if (this.disposed) return; this.finish('abandoned'); this.disposed = true; }
++  dispose(preserve = false) { if (this.disposed) return; if (!preserve) this.finish('abandoned'); this.disposed = true; }
+ }
+--- /dev/null
++++ b/src/shared/ui/useDesktopGame.ts
+@@ -0,0 +1,8 @@
++import { useState } from 'react';
++import { Platform } from 'react-native';
++
++/** Keep the input mode for this mounted run, even when its window is resized. */
++export function useDesktopGame() {
++  return useState(() => Platform.OS === 'web' && typeof window !== 'undefined' &&
++    !!window.matchMedia?.('(pointer: fine)').matches)[0];
++}

@@ -22,6 +22,7 @@ test.each(TRAINING_GAME_IDS)('host commits the %s game component and its exit ca
   const entry = tree.root.find(node => node.type === ('GameStart' as React.ElementType));
   expect(entry.props.gameId).toBe(gameId);
   expect(jest.mocked(usePreventRemove)).toHaveBeenCalledWith(gameId !== 'race-to-finish', expect.any(Function));
-  act(() => entry.props.onExit()); expect(exit).toHaveBeenCalledTimes(1);
+  await act(async () => { entry.props.onExit(); expect(exit).not.toHaveBeenCalled(); });
+  expect(exit).toHaveBeenCalledTimes(1);
   expect(tree.root.findAll(node => node.type === ('GameStart' as React.ElementType))).toHaveLength(0);
 });

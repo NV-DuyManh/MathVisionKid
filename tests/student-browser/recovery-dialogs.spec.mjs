@@ -19,7 +19,10 @@ async function scanPhoto(page, app, file = sample) {
 
 test('scan failure opens a keyboard-accessible dialog and still offers recovery after dismissal', async ({ page, app }, info) => {
   let reads = 0;
-  app.responses.set(photoRoute, ({ route }) => { reads++; return route.abort('failed'); });
+  app.responses.set(photoRoute, ({ route }) => {
+    reads += 1;
+    return route.fulfill({ status: 503, json: { error: { code: 'TUTOR_CONFIGURATION' } } });
+  });
   await scanPhoto(page, app);
   const dialog = page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' });
   await expect(dialog).toBeVisible();

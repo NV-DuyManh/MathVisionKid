@@ -1,5 +1,5 @@
 import { test, expect, sites, login } from '../browser/fixtures.mjs';
-import { expectTrainingGameReady, raceState } from './game-controls.mjs';
+import { expectTrainingGameReady, expectRaceCameraFramed, raceState } from './game-controls.mjs';
 
 async function open(page, app, game, grade) {
   app.realStudent = true;
@@ -22,17 +22,29 @@ for (const [seed, comparison] of [[1, false], [2, true]]) test(
   await page.getByText('2 Người chơi', { exact: true }).click();
   await expect(page.getByTestId('race-setup-name-1')).toHaveValue('Cánh Cụt');
   await page.getByTestId('race-setup-name-1').fill('Bạn Cụt');
+  // Observe from mount, before async permission/start work can consume the short opening zoom.
+  await page.evaluate(() => {
+    window.raceIntroScales = new Promise(resolve => {
+      const values = []; let start;
+      function sample() {
+        const world = document.querySelector('[data-testid="camera-world"]');
+        if (world) {
+          start ??= performance.now();
+          values.push(new DOMMatrixReadOnly(getComputedStyle(world).transform).a);
+        }
+        if (start !== undefined && performance.now() - start >= 3500) resolve(values);
+        else requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    });
+  });
   await page.getByTestId('start-race-button').click();
   await page.getByTestId('camera-world').waitFor();
-  const scales = await page.getByTestId('camera-world').evaluate(el => new Promise(resolve => {
-    const values = [], start = performance.now();
-    function sample() {
-      values.push(new DOMMatrixReadOnly(getComputedStyle(el).transform).a);
-      if (performance.now() - start < 3500) requestAnimationFrame(sample); else resolve(values);
-    }
-    sample();
-  }));
-  expect(Math.max(...scales) / Math.min(...scales)).toBeGreaterThan(1.45);
+  const scales = await page.evaluate(() => window.raceIntroScales);
+  // Desktop keeps the whole approved board in view with a gentle opening zoom.
+  expect(Math.max(...scales) / Math.min(...scales)).toBeGreaterThan(1.02);
+  expect(Math.max(...scales) / Math.min(...scales)).toBeLessThan(1.15);
+  await expectRaceCameraFramed(page);
   await info.attach('intro-scale-samples', { body: JSON.stringify(scales), contentType: 'application/json' });
   await page.getByTestId('roll-dice-button').click();
   await expect(page.getByText('Thử thách Toán lớp 5', { exact: true })).toBeVisible();

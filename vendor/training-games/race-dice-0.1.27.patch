@@ -1,0 +1,309 @@
+diff --git a/src/games/race-to-finish/components/DiceModel.tsx b/src/games/race-to-finish/components/DiceModel.tsx
+index ea8e93d3..d29e6df2 100644
+--- a/src/games/race-to-finish/components/DiceModel.tsx
++++ b/src/games/race-to-finish/components/DiceModel.tsx
+@@ -1,45 +1,50 @@
+ import React, { useId } from 'react';
+-import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
++import { Platform } from 'react-native';
++import Svg, { Circle, Defs, G, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
++import Animated, { SharedValue, useAnimatedProps, useDerivedValue } from 'react-native-reanimated';
++import { diceFaces } from '../logic/diceMotion';
+ 
+-// A right-handed cube: opposite faces always sum to seven.
+-const ADJACENT: Record<number, [number, number]> = {
+-  1: [2, 3], 2: [6, 3], 3: [2, 6], 4: [2, 1], 5: [1, 3], 6: [5, 3],
+-};
+-const PIPS: Record<number, [number, number][]> = {
+-  1: [[35, 35]],
+-  2: [[17, 17], [53, 53]],
+-  3: [[17, 17], [35, 35], [53, 53]],
+-  4: [[17, 17], [53, 17], [17, 53], [53, 53]],
+-  5: [[17, 17], [53, 17], [35, 35], [17, 53], [53, 53]],
+-  6: [[17, 16], [53, 16], [17, 35], [53, 35], [17, 54], [53, 54]],
+-};
++const AnimatedGroup = Animated.createAnimatedComponent(G);
++const AnimatedRect = Animated.createAnimatedComponent(Rect);
++const IS_WEB = Platform.OS === 'web';
++const PIPS: [number, number][][] = [
++  [[50, 50]],
++  [[28, 28], [72, 72]],
++  [[28, 28], [50, 50], [72, 72]],
++  [[28, 28], [72, 28], [28, 72], [72, 72]],
++  [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]],
++  [[28, 26], [72, 26], [28, 50], [72, 50], [28, 74], [72, 74]],
++];
+ 
+-function Pips({ value, transform, front = false }: { value: number; transform: string; front?: boolean }) {
+-  return <G transform={transform} testID={front ? `dice-front-${value}` : undefined}>
+-    {PIPS[value].map(([x,y], index) => <G key={index}>
+-      <Circle cx={x} cy={y} r="5.8" fill="#A49AB5" />
+-      <Circle cx={x} cy={y + .8} r="4.7" fill="#302940" testID={front ? 'dice-front-pip' : undefined} />
+-      <Path d={`M${x-3.2} ${y+2.8}q3.2 2.4 6.4 0`} fill="none" stroke="#F7F2FF" strokeOpacity=".45" strokeWidth=".8" />
++function Face({ face, projected, id }: { face: number; projected: SharedValue<ReturnType<typeof diceFaces>>; id: string }) {
++  const props = useAnimatedProps(() => ({ opacity: projected.value[face - 1].visible,
++    ...(IS_WEB ? { transform: projected.value[face - 1].transform } : { matrix: projected.value[face - 1].matrix }) }));
++  const shade = useAnimatedProps(() => ({ opacity: projected.value[face - 1].shade }));
++  return <AnimatedGroup testID={`dice-face-${face}`} animatedProps={props}>
++    <Rect width="100" height="100" rx="10" fill={`url(#${id}ivory)`} stroke="#D6C7A7" strokeWidth="1.5" />
++    <AnimatedRect width="100" height="100" rx="10" fill="#59446C" animatedProps={shade} />
++    <Rect x="2" y="2" width="96" height="96" rx="9" fill="none" stroke="#FFFFFF" strokeOpacity=".7" strokeWidth="1.4" />
++    {PIPS[face - 1].map(([x, y], index) => <G key={index}>
++      <Circle cx={x} cy={y + .7} r="8.2" fill="#FFFFFF" fillOpacity=".85" />
++      <Circle cx={x} cy={y} r="7.5" fill={`url(#${id}pip)`} stroke="#483269" strokeWidth=".6" />
++      <Circle cx={x - 1.8} cy={y - 2.2} r="2.4" fill="#A392C8" fillOpacity=".4" />
+     </G>)}
+-  </G>;
++  </AnimatedGroup>;
+ }
+ 
+-/** Three shaded planes, with recessed pips; the controller supplies the front value. */
+-export function DiceModel({ value }: { value: number }) {
++/** One cube with six fixed faces. Projection changes continuously throughout the throw. */
++export function DiceModel({ value, elapsed, reduced }: { value: number; elapsed: SharedValue<number>; reduced: boolean }) {
+   const id = useId().replace(/:/g, '');
+-  const [top, right] = ADJACENT[value];
+-  return <Svg width="100%" height="100%" viewBox="0 0 180 180" accessible={false}>
++  const projected = useDerivedValue(() => diceFaces(value, elapsed.value, reduced));
++  return <Svg width="100%" height="100%" viewBox="0 0 280 280" accessible={false}>
+     <Defs>
+-      <LinearGradient id={`${id}front`} x1="0" y1="0" x2=".8" y2="1"><Stop offset="0" stopColor="#FFFEF7"/><Stop offset="1" stopColor="#E5DDEE"/></LinearGradient>
+-      <LinearGradient id={`${id}right`} x1="0" y1="0" x2="1" y2=".6"><Stop offset="0" stopColor="#CCC1DF"/><Stop offset="1" stopColor="#AAA0C0"/></LinearGradient>
+-      <LinearGradient id={`${id}top`} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#FFFFFF"/><Stop offset="1" stopColor="#F1ECFA"/></LinearGradient>
++      <LinearGradient id={`${id}ivory`} x1="0" y1="0" x2="1" y2="1">
++        <Stop offset="0" stopColor="#FFFFFF" /><Stop offset=".48" stopColor="#FFF9E9" /><Stop offset="1" stopColor="#E4D5B9" />
++      </LinearGradient>
++      <RadialGradient id={`${id}pip`} cx=".6" cy=".75" r=".8">
++        <Stop offset="0" stopColor="#5A3A88" /><Stop offset=".7" stopColor="#302048" /><Stop offset="1" stopColor="#180E29" />
++      </RadialGradient>
+     </Defs>
+-    <Path d="M31 55 94 70Q98 71 98 77V139Q98 145 92 144L32 130Q26 129 26 122V62Q26 54 31 55Z" fill={`url(#${id}front)`} stroke="#92859F" strokeWidth="1.2"/>
+-    <Path d="M98 75Q98 71 103 68L144 45Q150 42 150 49V110Q150 116 145 119L103 144Q98 147 98 140Z" fill={`url(#${id}right)`} stroke="#8F829F" strokeWidth="1.2"/>
+-    <Path d="M31 54 73 29Q78 26 84 28L145 42Q151 44 145 48L103 72Q98 75 92 73L31 59Q25 57 31 54Z" fill={`url(#${id}top)`} stroke="#BBB0CC" strokeWidth="1.2"/>
+-    <Path d="m34 62 55 13q3 1 3 5v55M104 79l37-22" fill="none" stroke="#FFFFFF" strokeOpacity=".65" strokeWidth="2" strokeLinecap="round"/>
+-    <Pips value={top} transform="matrix(0.89 0.21 0.60 -0.35 36 55)" />
+-    <Pips value={right} transform="matrix(0.65 -0.38 0 0.92 102 76)" />
+-    <Pips value={value} transform="matrix(0.89 0.21 0 0.92 32 61)" front />
++    {[1, 2, 3, 4, 5, 6].map(face => <Face key={face} face={face} projected={projected} id={id} />)}
+   </Svg>;
+ }
+diff --git a/src/games/race-to-finish/components/DiceOverlay.tsx b/src/games/race-to-finish/components/DiceOverlay.tsx
+index 5030d562..ec53b8a6 100644
+--- a/src/games/race-to-finish/components/DiceOverlay.tsx
++++ b/src/games/race-to-finish/components/DiceOverlay.tsx
+@@ -1,48 +1,77 @@
+-import React, { useEffect } from 'react';
+-import { View, Text, StyleSheet } from 'react-native';
+-import Animated, { useSharedValue, useAnimatedStyle, useFrameCallback } from 'react-native-reanimated';
+-import { DiceModel } from './DiceModel';
+-import { DICE_ROLL_DURATION_MS } from '../state/turnTiming';
+-
+-function Face({ value, result, elapsed, reduced }: { value: number; result: number; elapsed: ReturnType<typeof useSharedValue<number>>; reduced: boolean }) {
+-  const style = useAnimatedStyle(() => ({ opacity: (elapsed.value >= 500 || reduced ? result : Math.floor(elapsed.value / 65) % 6 + 1) === value ? 1 : 0 }));
+-  return <Animated.View testID={`dice-model-${value}`} style={[StyleSheet.absoluteFill, style]}>
+-    <DiceModel value={value} />
+-  </Animated.View>;
+-}
+-export function DiceOverlay({ value, paused, reduced, getRemaining }: { value: number; paused: boolean; reduced: boolean; getRemaining: () => number }) {
+-  const elapsed = useSharedValue(0);
+-  const frozen = useSharedValue(paused);
+-  useEffect(() => { frozen.set(paused); elapsed.set(DICE_ROLL_DURATION_MS - getRemaining()); }, [paused, frozen, elapsed, getRemaining]);
+-  useFrameCallback(frame => {
+-    if (!frozen.value && elapsed.value < DICE_ROLL_DURATION_MS) elapsed.set(Math.min(DICE_ROLL_DURATION_MS, elapsed.value + Math.max(frame.timeSincePreviousFrame ?? 0, 0)));
+-  });
+-  const style = useAnimatedStyle(() => {
+-    const t = Math.min(1, elapsed.value / 500);
+-    const bounce = reduced ? 0 : Math.sin(t * Math.PI);
+-    const landing = reduced || t < .72 ? 0 : Math.sin((t - .72) / .28 * Math.PI);
+-    return { transform: [{ perspective: 650 }, { translateY: -bounce * 44 - landing * 7 }, { translateX: bounce * 12 }, { scale: 1 + bounce * .08 },
+-      { rotateX: `${reduced ? 0 : Math.sin(t * Math.PI * 2) * 22}deg` }, { rotateY: `${reduced ? 0 : Math.cos(t * Math.PI * 2) * (1-t) * 28}deg` },
+-      { rotateZ: `${reduced ? 0 : (1 - t) * 270}deg` }] };
+-  });
+-  const shadowStyle = useAnimatedStyle(() => {
+-    const lift = reduced ? 0 : Math.sin(Math.min(1, elapsed.value / 500) * Math.PI);
+-    return { opacity: .22 - lift * .12, transform: [{ scaleX: 1 - lift * .25 }, { scaleY: 1 - lift * .3 }] };
+-  });
+-  const labelStyle = useAnimatedStyle(() => ({ opacity: elapsed.value >= 500 || reduced ? 1 : 0 }));
+-  return <View pointerEvents="none" testID="dice-overlay" style={styles.overlay}>
+-    <View style={styles.stage}>
+-    <Animated.View testID="dice-contact-shadow" style={[styles.shadow, shadowStyle]} />
+-    <Animated.View testID="rolling-dice" style={[styles.die, style]}>
+-      {[1, 2, 3, 4, 5, 6].map(face => <Face key={face} value={face} result={value} elapsed={elapsed} reduced={reduced} />)}
+-    </Animated.View>
+-    </View>
+-    <Animated.View style={labelStyle}><Text testID="dice-result" style={styles.result}>Tung được {value}</Text></Animated.View>
+-  </View>;
+-}
+-const styles = StyleSheet.create({ overlay: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(24,22,76,.24)' },
+-  stage: { width: 190, height: 184 },
+-  shadow: { position: 'absolute', width: 108, height: 17, borderRadius: 60, backgroundColor: '#181024', left: 44, bottom: 17 },
+-  die: { width: 190, height: 184 },
+-  result: { marginTop: 6, paddingHorizontal: 20, paddingVertical: 9, borderWidth: 1, borderColor: '#DBCDA4',
+-    backgroundColor: '#FFFAE9', borderRadius: 14, fontSize: 22, fontWeight: '900', color: '#392957' } });
++import React, { useEffect } from 'react';
++import { View, Text, StyleSheet } from 'react-native';
++import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
++import Animated, { useSharedValue, useAnimatedStyle, useFrameCallback } from 'react-native-reanimated';
++import { DiceModel } from './DiceModel';
++import { DICE_ROLL_DURATION_MS } from '../state/turnTiming';
++import { dicePose, DICE_SETTLE_MS } from '../logic/diceMotion';
++
++export function DiceOverlay({ value, paused, reduced, getRemaining }: { value: number; paused: boolean; reduced: boolean; getRemaining: () => number }) {
++  const elapsed = useSharedValue(DICE_ROLL_DURATION_MS - getRemaining());
++  const deadline = useSharedValue(Date.now() + getRemaining());
++  const frozen = useSharedValue(paused);
++  useEffect(() => {
++    frozen.set(paused);
++    const remaining = getRemaining();
++    elapsed.set(DICE_ROLL_DURATION_MS - remaining);
++    deadline.set(Date.now() + remaining);
++  }, [paused, frozen, elapsed, deadline, getRemaining]);
++  const frame = useFrameCallback(() => {
++    if (!frozen.value && elapsed.value < DICE_ROLL_DURATION_MS) {
++      elapsed.set(DICE_ROLL_DURATION_MS - Math.max(0, deadline.value - Date.now()));
++    }
++  }, false);
++  useEffect(() => {
++    frame.setActive(!paused && !reduced);
++    return () => frame.setActive(false);
++  }, [frame, paused, reduced]);
++  const dieStyle = useAnimatedStyle(() => {
++    const pose = dicePose(elapsed.value, reduced);
++    return { transform: [{ translateX: pose.x }, { translateY: -pose.height }, { scale: 1 + pose.height / 900 }] };
++  });
++  const shadowStyle = useAnimatedStyle(() => {
++    const pose = dicePose(elapsed.value, reduced);
++    return { opacity: .36 - pose.height / 350,
++      transform: [{ translateX: pose.x * .65 }, { scaleX: 1 + pose.height / 120 }, { scaleY: 1 - pose.height / 200 }] };
++  });
++  const impactStyle = useAnimatedStyle(() => {
++    const t = reduced ? 1 : Math.max(0, Math.min(1, (elapsed.value - 520) / 440));
++    return { opacity: reduced ? 0 : Math.sin(t * Math.PI) * .7, transform: [{ scale: .6 + t * .7 }] };
++  });
++  const labelStyle = useAnimatedStyle(() => {
++    const t = reduced ? 1 : Math.max(0, Math.min(1, (elapsed.value - DICE_SETTLE_MS) / 180));
++    return { opacity: t, transform: [{ translateY: (1 - t) * 10 }, { scale: .94 + t * .06 }] };
++  });
++  return <View pointerEvents="none" testID="dice-overlay" style={styles.overlay}>
++    <View style={styles.stage}>
++      <Svg width="244" height="82" style={styles.floor} accessible={false}>
++        <Defs><RadialGradient id="dice-floor"><Stop offset="0" stopColor="#8561B2" /><Stop offset="1" stopColor="#35234F" /></RadialGradient></Defs>
++        <Ellipse cx="122" cy="41" rx="121" ry="40" fill="url(#dice-floor)" stroke="#B296CE" strokeOpacity=".4" />
++      </Svg>
++      <Animated.View testID="dice-impact" style={[styles.impact, impactStyle]} />
++      <Animated.View testID="dice-contact-shadow" style={[styles.shadow, shadowStyle]} />
++      <Animated.View testID="rolling-dice" style={[styles.die, dieStyle]}>
++        <DiceModel value={value} elapsed={elapsed} reduced={reduced} />
++      </Animated.View>
++    </View>
++    <Animated.View testID="dice-result-panel" style={[styles.result, labelStyle]} accessibilityLiveRegion="polite">
++      <View style={styles.value}><Text testID="dice-result" style={styles.number}>{value}</Text></View>
++      <Text style={styles.caption}>Tung được {value}<Text style={styles.steps}>{'\n'}Tiến {value} ô nếu trả lời đúng</Text></Text>
++    </Animated.View>
++  </View>;
++}
++
++const styles = StyleSheet.create({
++  overlay: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(22,15,43,.64)' },
++  stage: { width: 280, height: 240 },
++  floor: { position: 'absolute', left: 18, bottom: 0, opacity: .8 },
++  impact: { position: 'absolute', width: 212, height: 62, left: 34, bottom: 10, borderRadius: 106, borderWidth: 2, borderColor: '#FFDA8A' },
++  shadow: { position: 'absolute', width: 122, height: 22, borderRadius: 61, backgroundColor: '#100A21', left: 79, bottom: 25 },
++  die: { width: 280, height: 280, position: 'absolute', top: -32 },
++  result: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, paddingVertical: 10, paddingLeft: 10, paddingRight: 20,
++    borderRadius: 22, backgroundColor: '#FFF9EA', borderWidth: 1, borderColor: '#F3D997' },
++  value: { width: 48, height: 48, borderRadius: 15, backgroundColor: '#6740A3', alignItems: 'center', justifyContent: 'center' },
++  number: { fontSize: 31, lineHeight: 38, fontWeight: '900', color: '#FFFFFF' },
++  caption: { color: '#3D275A', fontSize: 19, lineHeight: 25, fontWeight: '900' },
++  steps: { color: '#79698E', fontSize: 12, lineHeight: 18, fontWeight: '600' },
++});
+diff --git a/src/games/race-to-finish/logic/diceMotion.ts b/src/games/race-to-finish/logic/diceMotion.ts
+new file mode 100644
+index 00000000..3d3ab4b3
+--- /dev/null
++++ b/src/games/race-to-finish/logic/diceMotion.ts
+@@ -0,0 +1,53 @@
++export const DICE_SETTLE_MS = 1_100;
++
++type Vector = [number, number, number];
++
++// Opposite faces sum to seven. Each basis is normal, right and down.
++const FACES: [Vector, Vector, Vector][] = [
++  [[0, 0, 1], [1, 0, 0], [0, -1, 0]],
++  [[0, 1, 0], [1, 0, 0], [0, 0, 1]],
++  [[1, 0, 0], [0, 0, -1], [0, -1, 0]],
++  [[-1, 0, 0], [0, 0, 1], [0, -1, 0]],
++  [[0, -1, 0], [1, 0, 0], [0, 0, -1]],
++  [[0, 0, -1], [-1, 0, 0], [0, -1, 0]],
++];
++const ORIENTATION = [[0, 0], [Math.PI / 2, 0], [0, -Math.PI / 2],
++  [0, Math.PI / 2], [-Math.PI / 2, 0], [0, Math.PI]];
++
++function rotate([x, y, z]: Vector, pitch: number, yaw: number, roll: number): Vector {
++  'worklet';
++  const y1 = y * Math.cos(pitch) - z * Math.sin(pitch);
++  const z1 = y * Math.sin(pitch) + z * Math.cos(pitch);
++  const x2 = x * Math.cos(yaw) + z1 * Math.sin(yaw);
++  const z2 = -x * Math.sin(yaw) + z1 * Math.cos(yaw);
++  return [x2 * Math.cos(roll) - y1 * Math.sin(roll), x2 * Math.sin(roll) + y1 * Math.cos(roll), z2];
++}
++
++export function dicePose(milliseconds: number, reduced: boolean) {
++  'worklet';
++  const t = reduced ? 1 : Math.min(1, Math.max(0, milliseconds / DICE_SETTLE_MS));
++  const spin = Math.pow(1 - t, 2.2);
++  const height = t < .48 ? Math.sin(t / .48 * Math.PI) * 72
++    : t < .76 ? Math.sin((t - .48) / .28 * Math.PI) * 26
++    : t < 1 ? Math.sin((t - .76) / .24 * Math.PI) * 8 : 0;
++  return { spin, height, x: -86 * Math.pow(1 - t, 2),
++    rock: t > .76 ? Math.sin((t - .76) / .24 * Math.PI * 2) * (1 - t) * .45 : 0 };
++}
++
++export function diceFaces(value: number, milliseconds: number, reduced: boolean) {
++  'worklet';
++  const pose = dicePose(milliseconds, reduced);
++  const [pitch, yaw] = ORIENTATION[value - 1];
++  return FACES.map(([normal, right, down]) => {
++    const project = (vector: Vector) => {
++      const oriented = rotate(vector, pitch + pose.spin * Math.PI * 4, yaw + pose.spin * Math.PI * 6, 0);
++      return rotate(oriented, .38 + pose.rock, -.48, -.06 + pose.spin * 1.1);
++    };
++    const n = project(normal), u = project(right), v = project(down);
++    const a = u[0] * 1.18, b = -u[1] * 1.18, c = v[0] * 1.18, d = -v[1] * 1.18;
++    const x = 140 + n[0] * 59 - 50 * (a + c);
++    const y = 144 - n[1] * 59 - 50 * (b + d);
++    return { matrix: [a, b, c, d, x, y], transform: `matrix(${a} ${b} ${c} ${d} ${x} ${y})`, visible: n[2] > .015 ? 1 : 0,
++      shade: Math.max(0, Math.min(.42, .2 - n[1] * .22 + n[0] * .12 - n[2] * .08)), facing: n[2] };
++  });
++}
+diff --git a/src/games/race-to-finish/state/turnTiming.ts b/src/games/race-to-finish/state/turnTiming.ts
+index 0dc86f04..6791d77b 100644
+--- a/src/games/race-to-finish/state/turnTiming.ts
++++ b/src/games/race-to-finish/state/turnTiming.ts
+@@ -1,7 +1,7 @@
+-export const SHORTCUT_ENTRY_PAUSE_MS = 450;
+-export const QUESTION_TIME_LIMIT_MS = 30_000;
+-// 500 ms to settle, then two seconds to read the result before the question.
+-export const DICE_ROLL_DURATION_MS = 2_500;
+-export const BOT_ANSWER_DELAY_MS = 10_000;
+-export const MYSTERY_RESULT_DISPLAY_MS = 1_400;
+-export const CLEANSE_CHOICE_MS = 5_000;
++export const SHORTCUT_ENTRY_PAUSE_MS = 450;
++export const QUESTION_TIME_LIMIT_MS = 30_000;
++// The throw settles in 1.1 seconds, with 1.4 seconds left to read the result.
++export const DICE_ROLL_DURATION_MS = 2_500;
++export const BOT_ANSWER_DELAY_MS = 10_000;
++export const MYSTERY_RESULT_DISPLAY_MS = 1_400;
++export const CLEANSE_CHOICE_MS = 5_000;
+diff --git a/src/shared/integration/contracts.ts b/src/shared/integration/contracts.ts
+index f6185519..443673bd 100644
+--- a/src/shared/integration/contracts.ts
++++ b/src/shared/integration/contracts.ts
+@@ -1,6 +1,6 @@
+ export const TRAINING_GAME_IDS = ['planet-rescue', 'race-to-finish', 'terrain-racing', 'energy-defense', 'block-island'] as const;
+ export type TrainingGameId = typeof TRAINING_GAME_IDS[number];
+-export const TRAINING_GAME_VERSION = '0.1.20';
++export const TRAINING_GAME_VERSION = '0.1.27';
+ export const RESULT_SCHEMA_VERSION = 1;
+ export type TrainingStatus = 'won' | 'lost' | 'abandoned' | 'restarted';
+ export interface TrainingSnapshot {

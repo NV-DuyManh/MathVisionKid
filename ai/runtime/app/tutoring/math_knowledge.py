@@ -60,6 +60,14 @@ def normalized_units(problem):
     return text
 
 
+def normalized_currency(text):
+    """Remove explicit VND thousands grouping without changing other decimals."""
+    return re.sub(r'(?<![\d.,])([1-9]\d{0,2}(?:(?:\.\d{3})+|(?:[ \u00a0\u202f\u2009]+\d{3})+))'
+                  r'(?=(?:,\d+)?\s*(?:đồng|dong|vnd|₫)'
+                  r'(?!\w|\s+(?:hồ|ho|xu)\b))',
+                  lambda match: re.sub(r'[.\s]', '', match[1]), text, flags=re.I)
+
+
 def quantity_unit(text):
     """Return the dimension and exact scale of a standalone known unit."""
     text = normalized_units(text).strip()
@@ -115,7 +123,10 @@ def unit_conversions(problem):
             units.add(unit)
     plain=units.intersection(_LENGTH)
     if re.search(r'dien tich|hinh vuong|hinh chu nhat',text):units.update(unit+'²' for unit in plain)
-    if re.search(r'the tich|hinh lap phuong|hinh hop chu nhat',text):units.update(unit+'³' for unit in plain)
+    if re.search(r'the tich|hinh lap phuong|hinh hop chu nhat|be(?: nuoc| ca)? chu nhat', text):
+        units.update(unit + '³' for unit in plain)
+    if re.search(r'\b(?:km|m)\s*/\s*(?:gio|h)\b', text):
+        units.add('giờ')
     ordered=sorted(units,key=lambda unit:(_UNITS[unit][0],-_UNITS[unit][1],unit))
     conversions=[]
     for index,large in enumerate(ordered):
@@ -132,15 +143,17 @@ def unit_conversions(problem):
 def contextual_facts(problem):
     text=_fold(problem)
     facts=[]
-    if re.search(r'(?:viet\s+them|them).*(?:chu\s+)?so|hang\s+(?:don vi|chuc|tram)',text):
+    if re.search(r'(?:viet\s+them|them).*(?:chu\s+)?so|hang\s+(?:don vi|chuc|tram)|chuyen dau phay[^.]+sang ben phai mot chu so',text):
         facts.append(dict(id='decimal-place-value',constants=['9','10'],
                           statement='Dịch các chữ số sang trái một hàng nhân giá trị với 10; so với giá trị ban đầu thì có 10 − 1 phần.'))
     clocks = re.findall(r'(?<!\d)(?:[01]?\d|2[0-3])\s*(?::\s*[0-5]\d\b|gio\b|h(?=\b|[0-5]?\d\b))', text)
-    if len(clocks) >= 2 and 'van toc' in text:
+    if clocks and 'van toc' in text and (len(clocks) >= 2 or 'phut' in text):
         facts.append(dict(id='clock-minutes', constants=['0', '60'],
                           statement='Đổi giờ sang phút bằng cách nhân số giờ với 60 rồi cộng số phút.'))
     if '%' in text or 'phan tram' in text:
         facts.append(dict(id='percent',constants=['100'],statement='Phần trăm là số phần trong 100 phần bằng nhau của toàn bộ.'))
+    if re.search(r'\bthang bay\b', text):
+        facts.append(dict(id='july', constants=['31'], statement='Tháng Bảy có 31 ngày.'))
     for pattern,identity,constants,statement in [
         (r'hinh chu nhat','rectangle',['2'],'Hình chữ nhật: diện tích bằng dài nhân rộng; chu vi bằng tổng dài và rộng nhân 2.'),
         (r'hinh vuong','square',['4'],'Hình vuông: diện tích bằng cạnh nhân cạnh; chu vi bằng cạnh nhân 4.'),
@@ -152,6 +165,8 @@ def contextual_facts(problem):
          'Hai nửa hình tròn cùng bán kính ghép thành một hình tròn, có diện tích bằng bán kính nhân bán kính nhân 3,14.'),
         (r'hinh tron ban kinh[\s\S]{0,180}\bbao quanh\b','ring-area',['3.14'],
          'Diện tích phần vành bằng diện tích hình tròn ngoài trừ hình tròn trong. Dùng bán kính nhân bán kính nhân 3,14.'),
+        (r'\A(?=[\s\S]*\bhinh tron\b)(?=[\s\S]*\b(?:dien tich|chu vi|lan tren dat)\b)(?=[\s\S]*\b(?:ban kinh|duong kinh)\b)',
+         'circle',['3.14'], 'Dùng 3,14 để tính chu vi từ đường kính hoặc diện tích từ bán kính hình tròn.'),
     ]:
         if re.search(pattern,text):facts.append(dict(id=identity,constants=constants,statement=statement))
     return facts

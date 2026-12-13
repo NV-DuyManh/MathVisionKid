@@ -200,3 +200,12 @@ def test_scan_returns_sources_without_choosing_or_solving(monkeypatch):
     assert result.kind == 'MULTIPLE' and not result.problemText and not result.lines
     assert result.questions[1].uncertain
     assert cloud.await_count == 1
+
+
+def test_independent_find_unknown_cells_are_selectable():
+    source = question('Bài 2. Tìm x (1,0 điểm):\na) x + 3 = 10\nb) 20 : x = 5')
+    first, second = selectable_questions([source])
+    assert first.label.endswith(' · a') and first.problemText.endswith('x + 3 = 10')
+    assert second.label.endswith(' · b') and second.problemText.endswith('20 : x = 5')
+    linked = question('Bài 2. Tìm x:\na) x + 3 = 10\nb) Dựa vào kết quả ý a, tính x + 2.')
+    assert selectable_questions([linked]) == [linked]

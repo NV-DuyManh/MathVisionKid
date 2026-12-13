@@ -1750,6 +1750,9 @@ def test_percent_numbers_do_not_enable_modulo_or_validate_wrong_result():
     assert review.checked_written_calculation('10 % 3 = 1') is None
     assert review.checked_written_calculation('1/2% = 50') is None
     assert review.checked_written_calculation('1 : (2%) = 50') == (True, Fraction(50))
+    assert review.checked_written_calculation('150 : 600 × 100 = 25 = 25%') == (True, Fraction(1, 4))
+    assert review.checked_written_calculation('150 : 600 × 100 = 20 (%)') == (False, Fraction(1, 5))
+    assert review.checked_written_calculation('150 × 100 : 600 = 25%') == (True, Fraction(1, 4))
 
 
 @pytest.mark.asyncio
@@ -2257,3 +2260,304 @@ async def test_source_math_and_counted_object_outweigh_an_agreeing_reviewer(monk
     result = await review.review_work(source)
     assert (result.status, result.complete) == (expected, True if expected == 'CORRECT' else None)
     assert [row.sourceText for row in result.rows] == work.splitlines()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('calculation', 'answer', 'expected', 'line'), [
+    ('37,5 + 8,25 = 45,75 lít.', '45,75 lít', 'CORRECT', None),
+    ('0,0375 m³ + 8250 cm³ = 45,75 L.', '45,75 L', 'CORRECT', None),
+    ('37,5 + 8,25 = 45,57 lít.', '45,57 lít', 'NEEDS_REVISION', 2),
+    ('37,5 + 8,25 = 45,75 lít.', '45750 cm³', 'NEEDS_REVISION', 3),
+])
+async def test_volume_sum_uses_the_converted_operands_and_requested_unit(monkeypatch, calculation, answer, expected, line):
+    source = request(
+        problemText='Tính 0,0375 m³ + 8250 cm³. Viết kết quả theo lít.',
+        workText=f'0,0375 m³ = 37,5 lít.\n8250 cm³ = 8,25 lít.\n{calculation}\nĐáp số: {answer}.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    result = await review.review_work(source)
+    assert result.status == expected
+    assert [row.sourceText for row in result.rows] == source.workText.splitlines()
+    if line is not None:
+        assert result.rows[line].status == 'FIX'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('ratio', 'answer', 'expected', 'line'), [
+    ('30 : 240 × 100 = 12,5 (%).', '12,5%', 'CORRECT', None),
+    ('30 : 240 = 0,125 = 12,5%.', '12,5%', 'CORRECT', None),
+    ('30 : 270 × 100 ≈ 11,11 (%).', '11,11%', 'NEEDS_REVISION', 1),
+    ('30 : 240 × 100 = 13,5 (%).', '13,5%', 'NEEDS_REVISION', 1),
+    ('30 : 240 × 100 = 12,5 (%).', '12,5', 'NEEDS_REVISION', 2),
+])
+async def test_relative_percent_uses_the_previous_count_and_percent_unit(monkeypatch, ratio, answer, expected, line):
+    source = request(
+        problemText='Tháng trước thư viện có 240 cuốn sách. Tháng này có 270 cuốn. '
+                    'Hỏi số sách tăng bao nhiêu phần trăm so với tháng trước?',
+        workText=f'Số sách tăng: 270 − 240 = 30 cuốn.\n{ratio}\nĐáp số: {answer}.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    result = await review.review_work(source)
+    assert result.status == expected
+    assert [row.sourceText for row in result.rows] == source.workText.splitlines()
+    if line is not None:
+        assert result.rows[line].status == 'FIX'
+
+
+@pytest.mark.asyncio
+async def test_relative_percent_does_not_approve_a_reversed_explanation(monkeypatch):
+    source = request(
+        problemText='Tháng trước thư viện có 240 cuốn sách. Tháng này có 270 cuốn. '
+                    'Hỏi số sách tăng bao nhiêu phần trăm so với tháng trước?',
+        workText='Số sách giảm: 270 − 240 = 30 cuốn.\n30 : 240 × 100 = 12,5 (%).\nĐáp số: 12,5%.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVISION'
+    assert result.rows[0].errorKind == 'EXPLANATION'
+
+
+@pytest.mark.asyncio
+async def test_volume_sum_does_not_approve_unrelated_operands_with_the_same_total(monkeypatch):
+    source = request(
+        problemText='Tính 0,0375 m³ + 8250 cm³. Viết kết quả theo lít.',
+        workText='0,0375 m³ = 37,5 lít.\n8250 cm³ = 8,25 lít.\n40 + 5,75 = 45,75 lít.\nĐáp số: 45,75 lít.',
+    )
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    assert (await review.review_work(source)).status != 'CORRECT'
+
+
+@pytest.mark.asyncio
+async def test_volume_sum_reports_a_proven_conversion_error_without_waiting_for_provider(monkeypatch):
+    source = request(
+        problemText='Tính 0,0375 m³ + 8250 cm³. Viết kết quả theo lít.',
+        workText='0,0375 m³ = 37,5 lít.\n8250 cm³ = 82,5 lít.\n37,5 + 82,5 = 120 lít.\nĐáp số: 120 lít.',
+    )
+    provider = AsyncMock(side_effect=review.TutorUnavailable('unavailable'))
+    monkeypatch.setattr(review, '_generate', provider)
+    result = await review.review_work(source)
+    assert result.status == 'NEEDS_REVISION'
+    assert result.rows[1].errorKind == 'CALCULATION'
+    provider.assert_not_awaited()
+
+
+_APPLIED_TANK = ('Bể cá hình hộp chữ nhật dài 2 m, rộng 0,8 m và cao 1 m. '
+                 'Cần bao nhiêu lít nước để mực nước cao 0,75 m?')
+_APPLIED_DISCOUNT = ('Quyển sách giá ban đầu 200 000 đồng, sau khi giảm giá còn 160 000 đồng. '
+                     'Hỏi giá quyển sách đã giảm bao nhiêu phần trăm so với giá ban đầu?')
+_PRODUCTION_RATE = ('Kế hoạch của một tổ là sản xuất 600 sản phẩm mỗi ngày. Tổ làm được 750 sản phẩm. '
+                    'Hỏi tổ đã vượt kế hoạch bao nhiêu phần trăm?')
+_PRODUCTION_WORK = 'Số sản phẩm vượt kế hoạch: 750 − 600 = 150 sản phẩm\n'
+_POOL_RATE = ('Bể bơi hình hộp chữ nhật dài 15 m, rộng 8 m và sâu 1,2 m. a) Tính thể tích bể. '
+              'b) Trong bể có 129,6 m³ nước. Lượng nước chiếm bao nhiêu phần trăm thể tích bể?')
+_POOL_WORK = 'Thể tích bể: 15 × 8 × 1,2 = 144 m³\n'
+_PRICE_ADJUSTMENT = ('Một món đồ chơi sau khi giảm giá 20% thì còn 80.000 đồng. '
+                     'a) Hỏi giá ban đầu của món hàng là bao nhiêu? '
+                     'b) Nếu sau đó lại tăng thêm 30% so với giá đã giảm thì giá mới là bao nhiêu?')
+_PRICE_ADJUSTMENT_WORK = (
+    'Tỉ lệ giá đã giảm: 100% − 20% = 80%\nGiá ban đầu: 80.000 : 80 × 100 = 100.000 đồng\n'
+    'Số tiền tăng: 80.000 × 30 : 100 = 24.000 đồng\n'
+)
+_OIL = ('Có 12 can giống nhau chứa tổng cộng 30 lít dầu. Đã bán 7 can. Hỏi còn bao nhiêu lít dầu?')
+_TRIP_WITH_REST = ('Ô tô rời A lúc 8 giờ 10 phút, đến B lúc 12 giờ 40 phút và nghỉ dọc đường 0 giờ 45 phút. '
+                   'A cách B 150 km. Tính vận tốc lúc xe chạy.')
+_TRIP_WORK = ('Tổng thời gian: 12 giờ 40 phút − 8 giờ 10 phút = 4 giờ 30 phút\n'
+              'Thời gian chạy: 4 giờ 30 phút − 45 phút = 3 giờ 45 phút = 3,75 giờ\n'
+              'Vận tốc: 150 : 3,75 = 40 km/h\nĐáp số: 40 km/giờ.')
+_FRACTION_CHAIN = 'Tính (1/3 × 2/5 + 1/4 × 1/2) : 1/2.'
+_FRACTION_STEPS = '1/3 × 2/5 = 2/15\n1/4 × 1/2 = 1/8\n2/15 + 1/8 = 16/120 + 15/120 = 31/120\n'
+
+
+_OPEN_TANK = (
+    'Bể hình hộp chữ nhật không có nắp, dài 4 m, rộng 2,5 m, cao 1,8 m. '
+    'a) Tính diện tích xung quanh và diện tích toàn phần của bể. b) Bể chứa tối đa bao nhiêu lít? '
+    'c) Nếu có 13,5 m³ nước thì mực nước cao bao nhiêu mét?'
+)
+_OPEN_TANK_WORK = (
+    'a) Diện tích xung quanh: (4 + 2,5) × 2 × 1,8 = 23,4 m²\n'
+    'Diện tích đáy: 4 × 2,5 = 10 m²\nDiện tích toàn phần: 23,4 + 10 = 33,4 m²\n'
+    'b) Thể tích: 4 × 2,5 × 1,8 = 18 m³\n18 m³ = 18 000 lít\n'
+    'c) Chiều cao mực nước: 13,5 : 10 = 1,35 m.'
+)
+_BICYCLE_COST = (
+    'Bán một chiếc xe đạp với giá 260.000 đồng thì được lãi 30% giá bán. '
+    'Hỏi giá vốn của chiếc xe đạp đó?'
+)
+_TWO_SPEEDS = (
+    'Đoạn AB dài 180 km. Ô tô từ A và xe máy từ B khởi hành cùng lúc, đi về phía nhau và gặp sau 3 giờ. '
+    'Ô tô nhanh hơn xe máy 12 km/giờ. Tính vận tốc mỗi xe.'
+)
+_TWO_SPEEDS_WORK = (
+    'Tổng vận tốc: 180 : 3 = 60 km/giờ\nVận tốc ô tô: (60 + 12) : 2 = 36 km/giờ\n'
+    'Vận tốc xe máy: 36 − 12 = 24 km/giờ\n'
+)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work', 'status', 'error_line', 'kind'), [
+    (_BICYCLE_COST, 'Tiền lãi: 260 000 × 30 : 100 = 78 000 đồng\n'
+     'Giá vốn: 260 000 − 78 000 = 182 000 đồng\nĐáp số: 182 000 đồng.', 'CORRECT', None, 'NONE'),
+    (_BICYCLE_COST, 'Giá vốn: 260 000 : 130 × 100 = 200 000 đồng\nĐáp số: 200 000 đồng.',
+     'NEEDS_REVISION', 0, 'OPERAND'),
+    (_BICYCLE_COST, '260 000 : 130 × 100 = 200 000 đồng\nĐáp số: 200 000 đồng.',
+     'NEEDS_REVISION', 1, 'OPERAND'),
+    (_BICYCLE_COST, 'Đáp số: 200 000.', 'NEEDS_REVISION', 0, 'OPERAND'),
+    (_BICYCLE_COST.replace('30% giá bán', '30% giá vốn'),
+     'Giá vốn: 260 000 : 130 × 100 = 200 000 đồng\nĐáp số: 200 000 đồng.', 'CORRECT', None, 'NONE'),
+    (_OPEN_TANK, _OPEN_TANK_WORK, 'CORRECT', None, 'NONE'),
+    (_OPEN_TANK, _OPEN_TANK_WORK.replace('23,4 + 10 = 33,4 m²', '23,4 + 2 × 10 = 43,4 m²'),
+     'NEEDS_REVISION', 2, 'OPERAND'),
+    (_TWO_SPEEDS, _TWO_SPEEDS_WORK + 'Đáp số: Xe máy 24 km/giờ, ô tô 36 km/giờ.', 'CORRECT', None, 'NONE'),
+    (_TWO_SPEEDS, _TWO_SPEEDS_WORK + 'Đáp số: Ô tô 24 km/giờ, xe máy 36 km/giờ.',
+     'NEEDS_REVISION', 3, 'EXPLANATION'),
+    (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.',
+     'CORRECT', None, 'NONE'),
+    (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 120 lít\nĐáp số: 120 lít.',
+     'NEEDS_REVISION', 1, 'CALCULATION'),
+    (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 kg.',
+     'NEEDS_REVISION', 2, 'UNIT'),
+    ('Tam giác MNP có diện tích 60 cm² và chiều cao MH = 12 cm. Tính độ dài đáy NP.',
+     'Chiều cao: 60 × 2 : 12 = 10 cm\nĐáp số: 10 cm.', 'NEEDS_REVISION', 0, 'EXPLANATION'),
+    (_APPLIED_DISCOUNT, '200000 − 160000 = 40000 đồng\n40000 : 200000 = 0,2 = 20%.\nĐáp số: 20%.',
+     'CORRECT', None, 'NONE'),
+    (_APPLIED_DISCOUNT, '200000 − 160000 = 40000 đồng\n40000 : 160000 × 100 ≈ 25 (%).\nĐáp số: 25%.',
+     'NEEDS_REVISION', 1, 'OPERAND'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 × 100 = 25%.\nĐáp số: 25%.', 'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 = 0,25 = 25 phần trăm.', 'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 = 0,25\nĐổi sang phần trăm: 0,25 = 25 (%).',
+     'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 = 0,25\n0,25 × 100 = 25％.', 'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 × 100 = 25\nĐáp số: 25%.', 'CORRECT', None, 'NONE'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 750 × 100 = 20%.\nĐáp số: 20%.', 'NEEDS_REVISION', 1, 'OPERAND'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 × 100 = 15%.\nĐáp số: 15%.', 'NEEDS_REVISION', 1, 'CALCULATION'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 = 0,25 = 25%.\nĐáp số: 25.', 'NEEDS_REVISION', 2, 'UNIT'),
+    (_POOL_RATE, _POOL_WORK + '129,6 : 144 × 100 = 90%\nĐáp số: b) 90%; a) 144 m³.', 'CORRECT', None, 'NONE'),
+    (_POOL_RATE, _POOL_WORK + '(144 − 129,6) : 144 × 100 = 10%\nĐáp số: a) 144 m³; b) 10%.',
+     'NEEDS_REVISION', 1, 'OPERAND'),
+    (_POOL_RATE, _POOL_WORK + '129,6 : 144 × 100 = 90%\nĐáp số: a) 144 m³; a) 90%.',
+     'NEEDS_REVISION', 2, 'EXPLANATION'),
+    (_PRICE_ADJUSTMENT, _PRICE_ADJUSTMENT_WORK + 'Giá mới: 80.000 + 24.000 = 104.000 đồng\n'
+     'Đáp số: a) 100.000 đồng; b) 104.000 đồng.', 'CORRECT', None, 'NONE'),
+    (_PRICE_ADJUSTMENT, _PRICE_ADJUSTMENT_WORK + 'Giá mới: 100.000 + 24.000 = 124.000 đồng\n'
+     'Đáp số: a) 100.000 đồng; b) 124.000 đồng.', 'NEEDS_REVISION', 3, 'OPERAND'),
+    (_OIL, '30 : 12 = 2,5 lít\n12 − 7 = 5 can\n2,5 × 5 = 12,5 lít\nĐáp số: 12,5 lít.',
+     'CORRECT', None, 'NONE'),
+    (_OIL, '30 : 12 = 2,5 lít\n2,5 × 7 = 17,5 lít\n30 − 17,5 = 12,5 lít\nĐáp số: 12,5 lít.',
+     'CORRECT', None, 'NONE'),
+    (_OIL, '30 : 12 = 2,5 lít\n2,5 × 7 = 17,5 lít\nĐáp số: 17,5 lít.',
+     'NEEDS_REVISION', 2, 'OPERAND'),
+    (_TRIP_WITH_REST, _TRIP_WORK, 'CORRECT', None, 'NONE'),
+    (_TRIP_WITH_REST, _TRIP_WORK.replace('= 3,75 giờ', '= 3,45 giờ'), 'NEEDS_REVISION', 1, 'CALCULATION'),
+    ('Một hình tròn có bán kính 9 dm. Tính diện tích hình tròn.', '9 × 9 × 3,14 = 254,34 dm\nĐáp số: 254,34 dm.',
+     'NEEDS_REVISION', 0, 'UNIT'),
+    ('Hình thang có diện tích 15 m² và đáy bé dài 2 m. Đáy lớn gấp đôi đáy bé. Tính chiều cao hình thang.',
+     '2 × 2 = 4 m\n2 + 4 = 6 m\nChiều cao: 15 × 2 : 6 = 5 m\nĐáp số: 5 m.', 'CORRECT', None, 'NONE'),
+    (_FRACTION_CHAIN, _FRACTION_STEPS + '31/120 : 1/2 = 31/60\nĐáp số: 31/60.', 'CORRECT', None, 'NONE'),
+    (_FRACTION_CHAIN, _FRACTION_STEPS + '31/120 × 2/1 = 31/60\nĐáp số: 31/60.', 'CORRECT', None, 'NONE'),
+    (_FRACTION_CHAIN, _FRACTION_STEPS + '31/120 × 1/2 = 31/240\nĐáp số: 31/240.',
+     'NEEDS_REVISION', 3, 'OPERAND'),
+    ('Tính bằng cách thuận tiện: 12,5 × 30 + 69 × 12,5 + 12,5.',
+     '12,5 × (30 + 69 + 1) = 12,5 × 100 = 1250\nĐáp số: 1250.', 'CORRECT', None, 'NONE'),
+    ('Tính bằng cách thuận tiện: 12,5 × 30 + 69 × 12,5 + 12,5.',
+     '12,5 × (30 + 69) = 12,5 × 99 = 1237,5\nĐáp số: 1237,5.', 'NEEDS_REVISION', 0, 'OPERAND'),
+    ('Tính 5/6 + 2/9.', '5/6 = 15/18\n2/9 = 4/18\n15/18 + 4/18 = 19/18\nĐáp số: 19/18.',
+     'CORRECT', None, 'NONE'),
+])
+async def test_exact_work_uses_source_operations_and_preserves_written_rows(
+        monkeypatch, problem, work, status, error_line, kind):
+    cloud = AsyncMock(side_effect=AssertionError('Exact evidence is available'))
+    monkeypatch.setattr(review, '_generate', cloud)
+    verified = await review.review_work(request(problemText=problem, workText=work))
+    assert verified.status == status
+    assert [row.sourceText for row in verified.rows] == work.splitlines()
+    if error_line is not None:
+        assert (verified.rows[error_line].status, verified.rows[error_line].errorKind) == ('FIX', kind)
+    cloud.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work'), [
+    (_OPEN_TANK, _OPEN_TANK_WORK.rsplit('\n',1)[0]),
+    (_POOL_RATE, _POOL_WORK + 'Đáp số: a) 144 m³; b) 90%.'),
+    (_PRODUCTION_RATE, _PRODUCTION_WORK + '150 : 600 × 100 = 25.'),
+    (_TRIP_WITH_REST.replace('nghỉ dọc đường 0 giờ 45 phút', 'chạy chậm trong 0 giờ 45 phút'), _TRIP_WORK),
+    ('Có 12 can chứa tổng cộng 30 lít dầu. Đã bán 7 can. Hỏi còn bao nhiêu lít dầu?',
+     '30 : 12 = 2,5 lít\n12 − 7 = 5 can\n2,5 × 5 = 12,5 lít\nĐáp số: 12,5 lít.'),
+    (_APPLIED_TANK, '1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.'),
+    (_APPLIED_TANK, '6 × 0,8 × 0,25 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.'),
+    (_APPLIED_TANK, '2 × 0,8 × 0,75 = 1,2 m³\n1,2 m³ = 1.200 lít\nĐáp số: 1.200 lít.\nCũng có thể ghi 12 lít.'),
+    ('Tính 10 − 2 × (3 + 1).', '2 + 2 = 4\n2 × 4 = 8\n10 − 8 = 2\nĐáp số: 2.'),
+])
+async def test_exact_work_requires_the_actual_derivation(monkeypatch, problem, work):
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=review.TutorUnavailable('unavailable')))
+    verified = await review.review_work(request(problemText=problem, workText=work))
+    assert verified.status != 'CORRECT'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work', 'status', 'line'), [
+    ('Vy có chiếc bánh hình lập phương cạnh 8 cm. Bạn phủ kem lên bốn mặt bên và mặt trên. '
+     'Tính diện tích phần bánh cần phủ kem.',
+     'Diện tích một mặt: 8 × 8 = 64 cm²\nDiện tích phủ kem: 64 × 5 = 320 cm²\nĐáp số: 320 cm².',
+     'CORRECT', None),
+    ('Vy có chiếc bánh hình lập phương cạnh 8 cm. Bạn phủ kem lên bốn mặt bên và mặt trên. '
+     'Tính diện tích phần bánh cần phủ kem.',
+     'Diện tích một mặt: 8 × 8 = 64 cm²\nDiện tích phủ kem: 64 × 6 = 384 cm²\nĐáp số: 384 cm².',
+     'NEEDS_REVISION', 1),
+    ('Phòng dài 8 m, rộng 5 m, cao 4 m. Người ta quét vôi trần và bốn tường, bỏ qua cửa. '
+     'Phòng có 2 cửa ra vào, mỗi cửa rộng 1 m và cao 2 m; 3 cửa sổ, mỗi cửa rộng 1 m và cao 1 m. '
+     'Tính diện tích cần quét vôi.',
+     'Diện tích bốn tường: (8 + 5) × 2 × 4 = 104 m²\nDiện tích trần: 8 × 5 = 40 m²\n'
+     'Diện tích 2 cửa ra vào: 1 × 2 × 2 = 4 m²\nDiện tích 3 cửa sổ: 1 × 1 × 3 = 3 m²\n'
+     'Diện tích cần quét vôi: 104 + 40 − 4 = 140 m²\nĐáp số: 140 m².',
+     'NEEDS_REVISION', 4),
+    ('Ba xe tải chở hàng. Xe thứ nhất nhiều hơn xe thứ hai 45 kg; xe thứ hai nhiều hơn xe thứ ba 55 kg. '
+     'Xe thứ nhất và xe thứ ba chở tổng cộng 700 kg. Hỏi mỗi xe chở bao nhiêu kg?',
+     'Chênh lệch: 45 + 55 = 100 kg\nXe thứ ba chở: (700 − 100) : 2 = 300 kg\n'
+     'Xe thứ nhất chở: 300 + 55 = 355 kg\nXe thứ hai chở: 355 + 45 = 400 kg\n'
+     'Đáp số: xe thứ nhất 400 kg, xe thứ hai 355 kg, xe thứ ba 300 kg.',
+     'NEEDS_REVISION', 2),
+])
+async def test_applied_review_uses_source_quantities_before_cloud(monkeypatch, problem, work, status, line):
+    monkeypatch.setattr(review, '_generate', AsyncMock(side_effect=AssertionError('Source can be verified')))
+    summary = await review.review_work(request(problemText=problem, workText=work))
+    assert summary.status == status
+    if line is not None:
+        assert next(row.lineIndex for row in summary.rows if row.status == 'FIX') == line
+
+
+_CUBE_HALF = ('Một hình lập phương có diện tích toàn phần 864 dm². '
+              'Tính thể tích của hình lập phương có cạnh bằng một nửa cạnh của hình ban đầu.')
+_CUBE_WORK = ('Diện tích một mặt: 864 : 6 = 144 dm².\n'
+              'Cạnh hình lớn: 12 × 12 = 144 dm² nên cạnh dài 12 dm.\n'
+              'Cạnh hình nhỏ: 12 : 2 = 6 dm.\n')
+_FOLDED_BOX = ('Tấm bìa dài 22 cm, rộng 18 cm. Cắt ở mỗi góc một hình vuông cạnh 3 cm rồi gấp thành hộp không nắp. '
+               'a) Tính diện tích bìa còn lại. b) Tính thể tích hộp.')
+_FOLDED_BOX_WORK = ('Diện tích bìa ban đầu: 22 × 18 = 396 cm².\nDiện tích bốn góc cắt: 3 × 3 × 4 = 36 cm².\n'
+                    'Diện tích bìa còn lại: 396 − 36 = 360 cm².\n')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('problem', 'work', 'first_error'), [
+    (_CUBE_HALF, _CUBE_WORK + 'Thể tích: 6 × 6 × 6 = 216 dm³.\nĐáp số: 216 dm³.', None),
+    (_CUBE_HALF, _CUBE_WORK + 'Thể tích: 6 × 6 = 36 dm³.\nĐáp số: 36 dm³.', 3),
+    (_FOLDED_BOX, _FOLDED_BOX_WORK + 'Chiều dài đáy: 22 − 3 × 2 = 16 cm.\nChiều rộng đáy: 18 − 3 × 2 = 12 cm.\n'
+     'Thể tích: 16 × 12 × 3 = 576 cm³.\nĐáp số: a) 360 cm²; b) 576 cm³.', None),
+    (_FOLDED_BOX, _FOLDED_BOX_WORK + 'Chiều dài đáy: 22 − 3 = 19 cm.\nChiều rộng đáy: 18 − 3 × 2 = 12 cm.\n'
+     'Thể tích: 19 × 12 × 3 = 684 cm³.\nĐáp số: a) 360 cm²; b) 684 cm³.', 3),
+    ('Trên bản đồ tỉ lệ 1 : 3 000, một con đường dài 2 cm. Hỏi độ dài thật của con đường đó là bao nhiêu mét?',
+     'Độ dài thật: 2 × 3000 = 6000 cm.\nĐổi sang mét: 6000 cm = 600 m.\nĐáp số: 600 m.', 1),
+    ('Một người đi ô tô từ A đến B với vận tốc 60 km/giờ, rồi đi xe máy trở về A với vận tốc 40 km/giờ. '
+     'Tính vận tốc trung bình của người đó trên cả quãng đường đi và về.',
+     'Xét 240 km mỗi chiều.\n240 : 60 = 4 giờ.\n240 : 40 = 6 giờ.\n4 + 6 = 10 giờ.\n'
+     '240 × 2 = 480 km.\n480 : 10 = 48 km/giờ.\nĐáp số: 48 km/giờ.', None),
+])
+async def test_exact_work_checks_travel_and_geometry_before_cloud(monkeypatch, problem, work, first_error):
+    cloud = AsyncMock(side_effect=AssertionError('Exact proof must stay available without providers'))
+    monkeypatch.setattr(review, '_generate', cloud)
+    result = await review.review_work(request(problemText=problem, workText=work))
+    if first_error is None:
+        assert result.status == 'CORRECT' and result.complete is True
+    else:
+        assert result.status == 'NEEDS_REVISION'
+        assert next(row.lineIndex for row in result.rows if row.status == 'FIX') == first_error
+    cloud.assert_not_awaited()

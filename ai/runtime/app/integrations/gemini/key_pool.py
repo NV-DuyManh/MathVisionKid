@@ -5,6 +5,7 @@ Enforces single comma-separated variable, credential masking, state tracking, an
 
 import time
 import logging
+import math
 import threading
 from enum import Enum
 from typing import List, Optional, Dict, Set
@@ -25,6 +26,7 @@ class GeminiKeyEntry:
         self.index = index
         self.state = GeminiKeyState.HEALTHY
         self.cooldown_until: float = 0.0
+        self.rate_limited: bool = False
         self.failure_count: int = 0
         self.total_calls: int = 0
         self.last_used_at: float = 0.0
@@ -163,41 +165,62 @@ class GeminiKeyPool:
             chosen.total_calls += 1
             return chosen
 
+    def cooldown(self) -> tuple[float, bool]:
+        """Earliest usable credential and whether its cooldown is quota-related."""
+        with self._lock:
+            now = time.time()
+            available = [entry for entry in self.entries if entry.state != GeminiKeyState.DISABLED_AUTH]
+            earliest = min(available, key=lambda entry: entry.cooldown_until, default=None)
+            if earliest is None or earliest.cooldown_until <= now:
+                return 0.0, False
+            return earliest.cooldown_until - now, earliest.rate_limited
+
     def mark_success(self, entry: GeminiKeyEntry, latency_ms: float = 0.0):
         with self._lock:
-            if entry.state != GeminiKeyState.DISABLED_AUTH:
-                entry.state = GeminiKeyState.HEALTHY
-                entry.failure_count = 0
-                entry.is_probed = True
-                entry.success_count += 1
-                entry.last_success_at = time.time()
-                entry.total_latency_ms += latency_ms
+            now = time.time()
+            if entry.state == GeminiKeyState.DISABLED_AUTH:
+                return
+            entry.success_count += 1
+            entry.last_success_at = now
+            entry.total_latency_ms += latency_ms
+            if entry.rate_limited and entry.cooldown_until > now:
+                return  # A response started earlier must not clear a newer quota cooldown.
+            entry.state = GeminiKeyState.HEALTHY
+            entry.cooldown_until = 0.0
+            entry.rate_limited = False
+            entry.failure_count = 0
+            entry.is_probed = True
 
     def mark_failure(self, entry: GeminiKeyEntry, error_type: str, retry_after: Optional[float] = None):
         with self._lock:
             now = time.time()
             entry.failure_count += 1
-
+            if entry.state == GeminiKeyState.DISABLED_AUTH:
+                return
             if error_type in ("AUTH_ERROR", "401", "403"):
                 entry.state = GeminiKeyState.DISABLED_AUTH
                 logger.warning(f"[GeminiKeyPool] Key {entry.safe_id} DISABLED_AUTH due to {error_type}")
-            elif error_type in ("RATE_LIMIT_429", "429"):
-                if not self.rotate_on_429:
-                    cooldown = retry_after if (retry_after and retry_after > 0) else self.cooldown_seconds
-                    entry.state = GeminiKeyState.COOLING_DOWN
-                    entry.cooldown_until = now + cooldown
-                    logger.warning(f"[GeminiKeyPool] Key {entry.safe_id} 429 backoff for {cooldown:.1f}s (no sweep)")
-                else:
-                    entry.state = GeminiKeyState.COOLING_DOWN
-                    entry.cooldown_until = now + (retry_after or self.cooldown_seconds)
+                return
+            active_quota = entry.rate_limited and entry.cooldown_until > now
+            quota = error_type in ("RATE_LIMIT_429", "429")
+            if active_quota and not quota:
+                return
+            retry = retry_after if retry_after is not None and math.isfinite(retry_after) and retry_after >= 0 else None
+            if quota:
+                cooldown = retry or self.cooldown_seconds
+                entry.state = GeminiKeyState.COOLING_DOWN
+                entry.rate_limited = True
+                entry.cooldown_until = max(entry.cooldown_until, now + cooldown) if active_quota else now + cooldown
+                logger.warning(f"[GeminiKeyPool] Key {entry.safe_id} 429 backoff for {cooldown:.1f}s")
             elif error_type in ("MODEL_UNAVAILABLE", "404"):
                 entry.state = GeminiKeyState.DEGRADED
+                entry.rate_limited = False
                 entry.cooldown_until = now + self.cooldown_seconds
                 logger.warning(f"[GeminiKeyPool] Key {entry.safe_id} model unavailable (404), state=DEGRADED")
             else:
-                # 5xx or transient timeout
                 entry.state = GeminiKeyState.COOLING_DOWN
-                entry.cooldown_until = now + (retry_after if retry_after is not None else self.cooldown_seconds)
+                entry.rate_limited = False
+                entry.cooldown_until = now + (self.cooldown_seconds if retry is None else retry)
                 logger.warning(f"[GeminiKeyPool] Key {entry.safe_id} transient error {error_type}, cooling down")
 
 

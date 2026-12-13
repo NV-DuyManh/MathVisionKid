@@ -1,4 +1,5 @@
 """Worksheet regressions: exact first-request solutions without provider calls."""
+import asyncio
 from unittest.mock import AsyncMock
 from fractions import Fraction
 from uuid import uuid4
@@ -425,6 +426,8 @@ def test_missing_mixed_number_whole_part_separator_is_not_inferred_from_the_answ
     from app.tutoring.choice_source import numeric_notation
     assert numeric_notation('4(3)/(5)') == '4(3)/(5)'
     assert numeric_notation('4 (3)/(5)') == '4 3/5'
+    assert numeric_notation('1 : 10 000 000, đường dài 6 cm.') == '1 : 10000000, đường dài 6 cm.'
+    assert numeric_notation('10 000 000/2') == '10 000 000/2'
 
 
 @pytest.mark.parametrize('left,right', [(a, b) for a in range(0, 20, 3) for b in range(1, 10, 2)])
@@ -585,3 +588,197 @@ async def test_measurement_and_cost_lessons_prepare_even_when_provider_is_rate_l
 ])
 def test_measurement_and_cost_proofs_decline_inconsistent_or_unrecognized_sources(source):
     assert verified_plan(source) is None
+
+
+@pytest.mark.parametrize(("source", "expected"), [
+    ("Một bồn hoa hình tròn có đường kính 6 m. Ở chính giữa bồn hoa người ta xây một bể nước nhỏ hình tròn có bán kính 1,5 m. Tính diện tích phần đất còn lại để trồng hoa.", [("21.195", "m²")]),
+    ("Một khu đất hình chữ nhật có chiều dài 40 m, chiều rộng 25 m. Người ta đào một cái ao hình tròn ở giữa khu đất có bán kính 3 m. Tính diện tích phần đất còn lại.", [("971.74", "m²")]),
+    ("Một thửa ruộng hình chữ nhật có chu vi là 90 m, chiều rộng bằng 2/3 chiều dài. a) Tính diện tích thửa ruộng đó. b) Người ta trồng lúa trên thửa ruộng đó, trung bình cứ 100 m² thu hoạch được 50 kg thóc. Hỏi cả thửa ruộng thu hoạch được bao nhiêu ki-lô-gam thóc?", [("486", "m²"), ("243", "kg")]),
+    ("Một mảnh vườn hình chữ nhật có chiều dài 20 m, chiều rộng bằng 1/2 chiều dài. Người ta dành 25% diện tích mảnh vườn để trồng hoa, phần còn lại trồng rau. Tính diện tích phần đất trồng rau.", [("150", "m²")]),
+    ("Mua 5 kg đường phải trả 115 000 đồng. Mua 2,5 kg đường cùng loại phải trả số tiền là:\nA. 35 000 đồng\nB. 57 500 đồng\nC. 50 000 đồng\nD. 65 000 đồng", [("57500", "đồng")]),
+    ("Một người đi xe đạp trong 4 giờ đi được 48 km. Hỏi trong 3 giờ người đó đi được bao nhiêu ki-lô-mét (với vận tốc không đổi)?", [("36", "km")]),
+    ("Một cửa hàng có 300 kg gạo. Buổi sáng cửa hàng bán được 10% số gạo đó, buổi chiều bán được 30% số gạo đó. Hỏi cửa hàng còn lại bao nhiêu ki-lô-gam gạo?", [("180", "kg")]),
+    ("Một ô tô đi trong 2 giờ đầu, mỗi giờ đi được 40 km; trong 3 giờ sau, mỗi giờ đi được 50 km. Hỏi trung bình mỗi giờ ô tô đi được bao nhiêu ki-lô-mét?", [("46", "km")]),
+    ("5 km 35 m = ... km. Số thích hợp điền vào chỗ chấm là:", [("5.035", "km")]),
+    ("2 giờ 45 phút = ... giờ. Số thập phân thích hợp để điền vào chỗ chấm là:", [("2.75", "giờ")]),
+    ("Một bánh xe hình tròn có đường kính 0,5 m. Khi bánh xe lăn trên đất 12 vòng thì đi được quãng đường dài:", [("18.84", "m")]),
+    ("Số tự nhiên x thỏa mãn: 16,8 < x < 17,3 là số nào?", [("17", "")]),
+
+    ("Bài 2. Tìm x (1,0 điểm):\nb) 7,8 - x : 1,5 = 3,3", [("6.75", "")]),
+    ("Bài 1. Đặt tính rồi tính (1,5 điểm):\nd) 75,52 : 3,2", [("23.6", "")]),
+    ("Bài 2. Tìm x (1,0 điểm):\nx × 5,2 = 18,4 + 2,4", [("4", "")]),
+    ("Bài 2. Tìm x (1,0 điểm):\nx × 2,1 + x × 1,9 = 26", [("6.5", "")]),
+    ("Tìm x:\n13,2 : x = 4,4", [("3", "")]),
+    ("Bài 1. Đặt tính rồi tính (1,5 điểm):\n75,6 : 3,5", [("21.6", "")]),
+    ("Bài 5. Vận dụng nâng cao (0,5 điểm): Tính giá trị biểu thức sau bằng cách thuận tiện nhất:\nA = 14,7 × 3,2 + 14,7 × 5,8 + 14,7", [("147", "")]),
+    ("Bài 5. Vận dụng nâng cao (0,5 điểm): Tìm số tự nhiên y bé nhất sao cho: y > 12,4 × 2,5", [("32", "")]),
+    ("Tính tổng: S = 0,5 + 1,0 + 1,5 + ... + 4,5 + 5,0", [("27.5", "")]),
+    ("4 m² 5 dm² = ... m². Số thích hợp điền vào chỗ chấm là:\nA. 4,5\nB. 4,05\nC. 4,50\nD. 40,5", [("4.05", "m²")]),
+    ("Cho tam giác ABC có diện tích 88 cm², đáy BC = 16 cm. a) Tính chiều cao AH của tam giác AB C. b) Kéo dài đáy BC về phía C một đoạn CD = 8 cm. Tính diện tích tam giác AC D.", [("11", "cm"), ("44", "cm²")]),
+    ("Cho hình tam giác ABC có đáy BC = 18 cm, chiều cao AH = 8 cm. Trên cạnh BC lấy điểm M sao cho BM = 1/3 BC. a) Tính diện tích tam giác ABC. b) Tính diện tích tam giác ABM và diện tích tam giác AMC.", [("72", "cm²"), ("24", "cm²"), ("48", "cm²")]),
+])
+def test_prepare_and_complete_worksheet_without_provider(monkeypatch, source, expected):
+    async def unavailable(*args, **kwargs):
+        pytest.fail("Verified worksheet should not call a provider")
+
+    monkeypatch.setattr(lesson, "_generate", unavailable)
+    from app.config import settings
+    monkeypatch.setattr(settings, "lesson_catalog_enabled", False)
+    monkeypatch.setattr(lesson, "_sessions", lesson.OrderedDict())
+    owner = "qa-worksheet"
+    request = lesson.LessonRequest(owner=owner, problemText=source, problemConfirmed=True,
+                                   operationId=str(uuid4()), guidedUnderstanding=True, startWithReading=True)
+
+    async def run():
+        response = await lesson.start_lesson(request)
+        session = lesson._sessions[response.sessionId]
+        if session.preparation_task:
+            await session.preparation_task
+        for _ in range(12):
+            if not response.step:
+                if response.preparingMath:
+                    response = lesson.lesson_preparation(lesson.PreparationRequest(
+                        owner=owner, sessionId=response.sessionId, revision=response.revision))
+                    continue
+                break
+            step = session.plan.steps[response.stepIndex]
+            answer = step.correctChoice or str(lesson.calculate(lesson.expression_at(step, session.answers)))
+            response = lesson.answer_lesson(lesson.TurnRequest(
+                owner=owner, sessionId=response.sessionId, revision=response.revision, answer=answer))
+        assert response.status == "COMPLETE"
+        final_indices = session.plan.finalAnswerSteps or (session.plan.finalAnswerStep,)
+        assert None not in final_indices
+        actual = [(session.completed[i].answer, session.completed[i].unit) for i in final_indices]
+        for (value, unit), (expected_value, expected_unit) in zip(actual, expected, strict=True):
+            value = value.removesuffix(" " + expected_unit).replace(" ", "").replace(",", ".")
+            assert Fraction(value) == Fraction(expected_value)
+            assert unit == expected_unit
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("source", [
+    "Một người đi xe đạp trong 2 giờ đi được 25 km. Hỏi trong 3 giờ người đó đi được bao nhiêu km?",
+    "Một cửa hàng có 250 kg gạo. Buổi sáng cửa hàng bán được 24% số gạo đó, buổi chiều bán được 36% số gạo còn lại. Hỏi cửa hàng còn lại bao nhiêu kg gạo?",
+    "Một bồn hoa hình tròn có đường kính 4 m. Ở chính giữa bồn hoa người ta xây một bể nước nhỏ hình tròn có bán kính 2,5 m. Tính diện tích phần đất còn lại để trồng hoa.",
+    "Số tự nhiên x thỏa mãn: 14,8 < x < 16,6 là số nào?",
+    "Số tự nhiên x thỏa mãn: 14,8 < x < 15,6 là:\nA. 15\nB. 015\nC. 16\nD. 14",
+
+    "Tìm x: 0 : x = 0",
+    "Tìm x: x × x = 9",
+    "Tìm x biết: 10% của y là 40. Giá trị của x là:",
+    "Tính tổng: S = 0,5 + 1,0 + 1,6 + ... + 4,5 + 5,0",
+    "2 m² 5 dm² = ... m². Số thích hợp điền vào chỗ chấm là:\nA. 2,05\nB. 2,050\nC. 2,5\nD. 20,5",
+])
+def test_exact_path_leaves_ambiguous_or_contradictory_sources_to_review(source):
+    assert lesson.exact_plan_for_source(source) is None
+
+
+@pytest.mark.parametrize(('source', 'expected'), [
+    ('Bể nước hình hộp chữ nhật dài 5 m, rộng kém chiều dài 2,5 m và cao 0,8 m. '
+     'Bể đầy chứa được bao nhiêu lít nước?', [(10000, 'lít')]),
+    ('Đoạn AB dài 100 km. Ô tô đi từ A về B với 40 km/giờ. Sau 30 phút, xe máy đi từ B về A '
+     'với 20 km/giờ. Hỏi tính từ lúc xe máy chạy bao lâu hai xe gặp nhau, và điểm gặp cách A bao nhiêu ki-lô-mét?',
+     [('4/3', 'giờ'), ('220/3', 'km')]),
+    ('Quyển sách giá 200.000 đồng. Mỗi lần giảm 10% so với giá ngay trước đó, giảm hai lần liên tiếp. '
+     'Sau hai lần, giá bán là bao nhiêu đồng?', [(162000, 'đồng')]),
+
+    ('Cùng một lúc, một ô tô đi từ tỉnh A đến tỉnh B với vận tốc lớn hơn vận tốc xe máy đi từ tỉnh B '
+     'đến tỉnh A là 12 km/giờ. Sau 3 giờ ô tô và xe máy gặp nhau. Khoảng cách từ tỉnh A đến tỉnh B '
+     'là 180 km. Tính vận tốc mỗi xe.', [(36, 'km/giờ'), (24, 'km/giờ')]),
+    ('Bể hình hộp chữ nhật không có nắp, dài 4 m, rộng 2,5 m, cao 1,8 m. '
+     'a) Tính diện tích xung quanh và diện tích toàn phần của bể. b) Bể chứa tối đa bao nhiêu lít? '
+     'c) Nếu có 13,5 m³ nước thì mực nước cao bao nhiêu mét?', [('23.4', 'm²'), ('33.4', 'm²'), (18000, 'lít'), ('1.35', 'm')]),
+    ('Bán một chiếc xe đạp với giá 260.000 đồng thì được lãi 30% giá bán. '
+     'Hỏi giá vốn của chiếc xe đạp đó?', [(182000, 'đồng')]),
+    ('Bán một chiếc xe đạp với giá 260.000 đồng thì được lãi 30% giá vốn. '
+     'Hỏi giá vốn của chiếc xe đạp đó?', [(200000, 'đồng')]),
+    ('Bài 7. Viết số thích hợp vào chỗ chấm: 3 m³ 250 dm³ + 1 m³ 50 dm³ = ... lít.', [(4300, 'lít')]),
+])
+@pytest.mark.asyncio
+async def test_checked_applied_lessons_ground_every_final_result(source, expected, monkeypatch):
+    cloud = AsyncMock(side_effect=AssertionError('The source supports an exact lesson'))
+    monkeypatch.setattr(lesson, 'generate_plan', cloud)
+    req = lesson.LessonRequest(owner='applied-test', problemText=source, problemConfirmed=True)
+    plan = await lesson.checked_plan(req)
+    values = []
+    for step in plan.steps:
+        values.append(str(lesson.calculate_exact(lesson.expression_at(step, values))))
+    indices = plan.finalAnswerSteps or (plan.finalAnswerStep,)
+    assert [(Fraction(values[index]), plan.steps[index].unit) for index in indices] == [
+        (Fraction(value), unit) for value, unit in expected
+    ]
+    cloud.assert_not_awaited()
+
+
+@pytest.mark.parametrize('source', [
+    'Bể hình hộp chữ nhật có nắp, dài 4 m, rộng 2,5 m, cao 1,8 m. '
+    'a) Tính diện tích xung quanh và diện tích toàn phần của bể. b) Bể chứa tối đa bao nhiêu lít? '
+    'c) Nếu có 13,5 m³ nước thì mực nước cao bao nhiêu mét?',
+    'Bán xe đạp với giá 260.000 đồng thì được lãi 30%. Hỏi giá vốn của xe đạp?',
+    'Bể cá hình hộp chữ nhật dài 2 m, rộng 1 m và cao 1 m. Cần bao nhiêu lít nước để mực nước cao 2 m?',
+    'Lớp 5A có 14 học sinh nữ. Số học sinh nam chiếm 50% số học sinh cả lớp. Hỏi lớp có bao nhiêu học sinh?',
+    'Quyển sách giá 200.000 đồng. Mỗi lần giảm 10% so với giá ngay trước đó, giảm hai lần liên tiếp. '
+    'Sau hai lần, giá bán là bao nhiêu đồng? Sau đó mua thêm vở.',
+])
+def test_applied_proof_declines_inconsistent_and_extra_conditions(source):
+    from app.tutoring.applied_tasks import verified_plan as applied_plan
+    assert applied_plan(source) is None
+
+
+@pytest.mark.parametrize(('source', 'expected'), [
+    ('Trên bản đồ xã Minh An tỉ lệ 1 : 15 000, đoạn đường đến bến xe dài 4 cm. '
+     'Hỏi độ dài thật của đường này bằng bao nhiêu m?', [(600, 'm')]),
+    ('Một hình lập phương có diện tích toàn phần 864 dm². Tính thể tích của hình lập phương có cạnh bằng '
+     'một nửa cạnh của hình ban đầu.', [(216, 'dm³')]),
+    ('Một hình lập phương có diện tích toàn phần là 13,5 m². Tính thể tích hình lập phương có cạnh bằng '
+     'nửa cạnh hình lập phương đó.', [('27/64', 'm³')]),
+    ('Tấm bìa dài 22 cm, rộng 18 cm. Cắt ở mỗi góc một hình vuông cạnh 3 cm rồi gấp thành hộp không nắp. '
+     'a) Tính diện tích bìa còn lại. b) Tính thể tích hộp.', [(360, 'cm²'), (576, 'cm³')]),
+    ('Một người đi ô tô từ A đến B với vận tốc 60 km/giờ, rồi đi xe máy trở về A với vận tốc 40 km/giờ. '
+     'Tính vận tốc trung bình của người đó trên cả quãng đường đi và về.', [(48, 'km/giờ')]),
+    ('Vy có chiếc bánh hình lập phương cạnh 8 cm. Bạn phủ kem lên bốn mặt bên và mặt trên. '
+     'Tính diện tích phần bánh cần phủ kem.', [(320, 'cm²')]),
+    ('Bể ban đầu rỗng. Một vòi chảy vào bể, mỗi giờ được 2/9 bể. '
+     'Sau 4 giờ, bể còn trống bao nhiêu phần?', [('1/9', 'bể')]),
+    ('Vy tung xúc xắc 21 lần thì mặt 4 chấm xuất hiện 6 lần. '
+     'Viết tỉ số giữa số lần mặt 4 chấm xuất hiện và tổng số lần tung dưới dạng phân số.', [('2/7', '')]),
+    ('Theo khảo sát ở lớp 5B có 50 học sinh, 20% thích nhất vẽ tranh, 30% thích nhất ca hát và '
+     '40% thích nhất đá bóng. Mỗi bạn chọn một hoạt động. a) Ca hát và đá bóng cộng lại chiếm '
+     'bao nhiêu phần trăm? b) Có bao nhiêu học sinh thích vẽ tranh nhất?', [(70, '%'), (10, 'học sinh')]),
+    ('Ba xe tải chở hàng. Xe thứ nhất nhiều hơn xe thứ hai 45 kg; xe thứ hai nhiều hơn xe thứ ba 55 kg. '
+     'Xe thứ nhất và xe thứ ba chở tổng cộng 700 kg. Hỏi mỗi xe chở bao nhiêu kg?',
+     [(400, 'kg'), (355, 'kg'), (300, 'kg')]),
+])
+@pytest.mark.asyncio
+async def test_applied_lesson_uses_complete_source_and_changed_values(source, expected, monkeypatch):
+    request = lesson.LessonRequest(owner='source-grounded-test', problemText=source, problemConfirmed=True)
+    monkeypatch.setattr(lesson, 'generate_plan', AsyncMock(side_effect=AssertionError('Exact plan available')))
+    plan = await lesson.checked_plan(request)
+    answers = []
+    for step in plan.steps:
+        answers.append(str(lesson.calculate_exact(lesson.expression_at(step, answers))))
+    assert [(Fraction(answers[index]), plan.steps[index].unit)
+            for index in plan.finalAnswerSteps or (plan.finalAnswerStep,)] == [
+        (Fraction(value), unit) for value, unit in expected
+    ]
+
+
+@pytest.mark.parametrize('problem', [
+    'Trên bản đồ tỉ lệ 1 : 10 000, đoạn đường A không dài 6 cm. Hỏi độ dài thật là bao nhiêu m?',
+    'Trên bản đồ tỉ lệ 1 : 10 000, đoạn đường A dài 6 cm. Hỏi độ dài thật của đường B là bao nhiêu m?',
+    'Bể ban đầu rỗng. Một vòi chảy đều vào bể, mỗi giờ được 2/3 bể. Sau 3 giờ, bể còn trống bao nhiêu phần?',
+    'Vy tung xúc xắc 21 lần thì mặt 4 chấm xuất hiện 6 lần. '
+    'Viết tỉ số giữa số lần mặt 5 chấm xuất hiện và tổng số lần tung dưới dạng phân số.',
+    'Vy có chiếc bánh hình lập phương cạnh 8 cm. Bạn phủ kem lên bốn mặt bên và mặt trên. '
+    'Tính diện tích phần bánh cần phủ kem. Biết một mặt bên chỉ phủ một nửa.',
+])
+def test_applied_lesson_declines_an_unsupported_condition(problem):
+    from app.tutoring.applied_tasks import verified_plan
+    assert verified_plan(problem) is None
+
+
+@pytest.mark.parametrize('expression', ['sqrt(2)', 'sqrt(-4)', 'other(4)', 'sqrt(value=4)', 'sqrt(4, 9)'])
+def test_exact_square_root_rejects_inexact_or_unsupported_expressions(expression):
+    with pytest.raises(ValueError):
+        lesson.calculate_exact(expression)

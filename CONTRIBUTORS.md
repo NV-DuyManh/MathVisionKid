@@ -1,5 +1,12 @@
 # Người đóng góp MathVision Kids
 
+Ngày **11/12/2026**, **Kha (deptraivodich)** phát triển cùng Codex các bản sửa game
+và giao diện đã được owner duyệt trên nền `86b0ab8e34cf6176b066eae533d926a5fa7a9141`:
+bố cục desktop/catalog và BXH, xúc xắc, tạm dừng khi rời ứng dụng, bản lưu để chơi
+tiếp và đồng hồ giới hạn thời gian. Gói 0.1.32 giữ nguồn và 82 tài nguyên gốc,
+với baseline/bản vá và mã băm trong `vendor/training-games/`. Việc đồng bộ develop
+giữ nguyên tác giả các commit đã tích hợp; không gán lại mã nguồn trước đó cho người tích hợp.
+
 Tác giả mã nguồn và người tích hợp có thể khác nhau. Bảng này ghi nhận phần việc có bằng chứng trong lịch sử Git; không coi người sở hữu repository hoặc người tạo merge commit là tác giả duy nhất của dự án. Các phần đã được sửa tiếp vẫn giữ ghi nhận cho tác giả ban đầu.
 
 | Người đóng góp | Phần đóng góp đã xác định | Bằng chứng |
@@ -83,5 +90,7 @@ Ngày **04/12/2026**, **Kha (deptraivodich)** tích hợp các sửa trên máy 
 Trong [PR #259](https://github.com/NV-DuyManh/MathVisionKid/pull/259), **NV-DuyManh** tích hợp các commit gốc của **Kha (deptraivodich)** từ [PR #258](https://github.com/NV-DuyManh/MathVisionKid/pull/258) tại `86f863b3c103e6670917574c8683d71b01e71f8d`. Bản kết hợp giữ tiến độ nhận xét, vị trí nút quay lại và các bản sửa của #258, cùng kiểm chứng toán, xác nhận OCR và bố cục ảnh của #259.
 
 Bản tích hợp sử dụng giao diện từ [PR #249](https://github.com/NV-DuyManh/MathVisionKid/pull/249) của **Hiếu (AnBaToBun22)** tại `c974cea19d25d1d4a6403de67a43c9e87c218732`, cùng phần bảo vệ phiên Portal Mobile của **Nam (tranhoainam298)** từ `53d6d36685205904d915567678ed65965fb486aa` trong [PR #196](https://github.com/NV-DuyManh/MathVisionKid/pull/196). Phân tích Admin của **Nam** lấy từ [PR #248](https://github.com/NV-DuyManh/MathVisionKid/pull/248) tại `e85e671a3c4c77b0ff7250cf102de2a071dbb265`. Hai cập nhật lockfile do **Dependabot** gửi qua [PR #253](https://github.com/NV-DuyManh/MathVisionKid/pull/253) và [PR #254](https://github.com/NV-DuyManh/MathVisionKid/pull/254).
+
+Ngày **07/12/2026**, tích hợp cập nhật Gradle và Python do **Dependabot** đề xuất trong [PR #276](https://github.com/NV-DuyManh/MathVisionKid/pull/276) và [PR #277](https://github.com/NV-DuyManh/MathVisionKid/pull/277). [PR #287](https://github.com/NV-DuyManh/MathVisionKid/pull/287) giữ nguồn Expo từ [#279](https://github.com/NV-DuyManh/MathVisionKid/pull/279) bằng cherry-pick có SHA gốc và giữ nguyên commit MUI và kiểu Node từ [#288](https://github.com/NV-DuyManh/MathVisionKid/pull/288) và [#289](https://github.com/NV-DuyManh/MathVisionKid/pull/289). Sửa tương thích Expo được ghi trong commit riêng. [PR #280](https://github.com/NV-DuyManh/MathVisionKid/pull/280) giữ commit gốc của **Kha (deptraivodich)** và ghi sửa kiểm thử CI trong commit riêng.
 
 Hotfix 1.12.3 tích hợp phần kiểm chứng diện tích trồng ba loại cây của **Kha (deptraivodich)** từ [commit nguồn `22b26329`](https://github.com/NV-DuyManh/MathVisionKid/commit/22b263295db86f5d82859ac9edd6a0f08c349ac0) trong [PR #280](https://github.com/NV-DuyManh/MathVisionKid/pull/280). Bản vá production chỉ lấy phần kiểm chứng dùng trong bài học.

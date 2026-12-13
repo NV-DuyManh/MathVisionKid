@@ -1,6 +1,7 @@
 package com.mathvisionkids.api.studentprofile;
 
 import com.mathvisionkids.api.common.ApiException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -26,15 +27,18 @@ public class StudentGameService {
     private final StudentProfileService profiles;
     private final StudentRewards rewards;
     private final JdbcTemplate db;
+    private final boolean allowDemoPractice;
 
-    private record Run(UUID id, int level, GameMode mode, long seed, Instant startedAt, int answered, int correct,
+    private record Run(UUID id, int level, GameMode mode, long seed, Instant startedAt, Instant resumedAt, int answered, int correct,
                        Integer lastAnswer, GameRewardStatus rewardStatus) {}
     private record Problem(String prompt, int answer) {}
 
-    public StudentGameService(StudentProfileService profiles, StudentRewards rewards, JdbcTemplate db) {
+    public StudentGameService(StudentProfileService profiles, StudentRewards rewards, JdbcTemplate db,
+                              @Value("${app.student-games.allow-demo-practice:false}") boolean allowDemoPractice) {
         this.profiles = profiles;
         this.rewards = rewards;
         this.db = db;
+        this.allowDemoPractice = allowDemoPractice;
     }
 
     @Transactional
@@ -44,25 +48,30 @@ public class StudentGameService {
 
     @Transactional
     public Game start(String principal, GameMode mode) {
+        return start(principal, mode, false);
+    }
+
+    @Transactional
+    public Game start(String principal, GameMode mode, boolean fresh) {
         var student = profiles.student(principal);
         var id = student.getId();
-        if (student.getEmail().toLowerCase(Locale.ROOT).endsWith("@mathvision.local"))
+        if (!allowDemoPractice && student.getEmail().toLowerCase(Locale.ROOT).endsWith("@mathvision.local"))
             throw new ApiException("GAME_NOT_AVAILABLE", "Tài khoản này chưa mở được lượt chơi tính thành tích.", HttpStatus.FORBIDDEN);
         profiles.lockStudent(id);
         rewards.lock();
         Instant now = Instant.now();
         LocalDate day = now.atZone(StudentRewards.ZONE).toLocalDate();
         var current = db.query("""
-                SELECT * FROM student_game_runs WHERE student_id = ? AND mode = ? AND started_at > ? AND answered < 5
+                SELECT * FROM student_game_runs WHERE student_id = ? AND mode = ? AND COALESCE(resumed_at, started_at) > ? AND answered < 5
                 ORDER BY started_at DESC LIMIT 1
                 """, (r, n) -> run(r), id, mode.name(), Timestamp.from(now.minus(EXPIRY)));
-        if (!current.isEmpty()) return view(current.getFirst(), 0);
+        if (!fresh && !current.isEmpty()) return view(current.getFirst(), 0);
         if (db.queryForObject("SELECT COUNT(*) FROM student_game_runs WHERE student_id = ? AND activity_day = ?",
                 Long.class, id, day) >= 12) {
             throw new ApiException("GAME_LIMIT", "Hôm nay em đã chơi đủ lượt rồi.", HttpStatus.TOO_MANY_REQUESTS);
         }
         int level = student.getGradeLevel() == null ? 1 : Math.clamp(student.getGradeLevel(), 1, 5);
-        Run run = new Run(UUID.randomUUID(), level, mode, seeds.nextLong(), now, 0, 0, null, null);
+        Run run = new Run(UUID.randomUUID(), level, mode, seeds.nextLong(), now, null, 0, 0, null, null);
         db.update("""
                 INSERT INTO student_game_runs(id, student_id, level, mode, started_at, activity_day, seed) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, run.id(), id, level, mode.name(), Timestamp.from(now), day, run.seed());
@@ -74,6 +83,21 @@ public class StudentGameService {
         var student = profiles.student(principal).getId();
         Run run = ownedRun(student, gameId);
         requireCurrent(run, Instant.now());
+        return view(run, storedStars(student, run));
+    }
+
+    @Transactional
+    public Game resume(String principal, UUID gameId) {
+        var student = profiles.student(principal).getId();
+        profiles.lockStudent(student);
+        Run run = ownedRun(student, gameId);
+        // Renew access to the same questions; keep the original activity day,
+        // answers and award identity so a saved game cannot receive two rewards.
+        if (run.answered() < QUESTIONS) {
+            db.update("UPDATE student_game_runs SET resumed_at = ? WHERE id = ? AND student_id = ?",
+                    Timestamp.from(Instant.now()), gameId, student);
+            run = ownedRun(student, gameId);
+        }
         return view(run, storedStars(student, run));
     }
 
@@ -100,7 +124,7 @@ public class StudentGameService {
                 : new StudentRewards.Award(0, null);
         db.update("UPDATE student_game_runs SET answered = ?, correct = ?, last_answer = ?, reward_status = ? WHERE id = ?",
                 answered, correct, request.answer(), award.status() == null ? null : award.status().name(), gameId);
-        return view(new Run(gameId, run.level(), run.mode(), run.seed(), run.startedAt(), answered, correct,
+        return view(new Run(gameId, run.level(), run.mode(), run.seed(), run.startedAt(), run.resumedAt(), answered, correct,
                 request.answer(), award.status()), award.stars());
     }
 
@@ -110,7 +134,7 @@ public class StudentGameService {
     }
 
     private void requireCurrent(Run run, Instant now) {
-        if (run.answered() < QUESTIONS && !now.isBefore(run.startedAt().plus(EXPIRY)))
+        if (run.answered() < QUESTIONS && !now.isBefore((run.resumedAt() == null ? run.startedAt() : run.resumedAt()).plus(EXPIRY)))
             throw new ApiException("GAME_EXPIRED", "Lượt chơi đã hết giờ. Em mở một lượt mới nhé.", HttpStatus.CONFLICT);
     }
 
@@ -124,7 +148,7 @@ public class StudentGameService {
     private Run run(java.sql.ResultSet row) throws java.sql.SQLException {
         String rewardStatus = row.getString("reward_status");
         return new Run(row.getObject("id", UUID.class), row.getInt("level"), GameMode.valueOf(row.getString("mode")), row.getLong("seed"),
-                row.getTimestamp("started_at").toInstant(), row.getInt("answered"), row.getInt("correct"),
+                row.getTimestamp("started_at").toInstant(), row.getTimestamp("resumed_at") == null ? null : row.getTimestamp("resumed_at").toInstant(), row.getInt("answered"), row.getInt("correct"),
                 row.getObject("last_answer", Integer.class), rewardStatus == null ? null : GameRewardStatus.valueOf(rewardStatus));
     }
 

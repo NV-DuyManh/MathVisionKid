@@ -25,7 +25,7 @@ export function validatePullRequestLabels(labels) {
 }
 
 export function planChecks(paths, full = false) {
-  const shared = full || paths.some(p => /^(?:package(?:-lock)?\.json$|\.nvmrc$|\.github\/|infra\/|scripts\/(?:governance|skills)|vendor\/|packages\/)/.test(p));
+  const shared = full || paths.some(p => /^(?:package(?:-lock)?\.json$|\.nvmrc$|\.github\/|infra\/|scripts\/(?:ci\/|governance|skills)|vendor\/|packages\/)/.test(p));
   return {
     web: shared || paths.some(p => /^apps\/(?:portal|teacher|admin)-web\/|^scripts\/deploy\/|^tests\/browser\/|^playwright\.config\.mjs$/.test(p)),
     student: shared || paths.some(p => /^apps\/student-mobile\/|^tests\/(?:student-browser\/|browser\/fixtures\.mjs$|browser\/sites\.mjs$)|^playwright(?:\.student)?\.config\.mjs$/.test(p)),

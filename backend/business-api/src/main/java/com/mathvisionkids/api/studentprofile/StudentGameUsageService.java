@@ -24,9 +24,14 @@ public class StudentGameUsageService {
 
     @Transactional
     public Lease heartbeat(String principal, UUID connection, boolean active) {
+        return heartbeat(principal, connection, active, false);
+    }
+
+    @Transactional
+    public Lease heartbeat(String principal, UUID connection, boolean active, boolean terminal) {
         var student = profiles.student(principal).getId();
         profiles.lockStudent(student);
-        return observeLocked(student, connection, active, currentTime());
+        return observeLocked(student, connection, active, terminal, currentTime());
     }
 
     @Transactional
@@ -55,10 +60,24 @@ public class StudentGameUsageService {
     }
 
     Lease observeLocked(UUID student, UUID connection, boolean active, Instant now) {
+        return observeLocked(student, connection, active, false, now);
+    }
+
+    Lease observeLocked(UUID student, UUID connection, boolean active, boolean terminal, Instant now) {
         accrueLocked(student, now);
         var day = LocalDate.ofInstant(now, StudentRewards.ZONE);
         var remaining = remaining(student, day, gameLimit(student));
         boolean reached = Long.valueOf(0).equals(remaining);
+        if (!active && terminal) {
+            var stamp = Timestamp.from(now);
+            int closed = db.update("UPDATE student_game_usage_connection SET accounted_at = ?, lease_until = ?, closed_at = ? WHERE student_id = ? AND connection_id = ?",
+                    stamp, stamp, stamp, student, connection);
+            if (closed == 0) db.update("INSERT INTO student_game_usage_connection(student_id, connection_id, accounted_at, lease_until, closed_at) VALUES (?, ?, ?, ?, ?)",
+                    student, connection, stamp, stamp, stamp);
+            return new Lease(remaining, 0, reached);
+        }
+        Long closed = db.queryForObject("SELECT COUNT(*) FROM student_game_usage_connection WHERE student_id = ? AND connection_id = ? AND closed_at IS NOT NULL", Long.class, student, connection);
+        if (closed != null && closed > 0) return new Lease(remaining, 0, reached);
         if (!active || reached) {
             db.update("DELETE FROM student_game_usage_connection WHERE student_id = ? AND connection_id = ?",
                     student, connection);
@@ -86,7 +105,7 @@ public class StudentGameUsageService {
     void accrueLocked(UUID student, Instant now) {
         var pending = db.query("""
                 SELECT accounted_at, lease_until FROM student_game_usage_connection
-                WHERE student_id = ? AND accounted_at < ?
+                WHERE student_id = ? AND closed_at IS NULL AND accounted_at < ?
                 ORDER BY accounted_at
                 """, (row, index) -> new Span(row.getTimestamp(1).toInstant(), row.getTimestamp(2).toInstant()),
                 student, Timestamp.from(now));
@@ -104,11 +123,13 @@ public class StudentGameUsageService {
         }
         if (merged != null) addTime(student, merged);
         // A disconnected client never renews. At most the already granted lease is charged.
-        db.update("DELETE FROM student_game_usage_connection WHERE student_id = ? AND lease_until <= ?",
+        db.update("DELETE FROM student_game_usage_connection WHERE student_id = ? AND closed_at IS NULL AND lease_until <= ?",
                 student, Timestamp.from(now));
+        db.update("DELETE FROM student_game_usage_connection WHERE student_id = ? AND closed_at < ?",
+                student, Timestamp.from(now.minus(Duration.ofDays(1))));
         db.update("""
                 UPDATE student_game_usage_connection SET accounted_at = ?
-                WHERE student_id = ? AND accounted_at < ?
+                WHERE student_id = ? AND closed_at IS NULL AND accounted_at < ?
                 """, Timestamp.from(now), student, Timestamp.from(now));
     }
 

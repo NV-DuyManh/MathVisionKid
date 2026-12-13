@@ -1180,6 +1180,28 @@ class MathTutorServiceTest {
         server.verify();
     }
 
+    @Test void photoInspectionDoesNotReplayTheRuntimeTimeoutResponse() throws Exception {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var upstream = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        upstream.createContext("/internal/v1/tutor/inspect", exchange -> {
+            try (exchange) {
+                calls.incrementAndGet();
+                exchange.getRequestBody().readAllBytes();
+                exchange.getResponseHeaders().add("X-Tutor-Failure", "timeout");
+                exchange.sendResponseHeaders(503, -1);
+            }
+        });
+        upstream.start();
+        try {
+            var runtime = new MathTutorService(new org.springframework.boot.web.client.RestTemplateBuilder(),
+                    "http://127.0.0.1:" + upstream.getAddress().getPort(), "test-only-internal-key", null);
+            error("TUTOR_TIMEOUT", HttpStatus.SERVICE_UNAVAILABLE, () -> runtime.inspect(png(), true));
+            assertEquals(1, calls.get());
+        } finally {
+            upstream.stop(0);
+        }
+    }
+
     @Test void photoInspectionReportsTransportTimeout() {
         server.expect(requestTo(URL + "/internal/v1/tutor/inspect"))
                 .andRespond(withException(new SocketTimeoutException("secret backend URL")));

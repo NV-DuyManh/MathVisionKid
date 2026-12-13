@@ -88,7 +88,10 @@ test('retries ranking and locates the student', async ({ page, app }, testInfo) 
     alias: index === 11 ? profile.displayName : `Bí danh ${index + 1}`, avatar: 'star', stars: 20 - index, rank, self: index === 11 }));
   let gradeLevel = 4;
   await page.route('**/api/v1/student/profile', route => route.fulfill({ json: profile }));
-  await page.route('**/api/v1/student/leaderboard*', route => route.fulfill({ json: { gradeLevel, ownPosition: 12, entries } }));
+  await page.route('**/api/v1/student/leaderboard*', route => {
+    const page = Number(new URL(route.request().url()).searchParams.get('page'));
+    return route.fulfill({ json: { gradeLevel, ownPosition: 12, page, totalPages: 2, entries: entries.slice((page - 1) * 10, page * 10) } });
+  });
   await page.setViewportSize({ width: 390, height: 900 });
   await login(page, 'STUDENT');
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();

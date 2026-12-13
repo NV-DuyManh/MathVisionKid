@@ -25,6 +25,14 @@ from app.tutoring.math_layout import clipped_edge_bounds, division_panels, fract
 
 logger = logging.getLogger(__name__)
 
+# The client allows one minute for OCR. Spring's inspect transport needs extra
+# time for the structured response. Optional checks leave a short return window.
+_INSPECT_TIMEOUT_SECONDS = 60.0
+_INSPECT_RECHECK_WINDOW_SECONDS = 58.0
+_COMPACT_PRIMARY_SECONDS = 8.0
+_COMPACT_PROVIDER_SECONDS = 20.0
+_RETRYABLE_READ_FAILURES = {'busy', 'rate_limit', 'timeout', 'unavailable'}
+
 WrittenNumber = Annotated[str, Field(min_length=1, max_length=24, pattern=r"^(?:[0-9]|\[\?\])+$")]
 WrittenRow = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^(?:[0-9 +\-−]|\[\?\])+$")]
 _FRACTION = re.compile(r"(?:\([^()\n]+\)|\d+(?:[.,]\d+)?|\[\?\])\s*/\s*(?:\([^()\n]+\)|\d+(?:[.,]\d+)?|\[\?\])")
@@ -425,7 +433,16 @@ def _unconfirmed_stadium_source(text: str) -> str | None:
 
 
 async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
+    try:
+        async with asyncio.timeout(_INSPECT_TIMEOUT_SECONDS):
+            return await _inspect_notebook(image_bytes)
+    except TimeoutError:
+        raise TutorUnavailable('timeout') from None
+
+
+async def _inspect_notebook(image_bytes: bytes) -> NotebookRead:
     started = time.monotonic()
+    recheck_deadline = started + _INSPECT_RECHECK_WINDOW_SECONDS
     oriented = decode_tutor_image(image_bytes)
     width, height = oriented.size
     pixels = cv2.cvtColor(np.asarray(oriented), cv2.COLOR_RGB2BGR)
@@ -436,12 +453,33 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
         'Together they cover the ENTIRE source with a small repeated overlap. Read each task ONCE; '
         'never split a shared stem at the join. Use the larger views for tiny mixed-number digits '
         'and place-value words. Return box=null. ' if isinstance(reading_images, tuple) else '')
-    try:
-        parsed = await _generate(READ_NOTEBOOK, view_instructions + "First count COMPLETE independent exercises; A/B/C/D belong to one question. Ignore only tiny clipped neighbouring fragments at the photo edge, without inventing their text. If several complete unsolved tasks remain return MULTIPLE with questions for the child to select. Otherwise read the entire question and every physical worked row, including the bottom.", reading_images, max_output_tokens=7000, timeout_seconds=24, slot_wait_seconds=2)
-    except TutorUnavailable as error:
-        if error.reason == 'busy' and not error.retry_after:
-            raise TutorUnavailable('busy', retry_after=1) from None
-        raise
+    # A short landscape crop should leave an early fallback window. Keep the
+    # larger first-reader budget for worked pages and dense worksheets.
+    compact = height <= 500 and width >= 2 * height
+    timing = {'timeout_seconds': 24}
+    if compact:
+        timing = {'timeout_seconds': _COMPACT_PROVIDER_SECONDS, 'fallback_after_seconds': _COMPACT_PRIMARY_SECONDS}
+    instructions = view_instructions + (
+        "First count COMPLETE independent exercises; A/B/C/D belong to one question. Ignore only tiny clipped "
+        "neighbouring fragments at the photo edge, without inventing their text. If several complete unsolved tasks "
+        "remain return MULTIPLE with questions for the child to select. Otherwise read the entire question and every "
+        "physical worked row, including the bottom."
+    )
+    delay = 1.0
+    while True:
+        try:
+            parsed = await _generate(READ_NOTEBOOK, instructions, reading_images, max_output_tokens=7000,
+                                     slot_wait_seconds=2, **timing)
+            break
+        except TutorUnavailable as error:
+            if error.reason not in _RETRYABLE_READ_FAILURES:
+                raise
+            wait = max(delay, error.retry_after)
+            logger.info('Notebook retry category=%s wait_ms=%d', error.reason, wait * 1000)
+            # The outer deadline cancels the wait if the provider won't recover
+            # within this upload. Release the provider slot while waiting.
+            await asyncio.sleep(wait)
+            delay = min(8.0, delay * 2)
     if _reading_exceeds_capacity(parsed):
         return NotebookRead(kind="UNREADABLE", needsCrop=True)
     invalid_reading = False
@@ -452,10 +490,12 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
         logger.info('Notebook transcription rejected category=%s codes=%s', type(error).__name__, codes)
         invalid_reading = True
         result = NotebookRead(kind="UNREADABLE")
+    primary_provider = getattr(parsed, 'provider', None)
+    logger.info('Notebook first read provider=%s kind=%s compact=%s elapsed_ms=%d',
+                primary_provider, result.kind, compact, (time.monotonic() - started) * 1000)
     # Dense worksheets can use a bounded independent reader. Disagreement marks
     # source uncertainty; it never authorizes choosing a plausible replacement.
     # Ordinary one-question crops retain the existing single-read fast path.
-    primary_provider = getattr(parsed, 'provider', None)
     compared = False
     # A legible two-view worksheet can be selected immediately. Do not block
     # that action on a second cloud service: all unconfirmed sources below stay
@@ -466,7 +506,7 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
         from app.config import settings
         other = 'gemini' if primary_provider == 'groq' else 'groq'
         configured = bool(getattr(settings, other+'_enabled') and getattr(settings, other+'_api_keys').strip())
-        remaining = min(10., 34.-(time.monotonic()-started))
+        remaining = min(10., recheck_deadline - time.monotonic())
         if configured and remaining > 1:
             try:
                 raw = await asyncio.wait_for(_generate(READ_NOTEBOOK,
@@ -507,7 +547,7 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
             retry = await asyncio.wait_for(_generate(READ_NOTEBOOK,
                 'The panels repeat ONE photograph. FULL SOURCE is authoritative; FOCUS only helps inspect its edge. Ignore the English panel labels. Return MULTIPLE if FULL SOURCE contains more than one complete task, even in smaller print. Ignore only an incomplete neighbouring fragment. Never choose a task by its answer or invent missing data.',
                 encode_tutor_image(sheet), max_output_tokens=4000, timeout_seconds=8),
-                timeout=min(8., max(.1, 33.-(time.monotonic()-started))))
+                timeout=min(8., max(.1, recheck_deadline - time.monotonic())))
             if not _reading_exceeds_capacity(retry):
                 candidate = _provider_reading(retry)
                 if candidate.kind == 'PROBLEM' and candidate.problemText and not candidate.lines and not candidate.needsCrop:
@@ -537,7 +577,7 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
             image = reading_images if isinstance(reading_images, str) else encode_tutor_image(oriented)
             retry = await asyncio.wait_for(_generate(MATH_REVIEW,
                 "Read all visible fraction tiers and operators, including readable parts of a crossed-out result. A sentence is not required. Do not solve it.", image),
-                timeout=min(10., max(.1, 33.-(time.monotonic()-started))))
+                timeout=min(10., max(.1, recheck_deadline - time.monotonic())))
             if not _reading_exceeds_capacity(retry):
                 result = _provider_reading(retry)
                 invalid_reading = False
@@ -671,7 +711,7 @@ async def inspect_notebook(image_bytes: bytes) -> NotebookRead:
     if panels or math_uncertainty or (review_count and review_count != len(result.lines)):
         # A diagram, overwritten word or merged row merits an independent
         # reading. Disagreement becomes a targeted clarification, not a repair.
-        remaining = min(10.0, 33.0 - (time.monotonic() - started))
+        remaining = min(10.0, recheck_deadline - time.monotonic())
         if remaining > .5:
             grouped_review = False
             try:

@@ -79,6 +79,7 @@ export interface TutorGuideRequest {
 }
 const STAGES: TutorStage[] = ['UNDERSTAND', 'PLAN', 'NEXT_STEP', 'CHECK_WORK'];
 const TIMEOUT = 45000;
+export const OCR_WAIT_MS = 60_000;
 export const LESSON_WAIT_SECONDS = 60;
 export const LESSON_WAIT_MS = LESSON_WAIT_SECONDS * 1000;
 const INVALID_RESPONSE = 'Chưa đọc được hướng dẫn. Em hãy thử lại nhé.';
@@ -299,7 +300,7 @@ export const TutorService = {
     const { data } = await apiClient.post('/student/tutor/lesson/answer', { sessionId: lesson.sessionId, revision: lesson.revision, answer, hint }, { timeout: TIMEOUT, signal });
     return lessonResponse(data);
   },
-  async inspect(imageUri: string, privacyConfirmed: boolean, signal?: AbortSignal, identity?: string | null, timeout = TIMEOUT): Promise<NotebookRead> {
+  async inspect(imageUri: string, privacyConfirmed: boolean, signal?: AbortSignal, identity?: string | null, timeout = OCR_WAIT_MS): Promise<NotebookRead> {
     if (!privacyConfirmed || !imageUri) throw new Error('Em hãy kiểm tra thông tin trên ảnh trước nhé.');
     const form = new FormData();
     if (Platform.OS === 'web') {

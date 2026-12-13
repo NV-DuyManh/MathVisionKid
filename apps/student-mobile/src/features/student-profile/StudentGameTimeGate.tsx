@@ -1,10 +1,13 @@
-import { useContext, useEffect, useState, type PropsWithChildren } from 'react';
-import { ActivityIndicator, AppState, Platform, View } from 'react-native';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react';
+import { ActivityIndicator, AppState, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import apiClient from '../../services/api/apiClient';
 import { tokenStorage } from '../../services/auth/tokenStorage';
 import { createUsageConnectionId } from './studentUsage';
 import { StudentPauseScreen } from './StudentPauseScreen';
 import { StudentGameAccess, VerifyStudentGameAccess } from './StudentDailyLimit';
+import { GamePlayback, GamePlaybackContext } from './gamePlayback';
+import { COLORS, FONTS } from '../../constants/theme';
+import { AppButton } from '../../components/ui/AppButton';
 
 const RENEW_MS = 4_000;
 type GameLease = { leaseMillis: number; remainingMillis: number | null; gameLimitReached: boolean };
@@ -15,21 +18,50 @@ type GateProps = PropsWithChildren<{ onLeave: () => void }>;
 export function StudentGameTimeGate({ children, onLeave }: GateProps) {
   const mayPlay = useContext(StudentGameAccess);
   const verify = useContext(VerifyStudentGameAccess);
-  const [checking, setChecking] = useState(false);
-  const [retryFailed, setRetryFailed] = useState(false);
-  if (mayPlay) return <PlaybackLease onLeave={onLeave}>{children}</PlaybackLease>;
-  return <StudentPauseScreen reason="connection" checking={checking} retryFailed={retryFailed} onLeave={onLeave}
-    onContinue={() => {
-      setChecking(true);
-      void verify().then(result => setRetryFailed(!result), () => setRetryFailed(true)).finally(() => setChecking(false));
-    }} />;
+  const [playback] = useState(() => new GamePlayback());
+  return <GamePlaybackContext.Provider value={playback}>
+    <PlaybackLease playback={playback} allowed={mayPlay} verify={verify} onLeave={onLeave}>{children}</PlaybackLease>
+  </GamePlaybackContext.Provider>;
 }
 
-function PlaybackLease({ children, onLeave }: GateProps) {
+function PlaybackLease({ children, onLeave, playback, allowed, verify }: GateProps & { playback: GamePlayback; allowed: boolean; verify: () => Promise<boolean> }) {
   const [state, setState] = useState<Playback>('checking');
   const [attempt, setAttempt] = useState(0);
+  const [opened, setOpened] = useState(false);
+  const paused = useSyncExternalStore(playback.subscribe, playback.getPaused, playback.getPaused);
+  const presentationPaused = useSyncExternalStore(playback.subscribe, playback.getPresentationPaused, playback.getPresentationPaused);
+  const saveError = useSyncExternalStore(playback.subscribe, playback.getSaveError, playback.getSaveError);
+  const [verifying, setVerifying] = useState(false);
+  const playing = useSyncExternalStore(playback.subscribe, playback.getPlaying, playback.getPlaying);
+  const [budget, setBudget] = useState<{ remaining: number | null; at: number; running: boolean }>({ remaining: null, at: 0, running: false });
+  const [now, setNow] = useState(0);
+  const stopLease = useRef<() => void>(() => {});
+  const leaseState = allowed && !paused && !playing ? 'ready' : state;
+  const blocked = !allowed || paused || presentationPaused || leaseState !== 'ready';
+  useLayoutEffect(() => { playback.setSuspended(blocked); }, [playback, blocked]);
+  useEffect(() => {
+    if (!budget.running || budget.remaining === null) return;
+    const tick = setInterval(() => setNow(performance.now()), 250);
+    return () => clearInterval(tick);
+  }, [budget.running, budget.remaining]);
+  useEffect(() => {
+    const pause = () => { playback.pause(); stopLease.current(); };
+    if (Platform.OS === 'web') {
+      const visibility = () => { if (document.visibilityState !== 'visible') pause(); };
+      document.addEventListener('visibilitychange', visibility);
+      window.addEventListener('blur', pause);
+      window.addEventListener('pagehide', pause);
+      window.addEventListener('offline', pause);
+      return () => { document.removeEventListener('visibilitychange', visibility); window.removeEventListener('blur', pause); window.removeEventListener('pagehide', pause); window.removeEventListener('offline', pause); };
+    }
+    const app = AppState.addEventListener('change', value => { if (value !== 'active') pause(); });
+    return () => app.remove();
+  }, [playback]);
 
   useEffect(() => {
+    if (!allowed || paused || !playing) {
+      return;
+    }
     let mounted = true;
     let activeId: string | undefined;
     let renewal: ReturnType<typeof setInterval> | undefined;
@@ -46,7 +78,7 @@ function PlaybackLease({ children, onLeave }: GateProps) {
       if (!identity || identity !== await tokenStorage.getSessionId()) throw new Error('Phiên đăng nhập đã thay đổi.');
       if (active && (!mounted || id !== activeId)) return undefined;
       const options = { timeout: 3_500, _identity: identity };
-      return (await apiClient.post<GameLease>('/student/app-usage/game-heartbeat', { connectionId: id, active }, options)).data;
+      return (await apiClient.post<GameLease>('/student/app-usage/game-heartbeat', { connectionId: id, active, ...(!active ? { terminal: true } : {}) }, options)).data;
     }
 
     function stop() {
@@ -55,7 +87,18 @@ function PlaybackLease({ children, onLeave }: GateProps) {
       validUntil = 0;
       const id = activeId;
       activeId = undefined;
-      if (id) void Promise.resolve(pending).then(() => heartbeat(id, false)).catch(() => {});
+      playback.setGranted(false);
+      if (mounted) setBudget(previous => ({ ...previous, remaining: previous.remaining === null ? null : Math.max(0, previous.remaining - (previous.running ? performance.now() - previous.at : 0)), running: false }));
+      if (id && Platform.OS === 'web') {
+        // A terminal stop cannot be undone by a renewal already in flight.
+        // Keepalive lets the stop leave the browser when the page is closing.
+        void session.then(async identity => {
+          if (!identity || identity !== await tokenStorage.getSessionId()) return;
+          await fetch('/api/v1/student/app-usage/game-heartbeat', { method: 'POST', credentials: 'include', keepalive: true,
+            headers: { 'Content-Type': 'application/json', 'X-MathVision-Web': 'portal', 'X-MathVision-Session': identity },
+            body: JSON.stringify({ connectionId: id, active: false, terminal: true }) });
+        }).catch(() => {});
+      } else if (id) void heartbeat(id, false).catch(() => {});
     }
 
     function renew() {
@@ -68,22 +111,33 @@ function PlaybackLease({ children, onLeave }: GateProps) {
         const lease = result?.leaseMillis;
         if (result?.gameLimitReached) {
           stop();
+          playback.failGrant();
           setState('game-limit');
           return;
         }
         if (typeof lease !== 'number' || !Number.isFinite(lease) || requestedAt + lease <= performance.now()) {
           stop();
+          playback.failGrant();
           setState('connection');
           return;
         }
         const cutoff = requestedAt + lease;
         validUntil = cutoff;
+        const remaining = result?.remainingMillis;
+        if (remaining !== null && (typeof remaining !== 'number' || !Number.isFinite(remaining) || remaining < 0)) {
+          stop(); playback.failGrant(); setState('connection'); return;
+        }
+        setBudget({ remaining: remaining === null ? null : Math.max(0, remaining - (performance.now() - requestedAt)), at: performance.now(), running: true });
+        setNow(performance.now());
         expiration = setTimeout(() => {
           // A throttled or disconnected client cannot extend a server lease.
           stop();
+          playback.failGrant();
           setState(result?.remainingMillis === lease ? 'game-limit' : 'connection');
         }, Math.max(0, cutoff - performance.now()));
         setState('ready');
+        setOpened(true);
+        playback.setGranted(true);
       }).catch(async (error: unknown) => {
         if (!mounted || id !== activeId) return;
         const status = (error as { response?: { status?: number } } | null)?.response?.status;
@@ -96,6 +150,7 @@ function PlaybackLease({ children, onLeave }: GateProps) {
           if (grantedSession && currentSession === grantedSession && visible() && performance.now() < validUntil) return;
         }
         stop();
+        playback.failGrant();
         setState('connection');
       }).finally(() => {
         pending = undefined;
@@ -106,7 +161,7 @@ function PlaybackLease({ children, onLeave }: GateProps) {
     function syncVisibility() {
       if (!visible()) {
         stop();
-        setState('connection');
+        playback.pause();
       } else if (!activeId) {
         setState('checking');
         activeId = createUsageConnectionId();
@@ -117,9 +172,11 @@ function PlaybackLease({ children, onLeave }: GateProps) {
 
     function onPageHide() {
       stop();
-      setState('connection');
+      playback.pause();
     }
 
+    stopLease.current = stop;
+    playback.setSuspended(true);
     syncVisibility();
     if (Platform.OS === 'web') {
       document.addEventListener('visibilitychange', syncVisibility);
@@ -130,8 +187,9 @@ function PlaybackLease({ children, onLeave }: GateProps) {
     }
     const app = Platform.OS !== 'web' ? AppState.addEventListener('change', syncVisibility) : undefined;
     return () => {
-      mounted = false;
       stop();
+      mounted = false;
+      if (stopLease.current === stop) stopLease.current = () => {};
       app?.remove();
       if (Platform.OS === 'web') {
         document.removeEventListener('visibilitychange', syncVisibility);
@@ -141,12 +199,40 @@ function PlaybackLease({ children, onLeave }: GateProps) {
         window.removeEventListener('pagehide', onPageHide);
       }
     };
-  }, [attempt]);
+  }, [attempt, allowed, paused, playing, playback]);
 
-  if (state === 'ready') return children;
-  if (state === 'checking') return <View style={{ flex: 1, justifyContent: 'center' }}>
-    <ActivityIndicator accessibilityLabel="Đang kiểm tra thời gian chơi" />
+  const leave = () => { playback.pause(); stopLease.current(); playback.leave(onLeave); };
+  const resume = () => {
+    if (verifying || presentationPaused || (Platform.OS === 'web' && (document.hidden || !navigator.onLine))) return;
+    setVerifying(true);
+    void (allowed ? Promise.resolve(true) : verify()).then(verified => {
+      if (!verified) return;
+      playback.resume(); setState('checking'); setAttempt(value => value + 1);
+    }).finally(() => setVerifying(false));
+  };
+  const remaining = budget.remaining === null ? null : Math.max(0, budget.remaining - (budget.running ? Math.max(0, now - budget.at) : 0));
+  const seconds = remaining === null ? null : Math.ceil(remaining / 1000);
+  const clock = seconds === null ? 'Không giới hạn' : `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
+  return <View style={s.root} testID={blocked ? 'game-playback-blocked' : 'game-playback-ready'}>
+    {opened && <View style={s.toolbar} testID="game-time-toolbar">
+      <Text accessibilityRole="timer" accessibilityLabel={seconds === null ? 'Thời gian chơi không giới hạn' : `Thời gian chơi còn lại ${clock}`} style={[s.clock, seconds !== null && seconds <= 60 && s.warning]} testID="game-time-remaining">{seconds === null ? clock : `Còn ${clock}`}</Text>
+      <View style={s.actions}><Pressable accessibilityRole="button" accessibilityLabel="Tạm dừng trò chơi" onPress={() => { playback.pause(); stopLease.current(); }} style={s.action}><Text style={s.actionText}>Tạm dừng</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Lưu và thoát trò chơi" onPress={leave} style={s.action}><Text style={s.actionText}>Lưu và thoát</Text></Pressable></View>
+    </View>}
+    {opened && <View style={s.root} pointerEvents={blocked && !presentationPaused ? 'none' : 'auto'} aria-hidden={blocked && !presentationPaused || undefined} accessibilityElementsHidden={blocked && !presentationPaused} importantForAccessibility={blocked && !presentationPaused ? 'no-hide-descendants' : 'auto'}>{children}</View>}
+    {leaseState === 'checking' && !paused && allowed && <View style={s.loading}><ActivityIndicator accessibilityLabel="Đang kiểm tra thời gian chơi" /></View>}
+    {((paused && !presentationPaused) || leaseState === 'connection' || leaseState === 'game-limit' || !allowed) && <Modal visible transparent animationType="none" onRequestClose={() => {}}>
+      {paused && allowed && leaseState !== 'game-limit' && leaseState !== 'connection' ? <View style={s.scrim}><View style={s.card} accessibilityViewIsModal>
+        <Text accessibilityRole="header" style={s.title}>Trò chơi đã tạm dừng</Text><Text style={s.copy}>{presentationPaused ? 'Xoay ngang điện thoại để xem đủ bàn đua rồi chọn tiếp tục chơi.' : 'Ván chơi và thời gian còn lại được giữ nguyên. Em sẵn sàng thì chơi tiếp nhé.'}</Text>
+        {saveError && <Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>}
+        <AppButton title="Tiếp tục chơi" disabled={verifying || presentationPaused} onPress={resume} /><AppButton title="Lưu và thoát" variant="secondary" onPress={leave} />
+      </View></View> : <StudentPauseScreen reason={leaseState === 'game-limit' ? leaseState : 'connection'} checking={verifying} onLeave={leave} onContinue={resume} />}
+    </Modal>}
   </View>;
-  return <StudentPauseScreen reason={state === 'game-limit' ? state : 'connection'} onLeave={onLeave}
-    onContinue={() => { setState('checking'); setAttempt(value => value + 1); }} />;
 }
+
+const s = StyleSheet.create({
+  root: { flex: 1, minHeight: 0 }, toolbar: { minHeight: 34, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: '#FBF9FF', borderBottomWidth: 1, borderBottomColor: '#E4DDF3' },
+  clock: { fontFamily: FONTS.extraBold, fontSize: 13, color: COLORS.primaryDark }, warning: { color: '#A04F09' }, actions: { flexDirection: 'row', gap: 4 }, action: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 8 }, actionText: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.primaryDark },
+  loading: { ...StyleSheet.absoluteFill, backgroundColor: '#F7F4FFE8', justifyContent: 'center', alignItems: 'center' }, scrim: { flex: 1, padding: 20, backgroundColor: '#20143E99', justifyContent: 'center', alignItems: 'center' }, card: { width: '100%', maxWidth: 420, padding: 24, borderRadius: 24, backgroundColor: '#FFFFFF', gap: 16 }, title: { fontFamily: FONTS.extraBold, fontSize: 23, color: COLORS.textPrimary }, copy: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 23, color: COLORS.textSecondary },
+});

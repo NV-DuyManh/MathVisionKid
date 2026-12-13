@@ -37,6 +37,8 @@ export type ProfileEdit = Partial<Pick<StudentProfile, 'displayName' | 'avatar' 
 export type Leaderboard = {
   gradeLevel?: number | null;
   ownPosition: number | null;
+  page?: number | null;
+  totalPages?: number | null;
   entries: { position: number; alias: string; avatar: string; stars: number; rank: Rank; self: boolean; avatarPhoto?: string }[];
 };
 export type RankMilestone = { name: string; stars: number; top: number | null; scheme?: number };
@@ -175,8 +177,8 @@ export const profileApi = {
     if (!confirmsUpload(profile) || profile.avatarPhoto === previous?.avatarPhoto) throw new Error('Chưa xác nhận được ảnh đã cập nhật.');
     return profile;
   },
-  async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true) {
-    return (await apiClient.get<Leaderboard>(root + '/leaderboard', { params: { classroom, allGrades }, signal, headers: rankHeaders })).data;
+  async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true, page?: number) {
+    return (await apiClient.get<Leaderboard>(root + '/leaderboard', { params: { classroom, allGrades, page }, signal, headers: rankHeaders })).data;
   },
   async starHistory(page: number, signal: AbortSignal) {
     return (await apiClient.get<StarHistoryPage>(root + '/star-history', { params: { page }, signal })).data;
@@ -184,13 +186,17 @@ export const profileApi = {
   async rankMilestones(signal: AbortSignal) {
     return (await apiClient.get<RankMilestone[]>(root + '/rank-milestones', { signal, headers: rankHeaders })).data;
   },
-  async startGame(mode: GameMode, signal: AbortSignal, identity: string | null) {
-    const config = { params: { mode }, signal, _identity: identity };
+  async startGame(mode: GameMode, signal: AbortSignal, identity: string | null, fresh = false) {
+    const config = { params: { mode, ...(fresh ? { fresh: true } : {}) }, signal, _identity: identity };
     return (await apiClient.post<GameRun>(root + '/game-runs', undefined, config)).data;
   },
   async readGame(id: string, signal: AbortSignal, identity: string | null) {
     const config = { signal, _identity: identity };
     return (await apiClient.get<GameRun>(root + '/game-runs/' + id, config)).data;
+  },
+  async resumeGame(id: string, signal: AbortSignal, identity: string | null) {
+    const config = { signal, _identity: identity };
+    return (await apiClient.post<GameRun>(root + '/game-runs/' + id + '/resume', undefined, config)).data;
   },
   async answer(run: GameRun, answer: number, signal: AbortSignal, identity: string | null) {
     const config = { signal, _identity: identity };

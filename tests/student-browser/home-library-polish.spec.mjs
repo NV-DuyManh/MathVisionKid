@@ -118,7 +118,7 @@ test('learning streak shows gold star and sparkles only on completed days', asyn
 });
 
 for (const width of widths) {
-  test(`home and grade-five library retain current styling and usable controls at ${width}px`, async ({ page, app }, testInfo) => {
+  test(`home and grade-five library retain current styling and usable controls at ${width}px`, async ({ page, app, isMobile }, testInfo) => {
     app.realStudent = true;
     app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'ready' }));
     await page.addInitScript(problemText => {
@@ -193,8 +193,10 @@ for (const width of widths) {
       await expect(page).toHaveURL(/\/study\/quiz\/?$/);
       await expect(page.getByRole('heading', { name: 'Câu đố của em', exact: true })).toBeVisible();
       await page.goBack();
+      await expect(page).toHaveURL(/\/study\/?$/);
       const games = page.getByTestId('quick-actions-grid').getByRole('button', { name: 'Trò chơi', exact: true });
-      if (width === 1440) await games.press('Enter');
+      if (isMobile) await games.tap();
+      else if (width === 1440) await games.press('Enter');
       else await games.click();
       await expect(page).toHaveURL(/\/study\/games\/?$/);
       await expect(page.getByRole('heading', { name: /^Khu trò chơi(?: toán học)?$/ })).toBeVisible();

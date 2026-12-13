@@ -60,6 +60,16 @@ def selectable_questions(questions):
                 re.sub(r'^\([^)]*diem\)\s*', '',
                     _fold(text[mark.end():marks[i+1].start() if i+1 < len(marks) else len(text)].strip())))
                 for i, mark in enumerate(marks))
+        if len(marks) > 1 and [mark[1] for mark in marks] == list('abcdefgh'[:len(marks)]) and re.fullmatch(
+            r'(?:(?:cau|bai)\s+\d+\s*[.:]?\s*)?tim ([xy])(?: \(\d+(?:[.,]\d+)? diem\))?\s*:', instruction
+        ):
+            # Independent equations share an instruction; each needs its own equality.
+            cells = [text[mark.end():marks[i+1].start() if i+1 < len(marks) else len(text)].strip()
+                     for i, mark in enumerate(marks)]
+            variable = instruction.rsplit('tim ', 1)[-1][0]
+            simple_header = all(cell.count('=') == 1 and variable in cell
+                                and re.fullmatch(r'[\dxy\s,().×÷+*/:−–=\-]+', cell)
+                                for cell in cells)
         parts = []
         if len(marks) > 1 and simple_header:
             for index, mark in enumerate(marks):

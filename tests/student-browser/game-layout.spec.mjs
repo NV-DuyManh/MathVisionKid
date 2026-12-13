@@ -51,7 +51,7 @@ test('terrain answers, loss, replay, five stages, pause, resize and exit preserv
   const wrong = page.locator('[data-testid^="supercar-answer-"]').filter({ hasNot: page.getByText(`${correct} m/s`, { exact: true }) }).first();
   await wrong.click();
   await expect(page.getByTestId('supercar-loss')).toBeVisible({ timeout: 15000 });
-  const road = page.locator('[data-testid^="supercar-state-"] > div:nth-child(2)');
+  const road = page.getByTestId('supercar-road');
   const roadBox = await road.boundingBox();
   const resultBox = await page.getByTestId('supercar-loss').boundingBox();
   expect(roadBox.x + roadBox.width).toBeLessThan(resultBox.x);
@@ -73,10 +73,7 @@ test('terrain answers, loss, replay, five stages, pause, resize and exit preserv
       for (const key of ['x', 'y', 'width', 'height']) expect(Math.abs(hero[key] - pausedHero[key])).toBeLessThan(0.5);
       for (const width of [1101, 1100, 1099, 990, 1280]) {
         await page.setViewportSize({ width, height: 720 });
-        await expect.poll(async () => {
-          const box = await road.boundingBox();
-          return box ? box.width / box.height : Number.POSITIVE_INFINITY;
-        }).toBeLessThan(.9);
+        await inside(page, road);
         await inside(page, page.getByTestId('supercar-resume'));
       }
       await page.getByTestId('supercar-resume').click();
@@ -85,7 +82,19 @@ test('terrain answers, loss, replay, five stages, pause, resize and exit preserv
     await page.getByTestId(`supercar-answer-${answer}`).click();
     await expect(question).toBeHidden();
   }
+  await expect(page.getByTestId('supercar-stage')).toHaveText('Vòng cuối', { timeout: 20000 });
+  await expect(page.locator('[data-testid="supercar-state-targetJump-6"]')).toBeVisible({ timeout: 10000 });
+  await page.getByTestId('supercar-pause').click();
+  await expect(page.getByTestId('supercar-resume')).toBeVisible();
+  const finalPose = await page.getByTestId('supercar-hero').boundingBox();
+  await page.waitForTimeout(250);
+  expect(await page.getByTestId('supercar-hero').boundingBox()).toEqual(finalPose);
+  await page.getByTestId('supercar-resume').click();
+  await expect(page.locator('[data-testid="supercar-state-targetCrash-6"]')).toBeVisible({ timeout: 10000 });
+  await capture(page, info, 'terrain-final-failed-jump');
+  await expect(page.locator('[data-testid="supercar-state-capture-6"]')).toBeVisible({ timeout: 10000 });
   await expect(page.getByTestId('supercar-victory')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId('supercar-victory')).toContainText('Xe cảnh sát đã bắt kịp');
   await capture(page, info, 'terrain-victory');
   await page.getByTestId('supercar-replay').click();
   await expect(page.getByTestId('supercar-stage')).toHaveText('Chặng 1/5');
@@ -94,6 +103,8 @@ test('terrain answers, loss, replay, five stages, pause, resize and exit preserv
   await expect(page.getByTestId('training-play-terrain-racing')).toBeVisible();
   await expectCatalogCoversLoaded(page);
   await open(page, 'terrain-racing');
+  await expect(page.getByRole('heading', { name: 'Em có ván chơi đang dở', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Chơi tiếp', exact: true }).click();
   await expect(page.getByTestId('supercar-question')).toBeVisible({ timeout: 15000 });
   expect(app.gameAssetFailures).toEqual([]);
 });
@@ -197,6 +208,8 @@ test('race supports wrong and correct answers, turn handover, victory, replay an
   await expect(page.getByTestId('training-play-race-to-finish')).toBeVisible();
   await expectCatalogCoversLoaded(page);
   await open(page, 'race-to-finish');
+  await expect(page.getByRole('heading', { name: 'Em có ván chơi đang dở', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Chơi mới', exact: true }).click();
   await expect(startRace).toContainText('XUẤT PHÁT ĐUA NGAY');
   expect(app.gameAssetFailures).toEqual([]);
 });
@@ -327,8 +340,8 @@ for (const [width, height] of [...desktopSizes, ...zoomReflowSizes, ...mobileSiz
     await inside(page, page.getByTestId('supercar-pause'));
     for (const answer of await page.locator('[data-testid^="supercar-answer-"]').all()) await inside(page, answer);
     await capture(page, info, 'terrain-question');
-    const road = await page.locator('[data-testid^="supercar-state-"] > div:nth-child(2)').boundingBox();
-    if (!isMobile) expect.soft(road.width / road.height, 'Road keeps a vertical frame').toBeLessThan(.9);
+    const road = await page.getByTestId('supercar-road').boundingBox();
+    expect.soft(road.height, 'Road uses a visible game viewport').toBeGreaterThan(250);
     await page.getByTestId('supercar-pause').click();
     await inside(page, page.getByTestId('supercar-resume'));
     await page.getByTestId('supercar-resume').click();
@@ -341,6 +354,7 @@ for (const [width, height] of [...desktopSizes, ...zoomReflowSizes, ...mobileSiz
       await page.goto(`${sites.portal.origin}/study/games/race-to-finish`);
       await expect(page.getByRole('button', { name: 'Về danh sách trò chơi', exact: true })).toBeVisible();
       await page.setViewportSize({ width: height, height: width });
+      await page.getByRole('button', { name: 'Tiếp tục chơi', exact: true }).click();
     } else if (isMobile) {
       await page.setViewportSize({ width: height, height: width });
     }

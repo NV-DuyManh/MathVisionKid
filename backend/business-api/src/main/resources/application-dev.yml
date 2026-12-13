@@ -5,6 +5,8 @@ spring:
     password: ${DB_PASSWORD:password123}
 
 app:
+  student-games:
+    allow-demo-practice: true
   auth:
     web:
       secure-cookie: ${AUTH_WEB_SECURE_COOKIE:false}

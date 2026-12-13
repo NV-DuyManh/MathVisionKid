@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useRef, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, Platform, Text, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AppButton } from '../../components/ui/AppButton';
@@ -37,7 +37,8 @@ function ReadyQuizEntry({ sourceType, sourceId, buttonStyle }: ReadyQuizProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceType, sourceId, retry]));
 
-  if (busy) return <PendingTask title="Đang chuẩn bị Quiz…" detail="Đang kiểm tra câu luyện tập. Em có thể về trang chủ; bài đã hoàn thành vẫn được giữ."/>;
+  if (busy) return Platform.OS === 'web' && sourceType === 'WORK_REVIEW' ? null
+    : <PendingTask title="Đang chuẩn bị Quiz…" detail="Đang kiểm tra câu luyện tập. Em có thể về trang chủ; bài đã hoàn thành vẫn được giữ."/>;
   if (failed) return <RecoveryNotice title="Chưa tải được Quiz" message="Bài học của em đã hoàn thành. Em có thể thử tải lại Quiz."
     actions={[{ label: 'Thử lại Quiz', icon: 'refresh-outline', onPress: () => setRetry(value => value + 1) }]} />;
   if (!quiz) return null;

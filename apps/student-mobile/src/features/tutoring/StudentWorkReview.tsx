@@ -12,7 +12,6 @@ import { NotebookLine, TutorService, WorkReview, trimWorkReviewLine, workReviewL
 import { WorkPhotoEvidence } from './WorkPhotoEvidence';
 import { TaskProgress } from '../../components/ui/TaskProgress';
 import { RecognitionProgress } from '../recognition/components/RecognitionProgress';
-import { QuizAfterLearningButton } from '../quiz/QuizInvitation';
 import { analyzeRowPresentation, checkIncompleteWork, isWorkReviewIssue } from './workReviewAnalysis';
 import { CorrectAnswerFeedback } from './CorrectAnswerFeedback';
 import { WorkLineInput } from './WorkLineInput';
@@ -267,7 +266,9 @@ function ReviewSession({
       {result?.status === 'CORRECT' ? <View style={styles.photoBadge} accessibilityLabel="Bài đã được kiểm tra đúng"><Ionicons name="ribbon" size={27} color="#B47C14" /></View> : null}
     </View>
   );
-  const photo = webResult && (workPhoto || (problemImageUri && problemImageUri !== imageUri)) ? <WorkReviewReference
+  const showReference = webResult && (workPhoto || (problemImageUri && problemImageUri !== imageUri)
+    || (!photoCurrent && result.status === 'CORRECT'));
+  const reference = showReference ? <WorkReviewReference
     compact={isCompactStudentWeb(width)} problemText={problemText} workText={workText} problemImage={problemImageUri} workImage={imageUri}
     workPhoto={workPhoto} section={photoSection} onSelect={setPhotoSection} /> : workPhoto;
 
@@ -434,7 +435,6 @@ function ReviewSession({
 
   const completionActions = result?.status === 'CORRECT' && enabled && !disabled && !expired ? <>
       <AppButton title="Hoàn tất nhận xét" style={resultButtonStyle} onPress={() => router.replace('/(tabs)')} />
-      <QuizAfterLearningButton sourceType="WORK_REVIEW" sourceId={result.sourceId} buttonStyle={resultButtonStyle} />
     </> : null;
 
   return <View testID="student-work-review" style={[styles.card, desktopResult && styles.desktopCard]}>
@@ -446,7 +446,7 @@ function ReviewSession({
       </View>
     </View>
 
-    {!desktopResult ? photo : null}
+    {!desktopResult ? reference : null}
 
     {!result && !busy ? <Text style={styles.body}>Mình sẽ kiểm tra các phép tính em đã viết.</Text> : null}
     {!enabled ? <Text style={styles.notice}>Em xác nhận đề và bài làm đã đọc đúng ở phía trên trước nhé.</Text> : null}
@@ -463,7 +463,7 @@ function ReviewSession({
     ]} /> : null}
 
     {desktopResult ? <View style={styles.desktopColumns}>
-      {photo ? <View testID="work-review-photo-column" style={styles.desktopPhotoColumn}>{photo}</View> : null}
+      {reference ? <View testID="work-review-photo-column" style={styles.desktopPhotoColumn}>{reference}</View> : null}
       <View testID="work-review-result-column" style={styles.desktopResult}>
         {resultStatus}
         <View style={styles.desktopActions}>
