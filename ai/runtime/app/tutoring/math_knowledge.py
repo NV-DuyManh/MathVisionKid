@@ -62,9 +62,10 @@ def normalized_units(problem):
 
 def normalized_currency(text):
     """Remove explicit VND thousands grouping without changing other decimals."""
-    return re.sub(r'(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(?=(?:,\d+)?\s*(?:đồng|dong|vnd|₫)'
+    return re.sub(r'(?<![\d.,])([1-9]\d{0,2}(?:(?:\.\d{3})+|(?:[ \u00a0\u202f\u2009]+\d{3})+))'
+                  r'(?=(?:,\d+)?\s*(?:đồng|dong|vnd|₫)'
                   r'(?!\w|\s+(?:hồ|ho|xu)\b))',
-                  lambda match: match[1].replace('.', ''), text, flags=re.I)
+                  lambda match: re.sub(r'[.\s]', '', match[1]), text, flags=re.I)
 
 
 def quantity_unit(text):
@@ -151,6 +152,8 @@ def contextual_facts(problem):
                           statement='Đổi giờ sang phút bằng cách nhân số giờ với 60 rồi cộng số phút.'))
     if '%' in text or 'phan tram' in text:
         facts.append(dict(id='percent',constants=['100'],statement='Phần trăm là số phần trong 100 phần bằng nhau của toàn bộ.'))
+    if re.search(r'\bthang bay\b', text):
+        facts.append(dict(id='july', constants=['31'], statement='Tháng Bảy có 31 ngày.'))
     for pattern,identity,constants,statement in [
         (r'hinh chu nhat','rectangle',['2'],'Hình chữ nhật: diện tích bằng dài nhân rộng; chu vi bằng tổng dài và rộng nhân 2.'),
         (r'hinh vuong','square',['4'],'Hình vuông: diện tích bằng cạnh nhân cạnh; chu vi bằng cạnh nhân 4.'),

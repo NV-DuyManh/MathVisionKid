@@ -711,6 +711,8 @@ def numeric_values(text: str) -> set[str]:
     # Compare the same decimal digits consistently without changing pupil text
     # or flattening superscript units. Unknown full-width answers stay unknown.
     text = ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in text)
+    # A quoted Vietnamese currency amount is the same value as its ungrouped operand.
+    text = math_knowledge.normalized_currency(text)
     return set(re.findall(r"\d+(?:\.\d+)?", ungroup_numbers(text).replace(",", ".")))
 
 
@@ -733,7 +735,7 @@ def source_numbers(text: str) -> set[str]:
     # Relative time clauses give explicit quantities even when written in words.
     # Leave compound numbers and general prose to the source reader.
     from app.tutoring.public_source_library import expand_quantity_fractions
-    return numeric_values(expand_quantity_fractions(math_knowledge.normalized_currency(text))) | {
+    return numeric_values(expand_quantity_fractions(text)) | {
         _RELATIVE_YEAR_WORDS[(match.group('after') or match.group('before')).lower()]
         for pattern in (_RELATIVE_YEARS, _RELATIVE_HOURS) for match in pattern.finditer(text)
     }
@@ -761,7 +763,9 @@ def source_parts(source: str) -> tuple[list[str], str]:
     safe_public(source)
     multiple=split_choices(source)
     if multiple:source=multiple[0]
-    questions = list(re.finditer(r"(?:^|[.!?;\n]\s*)(Hỏi|Tính|Tìm|Đếm|Cần(?=\s+bao\s+nhiêu\b[^?]*\?))\b", source, re.I))
+    questions = list(re.finditer(
+        r"(?:^|[.!?;\n]\s*)(Hỏi|Tính|Tìm|Đếm|Cần(?=\s+bao\s+nhiêu\b[^?]*\?)|(?:Hãy\s+)?Viết(?=\s+tỉ\s+số\b))\b",
+        source, re.I))
     if not questions:
         # OCR can lose sentence punctuation. An explicit Hỏi boundary is still
         # a source quote; never infer an implicit or multi-question boundary.

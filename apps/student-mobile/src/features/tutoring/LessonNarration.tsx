@@ -21,6 +21,7 @@ type Props = { scope: string; source: NarrationSource; paragraphs: string[]; dis
   preparedFallback?: boolean;
   startWithDevice?: boolean;
   audioLoader?: (voice: NarrationVoice, signal: AbortSignal) => Promise<Uint8Array> };
+const ONLINE_NARRATION_WAIT_MS = 40_000;
 export function LessonNarration(props: Props) {
   return <Narration key={JSON.stringify([NARRATION_RENDER_POLICY, props.scope, props.source, props.paragraphs, props.disabled])} {...props} />;
 }
@@ -34,6 +35,7 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
   const [uri, setUri] = useState(''), [error, setError] = useState(''), [attempt, setAttempt] = useState(0), [expanded, setExpanded] = useState(false);
   const [voice, setVoice] = useState<NarrationChoice | null>(() => startWithDevice ? 'device' : currentNarrationVoice());
   const [serverFallback, setServerFallback] = useState(preparedFallback && !startWithDevice);
+  const isWeb = Platform.OS === 'web';
   const onlineVoice = useRef<NarrationVoice>(isNarrationVoice(voice) ? voice : DEFAULT_NARRATION_VOICE);
   const [progress, setProgress] = useState<NarrationProgress | null>(null);
   const deviceVoice = voice === 'device';
@@ -41,6 +43,7 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
   const [showPreparation, setShowPreparation] = useState(false);
   const preparationDelay = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readyDeadline = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const narrationBudget = useRef<{ attempt: number; voice: NarrationVoice; startedAt: number } | undefined>(undefined);
   const playbackStarted = useRef(0), readinessLogged = useRef(false);
   const playbackReady = useCallback(() => {
     if (readyDeadline.current) clearTimeout(readyDeadline.current);
@@ -72,13 +75,24 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
   }, [startWithDevice]);
   useEffect(() => {
     if (disabled || !isNarrationVoice(voice)) return;
-    playbackStarted.current = Date.now(); readinessLogged.current = false;
+    if (!isWeb || narrationBudget.current?.attempt !== attempt || narrationBudget.current.voice !== voice) {
+      narrationBudget.current = { attempt, voice, startedAt: Date.now() };
+    }
+    const { startedAt } = narrationBudget.current;
+    playbackStarted.current = startedAt; readinessLogged.current = false;
     let active = true, interrupted = false, asset: Awaited<ReturnType<typeof saveNarration>> | undefined;
     const displayTimer = setTimeout(() => { if (active) setShowPreparation(true); }, 180);
     preparationDelay.current = displayTimer;
     const controller = new AbortController();
     const audioSource = { sessionId: sourceId, revision, ...(serverFallback ? { useFallback: true } : {}) };
-    const watchdog = setTimeout(() => { controller.abort(); if (active) setError('Đã hết thời gian chờ. Em thử lại nhé.'); }, NARRATION_WAIT_SECONDS*1000);
+    const stopAt = startedAt + NARRATION_WAIT_SECONDS * 1000;
+    const watchdog = setTimeout(() => { controller.abort(); if (active) setError('Đã hết thời gian chờ. Em thử lại nhé.'); }, Math.max(0, stopAt - Date.now()));
+    const fallbackTimer = isWeb && !serverFallback && !audioLoader ? setTimeout(() => {
+      if (!active || asset || controller.signal.aborted) return;
+      controller.abort();
+      setProgress(null);
+      setServerFallback(true);
+    }, Math.max(0, startedAt + ONLINE_NARRATION_WAIT_MS - Date.now())) : undefined;
     readyDeadline.current = watchdog;
     const listener = AppState.addEventListener('change', state => {
       if (!active) return;
@@ -96,13 +110,14 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
     void preparedAudio.then(async prepared => {
       if (!active || controller.signal.aborted) { prepared.dispose(); return; }
       asset = prepared;
+      clearTimeout(fallbackTimer);
       const position = await bookmarks?.get(bookmarkId) || 0;
       if (!active || controller.signal.aborted) return;
       setInitialPosition(position);setCues(prepared.cues?.length===JSON.parse(text).length?(prepared.cues||[]):[]);
       playerMeasure.current=measureVoice('player',voice);
       setUri(asset.uri);
     }).catch((failure: unknown) => {
-      clearTimeout(watchdog); clearTimeout(displayTimer);
+      clearTimeout(watchdog); clearTimeout(displayTimer); clearTimeout(fallbackTimer);
       if (!active || controller.signal.aborted) return;
       const error = failure as { code?: string; response?: { status?: number } } | null;
       if (error?.code === 'NARRATION_RENDER_FAILED' && !serverFallback && !audioLoader) {
@@ -116,12 +131,13 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
         : status === 503 ? 'Giọng đọc đang bận. Em thử lại nhé.'
         : 'Em thử lại hoặc nghe bằng giọng thiết bị nhé.');
     });
-    return () => { active = false; clearTimeout(watchdog); clearTimeout(displayTimer); controller.abort(); listener.remove(); asset?.dispose(); playerMeasure.current?.('cancelled');void bookmarks?.flush(); };
-  }, [sourceId, revision, text, disabled, attempt, voice, cache, bookmarks, bookmarkId, audioLoader, serverFallback]);
+    return () => { active = false; clearTimeout(watchdog); clearTimeout(displayTimer); clearTimeout(fallbackTimer); controller.abort(); listener.remove(); asset?.dispose(); playerMeasure.current?.('cancelled');void bookmarks?.flush(); };
+  }, [sourceId, revision, text, disabled, attempt, voice, cache, bookmarks, bookmarkId, audioLoader, serverFallback, isWeb]);
   const chooseVoice = (selected: NarrationChoice) => {
     if (!voice || disabled || (voice === selected && !(Platform.OS === 'web' && serverFallback))) return;
     if (isNarrationVoice(voice)) onlineVoice.current = voice;
     if (isNarrationVoice(selected)) onlineVoice.current = selected;
+    narrationBudget.current = undefined;
     setServerFallback(false);
     setUri(''); setError(''); setProgress(null); setVoice(selected);
     setCues([]); setActiveCue(-1);
@@ -157,7 +173,7 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
     ]} /> : <>
       {!audioReady ? <View testID="narration-preparation" style={[styles.preparing, !showPreparation && styles.hidden]} aria-hidden={!showPreparation} importantForAccessibility={showPreparation ? 'auto' : 'no-hide-descendants'}>
         <Text style={styles.preparingTitle}>Chuẩn bị lời giảng</Text>
-        <TaskProgress compact key={`${voice}:${attempt}:${serverFallback}`} steps={NARRATION_PROGRESS_STEPS} activeStep={uri ? 2 : voice ? 1 : 0} percent={uri ? 95 : voice ? Math.max(10, Math.min(90, progress?.percent || 0)) : 0} timeoutSeconds={NARRATION_WAIT_SECONDS}
+        <TaskProgress compact key={`${voice}:${attempt}:${!isWeb && serverFallback}`} steps={NARRATION_PROGRESS_STEPS} activeStep={uri ? 2 : voice ? 1 : 0} percent={uri ? 95 : voice ? Math.max(10, Math.min(90, progress?.percent || 0)) : 0} timeoutSeconds={NARRATION_WAIT_SECONDS}
           complete={audioReady}
           detail={audioReady ? undefined : preparationDetail} />
       </View> : null}
