@@ -127,13 +127,11 @@ def test_review_cannot_clear_initial_uncertainty_or_supply_missing_numbers(monke
 
 @pytest.mark.parametrize('initial_uncertainty,expired', [(True, False), (False, True)])
 def test_unverified_numeric_row_stays_uncertain_without_extending_request_budget(monkeypatch, initial_uncertainty, expired):
-    from types import SimpleNamespace
     payload = {'kind': 'WORK', 'lines': [
         {'text': '864 : 4 = 216', 'uncertain': initial_uncertainty, 'role': 'EQUATION'}]}
     monkeypatch.setattr(notebook, 'handwriting_rows', lambda _: [(100, 100, 600, 180)])
     if expired:
-        moments = iter([0., 40.])
-        monkeypatch.setattr(notebook, 'time', SimpleNamespace(monotonic=lambda: next(moments)))
+        monkeypatch.setattr(notebook, '_INSPECT_RECHECK_WINDOW_SECONDS', 0)
     cloud = AsyncMock(return_value=payload)
     monkeypatch.setattr(notebook, '_generate', cloud)
     result = run(notebook.inspect_notebook(image_bytes((1000, 1000))))

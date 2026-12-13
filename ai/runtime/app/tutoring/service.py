@@ -381,7 +381,7 @@ class ProviderResult(dict):
         self.provider = provider
 
 
-async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = None, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False, preferred_provider: Literal['groq', 'gemini'] | None = None, only_provider: Literal['groq', 'gemini'] | None = None, slot_wait_seconds: float = 0.25) -> dict:
+async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = None, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False, preferred_provider: Literal['groq', 'gemini'] | None = None, only_provider: Literal['groq', 'gemini'] | None = None, slot_wait_seconds: float = 0.25, fallback_after_seconds: float = PROVIDER_TIMEOUT_SECONDS) -> dict:
     # Detailed lessons need more space than a single hint. Other callers keep
     # their existing budget. Quota failures never trigger key sweeps.
     _image_inputs(image_b64)
@@ -404,12 +404,16 @@ async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = 
         for index,(name,provider) in enumerate(providers):
             try:
                 provider_options = {**options, "reasoning": True} if reasoning and name == 'groq' else options
-                budget = options.get('timeout_seconds',14.0)
-                if index < len(providers)-1:budget=min(budget,PROVIDER_TIMEOUT_SECONDS)
-                if name == 'gemini' and budget < options.get('timeout_seconds', 14.0):
+                budget = options.get('timeout_seconds', 14.0)
+                if index < len(providers) - 1:
+                    budget = min(budget, fallback_after_seconds)
+                if budget < options.get('timeout_seconds', 14.0) and (
+                    name == 'gemini' or fallback_after_seconds != PROVIDER_TIMEOUT_SECONDS
+                ):
                     provider_options = {**provider_options, 'timeout_seconds': budget}
-                result=await asyncio.wait_for(provider(system_prompt,user_text,image_b64,**provider_options),timeout=budget)
-                return ProviderResult(result,name)
+                result = await asyncio.wait_for(
+                    provider(system_prompt, user_text, image_b64, **provider_options), timeout=budget)
+                return ProviderResult(result, name)
             except (TutorUnavailable,TimeoutError) as exc:
                 reason=exc.reason if isinstance(exc,TutorUnavailable) else 'timeout'
                 failures.append(reason)

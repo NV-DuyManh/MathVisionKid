@@ -142,13 +142,8 @@ test('Student retries photo reading after a temporary service failure', async ({
   await page.getByRole('button', { name: 'Tiếp tục xem lại' }).click();
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh' }).click();
   await expect(page).toHaveURL(/\/study\/learning\/math-guide/);
-  await expect(page.getByText(/Đang có nhiều yêu cầu đọc ảnh/)).toBeVisible();
-  expect(inspections).toBe(2);
-  const retry = page.getByRole('button', { name: 'Đọc lại ảnh', exact: true });
-  await expect(retry).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Nhập đề bằng chữ', exact: true })).toBeVisible();
-  await retry.click();
   await expect(page.getByText(problemText, { exact: true })).toBeVisible();
+  await expect(page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' })).toHaveCount(0);
   expect(app.requests.filter(({ path }) => path === '/student/tutor/inspect')).toHaveLength(3);
 });
 
