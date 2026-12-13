@@ -79,11 +79,10 @@ def proof(plan):
         units.append(unit)
     selected = plan.finalAnswerSteps or (final,)
     requested = tuple(Fraction(answers[index]) for index in selected)
-    requested_units = {units[index] for index in selected}
-    if len(requested_units) != 1:
-        raise ValueError('A Quiz with several results requires one common unit')
+    requested_units = tuple(units[index] for index in selected)
+    unit = requested_units[0] if len(set(requested_units)) == 1 else requested_units
     answer = requested[0] if len(requested) == 1 else requested
-    return answer, units[selected[0]], operations, rows, all(Fraction(item).denominator == 1 for item in answers)
+    return answer, unit, operations, rows, all(Fraction(item).denominator == 1 for item in answers)
 
 
 def checked_exact(text):
@@ -146,7 +145,8 @@ def result_choices(values, unit, excluded, rng):
         wrong.append(tuple(group))
     rng.shuffle(wrong)
     wrong.insert(correct - 1, values)
-    return correct, ['; '.join(f'{value} {unit}'.strip() for value in group) for group in wrong]
+    units = (unit,) * len(values) if isinstance(unit, str) else unit
+    return correct, ['; '.join(f'{value} {label}'.strip() for value, label in zip(group, units)) for group in wrong]
 
 
 def response(request, question, plan, rng):
@@ -154,6 +154,10 @@ def response(request, question, plan, rng):
     text_choice = shape == [['CHOICE_TEXT']]
     if isinstance(answer, tuple):
         answer, choices = result_choices(answer, unit, request.excludedAnswers, rng)
+        # Grouped choices carry the unit of each result inline. The response
+        # still has one string unit for callers using the numeric format.
+        if isinstance(unit, tuple):
+            unit = ''
         question += '\nChọn bộ đáp số theo thứ tự các kết quả đề hỏi.'
         question += ''.join(f'\n{label}. {choice}' for label, choice in zip('ABCD', choices))
         text_choice = True

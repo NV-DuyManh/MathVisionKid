@@ -539,10 +539,10 @@ def _percentage_of_total(text):
         ])
     pool = re.fullmatch(
         rf'(?:mot )?be boi (?:dang )?hinh hop chu nhat (?:co chieu )?dai ({n})\s*m, '
-        rf'(?:chieu )?rong ({n})\s*m va (?:chieu )?sau ({n})\s*m\. '
-        r'a[.)]\s*tinh the tich be(?: boi)?\. '
+        rf'(?:chieu )?rong ({n})\s*m(?:,| va) (?:chieu )?sau ({n})\s*m\. '
+        r'a[.)]\s*tinh the tich (?:cua )?be(?: boi)?\. '
         rf'b[.)]\s*(?:hien nay be dang co|trong be co) ({n})\s*m³ nuoc[.,] '
-        r'(?:hoi )?luong nuoc (?:trong be )?chiem bao nhieu phan tram the tich be\s*\?', text)
+        r'(?:hoi )?luong nuoc (?:trong be )?(?:chiem|bang) bao nhieu phan tram the tich be\s*\?', text)
     if pool:
         length, width, depth, water = _values(pool)
         a, b, h, volume = map(Fraction, (length, width, depth, water))
@@ -783,12 +783,13 @@ def _dice_observed_ratio(text):
     match = re.fullmatch(
         r'(?:(?:ban )?[a-z]+ )?(?:gieo|tung) (?:mot con )?xuc xac ([1-9]\d{0,8}) lan(?: lien tiep)? '
         r'(?:va thay mat ([1-6]) cham xuat hien ([1-9]\d{0,8}) lan|thi mat ([1-6]) cham xuat hien ([1-9]\d{0,8}) lan)\. '
-        r'(?:hay )?viet ti so giua so lan mat ([1-6]) cham xuat hien va tong so lan (?:gieo|tung) duoi dang phan so[.?]', text)
+        r'(?:hay )?viet ti so giua so lan (?:mat ([1-6]) cham xuat hien|xuat hien mat ([1-6]) cham) '
+        r'va tong so lan (?:gieo|tung) duoi dang phan so[.?]', text)
     if not match:
         return None
-    total, face, count, other_face, other_count, asked = match.groups()
+    total, face, count, other_face, other_count, asked, other_asked = match.groups()
     face, count = face or other_face, count or other_count
-    if face != asked or int(count) > int(total):
+    if face != (asked or other_asked) or int(count) > int(total):
         return None
     return _word_problem_plan('Tỉ số số lần xuất hiện', 'Viết tỉ số từ kết quả của các lần gieo.', [
         ('Tìm tỉ số số lần xuất hiện', 'Số lần xuất hiện mặt được hỏi là tử số, tổng số lần gieo là mẫu số.',
@@ -878,6 +879,113 @@ def _three_trucks(text):
     ], final_steps=(3, 2, 1))
 
 
+
+def _round_trip_seconds(text):
+    n = _NUMBER
+    match = re.fullmatch(
+        rf'(?:mot con )?tac ke hoa phong luoi voi van toc ({n}) m/g(?:iay)?\. '
+        rf'con moi cach no ({n}) m\. van toc luc thu luoi bang luc phong\. '
+        r'tinh thoi gian tu luc phong luoi den luc dua moi vao mieng[.?]', text)
+    if not match:
+        return None
+    speed, distance = _values(match)
+    if min(Fraction(speed), Fraction(distance)) <= 0:
+        return None
+    return _word_problem_plan('Thời gian đi và về', 'Tính thời gian từ lúc phóng lưỡi đến khi thu mồi.', [
+        ('Tìm thời gian phóng lưỡi', 'Quãng đường một lượt bằng khoảng cách đến con mồi.',
+         'Chia khoảng cách cho vận tốc để tìm thời gian một lượt.', f'{distance}/{speed}', 'giây'),
+        ('Tìm thời gian cả hai lượt', 'Lưỡi đi và về cùng quãng đường với cùng vận tốc.',
+         'Nhân thời gian một lượt với hai.', '{s0}*2', 'giây'),
+    ])
+
+
+def _library_percent(text):
+    share = r'(\d{1,3})\s*/\s*(\d{1,3})'
+    match = re.fullmatch(
+        rf'(?:mot )?thu vien danh {share} so sach cho sach giao khoa va {share} cho truyen thieu nhi\. '
+        r'cac quyen con lai la sach giao vien\. tinh ti so phan tram so sach giao vien trong toan bo thu vien[.?]', text)
+    if not match:
+        return None
+    a, b, c, d = map(int, match.groups())
+    if not all((a, b, c, d)) or Fraction(a, b) + Fraction(c, d) >= 1:
+        return None
+    return _word_problem_plan('Phần trăm của phần còn lại', 'Tính phần trăm số sách giáo viên.', [
+        ('Tìm phần sách thuộc hai nhóm đã biết', 'Hai phân số biểu thị hai nhóm sách trong cùng thư viện.',
+         'Quy đồng rồi cộng hai phân số đã cho.', f'{a}/{b}+{c}/{d}', ''),
+        ('Tìm phần sách giáo viên', 'Sách giáo viên là phần còn lại của toàn bộ thư viện.',
+         'Lấy một đơn vị trừ phần sách của hai nhóm kia.', '1-{s0}', ''),
+        ('Đổi phần sách giáo viên sang phần trăm', 'Tỉ số phần trăm tính số phần trên một trăm.',
+         'Nhân phân số vừa tìm với một trăm và ghi đơn vị phần trăm.', '{s1}*100', '%'),
+    ])
+
+
+def _solar_panel_yield(text):
+    n = _NUMBER
+    match = re.fullmatch(
+        rf'(?:mot )?tam pin mat troi gom (?:2|hai) hinh thang giong nhau, cung co day ({n}) m va ({n}) m, cao ({n}) m\. '
+        rf'moi m² pin tao ra luong dien tri gia ({n}) dong moi ngay trong thang bay\. '
+        rf'tinh gia tri dien do (\d{{1,5}}) tam pin tao ra trong ca thang[.?]', normalized_currency(text))
+    if not match:
+        return None
+    small, large, height, daily, count = _values(match)
+    if min(map(Fraction, (small, large, height, daily, count))) <= 0:
+        return None
+    return _word_problem_plan('Diện tích và giá trị điện', 'Tìm giá trị điện tạo ra trong tháng Bảy.', [
+        ('Tìm diện tích một tấm pin', 'Mỗi tấm gồm hai hình thang bằng nhau.',
+         'Tính diện tích một hình thang rồi nhân đôi.', f'({small}+{large})*{height}/2*2', 'm²'),
+        ('Tìm giá trị điện của một tấm trong một ngày', 'Mỗi mét vuông tạo ra lượng điện có cùng đơn giá.',
+         'Nhân diện tích một tấm với giá trị mỗi mét vuông trong một ngày.', f'{{s0}}*{daily}', 'đồng'),
+        ('Tìm giá trị điện trong cả tháng', 'Mỗi tấm tạo điện mỗi ngày trong tháng Bảy.',
+         'Nhân giá trị của một tấm trong một ngày với số tấm và số ngày của tháng Bảy.', f'{{s1}}*{count}*31', 'đồng'),
+    ])
+
+
+def _two_month_compound_interest(text):
+    n = _NUMBER
+    match = re.fullmatch(
+        rf'(?:mot )?nguoi gui tiet kiem ({n}) dong, lai suat ({n})\s*% mot thang\. '
+        r'lai cua thang dau duoc nhap vao von de tinh lai thang sau\. '
+        r'hoi rieng tien lai nhan duoc sau hai thang la bao nhieu[?]', normalized_currency(text))
+    if not match:
+        return None
+    principal, rate = _values(match)
+    if int(Fraction(principal)) != Fraction(principal) or Fraction(principal) <= 0 or not 0 < Fraction(rate) <= 100:
+        return None
+    first_interest = Fraction(principal)*Fraction(rate)/100
+    second_interest = (Fraction(principal)+first_interest)*Fraction(rate)/100
+    if first_interest.denominator != 1 or second_interest.denominator != 1:
+        return None
+    return _word_problem_plan('Tính lãi khi nhập lãi vào vốn', 'Tính tổng tiền lãi sau hai tháng.', [
+        ('Tìm tiền lãi tháng đầu', 'Tháng đầu tính lãi theo số tiền gửi ban đầu.',
+         'Nhân tiền gửi với lãi suất rồi chia một trăm.', f'{principal}*{rate}/100', 'đồng'),
+        ('Tìm số tiền dùng để tính lãi tháng sau', 'Tiền lãi của tháng đầu được nhập vào vốn.',
+         'Cộng tiền gửi ban đầu và tiền lãi tháng đầu.', f'{principal}+{{s0}}', 'đồng'),
+        ('Tìm tiền lãi tháng sau', 'Tháng sau dùng số vốn đã cộng lãi tháng đầu.',
+         'Nhân số tiền vừa tính với lãi suất rồi chia một trăm.', f'{{s1}}*{rate}/100', 'đồng'),
+        ('Tìm tổng tiền lãi', 'Đề hỏi riêng tiền lãi của cả hai tháng.',
+         'Cộng tiền lãi tháng đầu và tiền lãi tháng sau.', '{s0}+{s2}', 'đồng'),
+    ])
+
+
+def _submerged_volume(text):
+    n = _NUMBER
+    match = re.fullmatch(
+        rf'day (?:mot )?be ca hinh hop chu nhat dai ({n}) dm va rong ({n}) dm\. '
+        rf'khi tha chim (?:mot )?hon da(?: san ho)? vao be, muc nuoc dang them ({n}) cm\. '
+        r'tinh the tich hon da[.?]', text)
+    if not match:
+        return None
+    length, width, rise = _values(match)
+    if min(map(Fraction, (length, width, rise))) <= 0:
+        return None
+    return _word_problem_plan('Thể tích vật chìm', 'Tính thể tích bằng phần nước dâng lên.', [
+        ('Đổi độ cao nước dâng', 'Chiều dài và chiều rộng đáy bể dùng đơn vị đề-xi-mét.',
+         'Chia số xăng-ti-mét cho mười để đổi sang đề-xi-mét.', f'{rise}/10', 'dm'),
+        ('Tìm thể tích hòn đá', 'Hòn đá chìm hoàn toàn, nên thể tích của nó bằng phần thể tích nước dâng.',
+         'Nhân chiều dài và chiều rộng đáy với độ cao nước dâng vừa đổi.', f'{length}*{width}*{{s0}}', 'dm³'),
+    ])
+
+
 def verified_plan(problem):
     """Recognize one complete exercise or return control to the reviewed path."""
     if len(problem) > 4000 or '[?]' in problem or '\ufffd' in problem:
@@ -890,7 +998,8 @@ def verified_plan(problem):
                   _price_change, _percentage_of_total, _cost_from_sale, _three_shares, _map_distance,
                   _five_cube_faces, _half_edge_cube, _folded_open_box, round_trip_plan,
                   _empty_tank_after_filling, _dice_observed_ratio,
-                  _painted_room, _activity_survey, _three_trucks):
+                  _painted_room, _activity_survey, _three_trucks, _round_trip_seconds, _library_percent,
+                  _solar_panel_yield, _two_month_compound_interest, _submerged_volume):
         if plan := solve(text):
             return plan
     return None

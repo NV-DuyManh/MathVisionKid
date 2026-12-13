@@ -22,6 +22,68 @@ TANK_SOURCE = ('Bài 5.\nNgười ta cho một vòi nước chảy vào bể ch�
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(('text', 'expected', 'unit'), [
+    ("Tắc kè hoa phóng lưỡi với vận tốc 6 m/giây. Con mồi cách nó 1,8 m. Vận tốc lúc thu lưỡi bằng lúc phóng. Tính thời gian từ lúc phóng lưỡi đến lúc đưa mồi vào miệng.", "3/5", "giây"),
+    ("Thư viện dành 60/100 số sách cho sách giáo khoa và 25/100 cho truyện thiếu nhi. Các quyển còn lại là sách giáo viên. Tính tỉ số phần trăm số sách giáo viên trong toàn bộ thư viện.", "15", "%"),
+    ("Một tấm pin mặt trời gồm hai hình thang giống nhau, cùng có đáy 1 m và 2 m, cao 0,86 m. Mỗi mét vuông pin tạo ra lượng điện trị giá 3.000 đồng mỗi ngày trong tháng Bảy. Tính giá trị điện do 200 tấm pin tạo ra trong cả tháng.", "47988000", "đồng"),
+    ("Một người gửi tiết kiệm 20.000.000 đồng, lãi suất 0,8% một tháng. Lãi của tháng đầu được nhập vào vốn để tính lãi tháng sau. Hỏi riêng tiền lãi nhận được sau hai tháng là bao nhiêu?", "321280", "đồng"),
+    ("Một người gửi tiết kiệm 20 000 000 đồng, lãi suất 0,8% một tháng. Lãi của tháng đầu được nhập vào vốn để tính lãi tháng sau. Hỏi riêng tiền lãi nhận được sau hai tháng là bao nhiêu?", "321280", "đồng"),
+    ("Đáy một bể cá hình hộp chữ nhật dài 9 dm và rộng 6 dm. Khi thả chìm một hòn đá san hô vào bể, mực nước dâng thêm 5 cm. Tính thể tích hòn đá.", "27", "dm³"),
+    ("Mai gieo một con xúc xắc 12 lần và thấy mặt 4 chấm xuất hiện 5 lần. Viết tỉ số giữa số lần xuất hiện mặt 4 chấm và tổng số lần gieo dưới dạng phân số.", "5/12", ""),
+    ("Tắc kè hoa phóng lưỡi với vận tốc 4 m/giây. Con mồi cách nó 2,4 m. Vận tốc lúc thu lưỡi bằng lúc phóng. Tính thời gian từ lúc phóng lưỡi đến lúc đưa mồi vào miệng.", "6/5", "giây"),
+    ("Thư viện dành 1/2 số sách cho sách giáo khoa và 1/5 cho truyện thiếu nhi. Các quyển còn lại là sách giáo viên. Tính tỉ số phần trăm số sách giáo viên trong toàn bộ thư viện.", "30", "%"),
+])
+async def test_applied_lessons_and_quizzes_work_without_a_provider(monkeypatch, text, expected, unit):
+    provider = AsyncMock(side_effect=AssertionError('An exact exercise should not call a provider'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    monkeypatch.setattr(quiz, '_generate', provider)
+    request = lesson.LessonRequest(owner='applied-lesson-fixture', problemText=text, problemConfirmed=True)
+    math = await lesson.checked_plan(request)
+    assert quiz.proof(math)[:2] == (Fraction(expected), unit)
+    guided = await lesson.reviewed_plan(request, lesson.source_understanding(text))
+    assert [step.kind for step in guided.steps[:3]] == ['UNDERSTAND'] * 3
+    assert guided.steps[3].kind == 'MATH'
+    practice = await quiz.generate(quiz.VariantRequest(owner=request.owner, problemText=text))
+    assert practice['questionText'] != text
+    assert Fraction(practice['answer']) != Fraction(expected)
+    assert practice['unit'] == unit
+    assert practice['verification'] == 'TUTOR_VERIFIED'
+    assert quiz.checked_exact(text + ' Hỏi thêm một kết quả khác?') is None
+    provider.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('length', 'width', 'depth', 'water', 'volume', 'share'), [
+    (15, 8, '1,2', '129,6', 144, 90),
+    (12, 5, '1,5', '67,5', 90, 75),
+])
+async def test_pool_wording_has_two_verified_results(monkeypatch, length, width, depth, water, volume, share):
+    provider = AsyncMock(side_effect=AssertionError('An exact exercise should not call a provider'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    monkeypatch.setattr(quiz, '_generate', provider)
+    source = (f'Bể bơi hình hộp chữ nhật dài {length} m, rộng {width} m, sâu {depth} m. '
+              f'a) Tính thể tích của bể. b) Trong bể có {water} m³ nước. '
+              'Lượng nước bằng bao nhiêu phần trăm thể tích bể?')
+    request = lesson.LessonRequest(owner='pool-test', problemText=source, problemConfirmed=True)
+    plan = await lesson.checked_plan(request)
+    assert plan.finalAnswerSteps == (0, 1)
+    assert [step.unit for step in plan.steps] == ['m³', '%']
+    assert lesson.calculate_exact(plan.steps[0].expression) == volume
+    assert lesson.calculate_exact(lesson.expression_at(plan.steps[1], [str(volume)])) == share
+    variant = await quiz.generate(quiz.VariantRequest(owner=request.owner, problemText=source))
+    assert variant['questionText'] != source
+    assert variant['verification'] == 'TUTOR_VERIFIED'
+    assert variant['answerFormat'] == 'CHOICE' and variant['unit'] == ''
+    assert variant['answer'] in ('1', '2', '3', '4')
+    stem, *choices = re.split(r'\n[A-D]\. ', variant['questionText'])
+    assert len(choices) == 4
+    exact = quiz.checked_exact(stem.removesuffix('\nChọn bộ đáp số theo thứ tự các kết quả đề hỏi.').strip())
+    values, units, *_ = quiz.proof(exact)
+    assert choices[int(variant['answer']) - 1] == '; '.join(f'{value} {unit}' for value, unit in zip(values, units))
+    provider.assert_not_called()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('source', [
     'Sắp xếp các số thập phân 1,25; 0,98; 3,56; 2,014 theo thứ tự từ bé đến lớn.',
     'Câu 4. Sắp xếp các số thập phân 1,25; 0,98; 3,56; 2,014 theo thứ tự từ bé đến lớn là: '
