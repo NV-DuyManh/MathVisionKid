@@ -3,8 +3,10 @@ package com.mathvisionkids.api.tutoring;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathvisionkids.api.common.ApiException;
+import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -29,7 +31,9 @@ import static com.mathvisionkids.api.tutoring.MathTutorDtos.*;
 public class MathTutorService {
     private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(MathTutorService.class);
     static final long MAX_IMAGE_BYTES = 8L * 1024 * 1024;
+    private static final String INSPECT_PATH = "/internal/v1/tutor/inspect";
     private final RestTemplate http;
+    private final RestTemplate inspectHttp;
     private final String baseUrl;
     private final String internalKey;
     private com.mathvisionkids.api.quiz.QuizSources quizSources;
@@ -39,13 +43,23 @@ public class MathTutorService {
                             @Value("${ai.service.base-url}") String baseUrl,
                             @Value("${ai.callback.api-key}") String internalKey,
                             com.mathvisionkids.api.quiz.QuizSources quizSources) {
-        this(builder.setConnectTimeout(Duration.ofSeconds(5)).setReadTimeout(Duration.ofSeconds(40)).build(),
+        // The OCR runtime retries within one 60-second deadline. Forward its
+        // final 503 directly instead of replaying the upload at transport level.
+        this(builder.connectTimeout(Duration.ofSeconds(5)).readTimeout(Duration.ofSeconds(40)).build(),
+                builder.requestFactoryBuilder(ClientHttpRequestFactoryBuilder.httpComponents()
+                                .withHttpClientCustomizer(HttpClientBuilder::disableAutomaticRetries))
+                        .connectTimeout(Duration.ofSeconds(5)).readTimeout(Duration.ofSeconds(65)).build(),
                 baseUrl, internalKey);
         this.quizSources = quizSources;
     }
 
     MathTutorService(RestTemplate http, String baseUrl, String internalKey) {
+        this(http, http, baseUrl, internalKey);
+    }
+
+    private MathTutorService(RestTemplate http, RestTemplate inspectHttp, String baseUrl, String internalKey) {
         this.http = http;
+        this.inspectHttp = inspectHttp;
         this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
         this.internalKey = internalKey;
     }
@@ -84,7 +98,7 @@ public class MathTutorService {
 
     public NotebookRead inspect(MultipartFile file, boolean privacyConfirmed) {
         byte[] image = validatedImage(file, privacyConfirmed);
-        JsonNode body = call("/internal/v1/tutor/inspect", image, imageType(image));
+        JsonNode body = call(INSPECT_PATH, image, imageType(image));
         String kind = text(body, "kind", 16, false);
         if (!List.of("PROBLEM", "WORK", "MIXED", "MULTIPLE", "UNREADABLE").contains(kind)) throw unavailable();
         JsonNode rows = body.get("lines");
@@ -608,7 +622,8 @@ public class MathTutorService {
             if (trace instanceof String value && value.matches("[a-zA-Z0-9_-]{1,100}")) headers.set("X-Request-ID", value);
         }
         try {
-            JsonNode result = http.postForObject(baseUrl + path, new HttpEntity<>(payload, headers), JsonNode.class);
+            RestTemplate transport = INSPECT_PATH.equals(path) ? inspectHttp : http;
+            JsonNode result = transport.postForObject(baseUrl + path, new HttpEntity<>(payload, headers), JsonNode.class);
             if (result == null || !result.isObject()) throw unavailable();
             return result;
         } catch (HttpStatusCodeException ex) {
@@ -639,7 +654,7 @@ public class MathTutorService {
                 throw new ApiException("IMAGE_TOO_LARGE", "Ảnh quá lớn. Em hãy chọn ảnh nhỏ hơn 8 MB.", HttpStatus.PAYLOAD_TOO_LARGE);
             }
             if (List.of("/internal/v1/tutor/lesson", "/internal/v1/tutor/lesson/answer",
-                    "/internal/v1/tutor/inspect", "/internal/v1/tutor/work-review").contains(path)) {
+                    INSPECT_PATH, "/internal/v1/tutor/work-review").contains(path)) {
                 String reason = ex.getResponseHeaders() == null ? null : ex.getResponseHeaders().getFirst("X-Tutor-Failure");
                 String code = switch (reason == null ? "" : reason) {
                     case "rate_limit" -> "TUTOR_RATE_LIMITED";
@@ -650,10 +665,10 @@ public class MathTutorService {
                     default -> "TUTOR_UNAVAILABLE";
                 };
                 logger.warn("Tutor request unavailable request={} path={} code={}", headers.getFirst("X-Request-ID"), path, code);
-                String message = path.equals("/internal/v1/tutor/inspect") ? "Chưa đọc được ảnh. Ảnh của em vẫn được giữ."
+                String message = INSPECT_PATH.equals(path) ? "Chưa đọc được ảnh. Ảnh của em vẫn được giữ."
                         : path.equals("/internal/v1/tutor/work-review") ? "Chưa nhận xét được bài. Bài làm của em vẫn được giữ."
                         : "Chưa chuẩn bị được phần hướng dẫn. Đề bài vẫn được giữ.";
-                if (path.equals("/internal/v1/tutor/inspect") && ex.getResponseHeaders() != null) {
+                if (INSPECT_PATH.equals(path) && ex.getResponseHeaders() != null) {
                     String retryAfter = ex.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER);
                     if (retryAfter != null && retryAfter.matches("[0-9]{1,9}")) {
                         int seconds = Integer.parseInt(retryAfter);
@@ -670,7 +685,7 @@ public class MathTutorService {
             logger.warn("Tutor upstream request failed request={} path={} category={}", headers.getFirst("X-Request-ID"), path, ex.getClass().getSimpleName());
             if (ex.getCause() instanceof java.net.SocketTimeoutException
                     || ex.getCause() instanceof java.net.http.HttpTimeoutException) {
-                if (path.equals("/internal/v1/tutor/inspect")) {
+                if (INSPECT_PATH.equals(path)) {
                     throw new ApiException("TUTOR_TIMEOUT", "Đọc ảnh lâu hơn dự kiến. Ảnh vẫn được giữ.", HttpStatus.SERVICE_UNAVAILABLE);
                 }
                 if (List.of("/internal/v1/tutor/lesson", "/internal/v1/tutor/lesson/answer").contains(path)) {

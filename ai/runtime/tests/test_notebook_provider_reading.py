@@ -1,4 +1,5 @@
 """Provider formatting recovery must preserve the original question and uncertainty."""
+import asyncio
 import io
 from unittest.mock import AsyncMock
 
@@ -114,3 +115,83 @@ def test_internal_api_does_not_turn_a_service_format_failure_into_crop_advice(mo
     assert response.json() == {'detail': 'Chưa đọc được bài. Em hãy giữ ảnh và thử lại nhé.'}
     assert 'literal_error' in caplog.text
     assert 'PRIVATE_SOURCE_TEXT' not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('primary_failure', ['slow', 'quota'])
+async def test_compact_crop_recovers_via_fallback_on_first_request(monkeypatch, primary_failure):
+    monkeypatch.setattr(service.settings, 'groq_enabled', True)
+    monkeypatch.setattr(service.settings, 'groq_api_keys', 'groq-test')
+    monkeypatch.setattr(service.settings, 'gemini_enabled', True)
+    monkeypatch.setattr(service.settings, 'gemini_api_keys', 'gemini-test')
+    monkeypatch.setattr(service, '_cloud_slots', asyncio.Semaphore(1))
+    monkeypatch.setattr(notebook, '_COMPACT_PRIMARY_SECONDS', 0.02)
+    delivered_calls = []
+
+    async def primary(system, instructions, image, *, max_output_tokens, timeout_seconds):
+        delivered_calls.append(('groq', timeout_seconds))
+        if primary_failure == 'quota':
+            raise service.TutorUnavailable('rate_limit', retry_after=30)
+        await asyncio.Future()
+
+    async def fallback(system, instructions, image, *, max_output_tokens, timeout_seconds):
+        delivered_calls.append(('gemini', timeout_seconds))
+        return repeated_question()
+
+    monkeypatch.setattr(service, '_call_groq', primary)
+    monkeypatch.setattr(service, '_call_gemini', fallback)
+    result = await notebook.inspect_notebook(photo())
+
+    assert result.kind == 'PROBLEM' and result.problemText == PROBLEM
+    assert delivered_calls == [('groq', 0.02), ('gemini', notebook._COMPACT_PROVIDER_SECONDS)]
+    assert not service._cloud_slots.locked()
+
+
+def test_total_ocr_deadline_returns_classified_timeout(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.tutor import router
+
+    async def stalled_reader(*args, **kwargs):
+        await asyncio.Future()
+
+    monkeypatch.setattr(notebook, '_INSPECT_TIMEOUT_SECONDS', 0.05)
+    monkeypatch.setattr(notebook, '_generate', stalled_reader)
+    app = FastAPI()
+    app.include_router(router)
+    with TestClient(app) as client:
+        response = client.post('/inspect', content=photo(), headers={
+            'content-type': 'image/png', 'X-Internal-API-Key': service.settings.internal_api_key})
+
+    assert response.status_code == 503
+    assert response.headers['X-Tutor-Failure'] == 'timeout'
+    assert response.json() == {'detail': 'Chưa đọc được bài. Em hãy giữ ảnh và thử lại nhé.'}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('reason', ['busy', 'rate_limit', 'timeout', 'unavailable'])
+async def test_temporary_error_retries_same_image_before_whole_request_deadline(monkeypatch, reason):
+    cloud = AsyncMock(side_effect=[service.TutorUnavailable(reason, retry_after=3), repeated_question()])
+    pause = AsyncMock()
+    monkeypatch.setattr(notebook, '_generate', cloud)
+    monkeypatch.setattr(notebook.asyncio, 'sleep', pause)
+    result = await notebook.inspect_notebook(photo())
+    assert result.problemText == PROBLEM
+    assert cloud.await_count == 2
+    assert cloud.await_args_list[0] == cloud.await_args_list[1]
+    pause.assert_awaited_once_with(3)
+
+
+@pytest.mark.asyncio
+async def test_long_provider_quota_delay_cannot_end_request_early_or_start_another_upload(monkeypatch):
+    cloud = AsyncMock(side_effect=service.TutorUnavailable('rate_limit', retry_after=90))
+    monkeypatch.setattr(notebook, '_generate', cloud)
+    monkeypatch.setattr(notebook, '_INSPECT_TIMEOUT_SECONDS', 0.15)
+
+    task = asyncio.create_task(notebook.inspect_notebook(photo()))
+    await asyncio.sleep(0.04)
+    assert not task.done()
+    with pytest.raises(service.TutorUnavailable) as failure:
+        await task
+    assert failure.value.reason == 'timeout'
+    cloud.assert_awaited_once()

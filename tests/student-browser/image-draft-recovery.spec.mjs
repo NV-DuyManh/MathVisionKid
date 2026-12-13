@@ -579,15 +579,17 @@ test('reload keeps the same approved photo and OCR cooldown', async ({ page, app
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' });
   const retry = dialog.getByRole('button', { name: 'Đọc lại ảnh', exact: true });
+  await expect.poll(() => reads).toBe(1);
+  await page.clock.fastForward(59_000);
+  await expect(dialog).toHaveCount(0);
+  await page.clock.fastForward(1_500);
   await expect(retry).toBeDisabled();
 
   await page.reload();
   await expect(retry).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Nhập đề bằng chữ' })).toBeEnabled();
-  await page.clock.fastForward(60000);
-  await expect(retry).toBeDisabled();
   expect(reads).toBe(1);
-  await page.clock.fastForward(31000);
+  await page.clock.fastForward(31_000);
   await expect(retry).toBeEnabled();
   await retry.click();
   await expect(page.getByText(problemText, { exact: true }).first()).toBeVisible();

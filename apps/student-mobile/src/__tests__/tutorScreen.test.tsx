@@ -718,7 +718,13 @@ it.each([
     photo();
     (TutorService.inspect as jest.Mock).mockRejectedValue({ response: { status, data: { error: { code } } } });
     await render(false);
-    await act(async () => jest.advanceTimersByTimeAsync(1500));
+    if (code === 'TUTOR_TIMEOUT' || code === 'TUTOR_RATE_LIMITED') {
+      await act(async () => jest.advanceTimersByTimeAsync(59_999));
+      expect(readText()).not.toContain(message);
+      expect(button('Đọc lại ảnh')).toBeUndefined();
+      expect((TutorService.inspect as jest.Mock).mock.calls.length).toBeGreaterThan(2);
+      await act(async () => jest.advanceTimersByTimeAsync(1));
+    }
     expect(readText()).toContain(message);
     expect(button(action)).toBeDefined();
     if (action !== 'Đọc lại ảnh') expect(button('Đọc lại ảnh')).toBeUndefined();
@@ -726,17 +732,25 @@ it.each([
   } finally { jest.useRealTimers(); }
 });
 
-it('reads the same confirmed photo after an upstream timeout without asking for another upload', async () => {
+it.each([
+  { response: { status: 503, data: { error: { code: 'TUTOR_TIMEOUT' } } } },
+  { code: 'ERR_NETWORK' },
+])('reads the same confirmed photo after an interrupted upload: %j', async firstFailure => {
   jest.useFakeTimers();
   try {
     photo();
     (TutorService.inspect as jest.Mock)
-      .mockRejectedValueOnce({ response: { status: 503, data: { error: { code: 'TUTOR_TIMEOUT' } } } })
+      .mockImplementationOnce(() => new Promise((_, reject) => setTimeout(() => reject(firstFailure), 35_000)))
+      .mockRejectedValueOnce({ response: { status: 503 } })
       .mockResolvedValue({ kind: 'PROBLEM', problemText: PROBLEM, needsProblem: false, lines: [] });
     await render(false);
-    await act(async () => jest.advanceTimersByTimeAsync(1500));
-    const [first, retry] = (TutorService.inspect as jest.Mock).mock.calls;
+    await act(async () => jest.advanceTimersByTimeAsync(35_000));
+    expect(button('Đọc lại ảnh')).toBeUndefined();
+    await act(async () => jest.advanceTimersByTimeAsync(4000));
+    const [first, retry, last] = (TutorService.inspect as jest.Mock).mock.calls;
     expect(first.slice(0, 4)).toEqual(retry.slice(0, 4));
+    expect(retry.slice(0, 4)).toEqual(last.slice(0, 4));
+    expect(last[4]).toBeLessThan(retry[4]);
     expect(retry[4]).toBeLessThan(first[4]);
     expect(readText()).toContain(PROBLEM);
     expect(button('Đọc lại ảnh')).toBeUndefined();
@@ -747,7 +761,7 @@ it('reads the same confirmed photo after an upstream timeout without asking for 
 it('offers to type the missing work if reading an added work photo fails', async () => {
   photo();
   recognitionDraftStore.updateDraft({ lessonContext: { purpose: 'ADD_WORK', problemText: PROBLEM } });
-  (TutorService.inspect as jest.Mock).mockRejectedValue({ response: { status: 503 } });
+  (TutorService.inspect as jest.Mock).mockRejectedValue({ response: { status: 503, data: { error: { code: 'TUTOR_CONFIGURATION' } } } });
   await render(false);
   act(() => button('Nhập bài làm bằng chữ').props.onPress());
   expect(input('Nội dung bài làm')).toBeDefined();
@@ -1507,11 +1521,17 @@ it('offers recropping for several exercises', async () => {
 });
 
 it('shows a retry without exposing service errors', async () => {
-  (TutorService.inspect as jest.Mock).mockRejectedValue({ response: { status: 503, data: { message: 'provider secret' } } });
-  photo(); await render();
-  expect(readText()).toContain('Ảnh của em vẫn được giữ');
-  expect(readText()).not.toContain('provider secret');
-  expect(button('Đọc lại ảnh')).toBeDefined();
+  jest.useFakeTimers();
+  try {
+    (TutorService.inspect as jest.Mock).mockRejectedValue({ response: { status: 503, data: { message: 'provider secret' } } });
+    photo(); await render(false);
+    await act(async () => jest.advanceTimersByTimeAsync(59_999));
+    expect(button('Đọc lại ảnh')).toBeUndefined();
+    await act(async () => jest.advanceTimersByTimeAsync(1));
+    expect(readText()).toContain('Ảnh của em vẫn được giữ');
+    expect(readText()).not.toContain('provider secret');
+    expect(button('Đọc lại ảnh')).toBeDefined();
+  } finally { jest.useRealTimers(); }
 });
 
 it.each(['web', 'android', 'ios'] as const)('identifies the uncertain answer and waits for confirmation on %s', async os => {
@@ -1842,8 +1862,11 @@ it('honors an upstream OCR cooldown across retries and never replaces text after
     });
     await render(false);
     expect(TutorService.inspect).toHaveBeenCalledTimes(1);
+    await act(async () => jest.advanceTimersByTimeAsync(59_999));
+    expect(button('Đọc lại ảnh')).toBeUndefined();
+    await act(async () => jest.advanceTimersByTimeAsync(1));
     expect(button('Đọc lại ảnh').props.disabled).toBe(true);
-    expect(readText()).toContain('90');
+    expect(readText()).toContain('30');
     act(() => button('Nhập đề bằng chữ').props.onPress());
     act(() => input('Nội dung đề bài').props.onChangeText('Tính 5 + 8.'));
     act(() => button('Dùng nội dung này').props.onPress());
