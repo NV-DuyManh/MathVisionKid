@@ -23,7 +23,6 @@ type Props = {
 
 export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact = false }: Props) {
   const pageSize = compact ? 3 : 5;
-  const [sameGrade, setSameGrade] = useState(false);
   const [requestedPage, setRequestedPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const [settled, setSettled] = useState<{ key: string; failed: boolean }>();
@@ -32,11 +31,9 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact =
   const focused = useIsFocused();
   const pageRequest = useRef<AbortController | null>(null);
   const pageChanging = useRef(false);
-  const grade = sameGrade ? profile?.gradeLevel ?? null : null;
   const gameStarsOnly = surface === 'games';
-  const scope = JSON.stringify([owner, profile?.privacyRevision, grade]);
-  const pageToLoad = sameGrade && grade === null ? 1 : requestedPage;
-  const requestKey = JSON.stringify([scope, pageToLoad, retry]);
+  const scope = JSON.stringify([owner, profile?.privacyRevision, gameStarsOnly]);
+  const requestKey = JSON.stringify([scope, requestedPage, retry]);
   const pending = !!owner && focused && settled?.key !== requestKey;
   const failed = settled?.key === requestKey && settled.failed;
 
@@ -50,10 +47,10 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact =
     const request = new AbortController();
     pageRequest.current = request;
     pageChanging.current = true;
-    void profileApi.leaderboard(undefined, request.signal, grade === null ? true : undefined, pageToLoad, pageSize, gameStarsOnly)
+    void profileApi.leaderboard(undefined, request.signal, true, requestedPage, pageSize, gameStarsOnly)
       .then(result => {
         if (request.signal.aborted) return;
-        if ((result.gradeLevel ?? null) !== grade) throw new Error('Unexpected leaderboard scope');
+        if (result.gradeLevel != null) throw new Error('Unexpected leaderboard scope');
         setLoaded({ scope, result });
         setSettled({ key: requestKey, failed: false });
       })
@@ -70,7 +67,7 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact =
         pageChanging.current = false;
       }
     };
-  }, [owner, focused, grade, pageToLoad, scope, requestKey, pageSize, gameStarsOnly]);
+  }, [owner, focused, requestedPage, scope, requestKey, pageSize, gameStarsOnly]);
 
   const data = loaded?.scope === scope ? loaded.result : undefined;
   const entries = data?.entries.filter(entry => profile?.leaderboardVisible !== false || !entry.self).slice(0, pageSize) ?? [];
@@ -87,14 +84,8 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact =
   const move = (target: number) => {
     if (pageChanging.current || target < 1 || target > total || target === page) return;
     pageChanging.current = true;
-    if (sameGrade && grade === null) setSameGrade(false);
     setRequestedPage(target);
     if (target === requestedPage) setRetry(value => value + 1);
-  };
-  const changeScope = (selectGrade: boolean) => {
-    if (selectGrade === sameGrade) return;
-    setSameGrade(selectGrade);
-    setRequestedPage(1);
   };
   const renderArrow = (direction: 'back' | 'forward', disabled: boolean, target: number) => <Pressable
     accessibilityRole="button" accessibilityLabel={direction === 'back' ? 'Trang xếp hạng trước' : 'Trang xếp hạng sau'}
@@ -109,7 +100,7 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact =
     <Text style={styles.positionText}>Xem</Text>
   </Pressable> : null;
   const renderEntry = (entry: LeaderboardEntry, isPinned = false) => {
-    const identity = webLeaderboardIdentity(entry, profile, grade !== null);
+    const identity = webLeaderboardIdentity(entry, profile);
     return <View key={entry.position} role={isPinned ? undefined : 'listitem'}
       testID={isPinned ? 'leaderboard-own-entry' : surface === 'home' ? 'home-leaderboard-entry' : 'leaderboard-entry'}
       style={[styles.row, isPinned && styles.selfRow]}>
@@ -132,7 +123,8 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact =
 
   return <>
     <View testID="student-leaderboard" {...(surface === 'games' && { dataSet: { gameLeaderboard: 'true' } })} style={styles.panel}>
-      <LinearGradient colors={['#643BD3', '#814CEB']} start={{ x: 0, y: 0 }} end={{ x: 1, y: .5 }} style={styles.header}>
+      <LinearGradient colors={['#643BD3', '#814CEB']} start={{ x: 0, y: 0 }} end={{ x: 1, y: .5 }}
+        style={[styles.header, surface === 'home' && styles.homeHeader]}>
         <Ionicons name="trophy-outline" size={22} color="#FFE888" accessible={false} />
         <Text accessibilityRole="header" style={styles.title}>Bảng xếp hạng</Text>
         {gameStarsOnly && <Text style={styles.gameScope}>Sao trò chơi</Text>}
@@ -141,17 +133,6 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact =
           <Ionicons name="help-circle-outline" size={20} color="#FFFFFF" accessible={false} />
         </Pressable>}
       </LinearGradient>
-      <View style={styles.scopes}>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: grade === null }} onPress={() => changeScope(false)}
-          style={[styles.scope, grade === null && styles.scopeSelected]}>
-          <Text style={styles.scopeText}>Toàn trường</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: grade !== null, disabled: profile?.gradeLevel == null }}
-          disabled={profile?.gradeLevel == null} onPress={() => changeScope(true)}
-          style={[styles.scope, grade !== null && styles.scopeSelected, profile?.gradeLevel == null && styles.disabled]}>
-          <Text style={styles.scopeText}>{profile?.gradeLevel == null ? 'Khối của em' : `Khối ${profile.gradeLevel}`}</Text>
-        </Pressable>
-      </View>
       <View role="list" accessibilityLabel="Danh sách bảng xếp hạng" tabIndex={surface === 'games' ? 0 : undefined} aria-busy={pending}
         testID={surface === 'games' ? 'game-leaderboard-rows' : 'leaderboard-rows'}
         style={data && total === 1 ? undefined : { minHeight: pageSize * ROW_HEIGHT }}>
@@ -187,14 +168,10 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact =
 const styles = StyleSheet.create({
   panel: { minWidth: 0, width: '100%', borderRadius: STUDENT_WEB.radius, borderWidth: 1, borderColor: STUDENT_WEB.border, backgroundColor: '#FFF', overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 6 },
+  homeHeader: { minHeight: 44, paddingVertical: 10 },
   title: { flex: 1, fontFamily: FONTS.extraBold, fontSize: 17, color: '#FFF' },
   gameScope: { fontFamily: FONTS.bold, fontSize: 11, color: '#FFFFFF' },
   help: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  scopes: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 4 },
-  scope: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 1, minHeight: 44,
-    paddingHorizontal: 10, borderWidth: 1, borderColor: STUDENT_WEB.border, borderRadius: 12 },
-  scopeSelected: { backgroundColor: COLORS.primaryLight, borderColor: '#BAA7F0' },
-  scopeText: { flexShrink: 1, color: COLORS.primaryDark, fontFamily: FONTS.bold, fontSize: 13 },
   positionLine: { height: 44, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   positionText: { fontFamily: FONTS.bold, color: COLORS.primaryDark, fontSize: 13 },
   row: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: STUDENT_WEB.border },

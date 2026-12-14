@@ -245,7 +245,7 @@ test('mobile bottom navigation fits five destinations and opens Games from the c
   await expect(page.getByRole('heading', { name: 'Khu trò chơi', exact: true })).toBeVisible();
   const board = page.getByTestId('student-leaderboard');
   await expect(board.getByText('Sao trò chơi', { exact: true })).toBeVisible();
-  await expect(board.getByRole('button', { name: 'Khối 5', exact: true })).toBeVisible();
+  await expect(board.getByRole('button', { name: /^(Toàn trường|Khối)/ })).toHaveCount(0);
   await expect(bar.getByRole('tab')).toHaveCount(5);
   await expect(bar.getByRole('tab', { name: 'Trò chơi', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Quay lại', exact: true }).tap();

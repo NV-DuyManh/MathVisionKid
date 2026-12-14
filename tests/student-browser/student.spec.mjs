@@ -897,8 +897,7 @@ test('student sees only a ranking alias after editing profile privacy and can op
   await expect(page.getByTestId('leaderboard-entry').getByText('Sư Tử', { exact: true })).toBeVisible();
   await expect(page.getByTestId('leaderboard-entry').getByText('Bạn nhỏ thích tính nhẩm', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Bạn Khác Khối', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Toàn trường', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Khối 5', exact: true })).toBeVisible();
+  await expect(page.getByTestId('student-leaderboard').getByRole('button', { name: /^(Toàn trường|Khối)/ })).toHaveCount(0);
   await expect(page.getByText('Bạn Sao 2', { exact: true })).toBeVisible();
   await expect(page.getByText('Bạn Sao 3', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Trang xếp hạng sau' }).click();
