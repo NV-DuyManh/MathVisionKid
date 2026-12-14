@@ -1,7 +1,7 @@
 import React, { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -34,6 +34,8 @@ const gameFilters = [
 export default function GamesScreen() {
   const auth = useContext(AuthContext);
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromBottomBar = IS_STUDENT_WEB && from === 'student-tabs';
   const opening = useRef(false);
   const gameCheck = useRef<AbortController | null>(null);
   const { width } = useWindowDimensions();
@@ -106,7 +108,7 @@ export default function GamesScreen() {
 
   const leaderboard = IS_STUDENT_WEB && access.kind === 'student' && <View
     style={[styles.webAside, compactWeb && styles.catalogSpacing]} {...{ dataSet: { studentGameAside: 'true' } }}>
-    <StudentLeaderboard key={studentId} owner={studentId ?? undefined} profile={webProfile.value} dense />
+    <StudentLeaderboard key={studentId} owner={studentId ?? undefined} profile={webProfile.value} surface="games" />
   </View>;
 
   return <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}
@@ -115,8 +117,11 @@ export default function GamesScreen() {
       importantForAccessibility={dialog ? 'no-hide-descendants' : 'auto'}
       contentContainerStyle={[styles.content, desktopWeb && styles.webContent]}>
     <View style={[styles.header, desktopWeb && styles.webHeader]}>
-      {!desktopWeb && <Pressable accessibilityRole="button" accessibilityLabel="Quay lại tab Của em"
-        onPress={() => router.dismissTo('/(tabs)/profile')}
+      {!desktopWeb && <Pressable accessibilityRole="button" accessibilityLabel={fromBottomBar ? 'Quay lại' : 'Quay lại tab Của em'}
+        onPress={() => {
+          if (fromBottomBar && router.canGoBack()) router.back();
+          else router.dismissTo(fromBottomBar ? '/(tabs)' : '/(tabs)/profile');
+        }}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
         <Ionicons name="arrow-back" size={24} color={COLORS.textPrimary} accessible={false} />
       </Pressable>}

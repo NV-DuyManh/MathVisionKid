@@ -48,13 +48,16 @@ function Achievements({ owner }: { owner?: string }) {
         </View>;
   const history = value && <StarHistory recent={value.history} style={web ? styles.webPanel : undefined} />;
   const rank = value && <ProfileRankCard profile={value} compactWeb={compactWeb} />;
+  const nameShared = value?.leaderboardShareAllGrades && value.leaderboardNameHidden === false;
+  const photoShared = value?.leaderboardShareAllGrades && value.leaderboardPhotoVisible === true;
   const compactIdentity = compactWeb && value && <View style={styles.compactIdentity}>
     <View style={styles.identityHeading}>
       <Ionicons name={rankingPrivate ? 'eye-off-outline' : 'shield-checkmark-outline'} size={20} color={COLORS.primaryDark} accessible={false} />
-      <Text accessibilityRole="header" style={styles.identityTitle}>{rankingPrivate ? 'Em đang ẩn khỏi bảng xếp hạng' : 'Em đang dùng bí danh'}</Text>
+      <Text accessibilityRole="header" style={styles.identityTitle}>{rankingPrivate ? 'Em đang ẩn khỏi bảng xếp hạng'
+        : nameShared ? 'Em đang hiện tên' : 'Em đang dùng bí danh'}</Text>
     </View>
     <Text style={s.body}>{rankingPrivate ? 'Thành tích vẫn được lưu trong tài khoản của em.'
-      : 'Bạn bè nhìn thấy ' + (value.publicAlias?.trim() || 'bí danh của em') + ' và hình đại diện mặc định.'}</Text>
+      : `Bạn bè nhìn thấy ${nameShared ? value.displayName : value.publicAlias?.trim() || 'bí danh của em'} và ${photoShared ? 'ảnh hồ sơ' : 'hình đại diện mặc định'}.`}</Text>
     <AppButton title="Đổi quyền riêng tư" variant="ghost" onPress={() => router.push({ pathname: '/account', params: { section: 'privacy' } })} />
   </View>;
   const metrics = desktopWeb && value && <PersonalMetrics metrics={[

@@ -492,7 +492,7 @@ test('Logout removes image data and revisiting crop cannot display it', async ({
   await page.goto(`${sites.portal.origin}/study/account`);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true }).click();
-  await expect(page).toHaveURL(`${sites.portal.origin}/`);
+  await expect(page).toHaveURL(`${sites.portal.origin}/login`);
   await expect.poll(async () => (await storage(page)).imageCount).toBe(0);
   await page.goto(`${sites.portal.origin}/study/crop`);
   await expect(page).toHaveURL(`${sites.portal.origin}/login`);

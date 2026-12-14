@@ -18,6 +18,7 @@ export const App: React.FC = () => {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/logout" element={<LogoutPage />} />
       <Route path="/" element={<PortalLayout />}>
         <Route index element={<LandingPage />} />
         <Route path="student" element={<StudentLandingPage />} />
@@ -25,7 +26,6 @@ export const App: React.FC = () => {
         <Route path="teacher-entry" element={<TeacherEntryPage />} />
         <Route path="admin" element={<AdminEntryPage />} />
         <Route path="admin-entry" element={<AdminEntryPage />} />
-        <Route path="logout" element={<LogoutPage />} />
         <Route path="dev/mobile" element={DevRuntimePage ? <React.Suspense fallback={null}><DevRuntimePage /></React.Suspense> : <Navigate to="/" replace />} />
         <Route path="dev/runtime" element={DevRuntimePage ? <React.Suspense fallback={null}><DevRuntimePage /></React.Suspense> : <Navigate to="/" replace />} />
         <Route path="access-denied" element={<AccessDeniedPage />} />
