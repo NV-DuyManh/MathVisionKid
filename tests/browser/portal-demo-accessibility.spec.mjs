@@ -85,8 +85,22 @@ test('Portal socratic method, comparison tabs, and CTA navigate to login without
   await expect(nav.getByRole('link', { name: 'An toàn và riêng tư', includeHidden: true })).toHaveAttribute('href', '#an-toan');
 
   const comparison = page.locator('#so-sanh');
+  const tabs = comparison.getByRole('tablist', { name: 'So sánh phương pháp' });
+  const tabsBox = await tabs.boundingBox();
+  const sectionBox = await comparison.boundingBox();
+  const comparisonHeading = await comparison.getByRole('heading', { level: 2 }).boundingBox();
+  expect(Math.abs(tabsBox.x + tabsBox.width / 2 - sectionBox.x - sectionBox.width / 2)).toBeLessThanOrEqual(1);
+  expect(tabsBox.y - (comparisonHeading.y + comparisonHeading.height)).toBeGreaterThanOrEqual(0);
+  expect(tabsBox.y - (comparisonHeading.y + comparisonHeading.height)).toBeLessThanOrEqual(24);
   const guidance = comparison.getByRole('tab', { name: 'Đồng hành Socratic', exact: true });
   const directAnswer = comparison.getByRole('tab', { name: 'Giải bài hộ', exact: true });
+  expect(await guidance.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const label = range.getBoundingClientRect();
+    const button = element.getBoundingClientRect();
+    return range.getClientRects().length === 1 && label.left >= button.left && label.right <= button.right;
+  })).toBe(true);
   await expect(guidance).toHaveAttribute('aria-selected', 'true');
   await directAnswer.click();
   await expect(directAnswer).toHaveAttribute('aria-selected', 'true');
@@ -95,6 +109,7 @@ test('Portal socratic method, comparison tabs, and CTA navigate to login without
   await expect(comparison.getByRole('heading', { name: 'Đồng hành Socratic', exact: true })).toBeVisible();
 
   await expect(page.getByRole('link', { name: 'Tiếp tục với Facebook' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Tiếp tục với Google' })).toHaveCount(0);
 
   // Test CTA button activates and navigates to login
   const ctaLogin = page.getByRole('link', { name: 'Đăng nhập', exact: true }).last();

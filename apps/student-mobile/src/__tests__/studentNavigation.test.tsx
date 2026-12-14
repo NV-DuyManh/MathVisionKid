@@ -13,6 +13,7 @@ import { getProblemsByGrade } from '../data/primaryMathCurriculum';
 import { profileApi, type StudentProfile } from '../features/student-profile/profileApi';
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: jest.fn(),
   useLocalSearchParams: () => ({}),
   Redirect: ({ href }: { href: string }) => require('react').createElement('Redirect', { href }),

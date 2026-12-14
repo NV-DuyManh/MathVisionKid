@@ -20,6 +20,7 @@ export type StudentProfile = {
   leaderboardVisible: boolean;
   leaderboardNameHidden?: boolean;
   leaderboardPhotoVisible?: boolean;
+  leaderboardShareAllGrades?: boolean;
   privacyRevision?: string;
   publicAlias: string;
   selectedTitle: string | null;
@@ -32,14 +33,18 @@ export type StudentProfile = {
   history: StarActivity[];
 };
 export type ProfileEdit = Partial<Pick<StudentProfile, 'displayName' | 'avatar' | 'selectedTitle' | 'useDefaultAvatar' |
-  'leaderboardVisible' | 'leaderboardNameHidden' | 'leaderboardPhotoVisible' | 'privacyRevision'>>
+  'leaderboardVisible' | 'leaderboardNameHidden' | 'leaderboardPhotoVisible' | 'leaderboardShareAllGrades' | 'privacyRevision'>>
   & { removePhoto?: boolean };
+export type LeaderboardEntry = {
+  position: number; alias: string; avatar: string; stars: number; rank: Rank; self: boolean; avatarPhoto?: string;
+};
 export type Leaderboard = {
   gradeLevel?: number | null;
   ownPosition: number | null;
   page?: number | null;
   totalPages?: number | null;
-  entries: { position: number; alias: string; avatar: string; stars: number; rank: Rank; self: boolean; avatarPhoto?: string }[];
+  ownEntry?: LeaderboardEntry | null;
+  entries: LeaderboardEntry[];
 };
 export type RankMilestone = { name: string; stars: number; top: number | null; scheme?: number };
 export type GameMode = 'ARITHMETIC_QUEST' | 'RACE_TO_FINISH' | 'TERRAIN_RACING' | 'ENERGY_DEFENSE' | 'PLANET_RESCUE' | 'BLOCK_ISLAND';
@@ -62,6 +67,7 @@ function isProfile(value: unknown): value is Omit<StudentProfile, 'privacyRevisi
   return typeof value.displayName === 'string' && typeof value.avatar === 'string'
     && typeof value.leaderboardVisible === 'boolean' && typeof value.leaderboardNameHidden === 'boolean'
     && typeof value.leaderboardPhotoVisible === 'boolean' && typeof value.publicAlias === 'string'
+    && (value.leaderboardShareAllGrades === undefined || typeof value.leaderboardShareAllGrades === 'boolean')
     && (value.gradeLevel === null || isNumber(value.gradeLevel)) && isNullableString(value.joinedAt)
     && isNullableString(value.selectedTitle) && (value.avatarPhoto === undefined || isNullableString(value.avatarPhoto))
     && (value.useDefaultAvatar === undefined
@@ -134,7 +140,8 @@ export const profileApi = {
       (edit.privacyRevision === undefined || value.privacyRevision !== undefined)
       && (edit.leaderboardVisible === undefined || value.leaderboardVisible === edit.leaderboardVisible)
       && (edit.leaderboardNameHidden === undefined || value.leaderboardNameHidden === edit.leaderboardNameHidden)
-      && (edit.leaderboardPhotoVisible === undefined || value.leaderboardPhotoVisible === edit.leaderboardPhotoVisible);
+      && (edit.leaderboardPhotoVisible === undefined || value.leaderboardPhotoVisible === edit.leaderboardPhotoVisible)
+      && (edit.leaderboardShareAllGrades === undefined || value.leaderboardShareAllGrades === edit.leaderboardShareAllGrades);
     const matchesAvatar = (value: StudentProfile) =>
       (edit.avatar === undefined || value.avatar === edit.avatar) &&
       (edit.avatar === undefined || edit.privacyRevision === undefined || edit.useDefaultAvatar !== undefined || value.useDefaultAvatar === true) &&
@@ -177,8 +184,9 @@ export const profileApi = {
     if (!confirmsUpload(profile) || profile.avatarPhoto === previous?.avatarPhoto) throw new Error('Chưa xác nhận được ảnh đã cập nhật.');
     return profile;
   },
-  async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true, page?: number) {
-    return (await apiClient.get<Leaderboard>(root + '/leaderboard', { params: { classroom, allGrades, page }, signal, headers: rankHeaders })).data;
+  async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true, page?: number, pageSize?: 3 | 5, gameStarsOnly?: boolean) {
+    const params = { classroom, allGrades, page, pageSize, ...(gameStarsOnly && { gameStarsOnly: true }), ...(allGrades && pageSize !== undefined && { includeSharedIdentity: true }) };
+    return (await apiClient.get<Leaderboard>(root + '/leaderboard', { params, signal, headers: rankHeaders })).data;
   },
   async starHistory(page: number, signal: AbortSignal) {
     return (await apiClient.get<StarHistoryPage>(root + '/star-history', { params: { page }, signal })).data;

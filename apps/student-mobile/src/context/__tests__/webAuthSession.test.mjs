@@ -90,6 +90,7 @@ test('student web session validates the backend, rejects cached authority, and s
     } },
     '../features/recognition/analytics/recognitionAnalyticsStore': { recognitionAnalyticsStore: { setUserScope() {} } },
     '../constants/theme': { COLORS: {}, FONTS: {} },
+    '../constants/studentWebDesign': { STUDENT_WEB: {} },
   });
   const Probe = () => {
     currentContext = React.useContext(AuthContext);
@@ -142,7 +143,7 @@ test('student web session validates the backend, rejects cached authority, and s
       await mount();
       assert.equal(photoOwners.at(-1), profile.userId);
       assert.equal(dom.window.document.body.textContent.includes('Protected'), false);
-      assert.ok(dom.window.document.body.textContent.includes('Đang khôi phục ảnh của em...'));
+      assert.equal(dom.window.document.querySelector('[role="status"]')?.textContent, 'Đang mở trang…');
       await act(async () => finish()); recoveryGate = undefined;
       assert.ok(dom.window.document.body.textContent.includes('Protected Bình Minh'));
       await unmount();
@@ -203,7 +204,7 @@ test('student web session validates the backend, rejects cached authority, and s
       }
     });
 
-    await t.test('logout clears the shared portal session, drafts, and returns to the portal root', async () => {
+    await t.test('logout clears the shared portal session and drafts before handing off to the Portal', async () => {
       await seedSession('valid-other-access-tab');
       getProfile = async () => ({ data: { ...profile, displayName: profile.email } });
       await mount();
@@ -217,8 +218,8 @@ test('student web session validates the backend, rejects cached authority, and s
       assert.equal(clearDraftCalls, 1);
       assert.equal(await tokenStorage.getSessionId(), null);
       assert.equal(await tokenStorage.getUser(), null);
-      assert.equal(redirects.at(-1), '/logout?source=student');
-      assert.equal(dom.window.document.body.textContent.includes('Protected'), false);
+      assert.equal(redirects.at(-1), '/');
+      assert.match(dom.window.document.querySelector('[hidden]')?.textContent ?? '', /^Protected /);
       await unmount();
     });
 
@@ -231,8 +232,8 @@ test('student web session validates the backend, rejects cached authority, and s
       assert.equal(clearDraftCalls, 2);
       assert.equal(await tokenStorage.getSessionId(), null);
       assert.equal(await tokenStorage.getUser(), null);
-      assert.equal(redirects.at(-1), '/logout?source=student');
-      assert.equal(dom.window.document.body.textContent.includes('Protected'), false);
+      assert.equal(redirects.at(-1), '/');
+      assert.match(dom.window.document.querySelector('[hidden]')?.textContent ?? '', /^Protected /);
       await unmount();
     });
     await t.test('standalone /login allows its portal redirect to mount without requesting a profile', async () => {

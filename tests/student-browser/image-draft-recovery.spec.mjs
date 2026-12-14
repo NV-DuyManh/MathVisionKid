@@ -467,14 +467,24 @@ test('A stale edit journal from another image revision cannot rotate the restore
 
 test('Delayed auth hydration never shows a premature missing-photo state', async ({ page }) => {
   await start(page); await openCrop(page);
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  await page.route('**/api/v1/me', async route => { await gate; await route.fallback(); });
+  const gate = Promise.withResolvers();
+  await page.route('**/api/v1/me', async route => { await gate.promise; await route.fallback(); });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByText('Đang xác minh tài khoản…', { exact: true })).toBeVisible();
-  await expect(page.getByText('Chưa mở được ảnh bài tập', { exact: true })).toHaveCount(0);
-  release();
+  const loading = page.getByRole('status').filter({ hasText: 'Đang mở trang…' });
+  const animation = () => loading.locator('[aria-hidden="true"]').evaluate(track => getComputedStyle(track, '::before').animationName);
+  try {
+    await expect(loading).toBeVisible();
+    await expect(loading).toHaveCSS('opacity', '1');
+    await expect.poll(animation).toBe('student-auth-progress');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(animation).toBe('none');
+    await expect(page.getByText('Chưa mở được ảnh bài tập', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Đang xác minh tài khoản|Đang khôi phục ảnh/)).toHaveCount(0);
+  } finally {
+    gate.resolve();
+  }
   await expect(page.getByLabel('Ảnh bài tập đang căn chỉnh')).toBeVisible();
+  await expect(loading).toHaveCount(0);
 });
 
 test('A different verified account cannot restore the previous pupil photo', async ({ page }) => {
@@ -505,7 +515,7 @@ test('Unavailable IndexedDB leaves a usable picker and an honest persistence war
   await expect(page.getByText('Chưa lưu được ảnh trên thiết bị. Em vẫn có thể làm tiếp; tải lại trang có thể làm mất ảnh.', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Chọn lại ảnh', exact: true })).toBeVisible();
-  await expect(page.getByText('Đang khôi phục ảnh của em...', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Đang mở trang…', { exact: true })).toHaveCount(0);
 });
 
 for (const [name, type, width, height] of [['photo.jpg', 'image/jpeg', 800, 600], ['photo.jpeg', 'image/jpeg', 600, 800],

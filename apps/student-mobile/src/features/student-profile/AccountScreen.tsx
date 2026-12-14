@@ -65,18 +65,20 @@ export function AccountScreen({ owner, openPrivacy = false, openLogout = false }
 
 const webSwitchTrack = { false: '#BCB0D0', true: STUDENT_WEB.primary };
 const DISPLAY_NAME_PATTERN = /^[\p{L}\p{M}\p{Nd}][\p{L}\p{M}\p{Nd} .’'-]*$/u;
-type PrivacyEdit = Pick<ProfileEdit, 'leaderboardVisible' | 'leaderboardNameHidden' | 'leaderboardPhotoVisible'>;
+type PrivacyEdit = Pick<ProfileEdit, 'leaderboardVisible' | 'leaderboardNameHidden' | 'leaderboardPhotoVisible' | 'leaderboardShareAllGrades'>;
 
 function remainingReductions(changes: PrivacyEdit | undefined, next: StudentProfile): PrivacyEdit {
   return {
     ...(changes?.leaderboardVisible === false && next.leaderboardVisible && { leaderboardVisible: false }),
     ...(changes?.leaderboardNameHidden === true && next.leaderboardNameHidden === false && { leaderboardNameHidden: true }),
     ...(changes?.leaderboardPhotoVisible === false && next.leaderboardPhotoVisible && { leaderboardPhotoVisible: false }),
+    ...(changes?.leaderboardShareAllGrades === false && next.leaderboardShareAllGrades && { leaderboardShareAllGrades: false }),
   };
 }
 
 function expandsSharing(changes: PrivacyEdit | undefined) {
-  return changes?.leaderboardVisible === true || changes?.leaderboardNameHidden === false || changes?.leaderboardPhotoVisible === true;
+  return changes?.leaderboardVisible === true || changes?.leaderboardNameHidden === false
+    || changes?.leaderboardPhotoVisible === true || changes?.leaderboardShareAllGrades === true;
 }
 
 function AccountEditor({ profile, onSave, openPrivacy }: {
@@ -109,32 +111,44 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
   const draftIsCurrent = privacyDraft?.revision === profile.privacyRevision;
   const privacyEdit = needsPrivacyReload ? undefined : draftIsCurrent ? privacyDraft?.edit : remainingReductions(privacyDraft?.edit, profile);
   const outdatedConsent = !draftIsCurrent && expandsSharing(privacyDraft?.edit);
+  const supportsGlobalSharing = IS_STUDENT_WEB && profile.leaderboardShareAllGrades !== undefined;
   const editPrivacy = (patch: PrivacyEdit) => {
     if (needsPrivacyReload || lock.current) return;
     const edit = { ...privacyEdit, ...patch };
+    const participating = edit.leaderboardVisible ?? profile.leaderboardVisible;
+    const hideName = edit.leaderboardNameHidden ?? profile.leaderboardNameHidden ?? true;
+    const sharePhoto = edit.leaderboardPhotoVisible ?? profile.leaderboardPhotoVisible ?? false;
+    if (supportsGlobalSharing && (!participating || (hideName && !sharePhoto))) edit.leaderboardShareAllGrades = false;
     if (edit.leaderboardVisible === profile.leaderboardVisible) delete edit.leaderboardVisible;
     if (edit.leaderboardNameHidden === (profile.leaderboardNameHidden ?? true)) delete edit.leaderboardNameHidden;
     if (edit.leaderboardPhotoVisible === (profile.leaderboardPhotoVisible ?? false)) delete edit.leaderboardPhotoVisible;
+    if (!supportsGlobalSharing || edit.leaderboardShareAllGrades === profile.leaderboardShareAllGrades) delete edit.leaderboardShareAllGrades;
     setPrivacyDraft(Object.keys(edit).length ? { revision: profile.privacyRevision, edit } : undefined);
     setNotice('');
     setError('');
   };
   const leaderboardVisible = privacyEdit?.leaderboardVisible ?? profile.leaderboardVisible;
   const leaderboardNameHidden = privacyEdit?.leaderboardNameHidden ?? profile.leaderboardNameHidden ?? true;
+  const nameVisible = leaderboardVisible && !leaderboardNameHidden;
   const nameInput = nameDraft ?? profile.displayName;
   const photoVisible = leaderboardVisible && (privacyEdit?.leaderboardPhotoVisible ?? profile.leaderboardPhotoVisible ?? false);
+  const shareAllGrades = privacyEdit?.leaderboardShareAllGrades ?? profile.leaderboardShareAllGrades ?? false;
+  const canApplyGlobally = supportsGlobalSharing && !shareAllGrades && (nameVisible || photoVisible);
   const leaderboardHint = !leaderboardVisible
     ? 'Em đang ẩn khỏi bảng xếp hạng. Thành tích vẫn được lưu trong tài khoản của em.'
-    : [
-      'Bảng tất cả khối luôn dùng bí danh và hình đại diện mặc định.',
-      leaderboardNameHidden ? `Bí danh của em là ${profile.publicAlias || 'Bạn chăm học'}.` : 'Tên hiển thị chỉ xuất hiện trên bảng theo khối hoặc lớp.',
-      photoVisible ? 'Học sinh khác có thể thấy ảnh này trên bảng theo khối hoặc lớp.' : 'Học sinh khác sẽ thấy biểu tượng đại diện của em.',
-    ].join(' ');
+    : shareAllGrades
+      ? 'Các mục hiện tên hoặc ảnh đang bật áp dụng cho bảng tất cả khối sau khi lưu.'
+      : canApplyGlobally
+        ? 'Tên và ảnh em đã chọn hiện chỉ áp dụng theo khối hoặc lớp. Em có thể áp dụng cho bảng tất cả khối.'
+        : !supportsGlobalSharing && (nameVisible || photoVisible)
+          ? 'Tên và ảnh đang bật chỉ xuất hiện trên bảng theo khối hoặc lớp.'
+          : `Bảng xếp hạng hiện bí danh ${profile.publicAlias || 'Bạn chăm học'} và avatar mặc định của em.`;
   const privacyChanges: PrivacyEdit = {
     leaderboardVisible: leaderboardVisible === profile.leaderboardVisible ? undefined : leaderboardVisible,
     leaderboardNameHidden: leaderboardNameHidden === (profile.leaderboardNameHidden ?? true) ? undefined : leaderboardNameHidden,
     leaderboardPhotoVisible: privacyEdit?.leaderboardPhotoVisible === undefined || photoVisible === (profile.leaderboardPhotoVisible ?? false)
       ? undefined : photoVisible,
+    leaderboardShareAllGrades: privacyEdit?.leaderboardShareAllGrades,
   };
   const privacyChanged = Object.values(privacyChanges).some(value => value !== undefined);
   const canExpandSharing = profile.privacyRevision !== undefined;
@@ -341,17 +355,27 @@ function AccountEditor({ profile, onSave, openPrivacy }: {
     </View>
     <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Tham gia bảng xếp hạng</Text><SakugaSwitch accessibilityLabel="Tham gia bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && !profile.leaderboardVisible)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
       value={leaderboardVisible} onValueChange={checked => editPrivacy({
-        leaderboardVisible: checked, ...(!checked && { leaderboardPhotoVisible: false }),
+        leaderboardVisible: checked, ...(!checked && { leaderboardNameHidden: true, leaderboardPhotoVisible: false }),
       })} /></View>
-    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}><Text style={[s.body, { flex: 1 }]}>Ẩn tên trên bảng xếp hạng</Text><SakugaSwitch accessibilityLabel="Ẩn tên trên bảng xếp hạng" disabled={busy || needsPrivacyReload || (!canExpandSharing && profile.leaderboardNameHidden !== false)} trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined}
-      value={leaderboardNameHidden} onValueChange={checked => editPrivacy({ leaderboardNameHidden: checked })} /></View>
+    <View style={[s.privacy, IS_STUDENT_WEB && s.webPrivacyRow]}>
+      <Text style={[s.body, { flex: 1 }]}>{IS_STUDENT_WEB ? 'Hiện tên trên bảng xếp hạng' : 'Ẩn tên trên bảng xếp hạng'}</Text>
+      <SakugaSwitch accessibilityLabel={IS_STUDENT_WEB ? 'Hiện tên trên bảng xếp hạng' : 'Ẩn tên trên bảng xếp hạng'}
+        disabled={busy || needsPrivacyReload || !leaderboardVisible || (!canExpandSharing && profile.leaderboardNameHidden !== false)}
+        trackColor={IS_STUDENT_WEB ? webSwitchTrack : undefined} value={IS_STUDENT_WEB ? nameVisible : leaderboardNameHidden}
+        onValueChange={checked => editPrivacy({ leaderboardNameHidden: IS_STUDENT_WEB ? !checked : checked,
+          ...(supportsGlobalSharing && checked && { leaderboardShareAllGrades: true }) })} />
+    </View>
     {IS_STUDENT_WEB && <View style={[s.privacy, s.webPrivacyRow]}>
       <Text style={[s.body, { flex: 1 }]}>Hiện ảnh hồ sơ trên bảng xếp hạng</Text>
       <SakugaSwitch accessibilityLabel="Hiện ảnh hồ sơ trên bảng xếp hạng" accessibilityHint="Cho học sinh khác xem ảnh hiện tại của em"
         disabled={busy || needsPrivacyReload || !leaderboardVisible || !profile.avatarPhoto || (!canExpandSharing && !profile.leaderboardPhotoVisible)} trackColor={webSwitchTrack}
-        value={photoVisible} onValueChange={checked => editPrivacy({ leaderboardPhotoVisible: checked })} />
+        value={photoVisible} onValueChange={checked => editPrivacy({ leaderboardPhotoVisible: checked,
+          ...(supportsGlobalSharing && checked && { leaderboardShareAllGrades: true }) })} />
     </View>}
     <Text style={s.hint}>{leaderboardHint}</Text>
+    {canApplyGlobally && <AppButton title="Áp dụng cho bảng tất cả khối" variant="secondary"
+      disabled={busy || needsPrivacyReload || !canExpandSharing}
+      onPress={() => editPrivacy({ leaderboardShareAllGrades: true })} />}
     {needsPrivacyReload && <RecoveryNotice title="Cần tải lại quyền riêng tư"
       message="Quyền riêng tư hoặc ảnh đã thay đổi ở phiên khác. Em kiểm tra kết nối rồi tải lại hồ sơ để xem lựa chọn hiện tại nhé."
       actions={[{ label: 'Tải lại hồ sơ', onPress: () => { void reloadPrivacy(); }, disabled: busy }]} />}

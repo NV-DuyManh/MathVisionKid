@@ -88,9 +88,13 @@ public class StudentRewards {
         return new Award(stars, status);
     }
 
-    static final String GLOBAL_RANKING = """
+    static final String GLOBAL_RANKING = ranking("");
+    static final String GAME_RANKING = ranking("AND a.source = 'GAME'");
+
+    private static String ranking(String activityFilter) {
+        return """
             SELECT u.id AS student_id, p.public_alias, COALESCE(p.avatar, 'star') AS avatar,
-              CASE WHEN p.leaderboard_name_hidden = FALSE AND TRIM(u.display_name) <> '' AND u.display_name NOT LIKE '%@%'
+              CASE WHEN p.leaderboard_name_hidden = FALSE AND TRIM(u.display_name) <> '' AND u.display_name NOT LIKE '%%@%%'
                 THEN u.display_name ELSE p.public_alias END AS board_name, COUNT(a.stars) AS stars,
               ROW_NUMBER() OVER (
                   ORDER BY COUNT(a.stars) DESC, CASE WHEN COUNT(a.stars) > 0 THEN p.public_alias END NULLS LAST, u.id
@@ -98,11 +102,12 @@ public class StudentRewards {
             FROM users u
             JOIN students s ON s.student_id = u.id
             LEFT JOIN student_profile_preferences p ON p.student_id = u.id
-            LEFT JOIN student_verified_activities a ON a.student_id = u.id AND a.stars = 1
+            LEFT JOIN student_verified_activities a ON a.student_id = u.id AND a.stars = 1 %s
             WHERE COALESCE(p.leaderboard_visible, TRUE) = TRUE AND u.active = TRUE AND u.role = 'STUDENT'
-              AND LOWER(u.email) NOT LIKE '%@mathvision.local'
+              AND LOWER(u.email) NOT LIKE '%%@mathvision.local'
             GROUP BY u.id, p.public_alias, p.avatar, p.leaderboard_name_hidden, u.display_name
-            """;
+            """.formatted(activityFilter);
+    }
 
     void rememberChallengers() {
         db.update("""
