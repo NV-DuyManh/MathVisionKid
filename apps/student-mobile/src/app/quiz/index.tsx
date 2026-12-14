@@ -1,8 +1,9 @@
 import React, { useCallback, useContext, useRef, useState } from 'react';
 import { isCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import type { ScrollViewInstance, ViewInstance } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { AuthContext } from '../../context/AuthContext';
@@ -17,6 +18,7 @@ import { AppIllustration } from '../../components/ui/AppIllustration';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { getProblemsByGrade } from '../../data/primaryMathCurriculum';
 import { CHALLENGE_COLORS as C, ChallengeWebStyles } from '../../components/ui/ChallengeVisuals';
+import { useWebPageScrollReset } from '../../components/ui/useWebPageScrollReset';
 
 const GROUPS: { id: QuizGroup; title: string }[] = [{ id: 'PENDING', title: 'Chờ làm' }, { id: 'IN_PROGRESS', title: 'Đang làm' }, { id: 'COMPLETED', title: 'Đã xong' }];
 const EMPTY = {
@@ -44,7 +46,7 @@ function Library() {
   const [totalStars, setTotalStars] = useState<number | null>(null);
   const [unfinishedCount, setUnfinishedCount] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = useWebPageScrollReset();
   const list = useRef<ViewInstance>(null);
   const [listMinHeight, setListMinHeight] = useState(0);
   const controller = useRef<AbortController | null>(null), active = useRef(false);
@@ -108,12 +110,11 @@ function Library() {
   };
   const statusLabel = (quiz: Quiz) => {
     if (quiz.status === 'COMPLETED') {
-      const unit = IS_STUDENT_WEB ? 'điểm luyện tập' : 'sao';
-      if (quiz.replayMode === 'PRACTICE') return `Đã ôn lại · Không chấm điểm · Kỷ lục ${quiz.stars} ${unit}`;
+      if (quiz.replayMode === 'PRACTICE') return `Đã ôn lại · Kỷ lục ${quiz.stars} sao`;
       if (quiz.completedWithSolution) {
-        return `Hoàn thành cùng hướng dẫn · Kỷ lục ${quiz.stars} ${unit}`;
+        return `Hoàn thành cùng hướng dẫn · Kỷ lục ${quiz.stars} sao`;
       }
-      return `Đã hoàn thành · ${quiz.stars} ${unit}`;
+      return `Đã hoàn thành · ${quiz.stars} sao`;
     }
     return quiz.status === 'IN_PROGRESS' ? 'Đang làm dở' : 'Sẵn sàng để thử';
   };
@@ -124,18 +125,18 @@ function Library() {
   const renderResults = (children: React.ReactNode) => IS_STUDENT_WEB
     ? <View ref={list} style={[l.webResults, { minHeight: listMinHeight }]}>{children}</View>
     : children;
-  return <SafeAreaView style={s.screen} edges={['top', 'bottom']}
+  return <SafeAreaView style={[s.screen, IS_STUDENT_WEB && s.webScreen]} edges={['top', 'bottom']}
     onLayout={showWorkspace ? event => setPageWidth(event.nativeEvent.layout.width) : undefined}>
     <ChallengeWebStyles />
     {!showWorkspace && <AppHeader title="Câu đố của em" showBack rightIcon="help-circle-outline" onRightPress={() => setShowHelp(value => !value)}
       rightAccessibilityLabel="Câu đố hoạt động thế nào?" rightAccessibilityState={{ expanded: showHelp }} />}
-    <ScrollView ref={scroll} testID="student-page-scroll" style={s.scroll} contentContainerStyle={[l.content, showWorkspace && l.webContent]} {...(IS_STUDENT_WEB ? { dataSet: { challenge: 'true' } } : {})}>
+    <ScrollView ref={scroll} testID="student-page-scroll" style={s.scroll} contentContainerStyle={[l.content, showWorkspace && l.webContent]} {...(IS_STUDENT_WEB ? { dataSet: { challenge: 'true', quizSurface: 'true' } } : {})}>
       <Columns {...(showWorkspace ? { style: desktop ? l.webLayout : undefined } : {})}>
       <Columns {...(showWorkspace ? { style: [l.column, desktop && l.webMain] } : {})}>
       {showHelp ? <View style={l.help}><Text accessibilityRole="header" style={l.topic}>Luyện thêm từ bài em đã học</Text>
         <Text style={l.body}>Hoàn tất bài học hoặc phần nhận xét, rồi chọn làm ngay hay để sau. Câu đố có dữ kiện mới để em thử lại cách làm.</Text>
         <Text style={l.body}>Chỉ những dạng bài được hỗ trợ mới có câu đố. Bài đang dở và kết quả sẽ được lưu trong tài khoản của em.</Text></View> : null}
-      {showWorkspace ? <View style={l.webHero}>
+      {showWorkspace ? <LinearGradient style={l.webHero} colors={STUDENT_WEB.bannerGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
         {desktop && <View style={l.webHeroBadge}><Ionicons name="clipboard" size={44} color="#FFD657" accessible={false} /></View>}
         <View style={l.introCopy}>
           <Text accessibilityRole="header" style={l.webHeroTitle}>Câu đố của em</Text>
@@ -152,7 +153,7 @@ function Library() {
         <AppIllustration source={require('../../../assets/illustrations/approved/quick-quiz.webp')} style={l.heroMascot} accessible={false} />
         {showWorkspace && <Pressable accessibilityRole="button" accessibilityLabel="Câu đố hoạt động thế nào?" accessibilityState={{ expanded: showHelp }}
           onPress={() => setShowHelp(value => !value)} style={l.webHeroHelp}><Ionicons name="help-circle-outline" size={23} color="#FFF" accessible={false} /></Pressable>}
-      </View> : <View style={[l.intro, compactWeb && l.compactIntro]}>
+      </LinearGradient> : <View style={[l.intro, compactWeb && l.compactIntro]}>
         <View style={l.introCopy}><Text accessibilityRole="header" style={l.heading}>Cùng thử sức</Text><Text style={l.body}>Ôn lại từ những bài em đã học.</Text>
           {totalStars !== null && totalStars > 0 ? <View style={l.starPill}><Ionicons name="star" size={13} color="#936315" accessible={false} /><Text style={l.starText}>{totalStars} sao đã nhận</Text></View> : null}</View>
         <Image source={IS_STUDENT_WEB ? require('../../../assets/illustrations/approved/quick-quiz.webp') : require('../../../assets/illustrations/robot-mascot.png')} style={l.introMascot} accessible={false} />
@@ -231,11 +232,11 @@ const l = StyleSheet.create({
   webMain: { flex: 1, minWidth: 0 },
   webResults: { gap: 16 },
   webAside: { width: 292, flexShrink: 0 },
-  webHero: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 176, borderRadius: 24, padding: 22, overflow: 'hidden', backgroundColor: C.ink },
+  webHero: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 148, borderRadius: STUDENT_WEB.radius, padding: 18, overflow: 'hidden' },
   heroMascot: { width: '30%', maxWidth: 180, height: 134 },
   webHeroBadge: { width: 75, height: 79, borderRadius: 23, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF20', transform: [{ rotate: '-8deg' }] },
   webHeroHelp: { position: 'absolute', right: 7, top: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  webHeroTitle: { color: '#FFD95E', fontFamily: FONTS.black, fontSize: 30, lineHeight: 36 },
+  webHeroTitle: { color: STUDENT_WEB.surface, fontFamily: FONTS.black, fontSize: 28, lineHeight: 34 },
   webGroup: { flexDirection: 'row', gap: 5, borderRadius: 22 },
   webSelected: { backgroundColor: C.deepPurple, borderColor: C.deepPurple },
   webSelectedText: { color: '#FFFFFF', fontFamily: FONTS.extraBold },

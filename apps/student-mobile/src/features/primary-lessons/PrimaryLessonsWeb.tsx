@@ -8,6 +8,7 @@ import { MathText } from '../../components/domain/MathText';
 import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { StudentPageHeader } from '../../components/ui/StudentPageHeader';
 import { useIsCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
+import { useWebPageScrollReset } from '../../components/ui/useWebPageScrollReset';
 import { COLORS, FONTS, MATHVISION_COLORS } from '../../constants/theme';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { AuthContext } from '../../context/AuthContext';
@@ -26,6 +27,7 @@ import { PRIMARY_CATALOG_ARTWORK } from './primaryCatalogArtwork';
 import { checkPracticeAnswer, practiceHint, PRIMARY_PRACTICE_ANSWERS } from './practiceAnswer';
 
 export function PrimaryLessonsWeb() {
+  const pageScroll = useWebPageScrollReset();
   const auth = useContext(AuthContext);
   const owner = auth?.isAuthenticated ? auth.user?.id || auth.user?.userId : undefined;
   const { value, failed, retry } = useStudentProfile(owner);
@@ -36,7 +38,7 @@ export function PrimaryLessonsWeb() {
   const query = typeof q === 'string' ? q : '';
   const requestedLesson = typeof lesson === 'string' ? lesson : '';
 
-  return <ScrollView testID="student-page-scroll" keyboardShouldPersistTaps="handled" style={compact ? styles.compactBackground : styles.desktopBackground}
+  return <ScrollView ref={pageScroll} testID="student-page-scroll" keyboardShouldPersistTaps="handled" style={compact ? styles.compactBackground : styles.desktopBackground}
     contentContainerStyle={[styles.screen, compact ? styles.compactContent : styles.desktopContent]}>
     {compact && <StudentPageHeader compact title="Bài học" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}
     {owner && grade ? <LessonCatalog key={JSON.stringify([owner, grade, query, requestedLesson, section])}

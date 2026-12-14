@@ -19,7 +19,7 @@ import { RecognitionProgress } from '../../features/recognition/components/Recog
 import { LESSON_WAIT_MS, LESSON_WAIT_SECONDS, OCR_WAIT_MS, divisionText, savedDivision, CompletedLessonStep, LessonResponse, NotebookLine, NotebookRead, TutorService, trimWorkReviewLine, workReviewLines, unreadReviewProblem, unreadReviewWorkLines } from '../../features/tutoring/api/TutorService';
 import { DivisionReview } from '../../features/tutoring/DivisionReview';
 import { AuthContext } from '../../context/AuthContext';
-import { saveLesson } from '../../features/tutoring/learningHistory';
+import { saveCompletedLesson, saveLesson } from '../../features/tutoring/learningHistory';
 import { MathText } from '../../components/domain/MathText';
 import { problemPresentation } from '../../components/domain/problemPresentation';
 import { AppIllustration } from '../../components/ui/AppIllustration';
@@ -98,7 +98,7 @@ function checkedStudentAnswer(step: Pick<CompletedLessonStep, 'answer' | 'choice
   return !step.choices?.length && entered !== undefined && sameStoredAnswer(entered, step.answer) ? entered : step.answer;
 }
 
-type GuideParams = { problemText?: string; workText?: string; lessonId?: string; reflection?: string; guidePhotoId?: string; guideEntryId?: string; exampleId?: string; exampleLevel?: string };
+type GuideParams = { problemText?: string; workText?: string; lessonId?: string; reflection?: string; notebookResume?: string; guidePhotoId?: string; guideEntryId?: string; exampleId?: string; exampleLevel?: string };
 type GuideTask = 'read' | 'lesson' | 'answer' | 'hint';
 type EditableField = 'problem' | 'work';
 
@@ -115,7 +115,7 @@ function LessonDockPlacement({ columns, photo = false, children }: {
   </View> : children;
 }
 
-function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
+function PreparedExampleGuide({ owner, example }: { owner?: string; example: PrimaryMathExample }) {
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
   const spacious = width >= 1100 && fontScale <= 1.3;
@@ -125,6 +125,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
   const [selection, setSelection] = useState<string>();
   const [tool, setTool] = useState<'audio' | 'ask' | 'hint' | 'menu'>();
   const [questionDraft, setQuestionDraft] = useState('');
+  const [historyError, setHistoryError] = useState(false);
   const heading = useRef<ViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const step = example.steps[index];
@@ -135,6 +136,15 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
     : index === 0 ? (correct ? 'step-1-checked' : 'step-1') : (correct ? 'step-2-checked' : 'step-2');
   const { lessonId, level } = example;
   const narrationId = `example:${lessonId}:${level}:${narrationPart}`;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !owner || !completed) return;
+    let active = true;
+    void saveCompletedLesson(owner, { id: `example:${lessonId}:${level}`,
+      timestamp: Date.now(), problemText: example.problem, workText: '',
+      reflection: example.solution.slice(0, 2000), reviewedSteps: example.steps.length, example: { lessonId, level },
+    }).then(() => { if (active) setHistoryError(false); }).catch(() => { if (active) setHistoryError(true); });
+    return () => { active = false; };
+  }, [completed, example, lessonId, level, owner]);
   const loadAudio = useCallback((voice: NarrationVoice, signal: AbortSignal) =>
     downloadExampleNarration(lessonId, level, narrationPart, voice, signal), [lessonId, level, narrationPart]);
   useEffect(() => {
@@ -199,6 +209,7 @@ function PreparedExampleGuide({ example }: { example: PrimaryMathExample }) {
               </>}
             </> : <>
               <MathText style={styles.body}>{example.solution}</MathText>
+              {historyError && <Text accessibilityLiveRegion="polite" style={styles.body}>Chưa lưu được ví dụ vào Sổ học tập trên thiết bị.</Text>}
               <AppButton title="Về bài học" onPress={returnToLesson} />
             </>}
           </View>
@@ -261,11 +272,12 @@ export default function MathGuideScreen() {
   const [photoChoice, setPhotoChoice] = useState<{ owner?: string; imageId: string; edit?: EditableField }>();
   const choice = imageId && photoChoice?.imageId === imageId && photoChoice.owner === owner ? photoChoice : undefined;
   // Remount also aborts pending requests: answers/exploration belong to one source and account.
-  const sourceKey = JSON.stringify([owner, params.problemText, params.workText, params.lessonId, params.reflection, Platform.OS === 'web' ? [imageId, params.guideEntryId] : draft, choice?.edit]);
+  const sourceKey = JSON.stringify([owner, params.problemText, params.workText, params.lessonId, params.reflection, params.notebookResume,
+    Platform.OS === 'web' ? [imageId, params.guideEntryId] : draft, choice?.edit]);
   if (isExampleRoute) {
     const example = getPrimaryMathExample(params.exampleId, params.exampleLevel);
     if (example && auth?.isAuthenticated && auth.user?.role === 'STUDENT') {
-      return <PreparedExampleGuide key={JSON.stringify([owner, params.exampleId, params.exampleLevel])} example={example} />;
+      return <PreparedExampleGuide key={JSON.stringify([owner, params.exampleId, params.exampleLevel])} owner={owner} example={example} />;
     }
     return <SafeAreaView style={styles.screen}><AppHeader title="Bài học" showBack backFallback="/(tabs)/lessons" />
       <RecoveryNotice title="Chưa mở được ví dụ" message="Em chọn lại ví dụ trong bài học nhé."
@@ -398,6 +410,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [workOptionsOpen, setWorkOptionsOpen] = useState(false);
   const [saved, setSaved] = useState(checkpoint?.savedToHistory ?? false);
   const [saving, setSaving] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
   const [restoring,setRestoring]=useState(true),[progressNotice,setProgressNotice]=useState('');
   const [resumeRetry, setResumeRetry] = useState(0);
   const progressDraft=useRef<LearningProgress|null>(null);
@@ -425,7 +438,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       ? Promise.resolve(checkpoint?.progress ?? null)
       : checkpoint ? Promise.resolve(checkpoint.progress) : loadLearningProgress(owner);
     void savedProgress.then(async saved=>{
-      if (control.signal.aborted || editing || (!checkpoint && work) || !saved || saved.problemText !== problem || saved.workText !== work
+      const fromNotebook = Platform.OS === 'web' && params.notebookResume === '1' && params.lessonId === saved?.lessonId;
+      if (control.signal.aborted || editing || (!checkpoint && !fromNotebook && work) || !saved || saved.problemText !== problem || saved.workText !== work
           || saved.lessonId !== (checkpoint?.lessonId ?? params.lessonId ?? saved.lessonId)) return;
       setProblemConfirmed(true);setWorkConfirmed(!!work);
       setLessonId(saved.lessonId);
@@ -588,6 +602,21 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const validAttempt = !!attempt.trim() && (!fractionInput || /^-?\d+\/[1-9]\d*$/.test(attempt));
   const summaryVisible = !!lesson && summaryStage === 'summary' && !viewingHistory && !editing;
   const solutionVisible = lesson?.status === 'COMPLETE' && !displayedReview && !step && !editing && !viewingHistory;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !owner || restoring || editing || lesson?.status !== 'COMPLETE') return;
+    const worksheetPart = worksheetParts.find(part => part.label === worksheet?.active);
+    if (worksheet && !worksheetPart) return;
+    let current = true;
+    const completed = lesson.completed.filter(row => row.kind !== 'UNDERSTAND');
+    const conclusion = lesson.conclusion ? '\n' + lesson.conclusion : '';
+    const recap = completedNarration(completed).join('\n').slice(0, Math.max(0, 2000 - conclusion.length)) + conclusion.slice(0, 2000);
+    void saveCompletedLesson(owner, { id: worksheet ? `part_${lesson.sessionId}` : lessonId,
+      timestamp: Date.now(), problemText: worksheetPart ? `Điền số thích hợp vào chỗ trống: ${worksheetPart.text}` : problem, workText: work, reflection: recap.trim(),
+      reviewedSteps: lesson.completed.length })
+      .then(() => { if (current) setHistoryError(false); })
+      .catch(() => { if (current) setHistoryError(true); });
+    return () => { current = false; };
+  }, [owner, restoring, editing, lesson, worksheet, worksheetParts, lessonId, problem, work]);
   const activePartIndex = worksheet?.active ? worksheet.order.indexOf(worksheet.active) : -1;
   const nextPart = worksheet && activePartIndex >= 0
     ? [...worksheet.order.slice(activePartIndex + 1), ...worksheet.order.slice(0, activePartIndex)]
@@ -1581,6 +1610,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               </View>
             )) : null}
             {lesson.conclusion ? <MathText style={styles.question}>{lesson.conclusion}</MathText> : null}
+            {historyError && <Text accessibilityLiveRegion="polite" style={styles.body}>Chưa lưu được bài vào Sổ học tập trên thiết bị.</Text>}
             {work ? <Text style={styles.body}>Em đối chiếu những bước vừa học với bài trong ảnh. Các phép tính vừa nhập đã được kiểm tra; nét chữ và hình vẽ vẫn cần nhìn lại.</Text> : null}
           </View>}
           </>}

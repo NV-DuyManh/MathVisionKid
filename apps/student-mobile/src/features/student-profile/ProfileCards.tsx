@@ -4,10 +4,27 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, FONTS, IS_STUDENT_WEB } from '../../constants/theme';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
-import type { StudentProfile } from './profileApi';
+import type { Leaderboard, LeaderboardEntry, StudentProfile } from './profileApi';
 import { RankEmblem } from './RankEmblem';
 import { AppIllustration } from '../../components/ui/AppIllustration';
 import { findDefaultAvatar } from './defaultAvatars';
+
+export function ownLeaderboardEntry(board: Leaderboard | undefined, eligible: boolean) {
+  if (!eligible || !board?.ownPosition) return undefined;
+  const own = board.ownEntry;
+  if (own?.self && own.position === board.ownPosition) return own;
+  return board.entries.find(entry => entry.self && entry.position === board.ownPosition);
+}
+
+export function webLeaderboardIdentity(entry: LeaderboardEntry, profile?: StudentProfile, byClass = false) {
+  const name = entry.alias?.trim() || 'Bạn chăm học';
+  if (!entry.self) return { name, photo: entry.avatarPhoto };
+  const sharesInScope = profile?.leaderboardVisible && (byClass || profile.leaderboardShareAllGrades);
+  return {
+    name: sharesInScope && profile.leaderboardNameHidden === false ? name : profile?.publicAlias?.trim() || 'Bạn chăm học',
+    photo: sharesInScope && profile.leaderboardPhotoVisible === true ? entry.avatarPhoto : undefined,
+  };
+}
 
 export function StudentAvatar({ id, size = 54, photo }: { id: string; size?: number; photo?: string | null }) {
   const [failedPhoto, setFailedPhoto] = useState<string>();

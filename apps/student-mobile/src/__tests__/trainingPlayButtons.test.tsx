@@ -9,6 +9,7 @@ import { readGameTimeStatus } from '../features/student-profile/studentUsage';
 
 jest.mock('expo-router', () => ({
   useRouter: jest.fn(), Redirect: 'Redirect',
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));

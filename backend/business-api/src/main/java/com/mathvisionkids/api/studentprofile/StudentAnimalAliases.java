@@ -28,9 +28,27 @@ final class StudentAnimalAliases {
     }
 
     static String forNewProfile(UUID id) {
-        var digest = UUID.nameUUIDFromBytes(("leaderboard:" + id).getBytes(StandardCharsets.UTF_8));
-        String animal = ANIMALS.get(Math.floorMod(digest.hashCode(), ANIMALS.size()));
-        return animal + " " + Long.toUnsignedString(digest.getLeastSignificantBits(), 36).toUpperCase(Locale.ROOT);
+        return codedAlias(digest(id));
+    }
+
+    static String display(UUID id, String storedAlias) {
+        var digest = digest(id);
+        if (storedAlias != null && !storedAlias.equals(codedAlias(digest)) && !storedAlias.matches("Sao [a-f0-9]{12}")) {
+            return storedAlias;
+        }
+        return animal(digest);
+    }
+
+    private static UUID digest(UUID id) {
+        return UUID.nameUUIDFromBytes(("leaderboard:" + id).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String codedAlias(UUID digest) {
+        return animal(digest) + " " + Long.toUnsignedString(digest.getLeastSignificantBits(), 36).toUpperCase(Locale.ROOT);
+    }
+
+    private static String animal(UUID digest) {
+        return ANIMALS.get(Math.floorMod(digest.hashCode(), ANIMALS.size()));
     }
 
     private StudentAnimalAliases() {}

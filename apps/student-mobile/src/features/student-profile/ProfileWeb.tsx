@@ -52,8 +52,10 @@ export function ProfileIdentity({ owner, counts, wide, desktopWeb = false, canOp
     </LinearGradient>
     <PersonalMetrics metrics={[
       { label: 'Bài đã lưu', amount: counts?.saved, icon: 'bookmark-outline', tone: 'purple' },
-      { label: 'Bài làm', amount: counts?.work, icon: 'create-outline', tone: 'blue' },
+      { label: IS_STUDENT_WEB ? 'Bài đã học' : 'Bài làm', amount: counts?.work, icon: 'create-outline', tone: 'blue' },
     ]} />
+    {desktopWeb && <AppButton title="Xem lại bài đã học" variant="secondary"
+      onPress={() => router.push({ pathname: '/saved', params: { tab: 'work' } })} />}
     <ProfileProgress value={value} failed={failed} retry={retry} wide={wide} showEmptyChart={desktopWeb} showLearningLinks={!IS_STUDENT_WEB} />
     {showLogout && <LogoutSheet onClose={() => setShowLogout(false)} />}
     {showParentPin && canOpenParentMode && owner && <ParentProfilePinDialog key={owner} owner={owner} onExit={() => setShowParentPin(false)} onOpen={settings => {
@@ -72,14 +74,9 @@ export function NotebookAside({ counts, onCapture }: { counts?: NotebookCounts; 
       <AppButton title="Chụp bài toán" accessibilityLabel="Mở máy ảnh để học bài mới" onPress={onCapture} />
     </View>
     {counts && <PersonalPanel title="Sổ học tập của em">
-      <Text style={web.body}>{counts.saved} bài đã lưu</Text>
-      {counts.saved > 0 && [{ label: 'Bài có bài làm', count: counts.work }, { label: 'Bài có ghi chú', count: counts.notes }].map(({ label, count }) =>
-        <View key={label} style={styles.archiveMetric}>
-          <View style={styles.archiveMetricLabel}><Text style={web.body}>{label}</Text><Text style={web.body}>{count}/{counts.saved}</Text></View>
-          <View accessibilityRole="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={counts.saved} aria-valuenow={count} style={styles.track}>
-            <View style={[styles.bar, { width: (count * 100 / counts.saved) + '%' }]} />
-          </View>
-        </View>)}
+      {[{ label: 'Bài đã lưu', count: counts.saved }, { label: 'Bài đã học', count: counts.work },
+        { label: 'Bài có ghi chú', count: counts.notes }].map(({ label, count }) =>
+        <View key={label} style={styles.archiveMetricLabel}><Text style={web.body}>{label}</Text><Text style={web.body}>{count}</Text></View>)}
     </PersonalPanel>}
   </View>;
 }
@@ -101,10 +98,7 @@ const styles = StyleSheet.create({
   heroSub: { color: STUDENT_WEB.muted, fontFamily: FONTS.bold, fontSize: 14, lineHeight: 21 },
   webHeroName: { color: STUDENT_WEB.surface },
   webHeroSub: { color: STUDENT_WEB.onBannerMuted },
-  archiveMetric: { gap: 4 },
   archiveMetricLabel: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  track: { height: 7, backgroundColor: '#E9DEF8', borderRadius: 5, overflow: 'hidden' },
-  bar: { height: 7, backgroundColor: '#7445DB', borderRadius: 5 },
   coach: { backgroundColor: '#F0E9FF' },
   mascot: { width: 112, height: 112, alignSelf: 'center' },
 });

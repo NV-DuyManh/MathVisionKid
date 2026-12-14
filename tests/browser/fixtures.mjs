@@ -155,7 +155,7 @@ export const test = base.extend({
             || (changes.leaderboardPhotoVisible === true && (!current.leaderboardPhotoVisible || !visible || removePhoto));
           const conflict = () => json({ error: { code: 'PROFILE_PRIVACY_CONFLICT' } }, 409);
           if (privacyRevision != null && privacyRevision !== current.privacyRevision) return conflict();
-          if (useDefaultAvatar != null && !privacyRevision) return conflict();
+          if ((useDefaultAvatar != null || changes.leaderboardShareAllGrades != null) && !privacyRevision) return conflict();
           if (avatarSourceChanged && (removePhoto || (useDefaultAvatar === false && !current.avatarPhoto))) return conflict();
           if (expands && !privacyRevision) {
             const leaving = changes.leaderboardVisible === false && current.leaderboardVisible;
@@ -173,12 +173,16 @@ export const test = base.extend({
             || avatarSourceChanged || (useDefaultAvatar ?? current.useDefaultAvatar))) {
             return conflict();
           }
-          const privacyChanged = ['displayName', 'leaderboardVisible', 'leaderboardNameHidden', 'leaderboardPhotoVisible']
+          const privacyChanged = ['displayName', 'leaderboardVisible', 'leaderboardNameHidden', 'leaderboardPhotoVisible', 'leaderboardShareAllGrades']
             .some(field => changes[field] !== undefined && changes[field] !== current[field]);
           Object.assign(current, changes);
           if (useDefaultAvatar != null) current.useDefaultAvatar = useDefaultAvatar;
           if (removePhoto) current.avatarPhoto = null;
           if (removePhoto || avatarSourceChanged || !visible) current.leaderboardPhotoVisible = false;
+          if (!visible) current.leaderboardNameHidden = true;
+          if (current.leaderboardShareAllGrades && (!visible || (current.leaderboardNameHidden && !current.leaderboardPhotoVisible))) {
+            current.leaderboardShareAllGrades = false;
+          }
           if (privacyChanged || removePhoto || avatarSourceChanged) current.privacyRevision = randomUUID();
         }
         if (state.legacyStudentProfile) {
