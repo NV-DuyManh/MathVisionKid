@@ -219,8 +219,9 @@ for (const width of widths) {
     await page.getByRole('button', { name: 'Đóng máy tính', exact: true }).click();
 
     await page.getByRole('button', { name: 'Bảo vệ thông tin riêng tư của em', exact: true }).click();
-    await expect(page.getByText('Bảo vệ thông tin cá nhân', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Đóng thông tin bảo mật', exact: true }).click();
+    const privacyDialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Đóng thông tin bảo mật', exact: true }) });
+    await expect(privacyDialog.getByText('Bảo vệ thông tin cá nhân', { exact: true })).toBeVisible();
+    await privacyDialog.getByRole('button', { name: 'Đóng thông tin bảo mật', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Chương trình Toán lớp 5', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Học bài / })).toHaveCount(width < 768 ? 1 : 3);
     if (width === 390 || width === 1440) {

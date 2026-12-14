@@ -1117,7 +1117,7 @@ class StudentProfileIntegrationTest {
         }
     }
 
-    @Test void concurrentNewProfilesAllocateDifferentAnimalNames() throws Exception {
+    @Test void concurrentNewProfilesStoreUniqueAliasesAndShowAnimalNames() throws Exception {
         var emails = new java.util.ArrayList<String>();
         for (int i = 0; i < 6; i++) emails.add(createStudent("@alias.profile.test").getEmail());
         try (var pool = Executors.newFixedThreadPool(6)) {
@@ -1127,8 +1127,18 @@ class StudentProfileIntegrationTest {
                 return profiles.get(email).publicAlias();
             })).toList();
             gate.countDown();
-            var aliases = new java.util.HashSet<String>();
-            for (var response : responses) assertTrue(aliases.add(response.get(15, TimeUnit.SECONDS)));
+            var storedAliases = new java.util.HashSet<String>();
+            for (int i = 0; i < responses.size(); i++) {
+                String alias = responses.get(i).get(15, TimeUnit.SECONDS);
+                String storedAlias = db.queryForObject("""
+                        SELECT p.public_alias FROM student_profile_preferences p
+                        JOIN users u ON u.id = p.student_id WHERE u.email = ?
+                        """, String.class, emails.get(i));
+                assertTrue(storedAliases.add(storedAlias));
+                assertTrue(StudentAnimalAliases.ANIMALS.contains(alias));
+                assertTrue(storedAlias.startsWith(alias + " "));
+                assertEquals(alias, profiles.leaderboard(emails.get(i), null, true, 1L, false, 5, false).ownEntry().alias());
+            }
         }
     }
 

@@ -6,7 +6,6 @@ import TipsAndUpdatesRoundedIcon from '@mui/icons-material/TipsAndUpdatesRounded
 import DrawRoundedIcon from '@mui/icons-material/DrawRounded';
 import { Link as RouterLink, useOutletContext } from 'react-router-dom';
 import type { UserProfile } from '../services/authService';
-import { googleConfigured } from '../config/runtime';
 import './landingPage.css';
 
 const GRADE_PROBLEMS: Record<number, [number, number]> = {
@@ -1223,13 +1222,11 @@ export const LandingPage: React.FC = () => {
         <Container maxWidth={false} disableGutters className="mvk-page-width" data-scroll-reveal>
           <Box
             sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: '1fr auto' },
-              alignItems: 'start',
-              gap: { xs: '20px', md: '48px' },
+              position: 'relative',
+              '--compare-art-width': { md: '176px', lg: '220px', xl: '240px' },
             }}
           >
-            <Box>
+            <Box sx={{ pr: { md: 'calc(var(--compare-art-width) + 48px)' } }}>
               <Box
                 sx={{
                   display: 'inline-flex',
@@ -1266,22 +1263,22 @@ export const LandingPage: React.FC = () => {
               >
                 Tại sao gợi mở tư duy tốt hơn đưa sẵn đáp số?
               </Typography>
+            </Box>
 
-              {/* Sliding Toggle Switch */}
             <Box
               role="tablist"
               aria-label="So sánh phương pháp"
               sx={{
                 position: 'relative',
-                display: { xs: 'grid', md: 'inline-grid' },
-                gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: '1fr 1fr' },
-                width: { xs: 'min(100%, 350px)', md: 'auto' },
-                mx: { xs: 'auto', md: 0 },
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                width: { xs: 'min(100%, 350px)', md: 'min(100%, 460px)' },
+                mx: 'auto',
                 p: '6px',
                 borderRadius: '999px',
                 bgcolor: '#FFFFFF',
                 boxShadow: '0 10px 36px rgba(15,27,61,0.1), inset 0 0 0 1px #E3E8F3',
-                mt: { xs: '20px', md: '44px' },
+                mt: { xs: '16px', md: '24px' },
                 mb: { xs: '16px', md: '32px' },
                 '&::before': {
                   content: '""',
@@ -1308,11 +1305,12 @@ export const LandingPage: React.FC = () => {
                   position: 'relative',
                   zIndex: 1,
                   fontWeight: 800,
-                  fontSize: { xs: '15px', md: '17.5px' },
+                  fontSize: { xs: 'clamp(13px, 3.6vw, 15px)', md: '17.5px' },
                   minWidth: 0,
                   minHeight: { xs: '44px', md: 0 },
-                  px: { xs: '7px', md: '30px' },
+                  px: { xs: '6px', md: '16px' },
                   py: { xs: '7px', md: '14px' },
+                  whiteSpace: 'nowrap',
                   borderRadius: '999px',
                   textTransform: 'none',
                   color: compareTab === 'p1' ? '#FFFFFF' : '#4A5573',
@@ -1330,11 +1328,12 @@ export const LandingPage: React.FC = () => {
                   position: 'relative',
                   zIndex: 1,
                   fontWeight: 800,
-                  fontSize: { xs: '15px', md: '17.5px' },
+                  fontSize: { xs: 'clamp(13px, 3.6vw, 15px)', md: '17.5px' },
                   minWidth: 0,
                   minHeight: { xs: '44px', md: 0 },
-                  px: { xs: '7px', md: '30px' },
+                  px: { xs: '6px', md: '16px' },
                   py: { xs: '7px', md: '14px' },
+                  whiteSpace: 'nowrap',
                   borderRadius: '999px',
                   textTransform: 'none',
                   color: compareTab === 'p2' ? '#FFFFFF' : '#4A5573',
@@ -1345,7 +1344,6 @@ export const LandingPage: React.FC = () => {
                 Đồng hành Socratic
               </Button>
             </Box>
-            </Box>
             <Box
               component="img"
               src="/ui/robot-compare.webp"
@@ -1354,9 +1352,12 @@ export const LandingPage: React.FC = () => {
               className="mvk-orb-2"
               sx={{
                 display: { xs: 'none', md: 'block' },
-                alignSelf: 'center',
-                width: 240,
-                height: 240,
+                position: 'absolute',
+                top: 0,
+                right: 0,
+                width: 'var(--compare-art-width)',
+                height: 'auto',
+                aspectRatio: '1',
                 objectFit: 'contain',
                 filter: 'drop-shadow(0 20px 36px rgba(14,165,164,0.18))',
               }}
@@ -1934,7 +1935,7 @@ export const LandingPage: React.FC = () => {
           <Typography sx={{ color: '#F8FAFC', opacity: 0.96, mb: '38px', fontSize: '21px', fontWeight: 600 }}>
             Đăng nhập để bắt đầu hành trình học Toán thông minh cùng bé.
           </Typography>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}>
+          <Box sx={{ display: 'flex', justifyContent: 'center' }}>
             <Button
               component={RouterLink}
               to={user ? getDestinationPath(user.role) : '/login'}
@@ -1954,27 +1955,6 @@ export const LandingPage: React.FC = () => {
             >
               {user ? 'Vào lớp học' : 'Đăng nhập'}
             </Button>
-            {googleConfigured && !user && (
-              <Button
-                component={RouterLink}
-                to="/login"
-                sx={{
-                  px: '34px',
-                  py: '17px',
-                  borderRadius: '999px',
-                  bgcolor: 'transparent',
-                  color: '#FFFFFF',
-                  fontWeight: 700,
-                  fontSize: '18px',
-                  textTransform: 'none',
-                  width: { xs: '100%', sm: 'auto' },
-                  boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.75)',
-                  '&:hover': { bgcolor: 'rgba(255,255,255,0.14)' },
-                }}
-              >
-                Tiếp tục với Google
-              </Button>
-            )}
           </Box>
         </Box>
         </Box>
