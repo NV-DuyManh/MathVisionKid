@@ -68,8 +68,8 @@ it('keeps web privacy state explicit and protects the self row while preference 
     await act(async () => { tree = TestRenderer.create(<AuthContext.Provider value={auth}><AchievementsScreen /></AuthContext.Provider>); });
     const words = () => tree!.root.findAllByType('Text' as any).map(node => React.Children.toArray(node.props.children).filter(child => typeof child === 'string' || typeof child === 'number').join('')).join(' ');
     expect(words()).toContain('Em đang dùng bí danh');
-    expect(words()).toContain('Tất cả khối');
-    expect(profileApi.leaderboard).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), true, 1, 5);
+    expect(words()).toContain('Toàn trường');
+    expect(profileApi.leaderboard).toHaveBeenCalledWith(undefined, expect.any(AbortSignal), true, 1, 5, false);
     expect(words()).toContain('Hươu Sao');
     expect(words()).not.toContain(profile.displayName);
     await act(async () => { tree!.unmount(); });
@@ -126,7 +126,7 @@ it('retries after a grade-only response and reveals the private self row beyond 
     await act(async () => { button('Tải lại bảng xếp hạng').props.onPress(); });
     expect(tree!.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'leaderboard-entry')).toHaveLength(5);
     await act(async () => { button('Xem vị trí của em').props.onPress(); });
-    expect(profileApi.leaderboard).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal), true, 43, 5);
+    expect(profileApi.leaderboard).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal), true, 43, 5, false);
     expect(tree!.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'leaderboard-entry')).toHaveLength(2);
     const words = tree!.root.findAllByType('Text' as any).map(node => React.Children.toArray(node.props.children).filter(child => typeof child === 'string' || typeof child === 'number').join('')).join(' ');
     expect(words).toContain('Hươu Sao');

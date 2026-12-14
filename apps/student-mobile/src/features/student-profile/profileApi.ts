@@ -35,12 +35,16 @@ export type StudentProfile = {
 export type ProfileEdit = Partial<Pick<StudentProfile, 'displayName' | 'avatar' | 'selectedTitle' | 'useDefaultAvatar' |
   'leaderboardVisible' | 'leaderboardNameHidden' | 'leaderboardPhotoVisible' | 'leaderboardShareAllGrades' | 'privacyRevision'>>
   & { removePhoto?: boolean };
+export type LeaderboardEntry = {
+  position: number; alias: string; avatar: string; stars: number; rank: Rank; self: boolean; avatarPhoto?: string;
+};
 export type Leaderboard = {
   gradeLevel?: number | null;
   ownPosition: number | null;
   page?: number | null;
   totalPages?: number | null;
-  entries: { position: number; alias: string; avatar: string; stars: number; rank: Rank; self: boolean; avatarPhoto?: string }[];
+  ownEntry?: LeaderboardEntry | null;
+  entries: LeaderboardEntry[];
 };
 export type RankMilestone = { name: string; stars: number; top: number | null; scheme?: number };
 export type GameMode = 'ARITHMETIC_QUEST' | 'RACE_TO_FINISH' | 'TERRAIN_RACING' | 'ENERGY_DEFENSE' | 'PLANET_RESCUE' | 'BLOCK_ISLAND';
@@ -180,8 +184,8 @@ export const profileApi = {
     if (!confirmsUpload(profile) || profile.avatarPhoto === previous?.avatarPhoto) throw new Error('Chưa xác nhận được ảnh đã cập nhật.');
     return profile;
   },
-  async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true, page?: number, pageSize?: 5) {
-    const params = { classroom, allGrades, page, pageSize, ...(allGrades && pageSize !== undefined && { includeSharedIdentity: true }) };
+  async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true, page?: number, pageSize?: 5, gameStarsOnly?: boolean) {
+    const params = { classroom, allGrades, page, pageSize, ...(gameStarsOnly && { gameStarsOnly: true }), ...(allGrades && pageSize !== undefined && { includeSharedIdentity: true }) };
     return (await apiClient.get<Leaderboard>(root + '/leaderboard', { params, signal, headers: rankHeaders })).data;
   },
   async starHistory(page: number, signal: AbortSignal) {

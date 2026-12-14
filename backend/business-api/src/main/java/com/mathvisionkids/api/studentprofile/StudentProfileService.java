@@ -7,6 +7,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
@@ -407,12 +408,12 @@ public class StudentProfileService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Leaderboard leaderboard(String principal, UUID classroom, boolean allGrades, Long requestedPage,
                                    boolean includeSharedIdentity) {
-        return leaderboard(principal, classroom, allGrades, requestedPage, includeSharedIdentity, null);
+        return leaderboard(principal, classroom, allGrades, requestedPage, includeSharedIdentity, null, false);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Leaderboard leaderboard(String principal, UUID classroom, boolean allGrades, Long requestedPage,
-                                   boolean includeSharedIdentity, Integer requestedSize) {
+                                   boolean includeSharedIdentity, Integer requestedSize, boolean gameStarsOnly) {
         if (allGrades && classroom != null) throw invalid("Em chỉ có thể xem một phạm vi xếp hạng mỗi lần.");
         if ((requestedPage != null && (requestedPage < 1 || (!allGrades && requestedSize == null)))
                 || (requestedSize != null && (requestedPage == null || requestedSize != 5))) {
@@ -422,15 +423,15 @@ public class StudentProfileService {
         Student student = student(principal);
         UUID id = student.getId();
         Integer grade = allGrades ? null : student.getGradeLevel();
-        boolean useGlobalRanking = allGrades || (classroom != null && requestedSize != null);
-        if (!useGlobalRanking && grade == null) return new Leaderboard(List.of(), null, null);
-        String ranking = useGlobalRanking
-                ? "SELECT g.*, g.position AS global_position FROM (" + StudentRewards.GLOBAL_RANKING + ") g"
-                : gradeRanking();
-        if (allGrades || requestedSize != null) {
+        if (!allGrades && grade == null) return new Leaderboard(List.of(), null, null);
+        String globalRanking = gameStarsOnly ? StudentRewards.GAME_RANKING : StudentRewards.GLOBAL_RANKING;
+        String ranking = allGrades
+                ? "SELECT g.*, g.position AS global_position FROM (" + globalRanking + ") g"
+                : gradeRanking(globalRanking);
+        if (allGrades || requestedSize != null || gameStarsOnly) {
             ranking = "SELECT * FROM (" + ranking + ") eligible WHERE eligible.stars > 0";
         }
-        Object[] filters = useGlobalRanking ? new Object[0] : new Object[] { grade };
+        Object[] filters = allGrades ? new Object[0] : new Object[] { grade };
         if (classroom != null) {
             if (db.queryForObject("SELECT COUNT(*) FROM classroom_students WHERE class_id = ? AND student_id = ?",
                     Long.class, classroom, id) == 0) {
@@ -440,7 +441,7 @@ public class StudentProfileService {
                     SELECT g.*, ROW_NUMBER() OVER (ORDER BY g.position) AS class_position
                     FROM (%s) g JOIN classroom_students cs ON cs.student_id = g.student_id WHERE cs.class_id = ?
                     """.formatted(ranking);
-            filters = useGlobalRanking ? new Object[] { classroom } : new Object[] { grade, classroom };
+            filters = new Object[] { grade, classroom };
         }
         String order = classroom == null ? "position" : "class_position";
         Long totalPages = null;
@@ -460,26 +461,40 @@ public class StudentProfileService {
                     + ", CASE WHEN p.leaderboard_share_all_grades THEN p.leaderboard_avatar END AS leaderboard_avatar"
                 : includePhotos ? ", p.leaderboard_avatar" : "";
         String preferenceJoin = includePhotos ? " LEFT JOIN student_profile_preferences p ON p.student_id = ranked.student_id" : "";
-        var entries = db.query("SELECT ranked.*" + details + " FROM (" + ranking + ") ranked"
-                        + preferenceJoin + " ORDER BY ranked." + order + " LIMIT ? OFFSET ?", (r, n) -> {
-                    UUID studentId = r.getObject("student_id", UUID.class);
-                    String alias = r.getString(includePublicIdentity ? "visible_name" : allGrades ? "public_alias" : "board_name");
-                    long stars = r.getLong("stars");
-                    return new Entry(r.getLong(order), alias == null ? StudentAnimalAliases.forNewProfile(studentId) : alias,
-                            r.getString("avatar"), stars, StudentRank.at(stars, r.getLong("global_position")),
-                            id.equals(studentId), includePhotos ? r.getString("leaderboard_avatar") : null);
-                }, arguments.toArray());
+        String allEntries = "SELECT ranked.*" + details + " FROM (" + ranking + ") ranked" + preferenceJoin;
+        RowMapper<Entry> mapEntry = (r, n) -> {
+            UUID studentId = r.getObject("student_id", UUID.class);
+            String alias = r.getString(includePublicIdentity ? "visible_name" : allGrades ? "public_alias" : "board_name");
+            long stars = r.getLong("stars");
+            return new Entry(r.getLong(order), alias == null ? StudentAnimalAliases.forNewProfile(studentId) : alias,
+                    r.getString("avatar"), stars, StudentRank.at(stars, r.getLong("global_position")),
+                    id.equals(studentId), includePhotos ? r.getString("leaderboard_avatar") : null);
+        };
+        var entries = db.query(allEntries + " ORDER BY ranked." + order + " LIMIT ? OFFSET ?", mapEntry, arguments.toArray());
+        if (requestedSize != null) {
+            var selfArguments = new ArrayList<>(Arrays.asList(filters));
+            selfArguments.add(id);
+            Entry own = entries.stream().filter(Entry::self).findFirst().orElseGet(() -> {
+                return db.query(allEntries + " WHERE ranked.student_id = ?", mapEntry, selfArguments.toArray())
+                        .stream().findFirst().orElse(null);
+            });
+            return new Leaderboard(entries, own == null ? null : own.position(), grade, page, totalPages, own);
+        }
         String ownRanking = classroom == null ? ranking : "SELECT student_id, class_position AS position FROM (" + ranking + ") by_class";
-        return new Leaderboard(entries, position(id, ownRanking, filters), grade, page, totalPages);
+        return new Leaderboard(entries, position(id, ownRanking, filters), grade, page, totalPages, null);
     }
 
     private String gradeRanking() {
+        return gradeRanking(StudentRewards.GLOBAL_RANKING);
+    }
+
+    private String gradeRanking(String globalRanking) {
         return """
                 SELECT g.student_id, g.public_alias, g.board_name, g.avatar, g.stars, g.position AS global_position,
                     ROW_NUMBER() OVER (ORDER BY g.position) AS position
                 FROM (%s) g JOIN students s ON s.student_id = g.student_id
                     WHERE s.grade_level = ?
-                """.formatted(StudentRewards.GLOBAL_RANKING);
+                """.formatted(globalRanking);
     }
 
     void lockStudent(UUID id) {

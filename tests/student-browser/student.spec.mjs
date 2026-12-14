@@ -741,7 +741,7 @@ test('learning journey and private achievements show avatar and paginate the com
   });
   await page.route('**/api/v1/student/profile', async route => route.fulfill({ json: profile }));
   await page.route('**/api/v1/student/leaderboard*', async route => route.fulfill({ json: { ownPosition: 1, gradeLevel: null, entries: [
-    { self: true, position: 1, alias: profile.displayName, avatar: 'star', stars: 24, rank },
+    { self: true, position: 1, alias: profile.displayName, avatar: 'star', avatarPhoto: photo, stars: 24, rank },
     { self: false, position: 2, alias: 'Bé chăm học', avatar: 'rocket', stars: 8, rank },
   ] } }));
   await page.goto(base + 'achievements');

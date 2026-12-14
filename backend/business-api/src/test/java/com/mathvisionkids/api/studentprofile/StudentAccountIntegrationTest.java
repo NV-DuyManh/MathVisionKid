@@ -54,7 +54,8 @@ class StudentAccountIntegrationTest {
     Student student() {
         var student = new Student();
         student.setEmail(UUID.randomUUID() + "@account.test"); student.setDisplayName("Sao Nhỏ");
-        student.setGradeLevel(3); student.setRole("STUDENT"); student.setActive(true);
+        // Keep privacy fixtures out of the grade-three ranking limit scenario.
+        student.setGradeLevel(1); student.setRole("STUDENT"); student.setActive(true);
         student.setPasswordHash(encoder.encode(PASSWORD));
         return students.saveAndFlush(student);
     }

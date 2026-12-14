@@ -7,8 +7,8 @@ import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { isDesktopStudentWeb, useIsCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
 import { COLORS, FONTS } from '../../constants/theme';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
-import { profileStyles as s, StudentAvatar } from './ProfileCards';
-import { profileApi, type Leaderboard, type StudentProfile } from './profileApi';
+import { profileStyles as s, StudentAvatar, ownLeaderboardEntry, webLeaderboardIdentity } from './ProfileCards';
+import { profileApi, type Leaderboard, type LeaderboardEntry, type StudentProfile } from './profileApi';
 import { RankEmblem } from './RankEmblem';
 import { RankGuide } from './RankGuide';
 import { WebLeaderboard } from './WebLeaderboard';
@@ -46,7 +46,7 @@ function CompactLeaderboard({ owner, profile: value, surface, onOpenGuide }: Pro
   useEffect(() => {
     if (!owner || !focused) return;
     const call = new AbortController();
-    const loadBoard = web ? profileApi.leaderboard(undefined, call.signal, true, requestedWebPage, WEB_PAGE_SIZE)
+    const loadBoard = web ? profileApi.leaderboard(undefined, call.signal, true, requestedWebPage, WEB_PAGE_SIZE, dense)
       : profileApi.leaderboard(undefined, call.signal);
     void loadBoard.then(data => {
       if (call.signal.aborted) return;
@@ -56,7 +56,7 @@ function CompactLeaderboard({ owner, profile: value, surface, onOpenGuide }: Pro
       if (!call.signal.aborted) setBoard({ scope, error: true });
     });
     return () => call.abort();
-  }, [owner, focused, web, requestedWebPage, scope]);
+  }, [owner, focused, web, requestedWebPage, scope, dense]);
   const current = board?.scope === scope ? board : undefined;
   const grade = current?.data?.gradeLevel ?? value?.gradeLevel;
   const rankingPrivate = web && value?.leaderboardVisible === false;
@@ -65,6 +65,7 @@ function CompactLeaderboard({ owner, profile: value, surface, onOpenGuide }: Pro
   const totalPages = web ? current?.data?.totalPages ?? 1 : Math.max(1, Math.ceil(listedEntries.length / NATIVE_PAGE_SIZE));
   const page = current?.data?.page ?? Math.min(boardPage, totalPages);
   const ownPosition = rankingPrivate ? null : current?.data?.ownPosition;
+  const pinned = ownLeaderboardEntry(current?.data, web && !rankingPrivate);
   const ownPage = ownPosition ? Math.ceil(ownPosition / WEB_PAGE_SIZE) : 0;
   const visibleEntries = listedEntries.slice(0, web ? WEB_PAGE_SIZE : page * NATIVE_PAGE_SIZE);
   const ownPositionElsewhere = ownPage > 0 && ownPage !== page;
@@ -96,41 +97,50 @@ function CompactLeaderboard({ owner, profile: value, surface, onOpenGuide }: Pro
       disabled={!hasNext} onPress={nextPage} />
     </>}
   </View>;
-  const rows = visibleEntries.map((item, index) => <View key={item.position} testID="leaderboard-entry" role={web && dense ? 'listitem' : undefined}
-    style={[styles.boardRow, web && styles.webBoardRow, item.self && styles.selfRow, dense && styles.denseBoardRow, dense && index === visibleEntries.length - 1 && styles.denseLastRow, dense && item.self && styles.denseSelfRow]}>
+  const renderEntry = (item: LeaderboardEntry, index: number, isPinned = false) => {
+    const identity = web ? webLeaderboardIdentity(item, value) : { name: item.alias?.trim() || 'Bạn chăm học', photo: undefined };
+    return <View key={item.position} testID={isPinned ? 'leaderboard-own-entry' : 'leaderboard-entry'} role={web && dense && !isPinned ? 'listitem' : undefined}
+    style={[styles.boardRow, web && styles.webBoardRow, (isPinned || (!web && item.self)) && styles.selfRow, dense && styles.denseBoardRow, dense && index === visibleEntries.length - 1 && styles.denseLastRow, dense && isPinned && styles.denseSelfRow]}>
               <View accessible={web} accessibilityLabel={`Vị trí ${item.position}`} style={[styles.positionBadge, web && styles.webPosition, dense && styles.densePosition, web && placeStyles[item.position - 1]]}>
                 <Text style={[styles.position, web && styles.webPositionText, web && { color: placeColors[item.position - 1] ?? (dense ? '#8B809A' : COLORS.primaryDark) }, dense && styles.densePositionText]}>{dense ? String(item.position).padStart(item.position > 3 ? 2 : 1, '0') : `#${item.position}`}</Text>
               </View>
-              <StudentAvatar id={item.avatar} size={avatarSize} photo={web ? item.avatarPhoto : undefined} />
+              <StudentAvatar id={item.avatar} size={avatarSize} photo={identity.photo} />
               <View style={[styles.grow, dense && styles.denseIdentity]}>
-                <View style={styles.nameRow}><Text numberOfLines={dense ? 1 : undefined} style={[styles.alias, dense && styles.denseAlias]}>{item.alias?.trim() || 'Bạn chăm học'}</Text>{item.self && <Text style={styles.selfBadge}>Em</Text>}</View>
+                <View style={styles.nameRow}><Text numberOfLines={dense ? 1 : undefined} style={[styles.alias, dense && styles.denseAlias]}>{identity.name}</Text>{(isPinned || (!web && item.self)) && <Text style={styles.selfBadge}>Em</Text>}</View>
                 <View style={styles.rankRow}><RankEmblem name={item.rank.name} size={dense ? 13 : 22} /><Text style={[styles.rankName, dense && styles.denseRankName]}>{item.rank.name}</Text></View>
               </View>
               <View accessible={web} accessibilityLabel={`${item.stars} sao`} style={[styles.stars, web && styles.webStars, dense && styles.denseStars]}><Ionicons name="star" size={dense ? 12 : 14} color="#A56200" accessible={false} /><Text style={[styles.starCount, dense && styles.denseStarCount]}>{web ? item.stars.toLocaleString('vi-VN') : item.stars}</Text></View>
-            </View>);
-  const leaderboard = <View testID="student-leaderboard" {...(web && dense ? { dataSet: { gameLeaderboard: 'true' } } : {})} style={[s.card, web && styles.webPanel, dense && styles.densePanel]}>
+              {isPinned && ownPositionElsewhere && <Pressable accessibilityRole="button" accessibilityLabel="Xem vị trí của em"
+                onPress={showOwnPosition} disabled={pendingPage} style={styles.ownPositionLink}>
+                <Text style={styles.denseOwnLinkText}>Xem</Text>
+              </Pressable>}
+            </View>;
+  };
+  const rows = visibleEntries.map((entry, index) => renderEntry(entry, index));
+  const leaderboard = <View testID="student-leaderboard" {...(web && dense ? { dataSet: { gameLeaderboard: 'true' } } : {})} style={[s.card, web && styles.webPanel, dense && styles.densePanel, dense && pinned && styles.denseWithPinned]}>
         <View style={styles.boardHeader}>
           {web && <View style={styles.boardIcon}><Ionicons name="trophy-outline" size={23} color="#895500" accessible={false} /></View>}
           <View style={styles.grow}><Text accessibilityRole="header" style={[s.heading, dense && styles.denseHeading]}>Bảng xếp hạng{!web && grade ? ` khối ${grade}` : ''}</Text>
-            <Text style={[web ? styles.boardScope : s.body, dense && styles.denseScope]}>{web ? 'Tất cả khối · Theo tổng số sao' : 'Cùng các bạn chăm học mỗi ngày'}</Text></View>
+            <Text style={[web ? styles.boardScope : s.body, dense && styles.denseScope]}>{web ? (dense ? 'Toàn trường · Sao trò chơi' : 'Tất cả khối · Theo tổng số sao') : 'Cùng các bạn chăm học mỗi ngày'}</Text></View>
           <Pressable accessibilityRole="button" accessibilityLabel="Xem các bậc xếp hạng" onPress={() => onOpenGuide ? onOpenGuide() : setGuideOpen(true)} style={[styles.rankHelp, dense && styles.denseHelp]}>
             <Ionicons name="help-circle-outline" size={dense ? 20 : 25} color={dense ? '#857397' : COLORS.primaryDark} accessible={false} /></Pressable>
         </View>
         {current?.error || (web && current?.data?.gradeLevel != null) ? <RecoveryNotice title="Chưa mở được bảng xếp hạng" message="Em thử tải lại bảng xếp hạng nhé."
           actions={[{ label: 'Thử lại', accessibilityLabel: 'Tải lại bảng xếp hạng', icon: 'refresh-outline', onPress: () => setRetry(n => n + 1) }]} />
           : current?.data ? <>
-            <View style={[styles.ownPosition, web && styles.webOwnPosition, dense && styles.denseOwnPosition]}><Ionicons name="podium-outline" size={dense ? 17 : 19} color={COLORS.primaryDark} accessible={false} />
+            {!pinned && <View style={[styles.ownPosition, web && styles.webOwnPosition, dense && styles.denseOwnPosition]}><Ionicons name="podium-outline" size={dense ? 17 : 19} color={COLORS.primaryDark} accessible={false} />
               <Text accessibilityLiveRegion="polite" style={[styles.positionText, dense && styles.denseOwnText]}>{!rankingPrivate && current.data.ownPosition
                 ? `Vị trí của em · #${current.data.ownPosition}` : rankingPrivate
                   ? 'Em chưa tham gia bảng xếp hạng' : 'Hoàn thành hoạt động để nhận sao nhé'}</Text>
               {dense && ownPositionElsewhere && <Pressable accessibilityRole="button" accessibilityLabel="Xem vị trí của em" onPress={showOwnPosition} disabled={pendingPage} style={styles.ownPositionLink}>
                 <Text style={styles.denseOwnLinkText}>Xem</Text><Ionicons name="chevron-forward" size={13} color={COLORS.primaryDark} accessible={false} /></Pressable>}
-            </View>
+            </View>}
             {listedEntries.length === 0 && <Text style={s.body}>{web ? 'Chưa có bạn nào được xếp hạng.' : grade ? 'Chưa có bạn nào được xếp hạng trong khối này.' : 'Em cập nhật khối lớp trong hồ sơ để mở bảng xếp hạng nhé.'}</Text>}
-            {web && !dense && ownPositionElsewhere && <AppButton title="Xem vị trí của em" variant="secondary" disabled={pendingPage} onPress={showOwnPosition} />}
+            {web && !pinned && !dense && ownPositionElsewhere && <AppButton title="Xem vị trí của em" variant="secondary" disabled={pendingPage} onPress={showOwnPosition} />}
             {!dense && pagination}
             {dense ? <ScrollView testID="game-leaderboard-rows" role={web ? 'list' : undefined} accessibilityLabel="Danh sách bảng xếp hạng" tabIndex={0}
               nestedScrollEnabled style={styles.denseRows} contentContainerStyle={styles.denseRowContent}>{rows}</ScrollView> : rows}
+            {pinned && renderEntry(pinned, -1, true)}
             {dense && pagination}
             {!web && page < totalPages && <AppButton title="Xem thêm xếp hạng" variant="secondary"
               onPress={() => setBoardPage(page + 1)} />}
@@ -173,11 +183,12 @@ const styles = StyleSheet.create({
   silverPlace: { backgroundColor: '#E9EFFA' },
   bronzePlace: { backgroundColor: '#FBE7DA' },
   densePanel: { flex: 1, padding: 18, minWidth: 0, minHeight: 0, gap: 8, borderColor: '#E9E3F1', borderRadius: 24, backgroundColor: '#FFFFFF', boxShadow: '0 6px 22px #2D175407', overflow: 'hidden' },
+  denseWithPinned: { gap: 6 },
   denseRows: { flex: 1, minHeight: 0 },
   denseRowContent: { flexGrow: 1 },
   denseBoardRow: { flexGrow: 1, minHeight: 44, paddingVertical: 4, paddingHorizontal: 0, gap: 10, borderRadius: 0, borderWidth: 0, borderBottomWidth: 1, borderBottomColor: '#F0ECF5', backgroundColor: 'transparent' },
   denseLastRow: { borderBottomWidth: 0 },
-  denseSelfRow: { backgroundColor: '#FAF7FF', borderRadius: 8 },
+  denseSelfRow: { flexGrow: 0, backgroundColor: '#F2ECFF', borderRadius: 8 },
   densePosition: { width: 27, minWidth: 27, minHeight: 27, borderRadius: 9, backgroundColor: 'transparent' },
   densePositionText: { minWidth: 0, fontSize: 13 },
   denseIdentity: { gap: 0 },

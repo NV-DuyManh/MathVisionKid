@@ -1007,6 +1007,52 @@ class StudentProfileIntegrationTest {
                 .andExpect(jsonPath("$.entries[0].position").value(6)).andExpect(jsonPath("$.entries[0].stars").value(1));
     }
 
+    @Test void ranksOnlyGameStarsAndReturnsTheViewerOnEveryPageInTheirGrade() throws Exception {
+        pupil.setGradeLevel(2);
+        students.saveAndFlush(pupil);
+        for (int index = 0; index < 2; index++) {
+            rewards.record(pupil.getId(), StudentRewards.Source.GAME, "self-game-" + index, "mode-" + index);
+        }
+        rewards.record(pupil.getId(), StudentRewards.Source.LESSON, "self-lesson", "lesson");
+        rewards.record(pupil.getId(), StudentRewards.Source.QUIZ, "self-quiz", "quiz");
+        for (int index = 0; index < 6; index++) {
+            var classmate = createStudent("@same-grade-games.test");
+            classmate.setGradeLevel(2);
+            students.saveAndFlush(classmate);
+            rewards.record(classmate.getId(), StudentRewards.Source.GAME, "classmate-game", "mode");
+        }
+        var lessonsOnly = createStudent("@same-grade-games.test");
+        lessonsOnly.setGradeLevel(2);
+        students.saveAndFlush(lessonsOnly);
+        rewards.record(lessonsOnly.getId(), StudentRewards.Source.LESSON, "no-game", "lesson");
+        for (int index = 0; index < 3; index++) {
+            rewards.record(other.getId(), StudentRewards.Source.GAME, "other-grade-game-" + index, "mode-" + index);
+        }
+        var grade = profiles.leaderboard(pupil.getEmail(), null, false, 1L, false, 5, true);
+        assertNotNull(grade.ownEntry());
+        long ownRank = grade.ownEntry().position();
+        long otherPage = ownRank > 5 ? 1 : 2;
+        mvc.perform(get("/api/v1/student/leaderboard").param("pageSize", "5").param("gameStarsOnly", "true")
+                        .param("page", Long.toString(otherPage)).with(user(pupil.getEmail()).roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.gradeLevel").value(2))
+                .andExpect(jsonPath("$.entries").isNotEmpty())
+                .andExpect(jsonPath("$.entries[0].position").value((otherPage - 1) * 5 + 1))
+                .andExpect(jsonPath("$.entries[?(@.self == true)]").isEmpty())
+                .andExpect(jsonPath("$.ownPosition").value(ownRank))
+                .andExpect(jsonPath("$.ownEntry.position").value(ownRank))
+                .andExpect(jsonPath("$.ownEntry.self").value(true))
+                .andExpect(jsonPath("$.ownEntry.stars").value(2));
+        var all = profiles.leaderboard(pupil.getEmail(), null, true, 1L, true, 5, true);
+        assertNotNull(all.ownEntry());
+        assertTrue(all.ownEntry().position() > ownRank);
+        assertEquals(2, all.ownEntry().stars());
+        var combined = profiles.leaderboard(pupil.getEmail(), null, false, 1L, false, 5, false);
+        assertEquals(4, combined.ownEntry().stars());
+        assertNull(profiles.leaderboard(lessonsOnly.getEmail(), null, false, 1L, false, 5, true).ownEntry());
+        saveProfile(pupil.getEmail(), new Edit(null, null, false, null));
+        assertNull(profiles.leaderboard(pupil.getEmail(), null, true, 1L, true, 5, true).ownEntry());
+    }
+
     @Test void allGradesRequiresOneStarAndKeepsTheSameIdentityAfterProfileCreation() throws Exception {
         Student active = createStudent("@new-leaderboard.test");
         active.setGradeLevel(null);

@@ -42,7 +42,7 @@ for (const width of [360, 390, 430, 768, 1024, 1280, 1440]) {
     await expect(page.getByRole('button', { name: 'Xem bảng xếp hạng', exact: true })).toHaveCount(0);
     await page.goto(`${sites.portal.origin}/study/achievements`);
     await expect(page.getByRole('heading', { name: 'Bảng xếp hạng', exact: true })).toBeVisible();
-    const boardScope = page.getByRole('button', { name: 'Tất cả khối', exact: true });
+    const boardScope = page.getByRole('button', { name: 'Toàn trường', exact: true });
     if (showNewBoard) await expect(boardScope).toBeVisible();
     else {
       await expect(boardScope).toHaveCount(0);
@@ -129,26 +129,24 @@ test('retries ranking and locates the student', async ({ page, app }, testInfo) 
   await expect(rows).toHaveCount(2);
 });
 
-test('the three web leaderboards share classroom scopes and keep five-row pagination in place', async ({ page, app, isMobile }, info) => {
+test('the three web leaderboards share school and grade scopes and keep five-row pagination in place', async ({ page, app, isMobile }, info) => {
   test.skip(isMobile, 'The shared leaderboard layout is for laptop browsers.');
   app.realStudent = true;
-  const classrooms = [{ id: 'class-5a', name: 'Lớp 5A' }, { id: 'class-5b', name: 'Lớp 5B' }];
-  app.studentProfile = makeStudentProfile({ classrooms, leaderboardVisible: true });
+  app.studentProfile = makeStudentProfile({ leaderboardVisible: true, gradeLevel: 5, publicAlias: 'Bạn 1' });
   const { rank } = app.studentProfile;
   const all = Array.from({ length: 12 }, (_, index) => ({
-    position: index + 1, alias: `Bạn ${index + 1}`, avatar: 'star', stars: 15 - index, rank, self: false,
+    position: index + 1, alias: `Bạn ${index + 1}`, avatar: 'star', stars: 15 - index, rank, self: index === 0,
   }));
   const pending = Promise.withResolvers();
   let pageTwoRequests = 0;
   await page.route('**/api/v1/student/leaderboard*', async route => {
     const query = new URL(route.request().url()).searchParams;
     expect(query.get('pageSize')).toBe('5');
-    const classroom = query.get('classroom');
+    expect(query.has('classroom')).toBe(false);
     const pageNumber = Number(query.get('page'));
-    if (classroom) {
-      expect(query.get('allGrades')).toBeNull();
+    if (!query.has('allGrades')) {
       return route.fulfill({ json: { gradeLevel: 5, page: 1, totalPages: 1, entries: [
-        { ...all[0], alias: classroom === 'class-5a' ? 'Bạn lớp A' : 'Bạn lớp B' },
+        { ...all[0], alias: 'Bạn khối năm', self: false },
         { ...all[1], alias: 'Bạn chưa có sao', stars: 0 },
       ] } });
     }
@@ -157,7 +155,7 @@ test('the three web leaderboards share classroom scopes and keep five-row pagina
       pageTwoRequests += 1;
       await pending.promise;
     }
-    return route.fulfill({ json: { gradeLevel: null, page: pageNumber, totalPages: 3,
+    return route.fulfill({ json: { gradeLevel: null, page: pageNumber, totalPages: 3, ownPosition: 1, ownEntry: all[0],
       entries: all.slice((pageNumber - 1) * 5, pageNumber * 5) } });
   });
 
@@ -166,6 +164,9 @@ test('the three web leaderboards share classroom scopes and keep five-row pagina
   const board = page.getByTestId('student-leaderboard');
   const homeRows = board.getByTestId('home-leaderboard-entry');
   await expect(homeRows).toHaveCount(5);
+  const pinned = board.getByTestId('leaderboard-own-entry');
+  await expect(pinned.getByLabel('Vị trí 1')).toBeVisible();
+  await expect(homeRows.getByText('Em', { exact: true })).toHaveCount(0);
   const next = board.getByRole('button', { name: 'Trang xếp hạng sau' });
   await next.scrollIntoViewIfNeeded();
   const initial = await board.boundingBox();
@@ -179,25 +180,23 @@ test('the three web leaderboards share classroom scopes and keep five-row pagina
   }
   await expect(board.getByText('Trang 2/3')).toBeVisible();
   await expect(homeRows.first()).toContainText('Bạn 6');
+  await expect(pinned.getByLabel('Vị trí 1')).toBeVisible();
+  await expect(pinned.getByText('Em', { exact: true })).toBeVisible();
   expect(pageTwoRequests).toBe(1);
   expect(await board.boundingBox()).toEqual(initial);
   await expect(page).toHaveURL(`${sites.portal.origin}/study/`);
 
   for (const path of ['', 'achievements', 'games']) {
     if (path) await page.goto(`${sites.portal.origin}/study/${path}`);
-    await board.getByRole('button', { name: 'Lớp của em', exact: true }).click();
-    await page.getByRole('button', { name: 'Lớp 5A', exact: true }).click();
-    await expect(board.getByText('Bạn lớp A')).toBeVisible();
+    await board.getByRole('button', { name: 'Khối 5', exact: true }).click();
+    await expect(board.getByText('Bạn khối năm')).toBeVisible();
     await expect(board.getByText('Bạn chưa có sao')).toHaveCount(0);
-    await board.getByRole('button', { name: 'Lớp 5A', exact: true }).click();
-    await page.getByRole('button', { name: 'Lớp 5B', exact: true }).click();
-    await expect(board.getByText('Bạn lớp B')).toBeVisible();
-    await expect(board.getByText('Bạn lớp A')).toHaveCount(0);
+    await expect(pinned).toHaveCount(0);
     expect((await board.getByRole('list', { name: 'Danh sách bảng xếp hạng' }).boundingBox()).height).toBeLessThan(60);
     await info.attach(`leaderboard-${path || 'home'}`, { body: await board.screenshot(), contentType: 'image/png' });
-    await board.getByRole('button', { name: 'Tất cả khối', exact: true }).click();
+    await board.getByRole('button', { name: 'Toàn trường', exact: true }).click();
     await expect(board.getByText('Trang 1/3')).toBeVisible();
-    await expect(board.getByText('Bạn 1', { exact: true })).toBeVisible();
+    await expect(pinned.getByText('Bạn 1', { exact: true })).toBeVisible();
   }
 });
 
@@ -219,7 +218,10 @@ test('saving visible name and photo refreshes the all-grades board on return', a
       ownPosition: profile.leaderboardVisible ? 1 : null, entries: profile.leaderboardVisible ? [entry] : [] } });
   });
   await login(page, 'STUDENT');
-  if (isMobile) await page.goto(`${sites.portal.origin}/study/achievements`);
+  if (isMobile) {
+    await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Thành tích', exact: true }).click();
+  }
   const home = page.getByTestId(isMobile ? 'leaderboard-entry' : 'home-leaderboard-entry');
   await expect(home).toContainText(app.studentProfile.publicAlias);
   await expect(home.locator(`img[src="${avatar}"]`)).toHaveCount(0);

@@ -55,9 +55,10 @@ public class StudentProfileController {
                                    @RequestParam(required = false) Long page,
                                    @RequestParam(defaultValue = "false") boolean includeSharedIdentity,
                                    @RequestParam(required = false) Integer pageSize,
+                                   @RequestParam(defaultValue = "false") boolean gameStarsOnly,
                                    @RequestHeader(value = "X-MathVision-Client", required = false) String client) {
         return RankScheme.board(profiles.leaderboard(principal.getName(), classroom, allGrades, page,
-                includeSharedIdentity, pageSize), client);
+                includeSharedIdentity, pageSize, gameStarsOnly), client);
     }
 
     @GetMapping("/rank-milestones")
