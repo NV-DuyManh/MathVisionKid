@@ -1,5 +1,6 @@
 import React, { useContext, useState } from 'react';
 import { useIsCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
+import { useWebPageScrollReset } from '../../components/ui/useWebPageScrollReset';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +27,7 @@ export default function AchievementsScreen() {
 
 function Achievements({ owner }: { owner?: string }) {
   const router = useRouter();
+  const pageScroll = useWebPageScrollReset();
   const [width, setWidth] = useState(0);
   const web = Platform.OS === 'web';
   const compactWeb = useIsCompactStudentWeb();
@@ -60,13 +62,13 @@ function Achievements({ owner }: { owner?: string }) {
       : `Bạn bè nhìn thấy ${nameShared ? value.displayName : value.publicAlias?.trim() || 'bí danh của em'} và ${photoShared ? 'ảnh hồ sơ' : 'hình đại diện mặc định'}.`}</Text>
     <AppButton title="Đổi quyền riêng tư" variant="ghost" onPress={() => router.push({ pathname: '/account', params: { section: 'privacy' } })} />
   </View>;
-  const metrics = desktopWeb && value && <PersonalMetrics metrics={[
+  const metrics = web && value && <PersonalMetrics metrics={[
     { label: 'Bài đã hoàn thành', amount: value.stats.lessons, icon: 'book-outline', tone: 'blue' },
     { label: 'Quiz giải đúng', amount: value.stats.quizzes, icon: 'checkmark-circle-outline', tone: 'green' },
     { label: 'Lượt chơi đạt yêu cầu', amount: value.stats.games, icon: 'game-controller-outline', tone: 'yellow' },
   ]} />;
   return <SafeAreaView style={[s.screen, desktopWeb && styles.webScreen, compactWeb && styles.compactWebScreen]} edges={['top']} onLayout={web ? event => setWidth(event.nativeEvent.layout.width) : undefined}>
-    <ScrollView testID="student-page-scroll" showsVerticalScrollIndicator={web}
+    <ScrollView ref={pageScroll} testID="student-page-scroll" showsVerticalScrollIndicator={web}
       contentContainerStyle={[s.content, desktopWeb ? styles.webContent : styles.compactContent, wide && styles.wideContent]}>
       {desktopWeb ? <PersonalPageHeader title="Thành tích của em" backLabel="Về trang chủ" onBack={() => router.replace('/(tabs)')} />
         : <StudentPageHeader compact title="Thành tích" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}
@@ -94,7 +96,7 @@ function Achievements({ owner }: { owner?: string }) {
           <View style={styles.mainColumn}>{rank}</View>
           <View style={styles.mainColumn}>{leaderboard}</View>
         </View>}
-        {value && <ProfileStats profile={value} />}
+        {web ? metrics : value && <ProfileStats profile={value} />}
         {tasks}
 
         {history}

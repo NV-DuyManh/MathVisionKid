@@ -1,8 +1,8 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { isCompactStudentWeb, isDesktopStudentWeb } from '../ui/useIsCompactStudentWeb';
 import { AccessibilityInfo, Animated, AppState, Easing, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import type { StyleProp, ViewStyle } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import type { StyleProp, ViewInstance, ViewStyle } from 'react-native';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, FONTS, IS_STUDENT_WEB } from '../../constants/theme';
@@ -36,7 +36,7 @@ const ART = {
 };
 type Props = { userName: string; userKey?: string; heroVisible?: boolean; onAcquire: () => void; onArithmetic: () => void; onPractice: (grade?: 1 | 2 | 3 | 4 | 5) => void; onTips: () => void; onPrivacy: () => void };
 
-function HomeMascot({ style, visible }: { style: StyleProp<ViewStyle>; visible: boolean }) {
+function NativeHomeMascot({ style, visible }: { style: StyleProp<ViewStyle>; visible: boolean }) {
   const [offset] = useState(() => new Animated.Value(0));
   const [reducedMotion, setReducedMotion] = useState(true);
   const [focused, setFocused] = useState(false);
@@ -55,7 +55,7 @@ function HomeMascot({ style, visible }: { style: StyleProp<ViewStyle>; visible: 
       Animated.timing(offset, { toValue: -5, duration: 1450, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web' }),
       Animated.timing(offset, { toValue: 0, duration: 1450, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web' }),
     ]);
-    const animation = IS_STUDENT_WEB ? movement : Animated.loop(movement);
+    const animation = Animated.loop(movement);
     animation.start();
     return () => animation.stop();
   }, [offset, visible, focused, active, reducedMotion]);
@@ -63,6 +63,24 @@ function HomeMascot({ style, visible }: { style: StyleProp<ViewStyle>; visible: 
     <Image highResolution source={ART.mascot} style={{ width: '100%', height: '100%' }} accessible={false} />
   </Animated.View>;
 }
+
+function WebHomeMascot({ style }: { style: StyleProp<ViewStyle> }) {
+  const focused = useIsFocused();
+  const element = useRef<ViewInstance>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const target = element.current;
+    if (!(target instanceof HTMLElement) || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+  return <View ref={element} pointerEvents="none" style={style} {...{ dataSet: { homeMascot: visible && focused ? 'moving' : 'still' } }} aria-hidden>
+    <Image highResolution source={ART.mascot} style={{ width: '100%', height: '100%' }} accessible={false} />
+  </View>;
+}
+
+const HomeMascot = IS_STUDENT_WEB ? WebHomeMascot : NativeHomeMascot;
 
 export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire, onPractice, onTips, onPrivacy }: Props) {
   const router = useRouter();

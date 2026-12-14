@@ -16,8 +16,15 @@ const SIDE_ICONS = { index: 'home-outline', lessons: 'book-outline', achievement
   profile: 'person-outline', games: 'game-controller-outline' } as const;
 const GAMES_DESTINATION = { key: 'student-game-catalog', name: 'games' };
 
-export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, expanded: controlled, onToggle, onOpenGames }: StudentTabBarProps & {
+type StudentBarNavigation = {
+  state: { index: number; routes: readonly { key: string; name: string }[] };
+  emitter?: StudentTabBarProps['emitter'];
+  navigateToTab: StudentTabBarProps['navigateToTab'];
+};
+
+export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, expanded: controlled, onToggle, onOpenGames, gamesSelected }: StudentBarNavigation & {
   viewportWidth?: number; expanded?: boolean; onToggle?: () => void; onOpenGames?: () => void;
+  gamesSelected?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const dimensions = useWindowDimensions();
@@ -39,8 +46,8 @@ export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, ex
     {navigation.map(route => {
       const name = route.name as keyof typeof MENU;
       const title = MENU[name];
-      const selected = state.routes[state.index]?.key === route.key;
       const game = route.key === GAMES_DESTINATION.key;
+      const selected = gamesSelected ? game : state.routes[state.index]?.key === route.key;
       return <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={title}
         accessibilityState={{ selected }} aria-selected={selected}
         ref={node => { if (node) refs.current.set(route.key, node); else refs.current.delete(route.key); }}
@@ -65,9 +72,9 @@ export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, ex
             onOpenGames?.();
             return;
           }
-          const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!selected && !event.defaultPrevented) navigateToTab(route.key);
-        }} onLongPress={game ? undefined : () => emitter.emit({ type: 'tabLongPress', target: route.key })}
+          const event = emitter?.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!selected && !event?.defaultPrevented) navigateToTab(route.key);
+        }} onLongPress={game ? undefined : () => emitter?.emit({ type: 'tabLongPress', target: route.key })}
         style={({ pressed }) => [styles.item, mobileWeb && styles.webMobileItem, wide && styles.sideItem,
           wide && !expanded && styles.compactItem, selected && styles.selected, wide && selected && styles.sideSelected,
           hovered === route.key && (wide ? styles.sideHovered : styles.hovered),

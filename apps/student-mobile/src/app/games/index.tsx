@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
+import { useWebPageScrollReset } from '../../components/ui/useWebPageScrollReset';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +23,15 @@ import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { readGameTimeStatus } from '../../features/student-profile/studentUsage';
 import { StudentPauseScreen } from '../../features/student-profile/StudentPauseScreen';
 import { primaryGrade } from '../../data/primaryMathLessons';
+import { StudentTabBar } from '../(tabs)/_layout';
+
+const lobbyDestinations = {
+  index: '/(tabs)',
+  lessons: '/(tabs)/lessons',
+  achievements: '/(tabs)/achievements',
+  profile: '/(tabs)/profile',
+} as const;
+const lobbyTabs = Object.keys(lobbyDestinations).map(name => ({ key: name, name }));
 
 const gameFilters = [
   { label: 'Tất cả', ids: [] },
@@ -34,6 +44,7 @@ const gameFilters = [
 export default function GamesScreen() {
   const auth = useContext(AuthContext);
   const router = useRouter();
+  const pageScroll = useWebPageScrollReset();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const fromBottomBar = IS_STUDENT_WEB && from === 'student-tabs';
   const opening = useRef(false);
@@ -107,15 +118,15 @@ export default function GamesScreen() {
   if (!auth?.isAuthenticated) return <Redirect href="/login" />;
 
   const leaderboard = IS_STUDENT_WEB && access.kind === 'student' && <View
-    style={[styles.webAside, compactWeb && styles.catalogSpacing]} {...{ dataSet: { studentGameAside: 'true' } }}>
+    style={styles.webAside} {...{ dataSet: compactWeb ? { studentGameMobileRanking: 'true' } : { studentGameAside: 'true' } }}>
     <StudentLeaderboard key={studentId} owner={studentId ?? undefined} profile={webProfile.value} surface="games" />
   </View>;
 
-  return <SafeAreaView style={styles.screen} edges={['top', 'left', 'right', 'bottom']}
+  return <SafeAreaView style={styles.screen} edges={compactWeb ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}
     {...(IS_STUDENT_WEB ? { dataSet: { studentGameCatalog: 'true' } } : {})}>
-    <ScrollView testID="student-page-scroll" aria-hidden={!!dialog || undefined} accessibilityElementsHidden={!!dialog}
+    <ScrollView ref={pageScroll} testID="student-page-scroll" aria-hidden={!!dialog || undefined} accessibilityElementsHidden={!!dialog}
       importantForAccessibility={dialog ? 'no-hide-descendants' : 'auto'}
-      contentContainerStyle={[styles.content, desktopWeb && styles.webContent]}>
+      contentContainerStyle={[styles.content, desktopWeb && styles.webContent, compactWeb && styles.mobileContent]}>
     <View style={[styles.header, desktopWeb && styles.webHeader]}>
       {!desktopWeb && <Pressable accessibilityRole="button" accessibilityLabel={fromBottomBar ? 'Quay lại' : 'Quay lại tab Của em'}
         onPress={() => {
@@ -136,6 +147,7 @@ export default function GamesScreen() {
       message={saveError} actions={[{ label: 'Thử lưu lại', accessibilityLabel: 'Thử lưu kết quả', onPress: () => { void trainingResults.retry(studentId).catch(() => {}); } }]} />
       : <View accessibilityRole="alert" style={styles.noticeBox}><Text style={styles.notice}>{saveError}</Text><Pressable accessibilityRole="button" accessibilityLabel="Thử lưu kết quả" onPress={() => { if (studentId) void trainingResults.retry(studentId).catch(() => {}); }} style={styles.retry}><Text style={styles.playText}>Thử lưu lại</Text></Pressable></View>)}
     {recent.owner === studentId && recent.failed && <Text accessibilityRole="alert" style={styles.notice}>Chưa đọc được kết quả gần đây. Dữ liệu cũ vẫn được giữ nguyên.</Text>}
+    {compactWeb && leaderboard}
     <Layout {...(IS_STUDENT_WEB ? { style: styles.webLayout, dataSet: { studentGameOverview: 'true' } } : {})}>
     <Layout {...(IS_STUDENT_WEB ? { style: styles.webMain } : {})}>
     {access.kind === 'student' && <Pressable testID="game-star-quest" accessibilityRole="button"
@@ -186,7 +198,7 @@ export default function GamesScreen() {
     {usesProfileGrade && grade !== undefined && pageGames.length === 0 &&
       <Text accessibilityLiveRegion="polite" style={styles.copy}>Chưa có trò chơi lớp {grade} trong nhóm này.</Text>}
     <Layout {...(desktopWeb ? { style: styles.webLibrary, dataSet: { studentGameLibrary: access.kind === 'student' ? 'true' : undefined } } : {})}>
-    <View style={[styles.grid, compactWeb && access.kind === 'student' && pageGames.length > 0 && styles.catalogSpacing]}
+    <View style={styles.grid}
       {...(desktopWeb ? { dataSet: { studentGameGrid: 'true' } } : {})}>{pageGames.map(game => {
       const result = recent.owner === studentId ? recent.rows[game.id] : undefined;
       const playable = game.ready && access.kind !== 'blocked';
@@ -217,8 +229,11 @@ export default function GamesScreen() {
       </View>;
     })}</View>
     </Layout>
-    {compactWeb && leaderboard}
     </ScrollView>
+    {compactWeb && !dialog && <StudentTabBar
+      state={{ index: -1, routes: lobbyTabs }} gamesSelected
+      navigateToTab={key => router.dismissTo(lobbyDestinations[key as keyof typeof lobbyDestinations])}
+    />}
     {dialog && <Modal visible transparent animationType="none" onRequestClose={closeNotice} aria-labelledby="student-game-catalog-heading">
       <StudentPauseScreen catalogDialog reason={dialog.reason} onContinue={closeNotice} onLeave={closeNotice} />
     </Modal>}
@@ -228,6 +243,7 @@ export default function GamesScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { flexGrow: 1, width: '100%', maxWidth: 1060, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 32 },
+  mobileContent: { paddingBottom: 108, gap: 16 },
   webContent: { maxWidth: '100%', paddingHorizontal: STUDENT_WEB.pageGutter, paddingTop: 12, paddingBottom: 40 },
   webHeadingCopy: { flex: 1, minWidth: 0, gap: 3 },
   webHeader: { alignSelf: 'stretch', maxWidth: '100%', minHeight: 0, paddingHorizontal: 0, paddingVertical: 7, gap: 12 },
@@ -249,7 +265,6 @@ const styles = StyleSheet.create({
   heading: { fontFamily: FONTS.extraBold, color: COLORS.textPrimary, fontSize: 20, lineHeight: 28 },
   copy: { fontFamily: FONTS.regular, color: COLORS.textSecondary, fontSize: 14, lineHeight: 22 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  catalogSpacing: { marginTop: 16 },
   card: { width: '100%', borderRadius: 24, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: '#E8E3F4' },
   wideCard: { flexBasis: '48%', flexGrow: 1, maxWidth: '50%' },
   webLayout: { gap: 24 },

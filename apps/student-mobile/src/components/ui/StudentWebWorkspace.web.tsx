@@ -126,7 +126,7 @@ function WorkspaceSidebar({ pathname }: { pathname: string }) {
         <div className="student-workspace-companion">
           <Link href={{ pathname: '/account', params: { section: 'privacy' } }} asChild><a className="student-workspace-safety" aria-label="Học vui, an toàn" title={collapsed ? 'Học vui, an toàn' : undefined}>
             <Ionicons name="shield-checkmark-outline" size={23} color={STUDENT_WEB.gold} aria-hidden />
-            <span><strong>Học vui, an toàn</strong><small>Bảo vệ thông tin cá nhân của em</small></span>
+            <span><strong>Học vui, an toàn</strong><small>Bảo vệ thông tin cá nhân</small></span>
           </a></Link>
         </div>
       </div>

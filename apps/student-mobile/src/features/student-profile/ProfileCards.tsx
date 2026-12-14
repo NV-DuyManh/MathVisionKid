@@ -12,8 +12,8 @@ import { findDefaultAvatar } from './defaultAvatars';
 export function ownLeaderboardEntry(board: Leaderboard | undefined, eligible: boolean) {
   if (!eligible || !board?.ownPosition) return undefined;
   const own = board.ownEntry;
-  if (own?.self && own.position === board.ownPosition && own.stars > 0) return own;
-  return board.entries.find(entry => entry.self && entry.position === board.ownPosition && entry.stars > 0);
+  if (own?.self && own.position === board.ownPosition) return own;
+  return board.entries.find(entry => entry.self && entry.position === board.ownPosition);
 }
 
 export function webLeaderboardIdentity(entry: LeaderboardEntry, profile?: StudentProfile, byClass = false) {

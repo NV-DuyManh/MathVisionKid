@@ -30,16 +30,22 @@ export const studentWorkspaceStyles = `
     .student-workspace-rail { display:flex; flex:none; position:relative; z-index:4; }
     .student-workspace-sidebar {
       display:flex; flex-direction:column; flex:none; width:${STUDENT_WEB.sidebarWidth}px; box-sizing:border-box;
-      padding:14px 0 0; color:white; transition:width 240ms ease-in-out;
+      padding:14px 0 0; color:white; transition:width 280ms cubic-bezier(.23,.8,.28,1);
       background:radial-gradient(ellipse 130% 46% at 94% 103%,#834AF4,transparent 71%),linear-gradient(160deg,${STUDENT_WEB.shellStart},#3A21AD 53%,${STUDENT_WEB.shellEnd});
     }
     .student-workspace-sidebar.is-collapsed { width:${STUDENT_WEB.sidebarCollapsedWidth}px; }
-    .student-workspace-brand { display:flex; align-items:center; gap:6px; padding:0 16px; min-width:0; min-height:48px; margin-bottom:14px; font:16px NunitoBlack,system-ui,sans-serif; white-space:nowrap; }
+    .student-workspace-brand { display:flex; align-items:center; gap:6px; padding:0 16px; min-width:0; min-height:48px; margin-bottom:14px; font:16px NunitoBlack,system-ui,sans-serif; white-space:nowrap; transition:padding-inline 280ms cubic-bezier(.23,.8,.28,1); }
     .student-workspace-brand > span { flex:1; min-width:0; }
     .student-workspace-brand span span { color:#E5D9FF; }
     .student-workspace-brand small { display:block; margin-top:1px; color:#E5D9FF; font:11px NunitoSemiBold, system-ui, sans-serif; }
-    .student-workspace-sidebar.is-collapsed .student-workspace-brand { justify-content:center; padding:0; }
-    .student-workspace-sidebar.is-collapsed :is(.student-workspace-brand, nav a, .student-workspace-safety) > span { display:none; }
+    .student-workspace-sidebar.is-collapsed .student-workspace-brand { padding-inline:24px; }
+    .student-workspace-sidebar :is(.student-workspace-brand, nav a, .student-workspace-safety) > :first-child { flex:none; }
+    .student-workspace-sidebar :is(.student-workspace-brand, nav a, .student-workspace-safety) > span:last-child {
+      min-width:0; overflow:hidden; transition:opacity 170ms ease 50ms, transform 210ms ease, visibility 0s;
+    }
+    .student-workspace-sidebar.is-collapsed :is(.student-workspace-brand, nav a, .student-workspace-safety) > span:last-child {
+      opacity:0; visibility:hidden; transform:translateX(-5px); transition-delay:0ms, 0ms, 170ms;
+    }
     .student-workspace-sidebar a {
       display:flex; align-items:center; gap:12px; text-decoration:none; color:inherit; box-sizing:border-box;
       min-height:46px; border:1px solid transparent; border-radius:14px; font:15px NunitoBold, system-ui, sans-serif;
@@ -53,7 +59,7 @@ export const studentWorkspaceStyles = `
       background:#F8F3FF; box-shadow:0 2px 8px #27134D42;
     }
     .student-workspace-toggle-icon {
-      display:flex; align-items:center; gap:1px; color:${STUDENT_WEB.primary};
+      display:flex; align-items:center; gap:1px; color:${STUDENT_WEB.primary}; transition:transform 220ms ease;
     }
     .student-workspace-toggle-icon::after {
       content:''; width:10px; height:2px; border-radius:1px; background:currentColor;
@@ -63,23 +69,22 @@ export const studentWorkspaceStyles = `
     .student-workspace-toggle:hover::before { background:#EDE2FF; }
     .student-workspace-toggle:active::before { background:#DDCDFA; }
     .student-workspace-sidebar-scroll { display:flex; flex:1; flex-direction:column; min-height:0; overflow-y:auto; overflow-x:hidden; padding:5px 14px 14px; }
-    .student-workspace-sidebar.is-collapsed .student-workspace-sidebar-scroll { padding-inline:12px; }
     .student-workspace-sidebar nav { flex:none; padding-bottom:12px; }
     .student-workspace-sidebar nav a { padding:0 13px; margin-bottom:5px; white-space:nowrap; }
-    .student-workspace-sidebar.is-collapsed nav a { justify-content:center; padding:0; }
     .student-workspace-sidebar a:hover:not([aria-current="page"]) { background:#FFFFFF20; }
     .student-workspace-sidebar a[aria-current="page"] {
       background:linear-gradient(125deg,#9856F2,#6644D7); border-color:#C0A0FA; box-shadow:0 5px 14px #26126349,inset 0 2px 5px #FFFFFF26;
     }
     .student-workspace .student-workspace-rail :is(button, a):focus-visible { outline-color:${STUDENT_WEB.gold}; }
     .student-workspace-companion {
-      flex:none; margin-top:auto; padding-top:12px; border-top:1px solid #FFFFFF35;
+      flex:none; margin-top:auto; padding-top:10px; border-top:1px solid #FFFFFF35;
     }
-    .student-workspace-companion .student-workspace-safety { padding:10px; background:#FFFFFF14; border-color:#FFFFFF36; white-space:normal; }
+    .student-workspace-companion .student-workspace-safety { width:100%; padding:6px 10px; min-height:44px; gap:9px; background:#FFFFFF14; border-color:#FFFFFF36; transition:padding-inline 280ms cubic-bezier(.23,.8,.28,1); }
+    .student-workspace-safety > span:last-child { white-space:nowrap; }
     .student-workspace-safety strong, .student-workspace-safety small { display:block; }
-    .student-workspace-safety strong { color:${STUDENT_WEB.gold}; }
-    .student-workspace-safety small { font-size:11px; margin-top:3px; color:#F2E9FF; }
-    .student-workspace-sidebar.is-collapsed .student-workspace-safety { justify-content:center; padding-inline:0; }
+    .student-workspace-safety strong { line-height:17px; color:${STUDENT_WEB.gold}; }
+    .student-workspace-safety small { font-size:11px; line-height:14px; margin-top:2px; color:#F2E9FF; }
+    .student-workspace-sidebar.is-collapsed .student-workspace-safety { padding-inline:13.5px; min-height:44px; }
     .student-workspace [data-student-secondary-header] { display:none; }
     .student-workspace-topbar {
       display:flex; z-index:3; align-items:center; justify-content:space-between; flex:none; gap:12px;
@@ -132,7 +137,14 @@ export const studentWorkspaceStyles = `
   .student-workspace [data-featured-game] { transition:box-shadow 160ms ease; }
   .student-workspace [data-featured-game]:hover { box-shadow:0 8px 24px #2D175414; }
   .student-workspace [data-featured-game]:hover [data-featured-cta] { background-color:#FFDA3E; }
-  .student-workspace [data-game-leaderboard] [role="button"]:hover:not([aria-disabled="true"]) { background-color:#F0EAFB; }
+  .student-workspace [data-game-leaderboard] [role="button"]:hover:not([aria-disabled="true"], [data-rank-guide-button]) { background-color:#F0EAFB; }
+  .student-workspace [data-rank-guide-button]:is(:hover, :focus-visible) { background-color:#28105A55; border-radius:10px; }
+  .student-workspace [data-rank-guide-button]:focus-visible { outline:2px solid #FFF; outline-offset:-4px; }
+  .student-workspace [data-home-mascot="moving"] { animation:student-home-float 3.8s ease-in-out infinite; }
+  @keyframes student-home-float { 50% { transform:translateY(-7px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .student-workspace [data-home-mascot="moving"] { animation:none; }
+  }
   .student-workspace [data-testid="game-leaderboard-rows"] { overscroll-behavior:contain; }
   .student-workspace [data-testid="game-leaderboard-rows"]:focus-visible {
     outline:2px solid ${STUDENT_WEB.primary}; outline-offset:3px; border-radius:4px;
@@ -152,9 +164,13 @@ export const studentWorkspaceStyles = `
     .student-workspace [data-featured-footer] { height:108px; }
   }
   @media (min-width: ${STUDENT_WEB.workspaceBreakpoint}px) and (max-width: 1050px) {
-    .student-workspace-sidebar { width:${STUDENT_WEB.sidebarCompactWidth}px; }
     .student-workspace-brand { font-size:16px; gap:3px; }
     .student-workspace-search kbd { display:none; }
   }
-  @media (prefers-reduced-motion: reduce) { .student-workspace-sidebar, .student-workspace [data-featured-game] { transition:none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .student-workspace-sidebar, .student-workspace-sidebar.is-collapsed :is(.student-workspace-brand, nav a, .student-workspace-safety) > span:last-child,
+    .student-workspace-sidebar :is(.student-workspace-brand, nav a, .student-workspace-safety) > span:last-child,
+    .student-workspace-brand, .student-workspace-companion .student-workspace-safety, .student-workspace-toggle-icon,
+    .student-workspace [data-featured-game] { transition:none; }
+  }
 `;

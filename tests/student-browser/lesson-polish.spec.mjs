@@ -372,6 +372,79 @@ function lessonFixtures(app) {
   app.responses.set('POST /student/quizzes/from-learning', ({ json }) => json({ offered: false, quiz: null }));
 }
 
+test('Sổ học tập keeps an unfinished lesson, its completed solution and manual bookmarks separate', async ({ page, app }) => {
+  app.realStudent = true;
+  lessonFixtures(app);
+  app.responses.set('POST /student/tutor/lesson/resume', app.responses.get('POST /student/tutor/lesson'));
+  const savedUrl = sites.portal.origin + '/study/saved';
+  const learnedUrl = savedUrl + '?tab=work';
+  await login(page, 'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText: problem }));
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() =>
+    Object.keys(localStorage).some(key => key.startsWith('mathvision_progress_')))).toBe(true);
+
+  await page.goto(learnedUrl);
+  await expect(page.getByRole('button', { name: 'Bài đã học', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Xem lại bài đã học và bài làm đã lưu trên thiết bị này.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Học tiếp bài đang dở', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Học tiếp: Trong vườn có/ }).click();
+  await expect(page.getByText('Đã khôi phục bước đang học của em.', { exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Tử số câu trả lời', exact: true }).fill('11');
+  await page.getByRole('textbox', { name: 'Mẫu số câu trả lời', exact: true }).fill('15');
+  await page.getByRole('button', { name: 'Kiểm tra bước này', exact: true }).click();
+  await page.getByRole('button', { name: 'Xem bài giải', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Bài giải', exact: true })).toBeVisible();
+
+  await page.goto(learnedUrl);
+  await expect(page.getByText('Học tiếp bài đang dở', { exact: true })).toHaveCount(0);
+  const learned = page.getByTestId('notebook-tile');
+  await expect(learned).toHaveCount(1);
+  await expect(learned.getByText(/Đã hoàn thành/)).toBeVisible();
+  await learned.getByRole('button', { name: /^Xem lại: Trong vườn có/ }).click();
+  const detail = page.getByRole('dialog');
+  await expect(detail.getByText('Các bước đã học', { exact: true })).toBeVisible();
+  await expect(detail.getByLabel(/Đáp số: 11 phần 15 số cây/)).toBeVisible();
+  await detail.getByRole('button', { name: 'Đóng Bài học của em', exact: true }).click();
+  await page.getByRole('button', { name: 'Ghi chú', exact: true }).click();
+  await expect(learned).toHaveCount(0);
+  await expect(page.getByText('Chưa có ghi chú', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Xem bài đã học', exact: true }).click();
+  await learned.getByRole('button', { name: /^Xem lại: Trong vườn có/ }).click();
+  await detail.getByRole('button', { name: 'Viết ghi chú', exact: true }).click();
+  await detail.getByRole('textbox', { name: 'Nội dung ghi chú' }).fill('Em nhớ quy đồng mẫu số trước.');
+  await detail.getByRole('button', { name: 'Lưu ghi chú', exact: true }).click();
+  await expect(detail).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bài đã lưu', exact: true }).click();
+  await expect(learned).toHaveCount(0);
+  await expect(page.getByText('Em nhớ quy đồng mẫu số trước.', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ghi chú', exact: true }).click();
+  await expect(learned.getByText('Em nhớ quy đồng mẫu số trước.', { exact: true })).toBeVisible();
+  await learned.getByRole('button', { name: 'Tùy chọn bài 1' }).click();
+  await detail.getByRole('button', { name: 'Sửa ghi chú', exact: true }).click();
+  await detail.getByRole('textbox', { name: 'Nội dung ghi chú' }).fill('Quy đồng rồi cộng các tử số.');
+  await detail.getByRole('button', { name: 'Lưu ghi chú', exact: true }).click();
+  await expect(learned.getByText('Quy đồng rồi cộng các tử số.', { exact: true })).toBeVisible();
+  await learned.getByRole('button', { name: 'Tùy chọn bài 1' }).click();
+  await detail.getByRole('button', { name: 'Xóa ghi chú', exact: true }).click();
+  await detail.getByRole('button', { name: 'Xác nhận xóa', exact: true }).click();
+  await expect(learned).toHaveCount(0);
+  await page.getByRole('button', { name: 'Xem bài đã học', exact: true }).click();
+  await expect(learned).toHaveCount(1);
+  await learned.getByRole('button', { name: 'Tùy chọn bài 1' }).click();
+  await detail.getByRole('button', { name: 'Xóa khỏi bài đã học', exact: true }).click();
+  await detail.getByRole('button', { name: 'Xác nhận xóa', exact: true }).click();
+  await expect(learned).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Chưa có bài đã học', { exact: true })).toBeVisible();
+  await expect(page.getByText('Học tiếp bài đang dở', { exact: true })).toHaveCount(0);
+  expect(app.requests.filter(request => request.path === '/student/tutor/lesson')).toHaveLength(1);
+});
+
 test('refreshing a guided lesson preserves both answer input drafts', async ({ page, app }) => {
   app.realStudent = true;
   lessonFixtures(app);

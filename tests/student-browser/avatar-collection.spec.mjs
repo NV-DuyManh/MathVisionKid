@@ -182,7 +182,7 @@ test('a saved avatar persists through reload and sign-in', async ({ page, app })
   await page.goto(`${sites.portal.origin}/study/profile`);
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true }).click();
-  await expect(page).toHaveURL(`${sites.portal.origin}/login`);
+  await expect(page).toHaveURL(`${sites.portal.origin}/`);
   await login(page, 'STUDENT');
   await expect(page).toHaveURL(`${sites.portal.origin}/study/`);
   const desktop = page.viewportSize().width >= 768;

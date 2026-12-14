@@ -30,6 +30,8 @@ export function LogoutSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
+  if (IS_STUDENT_WEB && leaving) return null;
+
   const confirm = <AppButton title="Xác nhận đăng xuất" variant={IS_STUDENT_WEB ? 'secondary' : 'danger'}
     style={IS_STUDENT_WEB ? styles.webConfirm : undefined}
     textStyle={IS_STUDENT_WEB ? styles.webConfirmText : undefined}

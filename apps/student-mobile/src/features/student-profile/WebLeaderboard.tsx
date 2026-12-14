@@ -11,16 +11,18 @@ import { StudentAvatar, ownLeaderboardEntry, webLeaderboardIdentity } from './Pr
 import { RankEmblem } from './RankEmblem';
 import { RankGuide } from './RankGuide';
 
-const PAGE_SIZE = 5;
+const ROW_HEIGHT = 44;
 
 type Props = {
   owner?: string;
   profile?: StudentProfile;
   surface?: 'home' | 'games';
   onOpenGuide?: () => void;
+  compact?: boolean;
 };
 
-export function WebLeaderboard({ owner, profile, surface, onOpenGuide }: Props) {
+export function WebLeaderboard({ owner, profile, surface, onOpenGuide, compact = false }: Props) {
+  const pageSize = compact ? 3 : 5;
   const [sameGrade, setSameGrade] = useState(false);
   const [requestedPage, setRequestedPage] = useState(1);
   const [retry, setRetry] = useState(0);
@@ -48,7 +50,7 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide }: Props) 
     const request = new AbortController();
     pageRequest.current = request;
     pageChanging.current = true;
-    void profileApi.leaderboard(undefined, request.signal, grade === null ? true : undefined, pageToLoad, PAGE_SIZE, gameStarsOnly)
+    void profileApi.leaderboard(undefined, request.signal, grade === null ? true : undefined, pageToLoad, pageSize, gameStarsOnly)
       .then(result => {
         if (request.signal.aborted) return;
         if ((result.gradeLevel ?? null) !== grade) throw new Error('Unexpected leaderboard scope');
@@ -68,16 +70,16 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide }: Props) 
         pageChanging.current = false;
       }
     };
-  }, [owner, focused, grade, pageToLoad, scope, requestKey, gameStarsOnly]);
+  }, [owner, focused, grade, pageToLoad, scope, requestKey, pageSize, gameStarsOnly]);
 
   const data = loaded?.scope === scope ? loaded.result : undefined;
-  const entries = data?.entries.filter(entry => entry.stars > 0 && (profile?.leaderboardVisible !== false || !entry.self)).slice(0, PAGE_SIZE) ?? [];
+  const entries = data?.entries.filter(entry => profile?.leaderboardVisible !== false || !entry.self).slice(0, pageSize) ?? [];
   const page = data?.page ?? 1;
   const total = data?.totalPages ?? 1;
   const participates = profile?.leaderboardVisible !== false;
   const own = participates ? data?.ownPosition : undefined;
   const pinned = ownLeaderboardEntry(data, participates);
-  const ownPage = own ? Math.ceil(own / PAGE_SIZE) : page;
+  const ownPage = own ? Math.ceil(own / pageSize) : page;
   const firstPlace = entries[0]?.position;
   const lastPlace = entries.at(-1)?.position;
   const placeRange = firstPlace === undefined ? ''
@@ -134,10 +136,10 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide }: Props) 
         <Ionicons name="trophy-outline" size={22} color="#FFE888" accessible={false} />
         <Text accessibilityRole="header" style={styles.title}>Bảng xếp hạng</Text>
         {gameStarsOnly && <Text style={styles.gameScope}>Sao trò chơi</Text>}
-        <Pressable accessibilityRole="button" accessibilityLabel="Xem các bậc xếp hạng"
-          onPress={onOpenGuide ?? (() => setShowGuide(true))} style={styles.help}>
+        {surface !== 'home' && <Pressable accessibilityRole="button" accessibilityLabel="Xem các bậc xếp hạng"
+          {...{ dataSet: { rankGuideButton: 'true' } }} onPress={onOpenGuide ?? (() => setShowGuide(true))} style={styles.help}>
           <Ionicons name="help-circle-outline" size={20} color="#FFFFFF" accessible={false} />
-        </Pressable>
+        </Pressable>}
       </LinearGradient>
       <View style={styles.scopes}>
         <Pressable accessibilityRole="button" accessibilityState={{ selected: grade === null }} onPress={() => changeScope(false)}
@@ -152,16 +154,16 @@ export function WebLeaderboard({ owner, profile, surface, onOpenGuide }: Props) 
       </View>
       <View role="list" accessibilityLabel="Danh sách bảng xếp hạng" tabIndex={surface === 'games' ? 0 : undefined} aria-busy={pending}
         testID={surface === 'games' ? 'game-leaderboard-rows' : 'leaderboard-rows'}
-        style={data && total === 1 ? undefined : styles.rows}>
+        style={data && total === 1 ? undefined : { minHeight: pageSize * ROW_HEIGHT }}>
         {failed && !data ? <RecoveryNotice title="Chưa mở được bảng xếp hạng" message="Em thử tải lại bảng xếp hạng nhé."
           actions={[{ label: 'Thử lại', accessibilityLabel: 'Tải lại bảng xếp hạng', onPress: () => setRetry(value => value + 1) }]} />
-          : data ? entries.length ? entries.map(entry => renderEntry(entry)) : <Text style={styles.empty}>Chưa có bạn nào đạt 1 sao.</Text>
+          : data ? entries.length ? entries.map(entry => renderEntry(entry)) : <Text style={styles.empty}>Chưa có bạn nào tham gia bảng xếp hạng.</Text>
           : <ActivityIndicator style={styles.loading} color={COLORS.primary} accessibilityLabel="Đang tải bảng xếp hạng" />}
       </View>
       {pinned ? renderEntry(pinned, true) : <View style={styles.positionLine}>
         <Text accessibilityLiveRegion="polite" style={styles.positionText}>
           {own ? `Vị trí của em · #${own}` : !participates ? 'Em chưa tham gia bảng xếp hạng'
-            : data ? gameStarsOnly ? 'Có từ 1 sao trò chơi để vào bảng' : 'Có từ 1 sao để vào bảng xếp hạng' : ''}
+            : data ? 'Em chưa có hạng trong bảng này' : ''}
         </Text>
         {ownButton}
       </View>}
@@ -195,8 +197,7 @@ const styles = StyleSheet.create({
   scopeText: { flexShrink: 1, color: COLORS.primaryDark, fontFamily: FONTS.bold, fontSize: 13 },
   positionLine: { height: 44, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   positionText: { fontFamily: FONTS.bold, color: COLORS.primaryDark, fontSize: 13 },
-  rows: { minHeight: PAGE_SIZE * 44 },
-  row: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: STUDENT_WEB.border },
+  row: { height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: STUDENT_WEB.border },
   selfRow: { backgroundColor: '#F2ECFF' },
   place: { minWidth: 28, fontFamily: FONTS.extraBold, color: COLORS.primaryDark, fontSize: 13 },
   identity: { flex: 1, minWidth: 0 },
