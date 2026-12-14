@@ -1,8 +1,8 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { isCompactStudentWeb, isDesktopStudentWeb } from '../ui/useIsCompactStudentWeb';
 import { AccessibilityInfo, Animated, AppState, Easing, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import type { StyleProp, ViewStyle } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import type { StyleProp, ViewInstance, ViewStyle } from 'react-native';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, FONTS, IS_STUDENT_WEB } from '../../constants/theme';
@@ -18,12 +18,10 @@ import { getPrimaryChapters, primaryGrade } from '../../data/primaryMathLessons'
 import { RecoveryNotice } from '../ui/RecoveryNotice';
 import { useStudentProfile } from '../../features/student-profile/useStudentProfile';
 import { StudentAvatar } from '../../features/student-profile/ProfileCards';
-import { RankEmblem } from '../../features/student-profile/RankEmblem';
+import { StudentLeaderboard } from '../../features/student-profile/StudentLeaderboard';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { LessonSheet } from '../../features/tutoring/LessonSheet';
 import { getLessonArtwork } from '../../features/lesson-artwork/lessonArtwork';
-import { profileApi } from '../../features/student-profile/profileApi';
-import type { Leaderboard } from '../../features/student-profile/profileApi';
 
 const ART = {
   mascot: IS_STUDENT_WEB ? require('../../../assets/illustrations/web/robot-mascot.webp') : require('../../../assets/illustrations/robot-mascot.png'),
@@ -38,7 +36,7 @@ const ART = {
 };
 type Props = { userName: string; userKey?: string; heroVisible?: boolean; onAcquire: () => void; onArithmetic: () => void; onPractice: (grade?: 1 | 2 | 3 | 4 | 5) => void; onTips: () => void; onPrivacy: () => void };
 
-function HomeMascot({ style, visible }: { style: StyleProp<ViewStyle>; visible: boolean }) {
+function NativeHomeMascot({ style, visible }: { style: StyleProp<ViewStyle>; visible: boolean }) {
   const [offset] = useState(() => new Animated.Value(0));
   const [reducedMotion, setReducedMotion] = useState(true);
   const [focused, setFocused] = useState(false);
@@ -57,7 +55,7 @@ function HomeMascot({ style, visible }: { style: StyleProp<ViewStyle>; visible: 
       Animated.timing(offset, { toValue: -5, duration: 1450, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web' }),
       Animated.timing(offset, { toValue: 0, duration: 1450, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web' }),
     ]);
-    const animation = IS_STUDENT_WEB ? movement : Animated.loop(movement);
+    const animation = Animated.loop(movement);
     animation.start();
     return () => animation.stop();
   }, [offset, visible, focused, active, reducedMotion]);
@@ -65,6 +63,24 @@ function HomeMascot({ style, visible }: { style: StyleProp<ViewStyle>; visible: 
     <Image highResolution source={ART.mascot} style={{ width: '100%', height: '100%' }} accessible={false} />
   </Animated.View>;
 }
+
+function WebHomeMascot({ style }: { style: StyleProp<ViewStyle> }) {
+  const focused = useIsFocused();
+  const element = useRef<ViewInstance>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const target = element.current;
+    if (!(target instanceof HTMLElement) || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+  return <View ref={element} pointerEvents="none" style={style} {...{ dataSet: { homeMascot: visible && focused ? 'moving' : 'still' } }} aria-hidden>
+    <Image highResolution source={ART.mascot} style={{ width: '100%', height: '100%' }} accessible={false} />
+  </View>;
+}
+
+const HomeMascot = IS_STUDENT_WEB ? WebHomeMascot : NativeHomeMascot;
 
 export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire, onPractice, onTips, onPrivacy }: Props) {
   const router = useRouter();
@@ -88,23 +104,6 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
     : primaryGrade(Number(profile.value?.gradeLevel ?? auth?.user?.gradeLevel ?? auth?.user?.grade));
   const gradeLessons = registeredGrade ? getProblemsByGrade(registeredGrade) : [];
   const webLessons = IS_STUDENT_WEB && registeredGrade ? getPrimaryChapters(registeredGrade).flatMap(chapter => chapter.lessons) : [];
-  const [ranking, setRanking] = useState<{ owner: string; data: Leaderboard }>();
-  useFocusEffect(useCallback(() => {
-    if (!desktopWeb || !userKey) return;
-    const request = new AbortController();
-    void profileApi.leaderboard(undefined, request.signal, true, 1).then(data => {
-      if (!request.signal.aborted && data.gradeLevel == null) setRanking({ owner: userKey, data });
-    }).catch(() => {});
-    return () => {
-      request.abort();
-      // A peer can revoke sharing before the next visit.
-      setRanking(undefined);
-    };
-    // Refresh the board when the account changes how it appears in the rankings.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desktopWeb, userKey, profile.value?.leaderboardVisible, profile.value?.publicAlias]));
-  const leaders = ranking && ranking.owner === userKey
-    ? ranking.data.entries.filter(entry => !entry.self || profile.value?.leaderboardVisible === true).slice(0, 3) : undefined;
   const quickActions = [
     { title: 'Bài đã lưu', label: 'Bài đã lưu. Xem lại bài làm của em', image: IS_STUDENT_WEB ? ART.webSaved : ART.saved, color: '#FDE7F2', action: () => {
       if (desktopWeb) router.push('/saved' as never);
@@ -220,26 +219,9 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
       <Text style={styles.historyNote}>Theo hoạt động đã hoàn thành · Giờ Việt Nam.</Text>
       {profile.failed ? <Pressable accessibilityRole="button" accessibilityLabel="Tải lại chuỗi học tập" onPress={profile.retry} style={styles.textButton}><Text style={styles.link}>Tải lại</Text></Pressable> : null}
     </View>
-    {desktopWeb ? <View style={styles.leaderPanel}>
-      <LinearGradient colors={['#643BD3', '#814CEB']} start={{ x: 0, y: 0 }} end={{ x: 1, y: .5 }} style={styles.leaderHeading}>
-        <Ionicons name="trophy-outline" size={21} color="#FFE888" accessible={false} />
-        <Text accessibilityRole="header" style={styles.leaderTitle}>Bảng xếp hạng</Text><Text style={styles.leaderGrade}>Tất cả khối</Text>
-      </LinearGradient>
-      {leaders?.length === 0 && <Text style={styles.leaderEmpty}>Chưa có bạn nào được xếp hạng.</Text>}
-      {leaders?.map((entry, index) => <View key={entry.position} testID="home-leaderboard-entry" style={[styles.leader, index === 0 && styles.leaderTop]}>
-        <Text style={styles.link}>#{entry.position}</Text>
-        <StudentAvatar id={entry.avatar} size={25} />
-        <View style={styles.leaderIdentity}>
-          <Text numberOfLines={2} style={styles.leaderName}>{entry.self ? profile.value?.publicAlias || entry.alias : entry.alias}</Text>
-          <View style={styles.leaderRankRow}>
-            <RankEmblem name={entry.rank.name} size={20} />
-            <Text style={styles.leaderRank}>{entry.rank.name}</Text>
-          </View>
-        </View>
-        <Text style={styles.progressLabel}>{entry.stars} sao</Text>
-      </View>)}
-      <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/achievements')} style={styles.textButton}><Text style={styles.link}>Xem bảng xếp hạng</Text></Pressable>
-    </View> : null}
+    {isDesktopStudentWeb(width) && <View style={styles.leaderboardSlot}>
+      <StudentLeaderboard key={userKey} owner={userKey} profile={profile.value} surface="home" />
+    </View>}
     {desktopWeb && <ResumeLessonCard key={userKey} owner={userKey} />}
     </PrimaryColumn>
     </PrimaryColumn>
@@ -268,18 +250,7 @@ const styles = StyleSheet.create({
   progressMetrics: { flexDirection: 'row', gap: 8, marginTop: 12 },
   progressLabel: { color: STUDENT_WEB.muted, fontFamily: FONTS.semiBold, fontSize: 12 },
   titleTile: { flex: 1, alignItems: 'center', padding: 8, gap: 5, borderRadius: 12, backgroundColor: STUDENT_WEB.soft },
-  leaderPanel: { marginTop: 14, borderRadius: STUDENT_WEB.radius, borderWidth: 1, borderColor: STUDENT_WEB.border,
-    backgroundColor: STUDENT_WEB.surface, overflow: 'hidden' },
-  leaderEmpty: { paddingHorizontal: 12, color: COLORS.textSecondary, fontFamily: FONTS.semiBold, fontSize: 12, textAlign: 'center' },
-  leaderHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12 },
-  leaderTitle: { flex: 1, fontFamily: FONTS.extraBold, fontSize: 16, color: '#FFF' },
-  leaderGrade: { color: '#FFF', backgroundColor: '#FFFFFF26', fontFamily: FONTS.bold, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, fontSize: 12 },
-  leader: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: 1, borderColor: STUDENT_WEB.border },
-  leaderTop: { backgroundColor: '#FFF4D9' },
-  leaderIdentity: { flex: 1, minWidth: 0 },
-  leaderName: { color: STUDENT_WEB.ink, fontFamily: FONTS.bold, fontSize: 13 },
-  leaderRankRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  leaderRank: { flexShrink: 1, color: STUDENT_WEB.muted, fontFamily: FONTS.regular, fontSize: 12 },
+  leaderboardSlot: { marginTop: 14 },
   pageTitle: { fontFamily: FONTS.extraBold, fontSize: 25, color: COLORS.textPrimary, marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 }, avatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDE7F1', overflow: 'hidden' },
   headerCopy: { flex: 1, minWidth: 0 }, welcome: { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSecondary }, name: { fontFamily: FONTS.extraBold, fontSize: 17, lineHeight: 24, color: COLORS.textPrimary },

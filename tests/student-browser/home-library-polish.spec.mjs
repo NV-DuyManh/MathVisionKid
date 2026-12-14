@@ -10,6 +10,27 @@ async function noPageOverflow(page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 }
 
+test('the Home mascot floats repeatedly and rests when motion is reduced or the banner is offscreen', async ({ page, app }) => {
+  app.realStudent = true;
+  const { width } = page.viewportSize();
+  await page.setViewportSize({ width, height: 640 });
+  await login(page, 'STUDENT');
+  const mascot = page.locator('[data-home-mascot]');
+  await expect(mascot).toHaveAttribute('data-home-mascot', 'moving');
+  await expect(mascot).toHaveCSS('animation-iteration-count', 'infinite');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(mascot).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const homeHero = page.getByTestId('home-hero');
+  await page.getByRole('heading', { name: 'Bài học gợi ý cho em' }).evaluate(heading =>
+    heading.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await expect(homeHero).not.toBeInViewport();
+  await expect(mascot).toHaveAttribute('data-home-mascot', 'still');
+  await expect(mascot).toHaveCSS('animation-name', 'none');
+  await homeHero.scrollIntoViewIfNeeded();
+  await expect(mascot).toHaveCSS('animation-iteration-count', 'infinite');
+});
+
 test('learning journey separates review, practice, camera and quizzes', async ({ page, app, isMobile }, testInfo) => {
   app.realStudent = true;
   await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 900 });
@@ -17,9 +38,23 @@ test('learning journey separates review, practice, camera and quizzes', async ({
   await expect(page).toHaveURL(home);
 
   const journey = page.getByTestId('learning-journey');
-  const review = journey.getByRole('button', { name: 'Ôn tập. Kiến thức và ví dụ', exact: true });
+  const labels = [
+    'Khám phá. Chụp đề, học từng bước.',
+    'Ôn tập. Xem lại kiến thức và ví dụ.',
+    'Luyện tập. Làm thêm bài cùng dạng.',
+    'Kiểm tra. Tự làm câu đố.',
+  ];
+  const stage = label => journey.getByRole('button', { name: label, exact: true });
+  const [explore, review, practice, check] = labels.map(stage);
+  const stages = journey.getByRole('button');
   await journey.scrollIntoViewIfNeeded();
-  await journey.screenshot({ path: testInfo.outputPath(`pr203-journey-${testInfo.project.name}.jpg`), type: 'jpeg', quality: 90 });
+  await expect(stages).toHaveCount(labels.length);
+  for (const [index, label] of labels.entries()) {
+    await expect(stages.nth(index)).toHaveAccessibleName(label);
+    await expect(stages.nth(index).getByText(String(index + 1), { exact: true })).toBeVisible();
+  }
+  await noPageOverflow(page);
+  await journey.screenshot({ path: testInfo.outputPath(`hanh-trinh-${testInfo.project.name}.png`) });
   if (isMobile) await review.click();
   else await review.press('Enter');
   const sheet = page.getByRole('dialog', { name: 'Ôn tập Toán lớp 5', exact: true });
@@ -39,16 +74,16 @@ test('learning journey separates review, practice, camera and quizzes', async ({
   await expect(sheet).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(home);
-  await journey.getByRole('button', { name: 'Luyện tập. Làm bài theo chủ đề', exact: true }).click();
+  await practice.click();
   await expect(page.getByRole('heading', { name: 'Toán lớp 5', exact: true })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(home);
-  await journey.getByRole('button', { name: 'Khám phá. Chụp đề toán', exact: true }).click();
+  await explore.click();
   await expect(page).toHaveURL(/\/study\/camera\?mode=MATH_TUTOR/);
   await expect(page.getByRole('button', { name: 'Chọn ảnh từ thư viện', exact: true })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(home);
-  await journey.getByRole('button', { name: 'Kiểm tra. Thử sức với câu đố', exact: true }).click();
+  await check.click();
   await expect(page).toHaveURL(/\/study\/quiz\/?$/);
   await expect(page.getByRole('heading', { name: 'Câu đố của em', exact: true })).toBeVisible();
 });
@@ -57,7 +92,7 @@ test('compact lessons hide the scrollbar and still scroll to the last chapter', 
   app.realStudent = true;
   await page.setViewportSize({ width: 520, height: 650 });
   await login(page, 'STUDENT');
-  await page.getByTestId('learning-journey').getByRole('button', { name: 'Luyện tập. Làm bài theo chủ đề', exact: true }).click();
+  await page.getByTestId('learning-journey').getByRole('button', { name: 'Luyện tập. Làm thêm bài cùng dạng.', exact: true }).click();
   await expect(page).toHaveURL(/\/study\/lessons/);
 
   const title = page.getByRole('heading', { name: 'Toán lớp 5', exact: true });
@@ -184,8 +219,9 @@ for (const width of widths) {
     await page.getByRole('button', { name: 'Đóng máy tính', exact: true }).click();
 
     await page.getByRole('button', { name: 'Bảo vệ thông tin riêng tư của em', exact: true }).click();
-    await expect(page.getByText('Bảo vệ thông tin cá nhân', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Đóng thông tin bảo mật', exact: true }).click();
+    const privacyDialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Đóng thông tin bảo mật', exact: true }) });
+    await expect(privacyDialog.getByText('Bảo vệ thông tin cá nhân', { exact: true })).toBeVisible();
+    await privacyDialog.getByRole('button', { name: 'Đóng thông tin bảo mật', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Chương trình Toán lớp 5', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Học bài / })).toHaveCount(width < 768 ? 1 : 3);
     if (width === 390 || width === 1440) {
@@ -203,7 +239,7 @@ for (const width of widths) {
       await page.goBack();
       await expect(quickCards).toHaveCount(4);
     }
-    await page.getByTestId('learning-journey').getByRole('button', { name: 'Luyện tập. Làm bài theo chủ đề', exact: true }).click();
+    await page.getByTestId('learning-journey').getByRole('button', { name: 'Luyện tập. Làm thêm bài cùng dạng.', exact: true }).click();
     await expect(page).toHaveURL(/\/study\/lessons/);
     await expect(page.getByRole('heading', { name: 'Toán lớp 5', exact: true })).toBeVisible();
     await expect(page.getByText('8 chương · 28 bài học', { exact: true })).toBeVisible();

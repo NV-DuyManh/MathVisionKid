@@ -4,10 +4,12 @@ import * as FileSystem from 'expo-file-system/legacy';
 export type SavedLesson = {
   id: string; timestamp: number; problemText: string; workText: string;
   reflection: string; reviewedSteps: number;
+  example?: { lessonId: string; level: 'easy' | 'advanced' };
 };
 // Save text only; private photos never enter the learning archive.
-function storageKey(owner?: string) {
-  return owner ? `mathvision_lessons_${Array.from(owner).map(c => c.codePointAt(0)!.toString(16)).join('_')}` : null;
+export type NotebookCollection = 'lessons' | 'completed_lessons' | 'lesson_notes';
+function storageKey(owner: string | undefined, collection: NotebookCollection) {
+  return owner ? `mathvision_${collection}_${Array.from(owner).map(c => c.codePointAt(0)!.toString(16)).join('_')}` : null;
 }
 function valid(value: any): value is SavedLesson {
   return value && typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 100
@@ -15,10 +17,13 @@ function valid(value: any): value is SavedLesson {
     && typeof value.problemText === 'string' && value.problemText.length <= 4000
     && typeof value.workText === 'string' && value.workText.length <= 6000
     && typeof value.reflection === 'string' && value.reflection.length <= 2000
-    && Number.isInteger(value.reviewedSteps) && value.reviewedSteps >= 0 && value.reviewedSteps <= 35;
+    && Number.isInteger(value.reviewedSteps) && value.reviewedSteps >= 0 && value.reviewedSteps <= 35
+    && (value.example === undefined || value.example && typeof value.example.lessonId === 'string'
+      && value.example.lessonId.length > 0 && value.example.lessonId.length <= 100
+      && (value.example.level === 'easy' || value.example.level === 'advanced'));
 }
-export async function loadLessons(owner?: string): Promise<SavedLesson[]> {
-  const key = storageKey(owner);
+async function load(owner: string | undefined, collection: NotebookCollection): Promise<SavedLesson[]> {
+  const key = storageKey(owner, collection);
   if (!key) return [];
   let raw: string | null = null;
   if (Platform.OS === 'web') raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
@@ -33,16 +38,11 @@ export async function loadLessons(owner?: string): Promise<SavedLesson[]> {
   } catch { return []; }
 }
 let writes = Promise.resolve();
-export function saveLesson(owner: string | undefined, lesson: SavedLesson) {
+function update(owner: string | undefined, collection: NotebookCollection, edit: (items: SavedLesson[]) => SavedLesson[]) {
   const operation = writes.catch(() => {}).then(async () => {
-    const key = storageKey(owner);
-    if (!key || !valid(lesson)) throw new Error('Không lưu được bài học.');
-    const previous = await loadLessons(owner);
-    const existing = previous.find(item => item.id === lesson.id);
-    const items = [{ ...lesson, timestamp: existing?.timestamp ?? lesson.timestamp,
-      reviewedSteps: Math.max(lesson.reviewedSteps, existing?.reviewedSteps ?? 0) },
-      ...previous.filter(item => item.id !== lesson.id)].slice(0, 30);
-    const raw = JSON.stringify(items);
+    const key = storageKey(owner, collection);
+    if (!key) throw new Error('Không mở được sổ học tập.');
+    const raw = JSON.stringify(edit(await load(owner, collection)));
     if (Platform.OS === 'web' && typeof localStorage !== 'undefined') localStorage.setItem(key, raw);
     else if (FileSystem.documentDirectory) await FileSystem.writeAsStringAsync(`${FileSystem.documentDirectory}${key}.json`, raw);
     else throw new Error('Không lưu được bài học.');
@@ -50,3 +50,22 @@ export function saveLesson(owner: string | undefined, lesson: SavedLesson) {
   writes = operation;
   return operation;
 }
+
+function save(owner: string | undefined, lesson: SavedLesson, collection: NotebookCollection) {
+  return update(owner, collection, previous => {
+    if (!valid(lesson)) throw new Error('Không lưu được bài học.');
+    const existing = previous.find(item => item.id === lesson.id);
+    return [{ ...lesson, timestamp: existing?.timestamp ?? lesson.timestamp,
+      reviewedSteps: Math.max(lesson.reviewedSteps, existing?.reviewedSteps ?? 0) },
+      ...previous.filter(item => item.id !== lesson.id)].slice(0, 30);
+  });
+}
+
+export const loadLessons = (owner?: string) => load(owner, 'lessons');
+export const loadCompletedLessons = (owner?: string) => load(owner, 'completed_lessons');
+export const loadLessonNotes = (owner?: string) => load(owner, 'lesson_notes');
+export const saveLesson = (owner: string | undefined, lesson: SavedLesson) => save(owner, lesson, 'lessons');
+export const saveCompletedLesson = (owner: string | undefined, lesson: SavedLesson) => save(owner, lesson, 'completed_lessons');
+export const saveLessonNote = (owner: string | undefined, lesson: SavedLesson) => save(owner, lesson, 'lesson_notes');
+export const deleteNotebookEntry = (owner: string | undefined, id: string, collection: NotebookCollection) =>
+  update(owner, collection, items => items.filter(item => item.id !== id));

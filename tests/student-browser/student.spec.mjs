@@ -308,9 +308,22 @@ test('Portal retries opening the Student app after a connection failure', async 
 
 test('Portal login enters the real Student bundle, navigates and survives a deep-link reload', async ({ page, app }) => {
   app.realStudent = true;
+  await page.addInitScript(() => {
+    if (location.pathname !== '/study/') return;
+    window.studentSplashRendered = false;
+    const observer = new MutationObserver(records => {
+      if (records.some(record => Array.from(record.addedNodes).some(node =>
+        node.textContent?.includes('Toán học thật dễ, thật vui!')))) window.studentSplashRendered = true;
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
   await login(page, 'STUDENT');
   await expect(page).toHaveURL(`${sites.portal.origin}/study/`);
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.studentSplashRendered)).toBe(false);
+  await page.reload();
+  await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.studentSplashRendered)).toBe(false);
   const lessonNavigation = page.viewportSize().width >= 768 ? 'link' : 'tab';
   await page.getByRole(lessonNavigation, { name: 'Bài học', exact: true }).click();
   await expect(page).toHaveURL(`${sites.portal.origin}/study/lessons`);
@@ -431,10 +444,12 @@ test('Của em keeps saved work and offers logout without opening account settin
   await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
   await page.evaluate(() => {
     const owner = Array.from('550e8400-e29b-41d4-a716-446655440000', char => char.codePointAt(0).toString(16)).join('_');
-    localStorage.setItem(`mathvision_lessons_${owner}`, JSON.stringify([{
+    const saved = JSON.stringify([{
       id: 'fixture-saved-lesson', timestamp: Date.now() - 1000, problemText: '17 + 25',
       workText: '42', reflection: 'Em nhớ cộng hàng đơn vị trước.', reviewedSteps: 3,
-    }]));
+    }]);
+    localStorage.setItem(`mathvision_lessons_${owner}`, saved);
+    localStorage.setItem(`mathvision_lesson_notes_${owner}`, saved);
   });
   await page.setViewportSize({ width: 320, height: 844 });
   await page.getByRole('tab', { name: 'Thành tích', exact: true }).click();
@@ -476,9 +491,35 @@ test('Của em keeps saved work and offers logout without opening account settin
   expect(app.requests.filter(({ path }) => path === '/auth/logout')).toHaveLength(0);
 
   await logout.click();
-  await confirm.click();
+  const logoutNavigations = [];
+  const logoutLocations = [];
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame()) logoutLocations.push(new URL(frame.url()).pathname);
+  });
+  page.on('request', request => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      logoutNavigations.push(new URL(request.url()).pathname);
+    }
+  });
+  const revocation = Promise.withResolvers();
+  await page.route('**/api/v1/auth/logout', async route => {
+    await revocation.promise;
+    await route.fallback();
+  });
+  try {
+    await confirm.click();
+    await expect(page.getByRole('status').getByText('Đang đăng xuất…')).toBeVisible();
+    await expect(confirmation).toBeHidden();
+    await expect(logout).toBeHidden();
+    expect(logoutNavigations).toEqual([]);
+    expect(logoutLocations).toEqual([]);
+  } finally {
+    revocation.resolve();
+  }
   await expect(page).toHaveURL(`${sites.portal.origin}/`);
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /học toán từng bước/ })).toBeVisible();
+  expect(logoutNavigations).toEqual(['/']);
+  expect([...new Set(logoutLocations)]).toEqual(['/']);
   await expect.poll(() => app.requests.filter(({ path }) => path === '/auth/logout').length).toBe(1);
   await page.goBack();
   await expect(page).toHaveURL(`${sites.portal.origin}/login`);
@@ -591,7 +632,7 @@ for (const reducedMotion of ['reduce', 'no-preference']) test(`Student quiz star
   app.realStudent = true;
   await page.emulateMedia({ reducedMotion });
   await page.addInitScript(() => {
-    const reward = '[aria-label="3 điểm luyện tập"]';
+    const reward = '[aria-label="3 sao"]';
     window.quizRewardWasDimmed = false;
     window.quizBurst = null;
     new MutationObserver(() => {
@@ -673,7 +714,7 @@ for (const reducedMotion of ['reduce', 'no-preference']) test(`Student quiz star
     reducedMotion === 'no-preference' ? { tone: 'gold', pointerEvents: 'none' } : null,
   );
   await expect(burst).toHaveCount(0);
-  const reward = page.getByLabel('3 điểm luyện tập', { exact: true });
+  const reward = page.getByLabel('3 sao', { exact: true });
   await expect(reward).toBeVisible();
   await expect(reward).toHaveCSS('opacity', '1');
   expect(await page.evaluate(() => window.quizRewardWasDimmed)).toBe(false);
@@ -738,7 +779,7 @@ test('learning journey and private achievements show avatar and paginate the com
   });
   await page.route('**/api/v1/student/profile', async route => route.fulfill({ json: profile }));
   await page.route('**/api/v1/student/leaderboard*', async route => route.fulfill({ json: { ownPosition: 1, gradeLevel: null, entries: [
-    { self: true, position: 1, alias: profile.displayName, avatar: 'star', stars: 24, rank },
+    { self: true, position: 1, alias: profile.displayName, avatar: 'star', avatarPhoto: photo, stars: 24, rank },
     { self: false, position: 2, alias: 'Bé chăm học', avatar: 'rocket', stars: 8, rank },
   ] } }));
   await page.goto(base + 'achievements');
@@ -821,11 +862,13 @@ test('student sees only a ranking alias after editing profile privacy and can op
     expect(params.has('classroom')).toBe(false);
     expect(params.get('allGrades')).toBe('true');
     const page = Number(params.get('page'));
+    expect(params.get('pageSize')).toBe('3');
     const globalEntries = entries.toSorted((a, b) => b.stars - a.stars).map(({ gradeLevel, ...entry }, index) => ({
       ...entry, position: index + 1, alias: entry.self ? profile.publicAlias : entry.alias,
     }));
-    await route.fulfill({ json: { entries: globalEntries.slice((page - 1) * 10, page * 10), ownPosition: 2,
-      gradeLevel: null, page, totalPages: 2 } });
+    await route.fulfill({ json: { entries: globalEntries.slice((page - 1) * 3, page * 3), ownPosition: 2,
+      ownEntry: globalEntries.find(entry => entry.self),
+      gradeLevel: null, page, totalPages: 5 } });
   });
   app.responses.set('GET /student/rank-milestones', ({ json }) => json([
     { name: 'Đồng', stars: 0, top: null, scheme: 2 },
@@ -838,7 +881,7 @@ test('student sees only a ranking alias after editing profile privacy and can op
   await page.getByRole('button', { name: 'Đổi tên hiển thị', exact: true }).click();
   await page.getByRole('textbox', { name: 'Tên hiển thị' }).fill('Bạn nhỏ thích tính nhẩm');
   await page.getByRole('button', { name: 'Lưu tên', exact: true }).click();
-  await page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng', exact: true }).click();
+  await page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng', exact: true }).click();
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Bạn nhỏ thích tính nhẩm' })).toBeVisible();
   await expect.poll(() => profile.leaderboardNameHidden).toBe(false);
@@ -854,24 +897,27 @@ test('student sees only a ranking alias after editing profile privacy and can op
   await expect(page.getByTestId('leaderboard-entry').getByText('Sư Tử', { exact: true })).toBeVisible();
   await expect(page.getByTestId('leaderboard-entry').getByText('Bạn nhỏ thích tính nhẩm', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Bạn Khác Khối', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Toàn hệ thống', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Lớp 5A', exact: true })).toHaveCount(0);
-  await expect(page.getByText('Bạn Sao 9', { exact: true })).toHaveCount(1);
-  await expect(page.getByText('Bạn Sao 10', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('student-leaderboard').getByRole('button', { name: /^(Toàn trường|Khối)/ })).toHaveCount(0);
+  await expect(page.getByText('Bạn Sao 2', { exact: true })).toBeVisible();
+  await expect(page.getByText('Bạn Sao 3', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Trang xếp hạng sau' }).click();
+  await expect(page.getByText('Bạn Sao 5', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Trang xếp hạng sau' }).click();
   await expect(page.getByTestId('leaderboard-entry')).toHaveCount(3);
-  await expect(page.getByText('Bạn Sao 11', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Bạn Sao 8', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('leaderboard-own-entry').getByText('Sư Tử', { exact: true })).toBeVisible();
   await testInfo.attach('Global leaderboard at 320 px', { body: await page.screenshot(), contentType: 'image/png' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.goto(`${sites.portal.origin}/study/account`);
-  await page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng', exact: true }).click();
+  await page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng', exact: true }).click();
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
   await expect(page.getByText('Đã lưu hồ sơ của em.', { exact: true })).toBeVisible();
   await page.goto(`${sites.portal.origin}/study/achievements`);
-  await expect(page.getByText('Sư Tử', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('leaderboard-own-entry').getByText('Sư Tử', { exact: true })).toBeVisible();
   await expect(page.getByTestId('leaderboard-entry').getByText('Bạn nhỏ thích tính nhẩm', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Của em', exact: true }).click();
-  await page.getByRole('button', { name: 'Trò chơi rèn luyện cho em' }).click();
+  await expect(page.getByRole('button', { name: 'Trò chơi rèn luyện cho em' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Trò chơi', exact: true }).click();
   await expect(page.getByTestId('game-star-quest')).toBeVisible();
   const cards = page.getByTestId(/^training-card-/);
   await expect(cards).toHaveCount(5);
@@ -1214,6 +1260,8 @@ test('a new Student tab restores a protected profile and follows logout', async 
     await page.goto(profileUrl);
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
     await page.getByRole('button', { name: 'Xác nhận đăng xuất', exact: true }).click();
+    await expect(page).toHaveURL(sites.portal.origin + '/');
+    await expect(page.getByRole('heading', { level: 1, name: /học toán từng bước/ })).toBeVisible();
     await expect(sibling).toHaveURL(sites.portal.origin + '/login');
     await sibling.goto(sites.portal.origin + '/study/lessons');
     await expect(sibling).toHaveURL(sites.portal.origin + '/login');

@@ -7,6 +7,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
@@ -31,7 +32,7 @@ public class StudentProfileService {
     private static final int LEADERBOARD_PAGE_SIZE = 10;
     private record Preferences(String avatar, String alias, boolean visible, boolean reachedChallenger,
                                boolean nameHidden, String googleAvatarUrl, boolean photoVisible, UUID privacyRevision,
-                               boolean useDefaultAvatar) {}
+                               boolean useDefaultAvatar, boolean shareAllGrades) {}
     private record Day(LocalDate date, long lessons, long quizzes, long games, long stars) {
         long total() { return lessons + quizzes + games; }
     }
@@ -84,7 +85,7 @@ public class StudentProfileService {
         ensurePreferences(id);
         var current = preferences(id);
         if (edit.privacyRevision() == null) {
-            if (edit.useDefaultAvatar() != null) throw privacyConflict();
+            if (edit.useDefaultAvatar() != null || edit.leaderboardShareAllGrades() != null) throw privacyConflict();
             edit = legacyPrivacyEdit(edit, current);
         } else if (!edit.privacyRevision().equals(current.privacyRevision())) {
             throw privacyConflict();
@@ -95,7 +96,8 @@ public class StudentProfileService {
             throw invalid("Em kiểm tra tên hiển thị hoặc chọn một hình đại diện trong bộ sưu tập nhé.");
         }
         boolean leaderboardVisible = edit.leaderboardVisible() == null ? current.visible() : edit.leaderboardVisible();
-        boolean nameHidden = edit.leaderboardNameHidden() == null ? current.nameHidden() : edit.leaderboardNameHidden();
+        boolean nameHidden = !leaderboardVisible
+                || (edit.leaderboardNameHidden() == null ? current.nameHidden() : edit.leaderboardNameHidden());
         boolean removePhoto = Boolean.TRUE.equals(edit.removePhoto());
         boolean sharePhoto = Boolean.TRUE.equals(edit.leaderboardPhotoVisible());
         boolean useDefaultAvatar = edit.useDefaultAvatar() == null ? current.useDefaultAvatar() : edit.useDefaultAvatar();
@@ -105,9 +107,15 @@ public class StudentProfileService {
         }
         boolean photoVisible = leaderboardVisible && !removePhoto && !useDefaultAvatar && !changesAvatarSource
                 && (edit.leaderboardPhotoVisible() == null ? current.photoVisible() : edit.leaderboardPhotoVisible());
+        // Existing consent for a class or grade must not authorize a broader audience.
+        boolean addsIdentity = (current.nameHidden() && !nameHidden) || (!current.photoVisible() && photoVisible);
+        boolean shareAllGrades = leaderboardVisible && (!nameHidden || photoVisible)
+                && (edit.leaderboardShareAllGrades() == null
+                    ? current.shareAllGrades() && !addsIdentity : edit.leaderboardShareAllGrades());
         boolean changesName = name != null && !name.equals(student.getDisplayName());
         boolean changesPrivacy = changesName || leaderboardVisible != current.visible() || nameHidden != current.nameHidden()
-                || photoVisible != current.photoVisible() || removePhoto || changesAvatarSource;
+                || photoVisible != current.photoVisible() || shareAllGrades != current.shareAllGrades()
+                || removePhoto || changesAvatarSource;
         if (sharePhoto && !photoVisible) throw privacyConflict();
         if (Boolean.TRUE.equals(edit.leaderboardVisible()) && student.getEmail().toLowerCase(Locale.ROOT).endsWith("@mathvision.local"))
             throw new ApiException("DEMO_LEADERBOARD_UNAVAILABLE", "Tài khoản trải nghiệm không tham gia bảng xếp hạng.", HttpStatus.BAD_REQUEST);
@@ -124,8 +132,9 @@ public class StudentProfileService {
                 UPDATE student_profile_preferences SET avatar = COALESCE(?, avatar), leaderboard_visible = ?,
                     leaderboard_name_hidden = ?, use_default_avatar = ?,
                     leaderboard_avatar = CASE WHEN ? THEN NULL ELSE COALESCE(?, leaderboard_avatar) END,
+                    leaderboard_share_all_grades = ?,
                     privacy_revision = ? WHERE student_id = ?
-                """, edit.avatar(), leaderboardVisible, nameHidden, useDefaultAvatar, !photoVisible, newSharedPhoto,
+                """, edit.avatar(), leaderboardVisible, nameHidden, useDefaultAvatar, !photoVisible, newSharedPhoto, shareAllGrades,
                 changesPrivacy ? UUID.randomUUID() : current.privacyRevision(), id);
         rewards.rememberChallengers();
         if (removePhoto) {
@@ -318,10 +327,12 @@ public class StudentProfileService {
     private Preferences preferences(UUID id) {
         return db.query("""
                 SELECT avatar, public_alias, leaderboard_visible, reached_challenger, leaderboard_name_hidden, google_avatar_url,
-                       leaderboard_visible AND leaderboard_avatar IS NOT NULL, privacy_revision, use_default_avatar
+                       leaderboard_visible AND leaderboard_avatar IS NOT NULL, privacy_revision, use_default_avatar,
+                       leaderboard_share_all_grades AND leaderboard_visible
                 FROM student_profile_preferences WHERE student_id = ?
                 """, (r, n) -> new Preferences(r.getString(1), r.getString(2), r.getBoolean(3), r.getBoolean(4),
-                r.getBoolean(5), r.getString(6), r.getBoolean(7), r.getObject(8, UUID.class), r.getBoolean(9)), id)
+                r.getBoolean(5), r.getString(6), r.getBoolean(7), r.getObject(8, UUID.class), r.getBoolean(9),
+                r.getBoolean(10)), id)
                 .stream().findFirst().orElseThrow();
     }
 
@@ -366,10 +377,11 @@ public class StudentProfileService {
                 .stream().findFirst().orElse(prefs.googleAvatarUrl());
         boolean hasSavedPhoto = prefs.useDefaultAvatar() ? hasSavedAvatarPhoto(id, prefs) : photo != null;
         return new Profile(student.getDisplayName(), student.getGradeLevel(), student.getCreatedAt(), classes, prefs.avatar(),
-                prefs.visible(), prefs.alias(), null, stars, rank, prefs.reachedChallenger() ? "Huyền Thoại" : rank.name(),
+                prefs.visible(), StudentAnimalAliases.display(student.getId(), prefs.alias()), null, stars, rank,
+                prefs.reachedChallenger() ? "Huyền Thoại" : rank.name(),
                 position, stats, List.of(), history, photo, student.getGoogleSubject() == null && student.getFacebookSubject() == null,
                 prefs.nameHidden(), student.getGoogleSubject() != null, prefs.photoVisible(), prefs.privacyRevision(),
-                prefs.useDefaultAvatar(), hasSavedPhoto);
+                prefs.useDefaultAvatar(), hasSavedPhoto, prefs.shareAllGrades());
     }
 
     private Long position(UUID student, String ranking, Object... filters) {
@@ -391,15 +403,36 @@ public class StudentProfileService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Leaderboard leaderboard(String principal, UUID classroom, boolean allGrades, Long requestedPage) {
+        return leaderboard(principal, classroom, allGrades, requestedPage, false);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Leaderboard leaderboard(String principal, UUID classroom, boolean allGrades, Long requestedPage,
+                                   boolean includeSharedIdentity) {
+        return leaderboard(principal, classroom, allGrades, requestedPage, includeSharedIdentity, null, false);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Leaderboard leaderboard(String principal, UUID classroom, boolean allGrades, Long requestedPage,
+                                   boolean includeSharedIdentity, Integer requestedSize, boolean gameStarsOnly) {
         if (allGrades && classroom != null) throw invalid("Em chỉ có thể xem một phạm vi xếp hạng mỗi lần.");
-        if (requestedPage != null && (!allGrades || requestedPage < 1)) throw invalid("Trang xếp hạng không hợp lệ.");
+        if ((requestedPage != null && (requestedPage < 1 || (!allGrades && requestedSize == null)))
+                || (requestedSize != null && (requestedPage == null || (requestedSize != 5 && requestedSize != 3)))) {
+            throw invalid("Trang xếp hạng không hợp lệ.");
+        }
+        int pageSize = requestedSize == null ? LEADERBOARD_PAGE_SIZE : requestedSize;
         Student student = student(principal);
         UUID id = student.getId();
         Integer grade = allGrades ? null : student.getGradeLevel();
         if (!allGrades && grade == null) return new Leaderboard(List.of(), null, null);
+        String globalRanking = gameStarsOnly ? StudentRewards.GAME_RANKING : StudentRewards.GLOBAL_RANKING;
         String ranking = allGrades
-                ? "SELECT g.*, g.position AS global_position FROM (" + StudentRewards.GLOBAL_RANKING + ") g"
-                : gradeRanking();
+                ? "SELECT g.*, g.position AS global_position FROM (" + globalRanking + ") g"
+                : gradeRanking(globalRanking);
+        boolean pagedSchoolOrGrade = requestedSize != null && classroom == null;
+        if (!pagedSchoolOrGrade && (allGrades || requestedSize != null || gameStarsOnly)) {
+            ranking = "SELECT * FROM (" + ranking + ") eligible WHERE eligible.stars > 0";
+        }
         Object[] filters = allGrades ? new Object[0] : new Object[] { grade };
         if (classroom != null) {
             if (db.queryForObject("SELECT COUNT(*) FROM classroom_students WHERE class_id = ? AND student_id = ?",
@@ -418,33 +451,53 @@ public class StudentProfileService {
         var arguments = new ArrayList<>(Arrays.asList(filters));
         if (requestedPage != null) {
             long total = db.queryForObject("SELECT COUNT(*) FROM (" + ranking + ") ranked", Long.class, filters);
-            totalPages = Math.max(1, (total + LEADERBOARD_PAGE_SIZE - 1) / LEADERBOARD_PAGE_SIZE);
+            totalPages = Math.max(1, (total + pageSize - 1) / pageSize);
             page = Math.min(requestedPage, totalPages);
         }
-        arguments.add(page == null ? 200 : LEADERBOARD_PAGE_SIZE);
-        arguments.add(page == null ? 0L : (page - 1) * LEADERBOARD_PAGE_SIZE);
-        String photoColumn = allGrades ? "" : ", p.leaderboard_avatar";
-        String photoJoin = allGrades ? "" : " LEFT JOIN student_profile_preferences p ON p.student_id = ranked.student_id";
-        var entries = db.query("SELECT ranked.*" + photoColumn + " FROM (" + ranking + ") ranked"
-                        + photoJoin + " ORDER BY ranked." + order + " LIMIT ? OFFSET ?", (r, n) -> {
-                    UUID studentId = r.getObject("student_id", UUID.class);
-                    String alias = r.getString(allGrades ? "public_alias" : "board_name");
-                    long stars = r.getLong("stars");
-                    return new Entry(r.getLong(order), alias == null ? StudentAnimalAliases.forNewProfile(studentId) : alias,
-                            r.getString("avatar"), stars, StudentRank.at(stars, r.getLong("global_position")),
-                            id.equals(studentId), allGrades ? null : r.getString("leaderboard_avatar"));
-                }, arguments.toArray());
+        arguments.add(page == null ? 200 : pageSize);
+        arguments.add(page == null ? 0L : (page - 1) * pageSize);
+        boolean includePublicIdentity = allGrades && page != null && includeSharedIdentity;
+        boolean includePhotos = !allGrades || includePublicIdentity;
+        String details = includePublicIdentity
+                ? ", CASE WHEN p.leaderboard_share_all_grades THEN ranked.board_name ELSE ranked.public_alias END AS visible_name"
+                    + ", CASE WHEN p.leaderboard_share_all_grades THEN p.leaderboard_avatar END AS leaderboard_avatar"
+                : includePhotos ? ", p.leaderboard_avatar" : "";
+        String preferenceJoin = includePhotos ? " LEFT JOIN student_profile_preferences p ON p.student_id = ranked.student_id" : "";
+        String allEntries = "SELECT ranked.*" + details + " FROM (" + ranking + ") ranked" + preferenceJoin;
+        RowMapper<Entry> mapEntry = (r, n) -> {
+            UUID studentId = r.getObject("student_id", UUID.class);
+            String storedAlias = r.getString("public_alias");
+            String alias = r.getString(includePublicIdentity ? "visible_name" : allGrades ? "public_alias" : "board_name");
+            long stars = r.getLong("stars");
+            return new Entry(r.getLong(order), alias == null || alias.equals(storedAlias) ? StudentAnimalAliases.display(studentId, storedAlias) : alias,
+                    r.getString("avatar"), stars, StudentRank.at(stars, r.getLong("global_position")),
+                    id.equals(studentId), includePhotos ? r.getString("leaderboard_avatar") : null);
+        };
+        var entries = db.query(allEntries + " ORDER BY ranked." + order + " LIMIT ? OFFSET ?", mapEntry, arguments.toArray());
+        if (requestedSize != null) {
+            var selfArguments = new ArrayList<>(Arrays.asList(filters));
+            selfArguments.add(id);
+            Entry own = entries.stream().filter(Entry::self).findFirst().orElseGet(() -> {
+                return db.query(allEntries + " WHERE ranked.student_id = ?", mapEntry, selfArguments.toArray())
+                        .stream().findFirst().orElse(null);
+            });
+            return new Leaderboard(entries, own == null ? null : own.position(), grade, page, totalPages, own);
+        }
         String ownRanking = classroom == null ? ranking : "SELECT student_id, class_position AS position FROM (" + ranking + ") by_class";
-        return new Leaderboard(entries, position(id, ownRanking, filters), grade, page, totalPages);
+        return new Leaderboard(entries, position(id, ownRanking, filters), grade, page, totalPages, null);
     }
 
     private String gradeRanking() {
+        return gradeRanking(StudentRewards.GLOBAL_RANKING);
+    }
+
+    private String gradeRanking(String globalRanking) {
         return """
                 SELECT g.student_id, g.public_alias, g.board_name, g.avatar, g.stars, g.position AS global_position,
                     ROW_NUMBER() OVER (ORDER BY g.position) AS position
                 FROM (%s) g JOIN students s ON s.student_id = g.student_id
                     WHERE s.grade_level = ?
-                """.formatted(StudentRewards.GLOBAL_RANKING);
+                """.formatted(globalRanking);
     }
 
     void lockStudent(UUID id) {

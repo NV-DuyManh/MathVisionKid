@@ -54,7 +54,8 @@ class StudentAccountIntegrationTest {
     Student student() {
         var student = new Student();
         student.setEmail(UUID.randomUUID() + "@account.test"); student.setDisplayName("Sao Nhỏ");
-        student.setGradeLevel(3); student.setRole("STUDENT"); student.setActive(true);
+        // Keep privacy fixtures out of the grade-three ranking limit scenario.
+        student.setGradeLevel(1); student.setRole("STUDENT"); student.setActive(true);
         student.setPasswordHash(encoder.encode(PASSWORD));
         return students.saveAndFlush(student);
     }
@@ -416,11 +417,13 @@ class StudentAccountIntegrationTest {
     }
 
     private String peerAvatar(String alias) throws Exception {
+        long pupilRank = profiles.leaderboard(pupil.getEmail(), null).ownPosition();
         var response = mvc.perform(get("/api/v1/student/leaderboard")
                         .with(user(other.getEmail()).roles("STUDENT")))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andReturn();
         for (var entry : mapper.readTree(response.getResponse().getContentAsString()).get("entries")) {
-            if (alias.equals(entry.path("alias").asText())) {
+            if (pupilRank == entry.path("position").asLong()) {
+                assertEquals(alias, entry.path("alias").asText());
                 assertFalse(entry.get("self").asBoolean());
                 return entry.path("avatarPhoto").textValue();
             }

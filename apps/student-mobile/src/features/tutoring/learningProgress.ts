@@ -30,3 +30,7 @@ export async function saveLearningProgress(owner:string|undefined,row:LearningPr
   if(!owner||!validLearningProgress(row))throw new Error('Chưa lưu được tiến độ.');
   await writeLessonStorage(keyFor(owner),JSON.stringify(row));
 }
+
+export async function discardLearningProgress(owner: string | undefined, lessonId: string) {
+  if (owner && (await loadLearningProgress(owner))?.lessonId === lessonId) await writeLessonStorage(keyFor(owner), 'null');
+}

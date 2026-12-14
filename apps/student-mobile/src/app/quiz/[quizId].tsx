@@ -1,8 +1,9 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { AuthContext } from '../../context/AuthContext';
 import { AppHeader } from '../../components/ui/AppHeader';
 import { ChallengeButton as AppButton, CHALLENGE_COLORS as C, ChallengeWebStyles } from '../../components/ui/ChallengeVisuals';
@@ -21,12 +22,18 @@ import { LessonSheet } from '../../features/tutoring/LessonSheet';
 import { NarrationPreparation } from '../../features/tutoring/NarrationPreparation';
 import { quizStyles as s } from '../../features/quiz/quizStyles';
 import { IS_STUDENT_WEB } from '../../constants/theme';
+import { STUDENT_WEB } from '../../constants/studentWebDesign';
+import { useWebPageScrollReset } from '../../components/ui/useWebPageScrollReset';
 
 const QUIZ_ICON_COLOR = C.deepPurple;
 const QUIZ_LINK_COLOR = C.deepPurple;
-const QUIZ_SCORE_UNIT = IS_STUDENT_WEB ? 'điểm luyện tập' : 'sao';
-const QUIZ_CHALLENGE_TITLE = IS_STUDENT_WEB ? 'Thử sức với câu mới' : 'Thử thách nâng sao';
-const SCORE_ICONS = IS_STUDENT_WEB ? ['ellipse-outline', 'checkmark-circle'] as const : ['star-outline', 'star'] as const;
+const QUIZ_CHALLENGE_TITLE = IS_STUDENT_WEB ? 'Thử câu mới' : 'Thử thách nâng sao';
+
+function GoldStar({ size, filled = true }: { size: number; filled?: boolean }) {
+  return <View testID={filled ? 'quiz-gold-star' : 'quiz-blank-star'} style={[s.starGlyph, { width: size, height: size }]} aria-hidden>
+    <Ionicons name="star" size={size} color={filled ? '#FFD447' : '#FFFFFF'} accessible={false} />
+  </View>;
+}
 
 function Reward({ stars, celebrate }: { stars: number; celebrate: boolean }) {
   const [opacity] = useState(() => new Animated.Value(1));
@@ -38,9 +45,13 @@ function Reward({ stars, celebrate }: { stars: number; celebrate: boolean }) {
     });
     return () => { active = false; opacity.stopAnimation(); };
   }, [opacity, stars]);
-  return <Animated.View style={[s.stars, { opacity }]} accessibilityLabel={`${stars} ${QUIZ_SCORE_UNIT}`}
+  return <Animated.View style={[s.stars, { opacity }]} accessibilityLabel={`${stars} sao`}
     {...(IS_STUDENT_WEB && celebrate && stars > 0 ? { dataSet: { sakugaReward: '' } } : {})}>
-    {[0, 1, 2].map(index => <View key={index} style={s.resultMedal} accessible={false}><Ionicons name={SCORE_ICONS[index < stars ? 1 : 0]} color={index < stars ? '#A66800' : '#88769C'} size={30} accessible={false} /></View>)}
+    {[0, 1, 2].map(index => IS_STUDENT_WEB
+      ? <View key={index} testID={index < stars ? 'quiz-star-earned' : 'quiz-star-empty'}><GoldStar size={42} filled={index < stars} /></View>
+      : <View key={index} style={s.resultMedal} accessible={false}>
+        <Ionicons name={index < stars ? 'star' : 'star-outline'} color={index < stars ? '#A66800' : '#88769C'} size={30} accessible={false} />
+      </View>)}
   </Animated.View>;
 }
 export default function QuizScreen() {
@@ -59,6 +70,7 @@ const QUIZ_FAILURE_TITLES: Record<QuizTask, string> = {
 };
 function Challenge({ id, owner }: { id: string; owner: string }) {
   const router = useRouter();
+  const pageScroll = useWebPageScrollReset();
   const [quiz, setQuiz] = useState<Quiz | null>(null), [answer, setAnswer] = useState(''), [feedback, setFeedback] = useState('');
   const [celebratedRun, setCelebratedRun] = useState<string | null>(null);
   const [error, setError] = useState(''), [task, setTask] = useState<QuizTask | null>(null), [loading, setLoading] = useState(true);
@@ -70,7 +82,9 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
   const [invalidAnswer, setInvalidAnswer] = useState(false);
   const [answerFocused, setAnswerFocused] = useState(false);
   const [workspaceWidth, setWorkspaceWidth] = useState(0);
-  const wide = workspaceWidth >= 860;
+  const { width } = useWindowDimensions();
+  const compactWeb = IS_STUDENT_WEB && width < STUDENT_WEB.workspaceBreakpoint;
+  const wide = workspaceWidth >= (IS_STUDENT_WEB ? 795 : 860);
   const controller = useRef<AbortController | null>(null), active = useRef(false);
   const pending = useRef<{ requestId: string; answer: string } | null>(null);
   const draftRun = useRef<string | null>(null);
@@ -153,12 +167,36 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
   const [question, ...choices] = parts.length >= 3 && parts.length <= 5 ? parts : [quiz?.questionText ?? ''];
   const latestCompletion = quiz?.attempts.slice().reverse().find(attempt => attempt.correct);
   const earnedStars = latestCompletion?.stars ?? quiz?.stars ?? 0;
+  const inlineReward = compactWeb && done;
+  const replayAction = <AppButton title={QUIZ_CHALLENGE_TITLE} loadingTitle="Đang chuẩn bị câu mới…" style={s.workButton}
+    icon={IS_STUDENT_WEB ? <Ionicons name="sparkles-outline" size={19} color="#FFFFFF" accessible={false} /> : undefined}
+    disabled={busy} loading={task === 'challenge'} onPress={() => replayQuiz('CHALLENGE')} />;
+  const solutionAction = quiz?.explanationText ? IS_STUDENT_WEB
+    ? <Pressable testID="quiz-view-solution" accessibilityRole="button" accessibilityLabel="Xem cách giải"
+      style={({ pressed }) => [s.webSolution, pressed && s.webActionPressed]} onPress={() => setTool('solution')}>
+      <Ionicons name="book-outline" size={20} color={STUDENT_WEB.primary} accessible={false} />
+      <Text style={s.webSolutionText}>Xem cách giải</Text>
+    </Pressable>
+    : <Pressable accessibilityRole="button" accessibilityLabel="Xem cách giải" style={s.detailLink} onPress={() => setTool('solution')}>
+      <Ionicons name="reader-outline" size={19} color={QUIZ_LINK_COLOR} /><Text style={s.topic}>Xem cách giải</Text><Ionicons name="chevron-forward" size={17} color={QUIZ_LINK_COLOR} />
+    </Pressable> : null;
 
   return <QuizNarrationPreparation owner={owner} quizId={id} content={quiz?.explanationText ? 'SOLUTION' : 'QUESTION'} paragraphs={quiz && !loading && quiz.startedAt ? [quiz.explanationText || quiz.questionText] : []}>
-  <SafeAreaView style={s.screen} edges={['top', 'bottom']}>
-    <AppHeader title="Thử thách nhỏ của em" showBack />
+  <SafeAreaView style={[s.screen, IS_STUDENT_WEB && s.webScreen]} edges={['top', 'bottom']} {...(IS_STUDENT_WEB ? { dataSet: { quizSurface: 'true' } } : {})}>
+    {!IS_STUDENT_WEB && <AppHeader title="Thử thách nhỏ của em" showBack />}
     <KeyboardAvoidingView style={s.scroll} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView style={s.scroll} contentContainerStyle={[s.content,s.workContent]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={pageScroll} testID="quiz-page-scroll" style={s.scroll} contentContainerStyle={[s.content,s.workContent,IS_STUDENT_WEB && s.webPage,compactWeb && s.compactPage]} keyboardShouldPersistTaps="handled">
+        {IS_STUDENT_WEB && <LinearGradient colors={STUDENT_WEB.bannerGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.quizBanner, compactWeb && s.compactBanner]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Quay lại danh sách câu đố" style={s.quizBack}
+            onPress={() => router.dismissTo('/quiz')}>
+            <Ionicons name="arrow-back" size={20} color={STUDENT_WEB.surface} accessible={false} />
+          </Pressable>
+          <View style={s.challengeHeadingCopy}>
+            <Text accessibilityRole="header" style={[s.quizBannerTitle, compactWeb && s.compactBannerTitle]}>{done ? 'Kết quả câu đố' : 'Câu đố'}</Text>
+            {quiz && !loading && <Text style={s.quizBannerDetail}>{`Lớp ${quiz.gradeLevel} · ${quiz.topicName}`}</Text>}
+          </View>
+          {!compactWeb && <View style={s.quizBannerIcon}><Ionicons name={done ? 'ribbon-outline' : 'extension-puzzle-outline'} size={28} color={STUDENT_WEB.gold} accessible={false} /></View>}
+        </LinearGradient>}
         {loading ? <View style={s.card}><TaskProgress steps={['Mở câu đố của em', 'Khôi phục tiến trình']} activeStep={1} /></View> : null}
         {error && (!IS_STUDENT_WEB || !invalidAnswer) ? IS_STUDENT_WEB ? <RecoveryNotice dialog messageId="quiz-answer-error"
           title={failedTask ? QUIZ_FAILURE_TITLES[failedTask] : 'Chưa mở được câu đố'} message={error}
@@ -169,30 +207,42 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
         {quiz && !loading ? <>
           <View style={s.workspace} onLayout={event => setWorkspaceWidth(event.nativeEvent.layout.width)} testID="quiz-workspace" {...(IS_STUDENT_WEB ? { dataSet: { challenge: 'true' } } : {})}>
           <ChallengeWebStyles />
-          <View style={s.challengeHeading}>
+          {!IS_STUDENT_WEB && <View style={s.challengeHeading}>
             <View style={s.challengeEmblem}><Ionicons name={done ? 'ribbon-outline' : 'flag-outline'} size={28} color={C.deepPurple} accessible={false} /></View>
             <View style={s.challengeHeadingCopy}><Text style={s.eyebrow}>{quiz.replayMode === 'PRACTICE' ? 'GÓC ÔN TẬP' : 'KHÁM PHÁ KHẢ NĂNG CỦA EM'}</Text><Text accessibilityRole="header" style={[s.challengeTitle, wide && s.challengeTitleWide]}>{done ? 'Mỗi lần thử, một bước tiến' : running ? 'Đến lượt em trổ tài!' : 'Sẵn sàng thử sức chưa em?'}</Text></View>
-          </View>
+          </View>}
           <View style={[s.workspaceColumns, wide && s.workspaceColumnsWide]}>
-          <View style={[s.card,s.workCard,s.challengeMain,wide && s.challengeMainWide]} testID="quiz-question-area">
-            <View style={s.workTopline}>
+          <View style={[s.card,s.workCard,s.challengeMain,wide && s.challengeMainWide,IS_STUDENT_WEB && s.webMainCard,compactWeb && s.compactMainCard]} testID="quiz-question-area">
+            {!IS_STUDENT_WEB && <View style={s.workTopline}>
               <View style={s.workBadge}><Ionicons name={done?'checkmark-circle-outline':'sparkles-outline'} size={16} color={C.deepPurple} accessible={false}/><Text style={s.workBadgeText}>{done?'ĐÃ HOÀN THÀNH':'BÀI TOÁN CỦA EM'}</Text></View>
               <Text style={s.small}>Lớp {quiz.gradeLevel}</Text>
-            </View>
+            </View>}
             {!wide ? <View style={s.mobileClock}><Ionicons name="time-outline" size={22} color={C.deepPurple} accessible={false}/><Text testID="quiz-timer" style={s.mobileClockNumber} accessibilityLabel={`Thời gian làm bài ${quizTime(done ? quiz.elapsedMillis : elapsed)}`}>{quizTime(done ? quiz.elapsedMillis : elapsed)}</Text><Text style={[s.small,s.mobileClockHint]}>{done ? 'Đã ghi nhận' : running ? 'Theo nhịp của em' : 'Chưa bắt đầu'}</Text></View> : null}
-            <View style={s.questionPanel}>
-              <Text style={s.workTopic}>Lớp {quiz.gradeLevel} · {quiz.topicName}</Text>
+            <View style={[s.questionPanel, IS_STUDENT_WEB && s.webQuestionPanel]}>
+              <Text style={s.workTopic}>{IS_STUDENT_WEB ? 'Đề bài' : `Lớp ${quiz.gradeLevel} · ${quiz.topicName}`}</Text>
               <MathText style={s.quizQuestion}>{question}</MathText>
               {!running ? choices.map(choice => <Text key={choice} style={s.body}>{choice}</Text>) : null}
             </View>
             {done ? <View style={s.result}>
-              <View style={s.resultPanel}>
+              <View style={[s.resultPanel, IS_STUDENT_WEB && s.webResultPanel]}>
               {quiz.replayMode !== 'PRACTICE' ? <Reward stars={earnedStars} celebrate={celebratedRun !== null && celebratedRun === quiz.startedAt}/> : null}
               <Text accessibilityLiveRegion={IS_STUDENT_WEB ? 'polite' : undefined} style={[s.heading,{textAlign:'center'}]}>{quiz.completedWithSolution ? 'Mình cùng hiểu thêm một bài!' : 'Em đã hoàn thành rồi!'}</Text>
-              <Text style={[s.body,{textAlign:'center'}]}>{quiz.replayMode === 'PRACTICE' ? 'Em đã ôn lại bài cũ. Thành tích của em được giữ nguyên.' : `Lượt này: ${earnedStars} ${QUIZ_SCORE_UNIT} · Kỷ lục: ${quiz.stars} ${QUIZ_SCORE_UNIT}`}</Text>
+              {quiz.replayMode === 'PRACTICE' ? <Text style={IS_STUDENT_WEB ? s.resultCopy : [s.body, { textAlign: 'center' }]}>Em đã ôn lại bài cũ. Thành tích của em được giữ nguyên.</Text>
+                : IS_STUDENT_WEB ? <View style={s.resultStats}>
+                  <Text style={s.resultCopy}>Lượt này <Text style={s.resultValue}>{earnedStars} sao</Text></Text>
+                  <Text style={s.resultCopy}>Kỷ lục <Text style={s.resultValue}>{quiz.stars} sao</Text></Text>
+                </View> : <Text style={[s.body, { textAlign: 'center' }]}>{`Lượt này: ${earnedStars} sao · Kỷ lục: ${quiz.stars} sao`}</Text>}
+              {inlineReward && <View style={s.mobileEarnedCard} testID="quiz-mobile-earned">
+                <View style={s.mobileEarnedIcon}><GoldStar size={25} /></View>
+                <Text style={s.mobileEarnedLabel}>Sao cộng vào hồ sơ</Text>
+                <Text style={s.mobileEarnedTotal}>{quiz.verifiedStars == null ? 'Chưa tải được' : `${quiz.verifiedStars} sao`}</Text>
+              </View>}
               {celebratedRun && celebratedRun === quiz.startedAt ? <SakugaBurst testID="quiz-success-celebration" tone="gold" /> : null}
               </View>
-              <AppButton title={QUIZ_CHALLENGE_TITLE} loadingTitle="Đang chuẩn bị câu mới…" style={s.workButton} disabled={busy} loading={task === 'challenge'} onPress={() => replayQuiz('CHALLENGE')}/>
+              {IS_STUDENT_WEB ? <View style={[s.resultActions, !compactWeb && s.resultActionsWide]}>
+                <View style={s.resultAction}>{replayAction}</View>
+                {solutionAction && <View style={s.resultAction}>{solutionAction}</View>}
+              </View> : replayAction}
               {task === 'challenge' || task === 'practice' ? <PendingTask key={task} title={task === 'challenge' ? 'Đang tạo câu mới cùng dạng' : 'Đang mở lại bài cũ'} detail="Em có thể xem lại cách giải hoặc về trang chủ trong lúc chờ. Bài đã làm vẫn được giữ."/> : null}
             </View> : running ? <>
               {quiz.replayMode === 'CHALLENGE' ? <Text style={s.small}>{QUIZ_CHALLENGE_TITLE} · Câu hỏi mới cho em</Text> : quiz.replayMode === 'PRACTICE' ? <Text style={s.small}>Ôn lại bài cũ · Giữ nguyên thành tích</Text> : null}
@@ -237,44 +287,47 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
               <View style={s.readyNote}><Ionicons name="bulb-outline" size={24} color={C.deepPurple} accessible={false}/><Text style={[s.body,s.readyCopy]}>Đọc kỹ đề, chọn cách làm của em. Đồng hồ bắt đầu khi em mở thử thách.</Text></View>
               <AppButton title="Bắt đầu thử thách" loadingTitle="Đang mở câu đố…" style={s.workButton} disabled={busy} loading={task === 'start'} icon={<Ionicons name="play" size={18} color="#FFFFFF" accessible={false}/>} onPress={() => void perform('start', signal => quizApi.start(id, signal))}/>
             </>}
-            {quiz.explanationText ? <Pressable accessibilityRole="button" accessibilityLabel="Xem cách giải" style={s.detailLink} onPress={()=>setTool('solution')}><Ionicons name="reader-outline" size={19} color={QUIZ_LINK_COLOR}/><Text style={s.topic}>Xem cách giải</Text><Ionicons name="chevron-forward" size={17} color={QUIZ_LINK_COLOR}/></Pressable> : null}
-            <View style={[s.secondaryActions,wide && s.secondaryActionsWide]}>
+            {(!done || !IS_STUDENT_WEB) && solutionAction}
+            {IS_STUDENT_WEB && done ? <View style={[s.homeFooter, compactWeb && s.compactHomeFooter]}>
+              <AppButton title="Về trang chủ" variant="outlined" style={s.webHomeButton} textStyle={s.webHomeLabel}
+                icon={<Ionicons name="home-outline" size={19} color={STUDENT_WEB.primary} accessible={false} />}
+                onPress={() => router.replace('/(tabs)')} />
+            </View> : <View style={[s.secondaryActions,wide && s.secondaryActionsWide]}>
               <View style={s.secondaryAction}>{!done ? <AppButton title="Lưu để làm sau" loadingTitle="Đang lưu bài…" variant="secondary" disabled={busy} loading={task === 'save'} onPress={saveForLater}/> : <AppButton title="Về trang chủ" variant="secondary" icon={<Ionicons name="home-outline" size={19} color={C.deepPurple} accessible={false}/>} onPress={() => router.replace('/(tabs)')}/>}</View>
               <View style={s.secondaryAction}><AppButton title={done ? 'Chọn câu đố khác' : 'Trở về danh sách'} variant="ghost" onPress={() => router.replace('/quiz' as never)}/></View>
-            </View>
+            </View>}
           </View>
-          <View style={[s.challengeAside,wide && s.challengeAsideWide]} testID="quiz-support-panel">
-            {wide ? <View style={s.timerPanel}>
+          {!inlineReward && <View style={[s.challengeAside,wide && (IS_STUDENT_WEB ? s.webAsideWide : s.challengeAsideWide)]} testID="quiz-support-panel">
+            {wide ? <View style={[s.timerPanel, IS_STUDENT_WEB && s.webTimerPanel]}>
               <View style={s.timerHeading}><Ionicons name="time-outline" size={22} color={C.yellow} accessible={false}/><Text style={s.timerLabel}>{done ? 'THỜI GIAN HOÀN THÀNH' : running ? 'THEO NHỊP CỦA EM' : 'ĐỒNG HỒ SẴN SÀNG'}</Text></View>
               <Text testID="quiz-timer" style={s.timerNumber} accessibilityLabel={`Thời gian làm bài ${quizTime(done ? quiz.elapsedMillis : elapsed)}`}>{quizTime(done ? quiz.elapsedMillis : elapsed)}</Text>
-              <Text style={s.timerHint}>{done ? 'Kết quả đã được ghi nhận.' : 'Đồng hồ chỉ tính khi em đang làm trong Quiz; rời màn hình sẽ tạm dừng.'}</Text>
+              {(!IS_STUDENT_WEB || running) && <Text style={s.timerHint}>{done ? 'Kết quả đã được ghi nhận.' : 'Đồng hồ chỉ tính khi em đang làm trong Quiz; rời màn hình sẽ tạm dừng.'}</Text>}
             </View> : null}
             <View style={s.supportCard}>
-              <Text style={s.supportTitle}>{IS_STUDENT_WEB ? 'Sao từ câu đố' : quiz.replayMode === 'PRACTICE' ? 'Luyện tập theo nhịp của em' : done ? 'Thành tích lượt này' : 'Chinh phục những ngôi sao'}</Text>
-              {IS_STUDENT_WEB ? done && quiz.verifiedStars != null ? <>
-                <View style={s.earnedRow}><Ionicons name="star" size={26} color="#906112" accessible={false}/><Text style={s.earnedNumber}>{quiz.verifiedStars} sao</Text></View>
-                <Text style={s.small}>Sao đã cộng vào hồ sơ từ câu này.</Text>
-              </> : <Text style={s.small}>{done ? 'Chưa tải được số sao đã cộng.' : quiz.replayMode === 'PRACTICE' || quiz.replayMode === 'CHALLENGE' || quiz.solutionViewed
-                ? 'Làm lại hoặc xem cách giải vẫn giúp em luyện tập. Điểm luyện tập được ghi riêng.'
+              <Text style={s.supportTitle}>{IS_STUDENT_WEB ? 'Sao cộng vào hồ sơ' : quiz.replayMode === 'PRACTICE' ? 'Luyện tập theo nhịp của em' : done ? 'Thành tích lượt này' : 'Chinh phục những ngôi sao'}</Text>
+              {IS_STUDENT_WEB ? done && quiz.verifiedStars != null ?
+                <View style={[s.earnedRow, s.webEarnedRow]}><GoldStar size={30} /><Text style={s.earnedNumber}>{quiz.verifiedStars} sao</Text></View>
+              : <Text style={s.small}>{done ? 'Chưa tải được số sao đã cộng.' : quiz.replayMode === 'PRACTICE' || quiz.replayMode === 'CHALLENGE' || quiz.solutionViewed
+                ? 'Sao của lượt luyện tập được tính riêng với sao trong hồ sơ.'
                 : 'Em nhận 1 sao vào hồ sơ khi tự giải đúng câu đủ điều kiện lần đầu.'}</Text>
               : quiz.replayMode === 'PRACTICE' ? <Text style={s.small}>Ôn lại bài cũ không chấm sao mới. Thành tích của em được giữ nguyên.</Text> : done ? <><View style={s.earnedRow}><Ionicons name="star" size={26} color="#906112" accessible={false}/><Text style={s.earnedNumber}>{earnedStars} sao</Text></View><Text style={s.small}>{quiz.completedWithSolution ? 'Hoàn thành cùng hướng dẫn.' : 'Số sao đã được xác nhận cho lượt này.'} Kỷ lục: {quiz.stars} sao.</Text></> : quiz.solutionViewed ? <Text style={s.small}>Em đang luyện cùng hướng dẫn. Hoàn thành lượt này em nhận 1 sao.</Text> : <>
                 {[[3,'Trong 30 giây'],[2,'Trên 30 đến 60 giây'],[1,'Sau 60 giây']].map(([stars,label]) => <View key={stars} style={s.rewardRule}><View style={s.ruleStars} accessible={false}>{[0,1,2].map(index => <Ionicons key={index} name={index < Number(stars) ? 'star' : 'star-outline'} size={17} color={index < Number(stars) ? '#906112' : '#9A8C6E'} accessible={false}/>)}</View><Text style={s.ruleLabel}>{label}</Text></View>)}
                 <Text style={s.small}>Trả lời đúng để nhận sao theo thời gian làm bài.</Text>
               </>}
-              <View style={s.quizPhases} accessibilityLabel={`Trạng thái: ${done ? 'Hoàn thành' : running ? 'Đang giải bài' : 'Chuẩn bị'}`}>
+              {!IS_STUDENT_WEB && <View style={s.quizPhases} accessibilityLabel={`Trạng thái: ${done ? 'Hoàn thành' : running ? 'Đang giải bài' : 'Chuẩn bị'}`}>
                 {['Chuẩn bị','Giải bài','Hoàn thành'].map((label,index) => {
                   const step = done ? 2 : running ? 1 : 0;
                   return <View key={label} style={s.quizPhase}><View style={[s.journeyDot,index <= step && s.journeyDotActive]}><Ionicons name={index < step || done ? 'checkmark' : index === step ? 'ellipse' : 'ellipse-outline'} size={14} color={index <= step ? '#FFFFFF' : '#8A80AA'} accessible={false}/></View><Text style={[s.phaseLabel,index === step && s.journeyCurrent]}>{label}</Text></View>;
                 })}
-              </View>
+              </View>}
             </View>
-          </View>
+          </View>}
           </View>
           </View>
         </> : null}
         {!quiz && !loading && (!IS_STUDENT_WEB || !error) ? <AppButton title="Trở về danh sách" variant="ghost" onPress={() => router.replace('/quiz' as never)} /> : null}
       </ScrollView>
-      {quiz?.startedAt && !loading ? <View style={s.toolsDock} testID="quiz-fixed-tools">
+      {quiz?.startedAt && !loading ? <View style={[s.toolsDock, IS_STUDENT_WEB && s.webToolsDock, compactWeb && s.compactToolsDock]} testID="quiz-fixed-tools">
         <View style={[s.tools,s.workTools,IS_STUDENT_WEB&&s.webWorkTools]}>
           {([['audio','volume-high-outline','Nghe giảng'],['ask','mic-outline','Hỏi bài'],['menu','ellipsis-horizontal','Xem thêm']] as const).map(([value,icon,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label} style={({pressed})=>[s.tool,s.workTool,pressed&&s.selected]} onPress={()=>setTool(value)}>
             <Ionicons name={icon} size={22} color={QUIZ_ICON_COLOR} accessible={false}/><Text style={s.toolLabel}>{label}</Text>
@@ -296,7 +349,7 @@ function Challenge({ id, owner }: { id: string; owner: string }) {
       {tool==='history' ? quiz.attempts.slice().reverse().map(attempt=><View key={attempt.number} style={s.note}>
         {attempt.questionText ? <MathText style={s.small}>{attempt.questionText}</MathText> : null}
         <Text style={s.title}>{`Lần ${attempt.number}: ${attempt.answer} · ${attempt.correct?'Đúng':'Chưa đúng'}`}</Text>
-        <Text style={s.small}>{`${quizTime(attempt.elapsedMillis)} · ${attempt.stars || 0} ${QUIZ_SCORE_UNIT} · ${new Date(attempt.submittedAt).toLocaleDateString('vi-VN')}`}</Text>
+        <Text style={s.small}>{`${quizTime(attempt.elapsedMillis)} · ${attempt.stars || 0} sao · ${new Date(attempt.submittedAt).toLocaleDateString('vi-VN')}`}</Text>
       </View>) : null}
     </LessonSheet> : null}
   </SafeAreaView></QuizNarrationPreparation>;

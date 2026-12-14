@@ -11,6 +11,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "MATHVISION_POSTGRES_UPGRADE", matches = "true")
 class PostgresUpgradeTest {
     private static final UUID V45_PRIVACY_REVISION = UUID.fromString("73f1b538-5208-4bb7-a227-f4e96f3c8c15");
+    private static final int LATEST_VERSION = 50;
+
+    @Test void upgradeFrom48ReplacesLegacyAliasesWithoutChangingAccountPreferences() throws Exception {
+        verifyUpgrade("48");
+    }
 
     @Test void upgradeFrom47PreservesTheSavedGameAndAddsNullableResumeMetadata() throws Exception {
         verifyUpgrade("47");
@@ -88,6 +93,30 @@ class PostgresUpgradeTest {
                 String game = UUID.randomUUID().toString();
                 sql.execute("INSERT INTO users(id,email,password_hash,role,display_name) VALUES ('"+id+"','synthetic@upgrade.test','unused','STUDENT','Synthetic pupil')");
                 sql.execute("INSERT INTO students(student_id,grade_level) VALUES ('"+id+"',5)");
+                if ("48".equals(startingVersion)) {
+                    try (var insert = connection.prepareStatement(
+                            "INSERT INTO users(id,email,password_hash,role,display_name) VALUES (?,?,'unused','STUDENT','Private fixture')");
+                         var addStudent = connection.prepareStatement("INSERT INTO students(student_id,grade_level) VALUES (?,5)");
+                         var prefs = connection.prepareStatement("""
+                            INSERT INTO student_profile_preferences(student_id,public_alias,leaderboard_visible,leaderboard_name_hidden)
+                            VALUES (?,?,?,?)
+                            """)) {
+                        String[] aliases = {"Sao 012345abcdef", "Sao f0000000abcd", "Sao Nhỏ 1"};
+                        for (int index = 0; index < aliases.length; index++) {
+                            UUID student = UUID.randomUUID();
+                            insert.setObject(1, student);
+                            insert.setString(2, "alias-" + index + "@upgrade.test");
+                            assertEquals(1, insert.executeUpdate());
+                            addStudent.setObject(1, student);
+                            assertEquals(1, addStudent.executeUpdate());
+                            prefs.setObject(1, student);
+                            prefs.setString(2, aliases[index]);
+                            prefs.setBoolean(3, index != 0);
+                            prefs.setBoolean(4, index != 1);
+                            assertEquals(1, prefs.executeUpdate());
+                        }
+                    }
+                }
                 if (Integer.parseInt(startingVersion) >= 32) {
                     sql.execute("INSERT INTO student_profile_preferences(student_id,avatar,public_alias,leaderboard_visible)"
                             + " VALUES ('"+id+"','rocket','SyntheticStar',true)");
@@ -120,8 +149,28 @@ class PostgresUpgradeTest {
                 sql.execute("INSERT INTO student_quizzes(id,student_id,source_type,source_id,source_fingerprint,topic_code,topic_name,skill_code,grade_level,question_text,unit,answer_spec,validated_solution,status,created_at,updated_at,generation_version) VALUES ('"+quiz+"','"+id+"','LESSON','source',repeat('a',64),'ADDITION','Addition','ADD',5,'2 + 2 = ?','','4','2 + 2 = 4','READY',now(),now(),'test')");
                 var latest = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
                 var upgrade = latest.migrate();
-                assertEquals(48 - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
-                assertEquals("48", latest.info().current().getVersion().getVersion());
+                assertEquals(LATEST_VERSION - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
+                assertEquals(Integer.toString(LATEST_VERSION), latest.info().current().getVersion().getVersion());
+                if ("48".equals(startingVersion)) {
+                    try (var rows = sql.executeQuery("""
+                            SELECT public_alias, leaderboard_visible, leaderboard_name_hidden, leaderboard_share_all_grades
+                            FROM student_profile_preferences WHERE public_alias LIKE 'Sao Nhỏ %' ORDER BY public_alias
+                            """)) {
+                        assertTrue(rows.next());
+                        assertEquals("Sao Nhỏ 1", rows.getString(1));
+                        assertTrue(rows.getBoolean(2)); assertTrue(rows.getBoolean(3));
+                        assertFalse(rows.getBoolean(4));
+                        assertTrue(rows.next());
+                        assertEquals("Sao Nhỏ 2", rows.getString(1));
+                        assertFalse(rows.getBoolean(2)); assertTrue(rows.getBoolean(3));
+                        assertFalse(rows.getBoolean(4));
+                        assertTrue(rows.next());
+                        assertEquals("Sao Nhỏ 3", rows.getString(1));
+                        assertTrue(rows.getBoolean(2)); assertFalse(rows.getBoolean(3));
+                        assertFalse(rows.getBoolean(4));
+                        assertFalse(rows.next());
+                    }
+                }
                 if (Integer.parseInt(startingVersion) >= 32) {
                     try (var row = sql.executeQuery("SELECT resumed_at,answered,correct FROM student_game_runs WHERE id='" + game + "'")) {
                         assertTrue(row.next()); assertNull(row.getTimestamp(1)); assertEquals(2, row.getInt(2)); assertEquals(1, row.getInt(3));

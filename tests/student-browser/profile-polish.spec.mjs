@@ -293,13 +293,13 @@ test('saving a name preserves privacy settings refreshed while the account edito
   await expect.poll(() => app.studentProfile).toBeDefined();
   await page.goto(`${sites.portal.origin}/study/account`);
   const participation = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
-  const namePrivacy = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
+  const namePrivacy = page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng' });
   await expect(participation).not.toBeChecked();
-  await expect(namePrivacy).toBeChecked();
+  await expect(namePrivacy).not.toBeChecked();
   await participation.click();
   await namePrivacy.click();
   await expect(participation).toBeChecked();
-  await expect(namePrivacy).not.toBeChecked();
+  await expect(namePrivacy).toBeChecked();
 
   // Tab B saves the same settings. Uploading from A now renders the saved state.
   Object.assign(app.studentProfile, { leaderboardVisible: true, leaderboardNameHidden: false, privacyRevision: randomUUID() });
@@ -311,7 +311,7 @@ test('saving a name preserves privacy settings refreshed while the account edito
   });
   await expect(page.getByText('Đã cập nhật ảnh đại diện.')).toBeVisible();
   await expect(participation).toBeChecked();
-  await expect(namePrivacy).not.toBeChecked();
+  await expect(namePrivacy).toBeChecked();
   await expect(page.getByRole('button', { name: 'Lưu thay đổi' })).toBeDisabled();
 
   // After B revokes, A changes only the name. Its old switches must not be sent.
@@ -342,9 +342,9 @@ test('showing a name from a stale profile requires confirmation after the studen
   Object.assign(app.studentProfile, { displayName: 'Tên Ban Đầu', leaderboardVisible: true });
   await page.goto(`${sites.portal.origin}/study/account`);
   await expect(page.getByRole('heading', { name: 'Tên Ban Đầu' })).toBeVisible();
-  const hidden = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
+  const hidden = page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng' });
   const save = page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
-  await expect(hidden).toBeChecked();
+  await expect(hidden).not.toBeChecked();
   await hidden.click();
   Object.assign(app.studentProfile, { displayName: 'Tên Mới', privacyRevision: randomUUID() });
   await save.click();
@@ -352,7 +352,7 @@ test('showing a name from a stale profile requires confirmation after the studen
   await expect(dialog).toContainText('Em kiểm tra hồ sơ và chọn lại quyền chia sẻ nhé.');
   await dialog.getByRole('button', { name: 'Đóng thông báo' }).click();
   await expect(page.getByRole('heading', { name: 'Tên Mới' })).toBeVisible();
-  await expect(hidden).toBeChecked();
+  await expect(hidden).not.toBeChecked();
   await expect(save).toBeDisabled();
 
   await hidden.click();
@@ -400,9 +400,8 @@ test('changing the photo preserves unsaved privacy reductions for explicit savin
   await page.waitForURL(`${sites.portal.origin}/study/`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${sites.portal.origin}/study/account`);
   const participation = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
-  const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
+  const hideName = page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng' });
   await participation.click();
-  await hideName.click();
 
   await page.getByRole('button', { name: 'Đổi tên hiển thị' }).click();
   await page.getByRole('textbox', { name: 'Tên hiển thị' }).fill('Minh Anh');
@@ -411,7 +410,7 @@ test('changing the photo preserves unsaved privacy reductions for explicit savin
   expect(app.requests.findLast(request => request.method === 'PUT' && request.path === '/student/profile').body)
     .toEqual({ displayName: 'Minh Anh' });
   await expect(participation).not.toBeChecked();
-  await expect(hideName).toBeChecked();
+  await expect(hideName).not.toBeChecked();
 
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Thay ảnh đại diện' }).click();
@@ -421,7 +420,7 @@ test('changing the photo preserves unsaved privacy reductions for explicit savin
   });
   await expect(page.getByText(/Đã cập nhật ảnh đại diện.*Lựa chọn giảm chia sẻ vẫn chờ lưu/)).toBeVisible();
   await expect(participation).not.toBeChecked();
-  await expect(hideName).toBeChecked();
+  await expect(hideName).not.toBeChecked();
   expect(app.studentProfile).toMatchObject({ leaderboardVisible: true, leaderboardNameHidden: false });
   const updatedRevision = app.studentProfile.privacyRevision;
   const save = page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
@@ -433,7 +432,7 @@ test('changing the photo preserves unsaved privacy reductions for explicit savin
     .toEqual({ leaderboardVisible: false, leaderboardNameHidden: true, privacyRevision: updatedRevision });
   await page.reload();
   await expect(participation).not.toBeChecked();
-  await expect(hideName).toBeChecked();
+  await expect(hideName).not.toBeChecked();
 });
 
 test('changing the photo discards consent drafted for the old image', async ({ page, app }) => {
@@ -463,7 +462,7 @@ test('a missing privacy revision blocks expansion and still allows a student to 
   await page.waitForURL(`${sites.portal.origin}/study/`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${sites.portal.origin}/study/account`);
   const participation = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
-  const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
+  const hideName = page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng' });
   await expect(hideName).toBeDisabled();
   await expect(participation).toBeEnabled();
   await expect(participation).toBeChecked();
@@ -484,9 +483,10 @@ test('a failed conflict refresh keeps privacy locked until the profile is reload
   await page.waitForURL(`${sites.portal.origin}/study/`, { waitUntil: 'domcontentloaded' });
   await page.goto(`${sites.portal.origin}/study/account`);
   const participate = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng' });
-  const hideName = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng' });
-  await expect(hideName).toBeEnabled();
+  const hideName = page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng' });
+  await expect(hideName).toBeDisabled();
   await participate.click();
+  await expect(hideName).toBeEnabled();
   app.studentProfile.privacyRevision = randomUUID();
   app.studentProfile.displayName = 'Tên từ phiên khác';
 
@@ -553,7 +553,7 @@ test('the all-grades leaderboards use stock avatars even when profile photos are
     return route.fulfill({ json: {
     gradeLevel: null, ownPosition: 1, entries: [
       { position: 1, alias: ownAlias, avatar: 'planet', stars: 10, rank, self: true },
-      { position: 2, alias: peerAlias, avatar: 'rocket', stars: 9, rank: peerRank, self: false, avatarPhoto: peerShared ? peerPicture : undefined },
+      { position: 2, alias: peerAlias, avatar: 'rocket', stars: 9, rank: peerRank, self: false, avatarPhoto: peerShared && new URL(route.request().url()).searchParams.get('includeSharedIdentity') !== 'true' ? peerPicture : undefined },
     ],
     } });
   });
@@ -575,10 +575,8 @@ test('the all-grades leaderboards use stock avatars even when profile photos are
       await expect(rankText).toBeVisible();
       expect((await rankText.boundingBox()).y).toBeGreaterThan((await nameText.boundingBox()).y);
     }
-    await page.getByRole('button', { name: 'Xem bảng xếp hạng', exact: true }).click();
-  } else {
-    await page.goto(`${sites.portal.origin}/study/achievements`);
   }
+  await page.goto(`${sites.portal.origin}/study/achievements`);
 
   const rows = page.getByTestId('leaderboard-entry');
   await expect(rows.filter({ hasText: ownAlias })).toBeVisible();
@@ -599,7 +597,7 @@ test('the all-grades leaderboards use stock avatars even when profile photos are
       .locator(`img[src="${peerPicture}"]`);
     await expect(page.getByTestId('home-leaderboard-entry').filter({ hasText: peerAlias })).toBeVisible();
     await expect(homePeerImage).toHaveCount(0);
-    await page.getByRole('button', { name: 'Xem bảng xếp hạng', exact: true }).click();
+    await page.getByRole('link', { name: 'Thành tích', exact: true }).click();
     await expect(rows.filter({ hasText: peerAlias })).toBeVisible();
     await expect(peerImage).toHaveCount(0);
     peerShared = false;
@@ -709,27 +707,27 @@ for (const mode of ['current', 'legacy-update-response', 'unconfirmed']) {
     });
     await page.goto(`${sites.portal.origin}/study/account`);
     const participate = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng', exact: true });
-    const hidden = page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng', exact: true });
+    const hidden = page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng', exact: true });
     await participate.click();
     await hidden.click();
     await expect(participate).toBeChecked();
-    await expect(hidden).not.toBeChecked();
+    await expect(hidden).toBeChecked();
     await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
     if (mode === 'unconfirmed') {
       const dialog = page.getByRole('alertdialog', { name: 'Chưa lưu được thay đổi' });
       await expect(dialog).toContainText('Chưa xác nhận được lựa chọn quyền riêng tư đã lưu');
       await dialog.getByRole('button', { name: 'Đóng thông báo' }).click();
-      await expect(hidden).not.toBeChecked();
+      await expect(hidden).toBeChecked();
       await expect(participate).toBeChecked();
       await expect(page.getByText('Đã lưu hồ sơ của em.', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Lưu thay đổi', exact: true })).toBeEnabled();
     } else {
       await expect(page.getByText('Đã lưu hồ sơ của em.', { exact: true })).toBeVisible();
-      await expect(hidden).not.toBeChecked();
+      await expect(hidden).toBeChecked();
       await expect(page.getByRole('button', { name: 'Lưu thay đổi', exact: true })).toBeDisabled();
       await page.reload();
       await expect(participate).toBeChecked();
-      await expect(hidden).not.toBeChecked();
+      await expect(hidden).toBeChecked();
     }
   });
 }

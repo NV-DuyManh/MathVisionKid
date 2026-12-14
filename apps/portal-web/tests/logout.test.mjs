@@ -17,9 +17,9 @@ function load(path, imports) {
   return exports;
 }
 
-for (const source of ['', '?source=teacher', '?source=admin']) {
+for (const source of ['', '?source=teacher', '?source=admin', '?source=student']) {
   for (const outcome of ['pending', 'offline', 'expired']) {
-    test(`${source || 'portal'} logout returns home while revocation is ${outcome}`, async () => {
+    test(`${source || 'portal'} logout reaches its destination while revocation is ${outcome}`, async () => {
       const dom = new JSDOM('<div id="root"></div>', { url: 'https://portal.mathvision.example/' });
       const previous = { window: globalThis.window, document: globalThis.document,
         IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT };
@@ -45,7 +45,7 @@ for (const source of ['', '?source=teacher', '?source=admin']) {
         { path: '/', element: React.createElement('h1', null, 'Trang chủ') },
         { path: '/login', element: React.createElement('h1', null, 'Đăng nhập') },
         { path: '/logout', element: React.createElement(LogoutPage) },
-      ], { initialEntries: ['/login', `/logout${source}`] });
+      ], { initialEntries: ['/login?previous=1', `/logout${source}`] });
       const root = (await import('react-dom/client')).createRoot(dom.window.document.getElementById('root'));
       try {
         await act(async () => root.render(React.createElement(React.StrictMode, null, React.createElement(RouterProvider, { router }))));
@@ -59,6 +59,7 @@ for (const source of ['', '?source=teacher', '?source=admin']) {
         assert.equal(webSession.getSessionId(), 'new-session');
         await act(async () => router.navigate(-1));
         assert.equal(router.state.location.pathname, '/login', 'replace the logout history entry');
+        assert.equal(router.state.location.search, '?previous=1');
         assert.equal(webSession.getSessionId(), 'new-session');
       } finally {
         await act(async () => root.unmount()); router.dispose(); dom.window.close();

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useEffect, useState, useRef, useSyncExternalStore, ReactNode } from 'react';
-import { ActivityIndicator, Text, View, Pressable } from 'react-native';
+import { Text, View, Pressable } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { clearMathGuideCheckpoint } from '../features/tutoring/mathGuideCheckpoint';
 import { studentSession, tokenStorage } from '../services/auth/tokenStorage.web';
@@ -10,6 +10,7 @@ import { recognitionDraftStore } from '../features/recognition/state/recognition
 import { imageDraftPersistence } from '../features/recognition/state/imageDraftPersistence';
 import { recognitionAnalyticsStore } from '../features/recognition/analytics/recognitionAnalyticsStore';
 import { COLORS, FONTS } from '../constants/theme';
+import { STUDENT_WEB } from '../constants/studentWebDesign';
 interface AuthContextType {
   user: any; isAuthenticated: boolean; isLoading: boolean;
   logout: () => Promise<void>;
@@ -17,6 +18,58 @@ interface AuthContextType {
   changePassword?: (currentPassword: string, newPassword: string, signal?: AbortSignal) => Promise<void>;
 }
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const loadingStyles = `
+  .student-auth-loading {
+    flex: 1;
+    display: grid;
+    place-content: center;
+    padding: 24px;
+    text-align: center;
+    color: ${STUDENT_WEB.muted};
+    background: ${STUDENT_WEB.background};
+  }
+  .student-auth-loading-label {
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    font: 600 14px/1.5 ${FONTS.semiBold}, system-ui, sans-serif;
+    animation: student-auth-reveal 160ms ease-out 240ms both;
+  }
+  .student-auth-loading-track {
+    width: 96px;
+    height: 4px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: ${STUDENT_WEB.border};
+  }
+  .student-auth-loading-track::before {
+    content: '';
+    display: block;
+    width: 40%;
+    height: 100%;
+    border-radius: inherit;
+    background: ${STUDENT_WEB.primary};
+    animation: student-auth-progress 1.15s ease-in-out infinite alternate;
+  }
+  @keyframes student-auth-reveal { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes student-auth-progress { to { transform: translateX(150%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .student-auth-loading-label { animation: student-auth-reveal 1ms step-end 240ms both; }
+    .student-auth-loading-track::before { animation: none; transform: translateX(75%); }
+  }
+`;
+
+function StudentLoading({ signingOut }: { signingOut: boolean }) {
+  return <div className="student-auth-loading">
+    <style>{loadingStyles}</style>
+    <div role="status" className="student-auth-loading-label">
+      <span className="student-auth-loading-track" aria-hidden="true" />
+      {signingOut ? 'Đang đăng xuất…' : 'Đang mở trang…'}
+    </div>
+  </div>;
+}
+
 function studentProfile(profile: any) {
   const name = profile.displayName || profile.name || 'Học sinh';
   return { id: profile.id || profile.userId, userId: profile.userId || profile.id, role: profile.role, active: true,
@@ -26,6 +79,7 @@ function studentProfile(profile: any) {
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const photoRecovery = useSyncExternalStore(imageDraftPersistence.subscribe, imageDraftPersistence.getSnapshot, imageDraftPersistence.getSnapshot);
   const revision = useRef(0);
@@ -39,18 +93,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const publicWelcome = /^(?:\/(?:study|learn))?\/(?:welcome|onboarding)\/?$/.test(pathname);
   const loginRoute = /^(?:\/(?:study|learn))?\/login\/?$/.test(pathname);
   const portal = typeof window !== 'undefined' && /^\/(?:study|learn)(?:\/|$)/.test(window.location.pathname);
-  const setSessionUser = useCallback((profile: any) => {
+  const resetSessionScope = useCallback((profile: any) => {
     if (!profile) clearMathGuideCheckpoint();
     const recovery = imageDraftPersistence.activate(profile?.id || profile?.userId);
     RecognitionService.clearCache();
     recognitionAnalyticsStore.setUserScope(profile?.id || profile?.userId);
-    setUser(profile);
     return recovery;
   }, []);
+  const setSessionUser = useCallback((profile: any) => {
+    const recovery = resetSessionScope(profile);
+    setUser(profile);
+    return recovery;
+  }, [resetSessionScope]);
   useEffect(() => {
     const revalidate = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
-      if (portal && !studentSession.hasSession()) window.location.replace('/');
+      if (portal && !studentSession.hasSession()) window.location.replace('/login');
       else window.location.reload();
     };
     window.addEventListener('pageshow', revalidate);
@@ -112,12 +170,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = async () => {
     const current = ++revision.current;
-    const clearPhoto = setSessionUser(null);
+    setSigningOut(true);
+    const clearPhoto = portal ? resetSessionScope(null) : setSessionUser(null);
     recognitionDraftStore.clearDraft();
     await Promise.all([studentSession.logout(), clearPhoto]);
     if (current !== revision.current) return;
-    if (portal) window.location.replace('/logout?source=student');
-    else router.replace('/login');
+    if (portal) window.location.replace('/');
+    else {
+      setSigningOut(false);
+      router.replace('/login');
+    }
   };
   const refreshUser = async () => {
     const current = revision.current;
@@ -140,14 +202,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     clearMathGuideCheckpoint();
     await imageDraftPersistence.activate(user?.id || user?.userId, false);
   };
+  const canShowPage = user ? !portal || !loginRoute : !isLoading && (publicWelcome || (!portal && loginRoute));
+  // Keep the protected router mounted until the Portal document replaces it.
+  // Unmounting it during revocation makes Expo Router restore the Student index URL.
+  const keepPageMounted = canShowPage && (signingOut ? portal : !photoRecovery.restoring);
   return <AuthContext.Provider value={{ user, isAuthenticated: user?.role === 'STUDENT' && user.active === true, isLoading, logout, refreshUser, changePassword }}>
-    {(user && (!portal || !loginRoute)) || (!user && !isLoading && (publicWelcome || (!portal && loginRoute))) ? photoRecovery.restoring ?
+    {keepPageMounted && <div hidden={signingOut} style={{ display: signingOut ? 'none' : 'contents' }}>{children}</div>}
+    {(!keepPageMounted || signingOut) && (!canShowPage && failure && !signingOut ?
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, backgroundColor: COLORS.background }}>
-        <ActivityIndicator color={COLORS.primary} /><Text>Đang khôi phục ảnh của em...</Text>
-      </View> : children : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: COLORS.background }}>
-      {failure ? <><Text style={{ fontFamily: FONTS.regular, color: COLORS.textSecondary }}>{failure}</Text>
-        <Pressable accessibilityRole="button" onPress={() => window.location.replace('/login')}><Text>Đăng nhập lại</Text></Pressable></> :
-        <><ActivityIndicator color={COLORS.primary} /><Text style={{ fontFamily: FONTS.regular, color: COLORS.textSecondary }}>Đang xác minh tài khoản…</Text></>}
-    </View>}
+        <Text style={{ fontFamily: FONTS.regular, color: COLORS.textSecondary }}>{failure}</Text>
+        <Pressable accessibilityRole="button" onPress={() => window.location.replace('/login')}><Text>Đăng nhập lại</Text></Pressable>
+      </View> : <StudentLoading signingOut={signingOut} />)}
   </AuthContext.Provider>;
 };
