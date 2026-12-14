@@ -159,7 +159,7 @@ for (const [width,height] of [[1366,768],[1440,900],[1920,1080],[768,1024],[1024
     if (width >= 1366) {
       expect(aside.x).toBeGreaterThanOrEqual(main.x + main.width);
       expect(main.width / aside.width).toBeGreaterThan(1.7);
-      expect(main.width / aside.width).toBeLessThan(2.2);
+      expect(await page.getByTestId('quiz-support-panel').evaluate(element => element.offsetWidth)).toBeLessThanOrEqual(310);
     } else if (width < 768) expect(aside.y).toBeGreaterThanOrEqual(main.y + main.height);
     await noOverflow(page);
     await capture(page, info, 'quiz-ready');
@@ -171,9 +171,26 @@ for (const [width,height] of [[1366,768],[1440,900],[1920,1080],[768,1024],[1024
     await capture(page, info, 'quiz-playing');
     await input.fill('1');
     await page.getByRole('button', { name: 'Hoàn thành', exact: true }).click();
-    await expect(page.getByLabel('2 điểm luyện tập', { exact: true })).toBeVisible();
-    await expect(page.getByText('Lượt này: 2 điểm luyện tập · Kỷ lục: 2 điểm luyện tập', { exact: true })).toBeVisible();
+    const reward = page.getByLabel('2 sao', { exact: true });
+    await expect(reward).toBeVisible();
+    await expect(reward.getByTestId('quiz-star-earned')).toHaveCount(2);
+    await expect(reward.getByTestId('quiz-star-empty')).toHaveCount(1);
+    await expect(page.getByText('Lượt này 2 sao', { exact: true })).toBeVisible();
+    await expect(page.getByText('Kỷ lục 2 sao', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('quiz-support-panel').getByText('Chuẩn bị', { exact: true })).toHaveCount(0);
+    if (!isMobile) {
+      const solution = page.getByTestId('quiz-question-area').getByRole('button', { name: 'Xem cách giải', exact: true });
+      await solution.hover();
+      await expect(solution).toHaveCSS('background-color', 'rgb(231, 220, 252)');
+      await expect(solution).toHaveCSS('box-shadow', 'none');
+    }
     await expect(page.getByText('1 sao', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Chọn câu đố khác', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Về trang chủ', exact: true })).toBeVisible();
+    if (width < 768) {
+      await expect(page.getByTestId('quiz-mobile-earned')).toContainText('1 sao');
+      await expect(page.getByTestId('quiz-support-panel')).toHaveCount(0);
+    }
     const starTotal = page.locator('.student-workspace-stars');
     await expect(starTotal).toHaveText(/200 sao$/);
     if (width >= 768) await expect(starTotal).toBeVisible();
@@ -204,6 +221,45 @@ for (const [width,height] of [[1366,768],[1440,900],[1920,1080],[768,1024],[1024
   });
 }
 
+test('Quiz reflows as the sidebar collapses and keeps the answer draft', async ({ page, app, isMobile }, info) => {
+  test.skip(isMobile, 'Desktop sidebar');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const fixture = await challenges(page, app);
+  await page.goto(fixture.quizUrl);
+  await page.getByRole('button', { name: 'Bắt đầu thử thách', exact: true }).click();
+  const input = page.getByRole('textbox', { name: 'Đáp án của em', exact: true });
+  await input.fill('3/4');
+  const toggle = page.getByRole('button', { name: 'Thu gọn menu', exact: true });
+  const expand = page.getByRole('button', { name: 'Mở rộng menu', exact: true });
+  const quizPage = page.getByTestId('quiz-page-scroll');
+  const geometry = () => quizPage.evaluate(scroll => {
+    const view = scroll.getBoundingClientRect();
+    const quiz = scroll.querySelector('[data-testid="quiz-workspace"]').getBoundingClientRect();
+    const question = scroll.querySelector('[data-testid="quiz-question-area"]').getBoundingClientRect();
+    const aside = scroll.querySelector('[data-testid="quiz-support-panel"]').getBoundingClientRect();
+    return { left: Math.round(quiz.left - view.left), right: Math.round(view.right - quiz.right),
+      across: aside.left >= question.right, below: aside.top >= question.bottom, width: Math.round(quiz.width) };
+  });
+  await expect.poll(async () => (await geometry()).below).toBe(true);
+  const opened = await geometry();
+  await toggle.click();
+  await expect(expand).toBeVisible();
+  await expect.poll(async () => (await geometry()).width - opened.width).toBe(128);
+  const collapsed = await geometry();
+  for (const layout of [opened, collapsed]) {
+    expect(layout.left).toBe(24);
+    expect(layout.right).toBeGreaterThanOrEqual(24);
+    expect(layout.right).toBeLessThanOrEqual(42);
+  }
+  expect(collapsed.across).toBe(true);
+  await expect(input).toHaveValue('3/4');
+  await capture(page, info, 'quiz-sidebar-collapsed');
+  await expand.click();
+  await expect.poll(geometry).toEqual(opened);
+  await expect(input).toHaveValue('3/4');
+  await noOverflow(page);
+});
+
 test('Quiz saves and restores the server run, supports choices, and keeps practice rewards unchanged', async ({ page, app }, info) => {
   test.setTimeout(90000);
   const fixture = await challenges(page, app);
@@ -221,11 +277,11 @@ test('Quiz saves and restores the server run, supports choices, and keeps practi
   expect(fixture.getQuiz().attempts).toHaveLength(0);
   await page.getByRole('button', { name: 'Hoàn thành', exact: true }).click();
   await expect.poll(() => fixture.getQuiz().attempts.at(-1)?.answer).toBe('2');
-  await expect(page.getByLabel('2 điểm luyện tập', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('2 sao', { exact: true })).toBeVisible();
   fixture.setQuiz({ replayMode: 'PRACTICE', completedWithSolution: true, stars: 2 });
   await page.reload();
   await expect(page.getByText('Em đã ôn lại bài cũ. Thành tích của em được giữ nguyên.', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('2 điểm luyện tập', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('2 sao', { exact: true })).toHaveCount(0);
   await capture(page, info, 'quiz-practice-result');
 });
 
@@ -253,7 +309,7 @@ test('Quiz recovers a failed start and keeps answer controls reachable in a shor
   await noOverflow(page);
   await capture(page, info, 'quiz-short-viewport');
   await submit.click();
-  await expect(page.getByLabel('2 điểm luyện tập', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('2 sao', { exact: true })).toBeVisible();
 });
 
 for (const reduced of [false,true]) test(`dice pips match the controller result with reduced motion ${reduced}`, async ({ page, app, isMobile }, info) => {
@@ -326,7 +382,8 @@ test('Quiz choices support keyboard selection and scoped web focus styles', asyn
   await expect(start).toHaveCSS('outline-color', 'rgb(112, 85, 246)');
   if (!isMobile) {
     await start.hover();
-    await expect(start).toHaveCSS('box-shadow', /112, 85, 246/);
+    await expect(start).toHaveCSS('filter', 'brightness(0.96)');
+    await expect(start).toHaveCSS('box-shadow', 'none');
   }
   await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox', { name: 'Đáp án của em', exact: true })).toBeVisible();
@@ -349,7 +406,7 @@ test('Quiz choices support keyboard selection and scoped web focus styles', asyn
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Hoàn thành', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByLabel('2 điểm luyện tập', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('2 sao', { exact: true })).toBeVisible();
 });
 
 test('Quiz library distinguishes pending, running and completed server states', async ({ page, app }, info) => {
@@ -369,7 +426,7 @@ test('Quiz library distinguishes pending, running and completed server states', 
   await capture(page, info, 'quiz-library-running');
   fixture.setQuiz({ status: 'COMPLETED', stars: 2 });
   await page.getByRole('button', { name: /^Đã xong/ }).click();
-  await expect(page.getByRole('button', { name: /Cộng các phân số.*Đã hoàn thành · 2 điểm luyện tập/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Cộng các phân số.*Đã hoàn thành · 2 sao/ })).toBeVisible();
   await expect(page.getByText('291', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/^(137|137 sao đã nhận)$/)).toBeVisible();
   await noOverflow(page);

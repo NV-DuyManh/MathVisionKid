@@ -30,10 +30,10 @@ export function LearningJourney({ desktop, webMap, showTrees, onReview, onPracti
   onReview: () => void; onPractice: () => void; onAcquire: () => void; onCheck: () => void;
 }) {
   const stages = [
-    { title: 'Ôn tập', detail: 'Kiến thức và ví dụ', onPress: onReview },
-    { title: 'Luyện tập', detail: 'Làm bài theo chủ đề', onPress: onPractice },
-    { title: 'Khám phá', detail: 'Chụp đề toán', onPress: onAcquire },
-    { title: 'Kiểm tra', detail: 'Thử sức với câu đố', onPress: onCheck },
+    { title: 'Khám phá', detail: 'Chụp đề, học từng bước.', onPress: onAcquire },
+    { title: 'Ôn tập', detail: 'Xem lại kiến thức và ví dụ.', onPress: onReview },
+    { title: 'Luyện tập', detail: 'Làm thêm bài cùng dạng.', onPress: onPractice },
+    { title: 'Kiểm tra', detail: 'Tự làm câu đố.', onPress: onCheck },
   ];
   return <View style={styles.section} testID="learning-journey">
     <Text style={styles.heading} accessibilityRole="header">Hành trình học tập</Text>

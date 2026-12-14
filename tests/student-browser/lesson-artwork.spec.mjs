@@ -130,6 +130,18 @@ test('prepared examples open directly and teach with the authored choices', asyn
     await page.getByRole('button', { name: 'Về bài học', exact: true }).click();
   }
   expect(tutorRequests).toHaveLength(0);
+  await page.goto(`${sites.portal.origin}/study/saved?tab=work`);
+  const examples = page.getByTestId('notebook-tile');
+  await expect(examples).toHaveCount(2);
+  const easy = examples.getByRole('button', { name: 'Xem lại: Tính nhẩm 48 × 13 + 48 × 7.', exact: true });
+  await easy.click();
+  const detail = page.getByRole('dialog');
+  await expect(detail.getByText('Các bước đã học', { exact: true })).toBeVisible();
+  await expect(detail.getByText(/960/)).toBeVisible();
+  await detail.getByRole('button', { name: 'Mở bài học', exact: true }).click();
+  await expect(page).toHaveURL(/exampleLevel=easy/);
+  await expect(page.getByTestId('prepared-example-step')).toBeVisible();
+  expect(tutorRequests).toHaveLength(0);
 });
 
 test('practice checks an answer and offers a hint only after a wrong attempt', async ({ page, app }) => {

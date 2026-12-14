@@ -417,11 +417,13 @@ class StudentAccountIntegrationTest {
     }
 
     private String peerAvatar(String alias) throws Exception {
+        long pupilRank = profiles.leaderboard(pupil.getEmail(), null).ownPosition();
         var response = mvc.perform(get("/api/v1/student/leaderboard")
                         .with(user(other.getEmail()).roles("STUDENT")))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andReturn();
         for (var entry : mapper.readTree(response.getResponse().getContentAsString()).get("entries")) {
-            if (alias.equals(entry.path("alias").asText())) {
+            if (pupilRank == entry.path("position").asLong()) {
+                assertEquals(alias, entry.path("alias").asText());
                 assertFalse(entry.get("self").asBoolean());
                 return entry.path("avatarPhoto").textValue();
             }

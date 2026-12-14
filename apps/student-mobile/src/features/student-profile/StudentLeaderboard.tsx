@@ -26,8 +26,9 @@ type Props = {
 
 export function StudentLeaderboard(props: Props) {
   const { width } = useWindowDimensions();
-  return isDesktopStudentWeb(width)
-    ? <WebLeaderboard {...props} />
+  const compact = !isDesktopStudentWeb(width);
+  return Platform.OS === 'web'
+    ? <WebLeaderboard key={compact ? 'compact' : 'desktop'} {...props} compact={compact} />
     : <CompactLeaderboard {...props} />;
 }
 
@@ -60,7 +61,7 @@ function CompactLeaderboard({ owner, profile: value, surface, onOpenGuide }: Pro
   const current = board?.scope === scope ? board : undefined;
   const grade = current?.data?.gradeLevel ?? value?.gradeLevel;
   const rankingPrivate = web && value?.leaderboardVisible === false;
-  const listedEntries = current?.data?.entries.filter(item => (!web || item.stars > 0) && (!rankingPrivate || !item.self)) ?? [];
+  const listedEntries = current?.data?.entries.filter(item => !rankingPrivate || !item.self) ?? [];
   const avatarSize = dense ? 32 : web && compactWeb ? 34 : 40;
   const totalPages = web ? current?.data?.totalPages ?? 1 : Math.max(1, Math.ceil(listedEntries.length / NATIVE_PAGE_SIZE));
   const page = current?.data?.page ?? Math.min(boardPage, totalPages);
@@ -131,7 +132,7 @@ function CompactLeaderboard({ owner, profile: value, surface, onOpenGuide }: Pro
             {!pinned && <View style={[styles.ownPosition, web && styles.webOwnPosition, dense && styles.denseOwnPosition]}><Ionicons name="podium-outline" size={dense ? 17 : 19} color={COLORS.primaryDark} accessible={false} />
               <Text accessibilityLiveRegion="polite" style={[styles.positionText, dense && styles.denseOwnText]}>{!rankingPrivate && current.data.ownPosition
                 ? `Vị trí của em · #${current.data.ownPosition}` : rankingPrivate
-                  ? 'Em chưa tham gia bảng xếp hạng' : 'Hoàn thành hoạt động để nhận sao nhé'}</Text>
+                  ? 'Em chưa tham gia bảng xếp hạng' : web ? 'Em chưa có hạng trong bảng này' : 'Hoàn thành hoạt động để nhận sao nhé'}</Text>
               {dense && ownPositionElsewhere && <Pressable accessibilityRole="button" accessibilityLabel="Xem vị trí của em" onPress={showOwnPosition} disabled={pendingPage} style={styles.ownPositionLink}>
                 <Text style={styles.denseOwnLinkText}>Xem</Text><Ionicons name="chevron-forward" size={13} color={COLORS.primaryDark} accessible={false} /></Pressable>}
             </View>}

@@ -10,8 +10,10 @@ import { getAppBranding } from '../../config/appConfig';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HomeDashboard } from '../../components/home/HomeDashboard';
 import { isCompactStudentWeb } from '../../components/ui/useIsCompactStudentWeb';
+import { useWebPageScrollReset } from '../../components/ui/useWebPageScrollReset';
 export default function HomeScreen() {
     const router = useRouter();
+    const pageScroll = useWebPageScrollReset();
     const auth = useContext(AuthContext);
     const userName = auth?.user?.displayName || auth?.user?.name || 'em';
     const [showTipsModal, setShowTipsModal] = useState(false);
@@ -25,7 +27,7 @@ export default function HomeScreen() {
         logFlowDomain('ACQUIRE', mode);
         router.push({ pathname: '/camera' as any, params: { mode } });
     };
-    return (<ScrollView testID="student-page-scroll" style={[styles.container, isCompactStudentWeb(width) && styles.compactWebBackground]} onScroll={event => setHeroVisible(event.nativeEvent.contentOffset.y < 340)} scrollEventThrottle={100} contentContainerStyle={[styles.content, { flexGrow: 1, paddingTop: insets.top + 12, paddingBottom: 108 + insets.bottom }, width >= 768 && { maxWidth: width >= 1200 ? 1360 : 1040, paddingHorizontal: width >= 1200 ? 30 : 24, paddingTop: insets.top + 20, paddingBottom: 28 }, IS_STUDENT_WEB && width >= 768 && { maxWidth: '100%', paddingHorizontal: STUDENT_WEB.pageGutter }]} showsVerticalScrollIndicator={IS_STUDENT_WEB}>
+    return (<ScrollView ref={pageScroll} testID="student-page-scroll" style={[styles.container, isCompactStudentWeb(width) && styles.compactWebBackground]} onScroll={IS_STUDENT_WEB ? undefined : event => setHeroVisible(event.nativeEvent.contentOffset.y < 340)} scrollEventThrottle={100} contentContainerStyle={[styles.content, { flexGrow: 1, paddingTop: insets.top + 12, paddingBottom: 108 + insets.bottom }, width >= 768 && { maxWidth: width >= 1200 ? 1360 : 1040, paddingHorizontal: width >= 1200 ? 30 : 24, paddingTop: insets.top + 20, paddingBottom: 28 }, IS_STUDENT_WEB && width >= 768 && { maxWidth: '100%', paddingHorizontal: STUDENT_WEB.pageGutter }]} showsVerticalScrollIndicator={IS_STUDENT_WEB}>
       <HomeDashboard
         userName={userName}
         heroVisible={heroVisible}

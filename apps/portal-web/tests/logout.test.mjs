@@ -18,7 +18,6 @@ function load(path, imports) {
 }
 
 for (const source of ['', '?source=teacher', '?source=admin', '?source=student']) {
-  const isStudent = source === '?source=student';
   for (const outcome of ['pending', 'offline', 'expired']) {
     test(`${source || 'portal'} logout reaches its destination while revocation is ${outcome}`, async () => {
       const dom = new JSDOM('<div id="root"></div>', { url: 'https://portal.mathvision.example/' });
@@ -50,9 +49,9 @@ for (const source of ['', '?source=teacher', '?source=admin', '?source=student']
       const root = (await import('react-dom/client')).createRoot(dom.window.document.getElementById('root'));
       try {
         await act(async () => root.render(React.createElement(React.StrictMode, null, React.createElement(RouterProvider, { router }))));
-        assert.equal(router.state.location.pathname, isStudent ? '/login' : '/');
+        assert.equal(router.state.location.pathname, '/');
         assert.equal(webSession.getSessionId(), null);
-        assert.equal(dom.window.document.body.textContent, isStudent ? 'Đăng nhập' : 'Trang chủ');
+        assert.equal(dom.window.document.body.textContent, 'Trang chủ');
         assert.equal(requests, outcome === 'expired' ? 0 : 1);
         // A late logout response must not clear a newly signed-in account.
         dom.window.localStorage.setItem('mvk_portal_web_session', 'new-session');

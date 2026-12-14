@@ -377,7 +377,8 @@ public class StudentProfileService {
                 .stream().findFirst().orElse(prefs.googleAvatarUrl());
         boolean hasSavedPhoto = prefs.useDefaultAvatar() ? hasSavedAvatarPhoto(id, prefs) : photo != null;
         return new Profile(student.getDisplayName(), student.getGradeLevel(), student.getCreatedAt(), classes, prefs.avatar(),
-                prefs.visible(), prefs.alias(), null, stars, rank, prefs.reachedChallenger() ? "Huyền Thoại" : rank.name(),
+                prefs.visible(), StudentAnimalAliases.display(student.getId(), prefs.alias()), null, stars, rank,
+                prefs.reachedChallenger() ? "Huyền Thoại" : rank.name(),
                 position, stats, List.of(), history, photo, student.getGoogleSubject() == null && student.getFacebookSubject() == null,
                 prefs.nameHidden(), student.getGoogleSubject() != null, prefs.photoVisible(), prefs.privacyRevision(),
                 prefs.useDefaultAvatar(), hasSavedPhoto, prefs.shareAllGrades());
@@ -416,7 +417,7 @@ public class StudentProfileService {
                                    boolean includeSharedIdentity, Integer requestedSize, boolean gameStarsOnly) {
         if (allGrades && classroom != null) throw invalid("Em chỉ có thể xem một phạm vi xếp hạng mỗi lần.");
         if ((requestedPage != null && (requestedPage < 1 || (!allGrades && requestedSize == null)))
-                || (requestedSize != null && (requestedPage == null || requestedSize != 5))) {
+                || (requestedSize != null && (requestedPage == null || (requestedSize != 5 && requestedSize != 3)))) {
             throw invalid("Trang xếp hạng không hợp lệ.");
         }
         int pageSize = requestedSize == null ? LEADERBOARD_PAGE_SIZE : requestedSize;
@@ -428,7 +429,8 @@ public class StudentProfileService {
         String ranking = allGrades
                 ? "SELECT g.*, g.position AS global_position FROM (" + globalRanking + ") g"
                 : gradeRanking(globalRanking);
-        if (allGrades || requestedSize != null || gameStarsOnly) {
+        boolean pagedSchoolOrGrade = requestedSize != null && classroom == null;
+        if (!pagedSchoolOrGrade && (allGrades || requestedSize != null || gameStarsOnly)) {
             ranking = "SELECT * FROM (" + ranking + ") eligible WHERE eligible.stars > 0";
         }
         Object[] filters = allGrades ? new Object[0] : new Object[] { grade };
@@ -464,9 +466,10 @@ public class StudentProfileService {
         String allEntries = "SELECT ranked.*" + details + " FROM (" + ranking + ") ranked" + preferenceJoin;
         RowMapper<Entry> mapEntry = (r, n) -> {
             UUID studentId = r.getObject("student_id", UUID.class);
+            String storedAlias = r.getString("public_alias");
             String alias = r.getString(includePublicIdentity ? "visible_name" : allGrades ? "public_alias" : "board_name");
             long stars = r.getLong("stars");
-            return new Entry(r.getLong(order), alias == null ? StudentAnimalAliases.forNewProfile(studentId) : alias,
+            return new Entry(r.getLong(order), alias == null || alias.equals(storedAlias) ? StudentAnimalAliases.display(studentId, storedAlias) : alias,
                     r.getString("avatar"), stars, StudentRank.at(stars, r.getLong("global_position")),
                     id.equals(studentId), includePhotos ? r.getString("leaderboard_avatar") : null);
         };

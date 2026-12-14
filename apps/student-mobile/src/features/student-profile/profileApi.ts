@@ -184,7 +184,7 @@ export const profileApi = {
     if (!confirmsUpload(profile) || profile.avatarPhoto === previous?.avatarPhoto) throw new Error('Chưa xác nhận được ảnh đã cập nhật.');
     return profile;
   },
-  async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true, page?: number, pageSize?: 5, gameStarsOnly?: boolean) {
+  async leaderboard(classroom: string | undefined, signal: AbortSignal, allGrades?: true, page?: number, pageSize?: 3 | 5, gameStarsOnly?: boolean) {
     const params = { classroom, allGrades, page, pageSize, ...(gameStarsOnly && { gameStarsOnly: true }), ...(allGrades && pageSize !== undefined && { includeSharedIdentity: true }) };
     return (await apiClient.get<Leaderboard>(root + '/leaderboard', { params, signal, headers: rankHeaders })).data;
   },
