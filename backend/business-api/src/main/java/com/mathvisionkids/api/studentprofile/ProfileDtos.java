@@ -17,7 +17,13 @@ final class ProfileDtos {
                 Boolean leaderboardVisible, @Size(max = 32) String selectedTitle, Boolean removePhoto,
                 Boolean leaderboardNameHidden, Boolean leaderboardPhotoVisible,
                 @JsonDeserialize(using = PrivacyRevisionDeserializer.class) UUID privacyRevision,
-                Boolean useDefaultAvatar) {
+                Boolean useDefaultAvatar, Boolean leaderboardShareAllGrades) {
+        Edit(String displayName, String avatar, Boolean leaderboardVisible, String selectedTitle,
+             Boolean removePhoto, Boolean leaderboardNameHidden, Boolean leaderboardPhotoVisible, UUID privacyRevision,
+             Boolean useDefaultAvatar) {
+            this(displayName, avatar, leaderboardVisible, selectedTitle, removePhoto, leaderboardNameHidden,
+                    leaderboardPhotoVisible, privacyRevision, useDefaultAvatar, null);
+        }
         Edit(String displayName, String avatar, Boolean leaderboardVisible, String selectedTitle,
              Boolean removePhoto, Boolean leaderboardNameHidden, Boolean leaderboardPhotoVisible, UUID privacyRevision) {
             this(displayName, avatar, leaderboardVisible, selectedTitle, removePhoto, leaderboardNameHidden,
@@ -65,7 +71,7 @@ final class ProfileDtos {
                    String highestRank, Long position, Stats stats, List<Title> titles, List<Activity> history,
                    String avatarPhoto, boolean passwordLoginAvailable, boolean leaderboardNameHidden, boolean googleLinked,
                    boolean leaderboardPhotoVisible, UUID privacyRevision, boolean useDefaultAvatar,
-                   boolean hasSavedAvatarPhoto) {}
+                   boolean hasSavedAvatarPhoto, boolean leaderboardShareAllGrades) {}
     record Entry(long position, String alias, String avatar, long stars, StudentRank.Rank rank, boolean self,
                  @JsonInclude(JsonInclude.Include.NON_NULL) String avatarPhoto) {}
     record Leaderboard(List<Entry> entries, Long ownPosition, Integer gradeLevel, Long page, Long totalPages) {

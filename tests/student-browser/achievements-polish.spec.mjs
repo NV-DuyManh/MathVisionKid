@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, sites, login } from '../browser/fixtures.mjs';
+import { test, expect, sites, login, makeStudentProfile } from '../browser/fixtures.mjs';
 
 test.use({ timezoneId: 'UTC' });
 
 for (const width of [360, 390, 430, 768, 1024, 1280, 1440]) {
-  test(`leaderboard and privacy controls at ${width}px`, async ({ page, app }, testInfo) => {
+  test(`leaderboard and privacy controls at ${width}px`, async ({ page, app, isMobile }, testInfo) => {
+    const showNewBoard = !isMobile && width >= 768;
     app.realStudent = true;
     const rank = { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 };
     let profile = {
@@ -35,21 +36,26 @@ for (const width of [360, 390, 430, 768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await login(page, 'STUDENT');
     await expect(page.getByText('Tiện ích nhanh', { exact: true })).toBeVisible();
-    if (width >= 768) {
-      await expect(page.getByText('Tất cả khối', { exact: true })).toBeVisible();
-      await expect(page.getByText('Mèo Mun', { exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'Xem bảng xếp hạng', exact: true }).click();
-    } else {
-      await page.goto(`${sites.portal.origin}/study/achievements`);
-    }
+    const homeRows = page.getByTestId('home-leaderboard-entry');
+    if (showNewBoard) await expect(homeRows).toContainText(['Mèo Mun', 'Sóc Nâu', 'Hươu Sao']);
+    else await expect(page.getByTestId('student-leaderboard')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Xem bảng xếp hạng', exact: true })).toHaveCount(0);
+    await page.goto(`${sites.portal.origin}/study/achievements`);
     await expect(page.getByRole('heading', { name: 'Bảng xếp hạng', exact: true })).toBeVisible();
-    await expect(page.getByText('Tất cả khối · Theo tổng số sao', { exact: true })).toBeVisible();
+    const boardScope = page.getByRole('button', { name: 'Tất cả khối', exact: true });
+    if (showNewBoard) await expect(boardScope).toBeVisible();
+    else {
+      await expect(boardScope).toHaveCount(0);
+      await expect(page.getByText('Tất cả khối · Theo tổng số sao', { exact: true })).toBeVisible();
+    }
     if (width < 768) await expect(page.getByRole('heading', { name: 'Em đang dùng bí danh', exact: true })).toBeVisible();
     await expect(page.getByTestId('leaderboard-entry')).toContainText(['Mèo Mun', 'Sóc Nâu', 'Hươu Sao']);
     await expect(page.getByTestId('leaderboard-entry').last()).not.toContainText(profile.displayName);
     await expect(page.getByTestId('achievement-rank-card')).not.toContainText(profile.displayName);
     await expect(page.getByText('03:00 · 25/11/2026', { exact: true })).toBeVisible();
-    await expect(page.getByTestId('leaderboard-pagination')).toHaveCount(0);
+    const pagination = page.getByTestId('leaderboard-pagination');
+    if (showNewBoard) await expect(pagination.getByText('Trang 1/1')).toBeVisible();
+    else await expect(pagination).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     await testInfo.attach(`achievements-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
     if (width < 768) {
@@ -85,12 +91,12 @@ test('retries ranking and locates the student', async ({ page, app }, testInfo) 
     stats: { lessons: 1, quizzes: 0, games: 0, days: 1, week: 1, month: 1, today: 1, streak: 1 }, titles: [], history: [],
   };
   const entries = Array.from({ length: 12 }, (_, index) => ({ position: index + 1,
-    alias: index === 11 ? profile.displayName : `Bí danh ${index + 1}`, avatar: 'star', stars: 20 - index, rank, self: index === 11 }));
+    alias: index === 11 ? profile.publicAlias : `Bí danh ${index + 1}`, avatar: 'star', stars: 20 - index, rank, self: index === 11 }));
   let gradeLevel = 4;
   await page.route('**/api/v1/student/profile', route => route.fulfill({ json: profile }));
   await page.route('**/api/v1/student/leaderboard*', route => {
     const page = Number(new URL(route.request().url()).searchParams.get('page'));
-    return route.fulfill({ json: { gradeLevel, ownPosition: 12, page, totalPages: 2, entries: entries.slice((page - 1) * 10, page * 10) } });
+    return route.fulfill({ json: { gradeLevel, ownPosition: 12, page, totalPages: 3, entries: entries.slice((page - 1) * 5, page * 5) } });
   });
   await page.setViewportSize({ width: 390, height: 900 });
   await login(page, 'STUDENT');
@@ -104,21 +110,142 @@ test('retries ranking and locates the student', async ({ page, app }, testInfo) 
   const pagination = page.getByTestId('leaderboard-pagination');
   const previous = pagination.getByRole('button', { name: 'Trang xếp hạng trước' });
   const next = pagination.getByRole('button', { name: 'Trang xếp hạng sau' });
-  await expect(rows).toHaveCount(10);
-  await expect(pagination.getByText('Trang 1/2')).toBeVisible();
+  await expect(rows).toHaveCount(5);
+  await expect(pagination.getByText('Trang 1/3')).toBeVisible();
   await expect(previous).toBeDisabled();
   await page.getByRole('button', { name: 'Xem vị trí của em', exact: true }).click();
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('Bí danh 11');
   await expect(rows.last()).toContainText('Hươu Sao');
   await expect(rows.last()).not.toContainText(profile.displayName);
-  await expect(pagination.getByText('Trang 2/2')).toBeVisible();
+  await expect(pagination.getByText('Trang 3/3')).toBeVisible();
   await expect(next).toBeDisabled();
   await rows.last().scrollIntoViewIfNeeded();
-  await testInfo.attach('leaderboard-private-self-page-two', { body: await page.screenshot(), contentType: 'image/png' });
+  await testInfo.attach('leaderboard-private-self-last-page', { body: await page.screenshot(), contentType: 'image/png' });
   await previous.click();
-  await expect(rows).toHaveCount(10);
-  await expect(rows.first()).toContainText('Bí danh 1');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toContainText('Bí danh 6');
   await next.click();
   await expect(rows).toHaveCount(2);
+});
+
+test('the three web leaderboards share classroom scopes and keep five-row pagination in place', async ({ page, app, isMobile }, info) => {
+  test.skip(isMobile, 'The shared leaderboard layout is for laptop browsers.');
+  app.realStudent = true;
+  const classrooms = [{ id: 'class-5a', name: 'Lớp 5A' }, { id: 'class-5b', name: 'Lớp 5B' }];
+  app.studentProfile = makeStudentProfile({ classrooms, leaderboardVisible: true });
+  const { rank } = app.studentProfile;
+  const all = Array.from({ length: 12 }, (_, index) => ({
+    position: index + 1, alias: `Bạn ${index + 1}`, avatar: 'star', stars: 15 - index, rank, self: false,
+  }));
+  const pending = Promise.withResolvers();
+  let pageTwoRequests = 0;
+  await page.route('**/api/v1/student/leaderboard*', async route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('pageSize')).toBe('5');
+    const classroom = query.get('classroom');
+    const pageNumber = Number(query.get('page'));
+    if (classroom) {
+      expect(query.get('allGrades')).toBeNull();
+      return route.fulfill({ json: { gradeLevel: 5, page: 1, totalPages: 1, entries: [
+        { ...all[0], alias: classroom === 'class-5a' ? 'Bạn lớp A' : 'Bạn lớp B' },
+        { ...all[1], alias: 'Bạn chưa có sao', stars: 0 },
+      ] } });
+    }
+    expect(query.get('allGrades')).toBe('true');
+    if (pageNumber === 2) {
+      pageTwoRequests += 1;
+      await pending.promise;
+    }
+    return route.fulfill({ json: { gradeLevel: null, page: pageNumber, totalPages: 3,
+      entries: all.slice((pageNumber - 1) * 5, pageNumber * 5) } });
+  });
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await login(page, 'STUDENT');
+  const board = page.getByTestId('student-leaderboard');
+  const homeRows = board.getByTestId('home-leaderboard-entry');
+  await expect(homeRows).toHaveCount(5);
+  const next = board.getByRole('button', { name: 'Trang xếp hạng sau' });
+  await next.scrollIntoViewIfNeeded();
+  const initial = await board.boundingBox();
+  try {
+    await next.evaluate(button => { button.click(); button.click(); });
+    await expect(next).toBeDisabled();
+    await expect(homeRows.first()).toContainText('Bạn 1');
+    expect(await board.boundingBox()).toEqual(initial);
+  } finally {
+    pending.resolve();
+  }
+  await expect(board.getByText('Trang 2/3')).toBeVisible();
+  await expect(homeRows.first()).toContainText('Bạn 6');
+  expect(pageTwoRequests).toBe(1);
+  expect(await board.boundingBox()).toEqual(initial);
+  await expect(page).toHaveURL(`${sites.portal.origin}/study/`);
+
+  for (const path of ['', 'achievements', 'games']) {
+    if (path) await page.goto(`${sites.portal.origin}/study/${path}`);
+    await board.getByRole('button', { name: 'Lớp của em', exact: true }).click();
+    await page.getByRole('button', { name: 'Lớp 5A', exact: true }).click();
+    await expect(board.getByText('Bạn lớp A')).toBeVisible();
+    await expect(board.getByText('Bạn chưa có sao')).toHaveCount(0);
+    await board.getByRole('button', { name: 'Lớp 5A', exact: true }).click();
+    await page.getByRole('button', { name: 'Lớp 5B', exact: true }).click();
+    await expect(board.getByText('Bạn lớp B')).toBeVisible();
+    await expect(board.getByText('Bạn lớp A')).toHaveCount(0);
+    expect((await board.getByRole('list', { name: 'Danh sách bảng xếp hạng' }).boundingBox()).height).toBeLessThan(60);
+    await info.attach(`leaderboard-${path || 'home'}`, { body: await board.screenshot(), contentType: 'image/png' });
+    await board.getByRole('button', { name: 'Tất cả khối', exact: true }).click();
+    await expect(board.getByText('Trang 1/3')).toBeVisible();
+    await expect(board.getByText('Bạn 1', { exact: true })).toBeVisible();
+  }
+});
+
+test('saving visible name and photo refreshes the all-grades board on return', async ({ page, app, isMobile }) => {
+  app.realStudent = true;
+  const avatar = 'https://lh3.googleusercontent.com/a/synthetic-leaderboard-avatar';
+  app.studentProfile = makeStudentProfile({ displayName: 'Tên em đã chọn', avatarPhoto: avatar,
+    leaderboardVisible: true, leaderboardShareAllGrades: false });
+  await page.route(avatar, route => route.fulfill({ contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#8264c7"/></svg>' }));
+  await page.route('**/api/v1/student/leaderboard*', route => {
+    expect(new URL(route.request().url()).searchParams.get('includeSharedIdentity')).toBe('true');
+    const profile = app.studentProfile;
+    const shared = profile.leaderboardShareAllGrades;
+    const entry = { position: 1, alias: shared && !profile.leaderboardNameHidden ? profile.displayName : profile.publicAlias,
+      avatar: profile.avatar, avatarPhoto: shared && profile.leaderboardPhotoVisible ? avatar : undefined,
+      stars: 1, rank: profile.rank, self: true };
+    return route.fulfill({ json: { gradeLevel: null, page: 1, totalPages: 1,
+      ownPosition: profile.leaderboardVisible ? 1 : null, entries: profile.leaderboardVisible ? [entry] : [] } });
+  });
+  await login(page, 'STUDENT');
+  if (isMobile) await page.goto(`${sites.portal.origin}/study/achievements`);
+  const home = page.getByTestId(isMobile ? 'leaderboard-entry' : 'home-leaderboard-entry');
+  await expect(home).toContainText(app.studentProfile.publicAlias);
+  await expect(home.locator(`img[src="${avatar}"]`)).toHaveCount(0);
+  await page.goto(`${sites.portal.origin}/study/account`);
+  const showName = page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng', exact: true });
+  const showPhoto = page.getByRole('switch', { name: 'Hiện ảnh hồ sơ trên bảng xếp hạng', exact: true });
+  const participate = page.getByRole('switch', { name: 'Tham gia bảng xếp hạng', exact: true });
+  const save = page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
+  await showName.click();
+  await showPhoto.click();
+  await expect(showName).toBeChecked();
+  await expect(showPhoto).toBeChecked();
+  await save.click();
+  await expect(page.getByText('Đã lưu hồ sơ của em.')).toBeVisible();
+  expect(app.studentProfile.leaderboardShareAllGrades).toBe(true);
+  await page.goBack();
+  await expect(home).toContainText(app.studentProfile.displayName);
+  await expect(home.locator(`img[src="${avatar}"]`)).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/account`);
+  await participate.click();
+  for (const toggle of [participate, showName, showPhoto]) await expect(toggle).not.toBeChecked();
+  await save.click();
+  await expect(page.getByText('Đã lưu hồ sơ của em.')).toBeVisible();
+  expect(app.studentProfile).toMatchObject({ leaderboardVisible: false, leaderboardNameHidden: true,
+    leaderboardPhotoVisible: false, leaderboardShareAllGrades: false });
+  await page.goBack();
+  await expect(page.getByText('Em chưa tham gia bảng xếp hạng')).toBeVisible();
+  await expect(home).toHaveCount(0);
 });

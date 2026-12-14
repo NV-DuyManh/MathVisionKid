@@ -203,7 +203,7 @@ test('student web session validates the backend, rejects cached authority, and s
       }
     });
 
-    await t.test('logout clears the shared portal session, drafts, and returns to the portal root', async () => {
+    await t.test('logout clears the shared portal session and drafts before handing off to the Portal', async () => {
       await seedSession('valid-other-access-tab');
       getProfile = async () => ({ data: { ...profile, displayName: profile.email } });
       await mount();

@@ -476,9 +476,12 @@ test('Của em keeps saved work and offers logout without opening account settin
   expect(app.requests.filter(({ path }) => path === '/auth/logout')).toHaveLength(0);
 
   await logout.click();
+  const logoutNavigations = [];
+  page.on('framenavigated', frame => { if (frame === page.mainFrame()) logoutNavigations.push(new URL(frame.url()).pathname); });
   await confirm.click();
-  await expect(page).toHaveURL(`${sites.portal.origin}/`);
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(`${sites.portal.origin}/login`);
+  await expect(page.getByRole('textbox', { name: 'Email', exact: true })).toBeVisible();
+  expect(logoutNavigations).not.toContain('/');
   await expect.poll(() => app.requests.filter(({ path }) => path === '/auth/logout').length).toBe(1);
   await page.goBack();
   await expect(page).toHaveURL(`${sites.portal.origin}/login`);
@@ -824,8 +827,8 @@ test('student sees only a ranking alias after editing profile privacy and can op
     const globalEntries = entries.toSorted((a, b) => b.stars - a.stars).map(({ gradeLevel, ...entry }, index) => ({
       ...entry, position: index + 1, alias: entry.self ? profile.publicAlias : entry.alias,
     }));
-    await route.fulfill({ json: { entries: globalEntries.slice((page - 1) * 10, page * 10), ownPosition: 2,
-      gradeLevel: null, page, totalPages: 2 } });
+    await route.fulfill({ json: { entries: globalEntries.slice((page - 1) * 5, page * 5), ownPosition: 2,
+      gradeLevel: null, page, totalPages: 3 } });
   });
   app.responses.set('GET /student/rank-milestones', ({ json }) => json([
     { name: 'Đồng', stars: 0, top: null, scheme: 2 },
@@ -838,7 +841,7 @@ test('student sees only a ranking alias after editing profile privacy and can op
   await page.getByRole('button', { name: 'Đổi tên hiển thị', exact: true }).click();
   await page.getByRole('textbox', { name: 'Tên hiển thị' }).fill('Bạn nhỏ thích tính nhẩm');
   await page.getByRole('button', { name: 'Lưu tên', exact: true }).click();
-  await page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng', exact: true }).click();
+  await page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng', exact: true }).click();
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Bạn nhỏ thích tính nhẩm' })).toBeVisible();
   await expect.poll(() => profile.leaderboardNameHidden).toBe(false);
@@ -855,16 +858,18 @@ test('student sees only a ranking alias after editing profile privacy and can op
   await expect(page.getByTestId('leaderboard-entry').getByText('Bạn nhỏ thích tính nhẩm', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Bạn Khác Khối', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Toàn hệ thống', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Lớp 5A', exact: true })).toHaveCount(0);
-  await expect(page.getByText('Bạn Sao 9', { exact: true })).toHaveCount(1);
-  await expect(page.getByText('Bạn Sao 10', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lớp của em', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Bạn Sao 4', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Bạn Sao 5', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Trang xếp hạng sau' }).click();
+  await expect(page.getByText('Bạn Sao 5', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Trang xếp hạng sau' }).click();
   await expect(page.getByTestId('leaderboard-entry')).toHaveCount(3);
   await expect(page.getByText('Bạn Sao 11', { exact: true })).toHaveCount(1);
   await testInfo.attach('Global leaderboard at 320 px', { body: await page.screenshot(), contentType: 'image/png' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.goto(`${sites.portal.origin}/study/account`);
-  await page.getByRole('switch', { name: 'Ẩn tên trên bảng xếp hạng', exact: true }).click();
+  await page.getByRole('switch', { name: 'Hiện tên trên bảng xếp hạng', exact: true }).click();
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
   await expect(page.getByText('Đã lưu hồ sơ của em.', { exact: true })).toBeVisible();
   await page.goto(`${sites.portal.origin}/study/achievements`);

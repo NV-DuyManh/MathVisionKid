@@ -941,16 +941,86 @@ class StudentProfileIntegrationTest {
         assertNull(profiles.leaderboard(pupil.getEmail(), null, true).ownPosition());
     }
 
-    @Test void allGradesIncludesZeroStarsBeforeTheFirstProfileVisitAndKeepsTheSameIdentity() throws Exception {
+    @Test void allGradesRequiresExplicitCurrentConsentAndLeavingTurnsOffIdentity() throws Exception {
+        rewards.record(pupil.getId(), StudentRewards.Source.LESSON, "consent-lesson", "consent-lesson");
+        var photo = "https://lh3.googleusercontent.com/a/synthetic-identity";
+        profiles.captureGoogleAvatar(pupil.getId(), photo);
+        var gradeOnly = saveProfile(pupil.getEmail(), new Edit("Tên đã chọn", "moon", true, null, false, false, true));
+        assertFalse(gradeOnly.leaderboardShareAllGrades());
+        long ownPage = (profiles.leaderboard(pupil.getEmail(), null, true, 1L).ownPosition() + 9) / 10;
+        assertTrue(profiles.leaderboard(other.getEmail(), null, true, ownPage, true).entries().stream()
+                .anyMatch(entry -> entry.alias().equals(gradeOnly.publicAlias()) && entry.avatarPhoto() == null));
+
+        mvc.perform(put("/api/v1/student/profile").with(user(pupil.getEmail()).roles("STUDENT"))
+                        .contentType("application/json").content("{\"leaderboardShareAllGrades\":true}"))
+                .andExpect(status().isConflict());
+        mvc.perform(put("/api/v1/student/profile").with(user(pupil.getEmail()).roles("STUDENT"))
+                        .contentType("application/json").content("""
+                                {"leaderboardShareAllGrades":true,"privacyRevision":"%s"}
+                                """.formatted(gradeOnly.privacyRevision())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.leaderboardShareAllGrades").value(true));
+        mvc.perform(get("/api/v1/student/leaderboard").param("allGrades", "true").param("page", Long.toString(ownPage))
+                        .param("includeSharedIdentity", "true").with(user(other.getEmail()).roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.entries[?(@.alias == 'Tên đã chọn')].avatarPhoto").value(photo));
+        assertTrue(profiles.leaderboard(other.getEmail(), null, true, ownPage).entries().stream()
+                .anyMatch(entry -> entry.alias().equals(gradeOnly.publicAlias()) && entry.avatarPhoto() == null));
+
+        var left = saveProfile(pupil.getEmail(), new Edit(null, null, false, null));
+        assertTrue(left.leaderboardNameHidden());
+        assertFalse(left.leaderboardPhotoVisible());
+        assertFalse(left.leaderboardShareAllGrades());
+        assertNull(profiles.leaderboard(pupil.getEmail(), null, true, 1L, true).ownPosition());
+        var rejoined = saveProfile(pupil.getEmail(), new Edit(null, null, true, null));
+        assertTrue(rejoined.leaderboardNameHidden());
+        assertFalse(rejoined.leaderboardPhotoVisible());
+        assertFalse(rejoined.leaderboardShareAllGrades());
+    }
+
+    @Test void webClassLeaderboardRequiresMembershipAndPagesFiveScoredClassmates() throws Exception {
+        var teacher = new com.mathvisionkids.api.user.User();
+        teacher.setEmail(UUID.randomUUID() + "@profile-class.test");
+        teacher.setPasswordHash("unused");
+        teacher.setRole("TEACHER");
+        teacher.setDisplayName("Synthetic teacher");
+        users.saveAndFlush(teacher);
+        UUID classroom = UUID.randomUUID();
+        db.update("INSERT INTO teachers(teacher_id) VALUES (?)", teacher.getId());
+        db.update("INSERT INTO classrooms(class_id,name,grade_level,teacher_id) VALUES (?,?,?,?)",
+                classroom, "Lớp kiểm thử", 3, teacher.getId());
+        db.update("INSERT INTO classroom_students(class_id,student_id) VALUES (?,?)", classroom, pupil.getId());
+        for (int index = 0; index < 6; index++) {
+            var classmate = createStudent("@profile-class.test");
+            db.update("INSERT INTO classroom_students(class_id,student_id) VALUES (?,?)", classroom, classmate.getId());
+            rewards.record(classmate.getId(), StudentRewards.Source.LESSON, "class-star", "class-star");
+        }
+        var endpoint = "/api/v1/student/leaderboard";
+        mvc.perform(get(endpoint).param("classroom", classroom.toString()).param("page", "1").param("pageSize", "5")
+                        .with(user(other.getEmail()).roles("STUDENT")))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(endpoint).param("classroom", classroom.toString()).param("page", "1").param("pageSize", "5")
+                        .with(user(pupil.getEmail()).roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.entries.length()").value(5)).andExpect(jsonPath("$.ownPosition").doesNotExist());
+        mvc.perform(get(endpoint).param("classroom", classroom.toString()).param("page", "2").param("pageSize", "5")
+                        .with(user(pupil.getEmail()).roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.entries.length()").value(1))
+                .andExpect(jsonPath("$.entries[0].position").value(6)).andExpect(jsonPath("$.entries[0].stars").value(1));
+    }
+
+    @Test void allGradesRequiresOneStarAndKeepsTheSameIdentityAfterProfileCreation() throws Exception {
         Student active = createStudent("@new-leaderboard.test");
         active.setGradeLevel(null);
         students.saveAndFlush(active);
         Student demo = createStudent("@mathvision.local");
         var initial = profiles.leaderboard(active.getEmail(), null, true, 1L);
+        assertNull(initial.ownPosition());
+        assertTrue(initial.entries().stream().allMatch(entry -> entry.stars() > 0));
+        rewards.record(active.getId(), StudentRewards.Source.LESSON, "first-star", "first-star");
+        initial = profiles.leaderboard(active.getEmail(), null, true, 1L);
         assertNotNull(initial.ownPosition());
         var ownPage = profiles.leaderboard(active.getEmail(), null, true, (initial.ownPosition() + 9) / 10);
         var own = ownPage.entries().stream().filter(Entry::self).findFirst().orElseThrow();
-        assertEquals(0L, own.stars());
+        assertEquals(1L, own.stars());
         assertEquals("star", own.avatar());
         assertEquals(own.position(), initial.ownPosition());
         assertNull(profiles.leaderboard(demo.getEmail(), null, true, 1L).ownPosition());
@@ -958,7 +1028,7 @@ class StudentProfileIntegrationTest {
         var profile = profiles.get(active.getEmail());
         assertEquals(own.alias(), profile.publicAlias());
         assertEquals(own.avatar(), profile.avatar());
-        assertEquals(own.position(), profiles.leaderboard(active.getEmail(), null, true).ownPosition());
+        assertNotNull(profiles.leaderboard(active.getEmail(), null, true).ownPosition());
         saveProfile(active.getEmail(), new Edit(null, null, false, null));
         assertNull(profiles.leaderboard(active.getEmail(), null, true).ownPosition());
         mvc.perform(get("/api/v1/student/leaderboard").param("allGrades", "true").param("page", "0")

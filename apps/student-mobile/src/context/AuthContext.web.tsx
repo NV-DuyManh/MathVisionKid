@@ -26,6 +26,7 @@ function studentProfile(profile: any) {
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const photoRecovery = useSyncExternalStore(imageDraftPersistence.subscribe, imageDraftPersistence.getSnapshot, imageDraftPersistence.getSnapshot);
   const revision = useRef(0);
@@ -50,7 +51,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const revalidate = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
-      if (portal && !studentSession.hasSession()) window.location.replace('/');
+      if (portal && !studentSession.hasSession()) window.location.replace('/login');
       else window.location.reload();
     };
     window.addEventListener('pageshow', revalidate);
@@ -112,12 +113,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = async () => {
     const current = ++revision.current;
+    setSigningOut(true);
     const clearPhoto = setSessionUser(null);
     recognitionDraftStore.clearDraft();
     await Promise.all([studentSession.logout(), clearPhoto]);
     if (current !== revision.current) return;
     if (portal) window.location.replace('/logout?source=student');
-    else router.replace('/login');
+    else {
+      setSigningOut(false);
+      router.replace('/login');
+    }
   };
   const refreshUser = async () => {
     const current = revision.current;
@@ -145,9 +150,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, backgroundColor: COLORS.background }}>
         <ActivityIndicator color={COLORS.primary} /><Text>Đang khôi phục ảnh của em...</Text>
       </View> : children : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: COLORS.background }}>
-      {failure ? <><Text style={{ fontFamily: FONTS.regular, color: COLORS.textSecondary }}>{failure}</Text>
+      {failure && !signingOut ? <><Text style={{ fontFamily: FONTS.regular, color: COLORS.textSecondary }}>{failure}</Text>
         <Pressable accessibilityRole="button" onPress={() => window.location.replace('/login')}><Text>Đăng nhập lại</Text></Pressable></> :
-        <><ActivityIndicator color={COLORS.primary} /><Text style={{ fontFamily: FONTS.regular, color: COLORS.textSecondary }}>Đang xác minh tài khoản…</Text></>}
+        <Text accessibilityRole="status" style={{ fontFamily: FONTS.regular, color: COLORS.textSecondary }}>
+          {signingOut ? 'Đang đăng xuất…' : 'Đang xác minh tài khoản…'}
+        </Text>}
     </View>}
   </AuthContext.Provider>;
 };

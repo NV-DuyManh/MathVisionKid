@@ -17,9 +17,10 @@ function load(path, imports) {
   return exports;
 }
 
-for (const source of ['', '?source=teacher', '?source=admin']) {
+for (const source of ['', '?source=teacher', '?source=admin', '?source=student']) {
+  const isStudent = source === '?source=student';
   for (const outcome of ['pending', 'offline', 'expired']) {
-    test(`${source || 'portal'} logout returns home while revocation is ${outcome}`, async () => {
+    test(`${source || 'portal'} logout reaches its destination while revocation is ${outcome}`, async () => {
       const dom = new JSDOM('<div id="root"></div>', { url: 'https://portal.mathvision.example/' });
       const previous = { window: globalThis.window, document: globalThis.document,
         IS_REACT_ACT_ENVIRONMENT: globalThis.IS_REACT_ACT_ENVIRONMENT };
@@ -45,13 +46,13 @@ for (const source of ['', '?source=teacher', '?source=admin']) {
         { path: '/', element: React.createElement('h1', null, 'Trang chủ') },
         { path: '/login', element: React.createElement('h1', null, 'Đăng nhập') },
         { path: '/logout', element: React.createElement(LogoutPage) },
-      ], { initialEntries: ['/login', `/logout${source}`] });
+      ], { initialEntries: ['/login?previous=1', `/logout${source}`] });
       const root = (await import('react-dom/client')).createRoot(dom.window.document.getElementById('root'));
       try {
         await act(async () => root.render(React.createElement(React.StrictMode, null, React.createElement(RouterProvider, { router }))));
-        assert.equal(router.state.location.pathname, '/');
+        assert.equal(router.state.location.pathname, isStudent ? '/login' : '/');
         assert.equal(webSession.getSessionId(), null);
-        assert.equal(dom.window.document.body.textContent, 'Trang chủ');
+        assert.equal(dom.window.document.body.textContent, isStudent ? 'Đăng nhập' : 'Trang chủ');
         assert.equal(requests, outcome === 'expired' ? 0 : 1);
         // A late logout response must not clear a newly signed-in account.
         dom.window.localStorage.setItem('mvk_portal_web_session', 'new-session');
@@ -59,6 +60,7 @@ for (const source of ['', '?source=teacher', '?source=admin']) {
         assert.equal(webSession.getSessionId(), 'new-session');
         await act(async () => router.navigate(-1));
         assert.equal(router.state.location.pathname, '/login', 'replace the logout history entry');
+        assert.equal(router.state.location.search, '?previous=1');
         assert.equal(webSession.getSessionId(), 'new-session');
       } finally {
         await act(async () => root.unmount()); router.dispose(); dom.window.close();

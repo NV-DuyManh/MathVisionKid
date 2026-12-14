@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Tabs, Redirect } from 'expo-router';
+import { Tabs, Redirect, useRouter } from 'expo-router';
 import { AuthContext } from '../../context/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, View, StyleSheet, Pressable, Text, ScrollView, Platform, useWindowDimensions } from 'react-native';
@@ -11,10 +11,13 @@ import { AppIllustration } from '../../components/ui/AppIllustration';
 import type { KeyDownEvent, ViewInstance } from 'react-native';
 
 type StudentTabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
-const MENU = { index: 'Trang chủ', lessons: 'Bài học', achievements: 'Thành tích', profile: 'Của em' } as const;
+const MENU = { index: 'Trang chủ', lessons: 'Bài học', achievements: 'Thành tích', profile: 'Của em', games: 'Trò chơi' } as const;
+const SIDE_ICONS = { index: 'home-outline', lessons: 'book-outline', achievements: 'medal-outline',
+  profile: 'person-outline', games: 'game-controller-outline' } as const;
+const GAMES_DESTINATION = { key: 'student-game-catalog', name: 'games' };
 
-export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, expanded: controlled, onToggle }: StudentTabBarProps & {
-  viewportWidth?: number; expanded?: boolean; onToggle?: () => void;
+export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, expanded: controlled, onToggle, onOpenGames }: StudentTabBarProps & {
+  viewportWidth?: number; expanded?: boolean; onToggle?: () => void; onOpenGames?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const dimensions = useWindowDimensions();
@@ -25,14 +28,19 @@ export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, ex
   const [hovered, setHovered] = useState<string | null>(null);
   const refs = useRef(new Map<string, ViewInstance>());
   const expanded = controlled ?? preference ?? width >= 1200;
+  const mobileWeb = IS_STUDENT_WEB && !wide;
+  const visibleRoutes = state.routes.filter(route => route.name in MENU);
+  const navigation = mobileWeb
+    ? visibleRoutes.flatMap(route => route.name === 'achievements' ? [GAMES_DESTINATION, route] : [route])
+    : visibleRoutes;
 
   const destinations = <View accessibilityRole="tablist" aria-orientation={wide ? 'vertical' : 'horizontal'}
-    style={[styles.items, wide && styles.vertical]}>
-    {state.routes.map((route, index) => {
+    style={[styles.items, mobileWeb && styles.webMobileItems, wide && styles.vertical]}>
+    {navigation.map(route => {
       const name = route.name as keyof typeof MENU;
       const title = MENU[name];
-      if (!title) return null;
-      const selected = state.index === index;
+      const selected = state.routes[state.index]?.key === route.key;
+      const game = route.key === GAMES_DESTINATION.key;
       return <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={title}
         accessibilityState={{ selected }} aria-selected={selected}
         ref={node => { if (node) refs.current.set(route.key, node); else refs.current.delete(route.key); }}
@@ -40,31 +48,36 @@ export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, ex
         onHoverIn={() => setHovered(route.key)} onHoverOut={() => setHovered(null)}
         {...(Platform.OS === 'web' ? { tabIndex: selected ? 0 : -1, title: wide && !expanded ? title : undefined, onKeyDown: (event: React.KeyboardEvent | KeyDownEvent) => {
           const key = 'key' in event ? event.key : event.nativeEvent.key;
-          const routes = state.routes.filter(item => item.name in MENU);
-          const current = routes.findIndex(item => item.key === route.key);
+          const current = navigation.findIndex(item => item.key === route.key);
           const next = wide ? 'ArrowDown' : 'ArrowRight';
           const previous = wide ? 'ArrowUp' : 'ArrowLeft';
           let target = current;
-          if (key === next) target = (current + 1) % routes.length;
-          else if (key === previous) target = (current + routes.length - 1) % routes.length;
+          if (key === next) target = (current + 1) % navigation.length;
+          else if (key === previous) target = (current + navigation.length - 1) % navigation.length;
           else if (key === 'Home') target = 0;
-          else if (key === 'End') target = routes.length - 1;
+          else if (key === 'End') target = navigation.length - 1;
           else return;
           event.preventDefault();
-          refs.current.get(routes[target].key)?.focus();
+          refs.current.get(navigation[target].key)?.focus();
         } } : {})}
         onPress={() => {
+          if (game) {
+            onOpenGames?.();
+            return;
+          }
           const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
           if (!selected && !event.defaultPrevented) navigateToTab(route.key);
-        }} onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
-        style={({ pressed }) => [styles.item, wide && styles.sideItem,
+        }} onLongPress={game ? undefined : () => emitter.emit({ type: 'tabLongPress', target: route.key })}
+        style={({ pressed }) => [styles.item, mobileWeb && styles.webMobileItem, wide && styles.sideItem,
           wide && !expanded && styles.compactItem, selected && styles.selected, wide && selected && styles.sideSelected,
           hovered === route.key && (wide ? styles.sideHovered : styles.hovered),
           IS_STUDENT_WEB && selected && (wide ? styles.webSideSelected : styles.webSelected),
           IS_STUDENT_WEB && hovered === route.key && (wide ? styles.webSideHovered : styles.webHovered),
           focused === route.key && styles.focused, IS_STUDENT_WEB && wide && focused === route.key && styles.webSideFocused, pressed && styles.pressed]}>
-        {wide ? <Ionicons name={({ index: 'home-outline', lessons: 'book-outline', achievements: 'medal-outline', profile: 'person-outline' } as const)[name]} size={24} color="#FFFFFF" accessible={false} /> : <StudentNavIcon name={name} size={30} />}
-        {(!wide || expanded) && <Text style={[styles.label, selected && styles.selectedLabel, wide && styles.sideLabel]}>{title}</Text>}
+        {wide ? <Ionicons name={SIDE_ICONS[name]} size={24} color="#FFFFFF" accessible={false} /> : name === 'games'
+          ? <Ionicons name="game-controller" size={30} color={COLORS.primaryDark} accessible={false} />
+          : <StudentNavIcon name={name} size={30} />}
+        {(!wide || expanded) && <Text numberOfLines={mobileWeb ? 1 : undefined} style={[styles.label, mobileWeb && width < 360 && styles.narrowLabel, selected && styles.selectedLabel, wide && styles.sideLabel]}>{title}</Text>}
       </Pressable>;
     })}
   </View>;
@@ -91,6 +104,7 @@ export function StudentTabBar({ state, emitter, navigateToTab, viewportWidth, ex
 }
 
 export default function TabLayout() {
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const [preference, setPreference] = useState<boolean | null>(null);
   const expanded = preference ?? width >= 1200;
@@ -98,7 +112,8 @@ export default function TabLayout() {
   if (auth?.isLoading) return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator accessibilityLabel="Đang xác minh tài khoản" /></View>;
   if (!auth?.isAuthenticated || auth.user?.role !== 'STUDENT' || auth.user?.active !== true) return <Redirect href="/login" />;
   return <Tabs screenOptions={{ headerShown: false, tabBarPosition: width >= 768 ? 'left' : 'bottom' }}
-    tabBar={props => IS_STUDENT_WEB && width >= 768 ? null : <StudentTabBar {...props} viewportWidth={width} expanded={expanded} onToggle={() => setPreference(!expanded)} />}>
+    tabBar={props => IS_STUDENT_WEB && width >= 768 ? null : <StudentTabBar {...props} viewportWidth={width} expanded={expanded} onToggle={() => setPreference(!expanded)}
+      onOpenGames={() => router.push({ pathname: '/games', params: { from: 'student-tabs' } })} />}>
     <Tabs.Screen name="index" options={{ title: 'Trang chủ' }} />
     <Tabs.Screen name="lessons" options={{ title: 'Bài học' }} />
     <Tabs.Screen name="achievements" options={{ title: 'Thành tích' }} />
@@ -107,7 +122,10 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  webBar: { borderTopWidth: 1, borderColor: COLORS.border },
+  webBar: { borderTopWidth: 1, borderColor: COLORS.border, paddingHorizontal: 8 },
+  webMobileItems: { gap: 4 },
+  webMobileItem: { minWidth: 0 },
+  narrowLabel: { fontSize: 11 },
   webSelected: { backgroundColor: COLORS.primaryLight },
   webHovered: { backgroundColor: COLORS.primaryLight },
   webSidebar: { borderRightColor: '#432695' },

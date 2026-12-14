@@ -76,13 +76,13 @@ test('games leaderboard retries, pages and finds the student using the existing 
   let failed = true;
   const rank = { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 };
   const entries = Array.from({ length: 12 }, (_, i) => ({ position: i + 1,
-    alias: i === 11 ? app.studentProfile.displayName : `Bí danh ${i + 1}`, avatar: 'star', stars: 20 - i, rank, self: i === 11 }));
+    alias: i === 11 ? app.studentProfile.publicAlias : `Bí danh ${i + 1}`, avatar: 'star', stars: 20 - i, rank, self: i === 11 }));
   await page.route('**/api/v1/student/leaderboard*', route => {
     const query = new URL(route.request().url()).searchParams;
     expect(query.get('allGrades')).toBe('true');
     if (failed) return route.fulfill({ status: 503, json: { message: 'Unavailable' } });
     const page = Number(query.get('page'));
-    return route.fulfill({ json: { gradeLevel: null, ownPosition: 12, page, totalPages: 2, entries: entries.slice((page - 1) * 10, page * 10) } });
+    return route.fulfill({ json: { gradeLevel: null, ownPosition: 12, page, totalPages: 3, entries: entries.slice((page - 1) * 5, page * 5) } });
   });
   await page.setViewportSize({ width: isMobile ? 390 : 1440, height: isMobile ? 844 : 900 });
   await login(page, 'STUDENT');
@@ -98,36 +98,36 @@ test('games leaderboard retries, pages and finds the student using the existing 
   await expect(board.getByTestId('leaderboard-entry')).toHaveCount(5);
   await expect(board.getByRole('button', { name: 'Trang xếp hạng trước', exact: true })).toBeDisabled();
   await board.getByRole('button', { name: 'Trang xếp hạng sau', exact: true }).click();
-  await expect(board.getByText('Trang 2', { exact: true })).toBeVisible();
+  await expect(board.getByText(isMobile ? 'Trang 2' : 'Trang 2/3', { exact: true })).toBeVisible();
   await expect(board.getByTestId('leaderboard-entry').first().getByLabel('Vị trí 6', { exact: true })).toBeVisible();
   await board.getByRole('button', { name: 'Xem vị trí của em', exact: true }).click();
-  await expect(board.getByText('Trang 3', { exact: true })).toBeVisible();
+  await expect(board.getByText(isMobile ? 'Trang 3' : 'Trang 3/3', { exact: true })).toBeVisible();
   await expect(board.getByTestId('leaderboard-entry')).toHaveCount(2);
   await expect(board.getByTestId('leaderboard-entry').last()).toContainText('Hươu Sao');
   await expect(board).not.toContainText(app.studentProfile.displayName);
   await expect(board.getByRole('button', { name: 'Trang xếp hạng sau', exact: true })).toBeDisabled();
   await board.getByRole('button', { name: 'Trang xếp hạng trước', exact: true }).click();
-  await expect(board.getByText('Trang 2', { exact: true })).toBeVisible();
+  await expect(board.getByText(isMobile ? 'Trang 2' : 'Trang 2/3', { exact: true })).toBeVisible();
   await expect(board.getByTestId('leaderboard-entry')).toHaveCount(5);
   await expect(board.getByTestId('leaderboard-entry').last().getByLabel('Vị trí 10', { exact: true })).toBeVisible();
   await board.getByRole('button', { name: 'Trang xếp hạng trước', exact: true }).click();
-  await expect(board.getByText('Trang 1', { exact: true })).toBeVisible();
+  await expect(board.getByText(isMobile ? 'Trang 1' : 'Trang 1/3', { exact: true })).toBeVisible();
   const list = page.getByTestId('game-leaderboard-rows');
   await list.focus();
   expect(await list.evaluate(element => element.scrollHeight <= element.clientHeight + 1), 'Five rows must fit without scrolling').toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
-test('games leaderboard reaches every half-page and jumps to a student in the second half', async ({ page, app, isMobile }) => {
+test('games leaderboard reaches every page and jumps to the student', async ({ page, app, isMobile }) => {
   test.skip(isMobile, 'Desktop leaderboard pagination.');
   app.realStudent = true;
   app.studentProfile = makeStudentProfile({ leaderboardVisible: true, publicAlias: 'Hươu Sao' });
   const rank = { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 };
   const entries = Array.from({ length: 22 }, (_, i) => ({ position: i + 1,
-    alias: `Bí danh ${i + 1}`, avatar: 'star', stars: 30 - i, rank, self: i === 16 }));
+    alias: i === 16 ? 'Hươu Sao' : `Bí danh ${i + 1}`, avatar: 'star', stars: 30 - i, rank, self: i === 16 }));
   await page.route('**/api/v1/student/leaderboard*', route => {
     const page = Number(new URL(route.request().url()).searchParams.get('page'));
-    return route.fulfill({ json: { gradeLevel: null, ownPosition: 17, page, totalPages: 3, entries: entries.slice((page - 1) * 10, page * 10) } });
+    return route.fulfill({ json: { gradeLevel: null, ownPosition: 17, page, totalPages: 5, entries: entries.slice((page - 1) * 5, page * 5) } });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page, 'STUDENT');
@@ -135,14 +135,14 @@ test('games leaderboard reaches every half-page and jumps to a student in the se
   await page.goto(`${sites.portal.origin}/study/games`);
   const board = page.getByTestId('student-leaderboard');
   await board.getByRole('button', { name: 'Xem vị trí của em', exact: true }).click();
-  await expect(board.getByText('Trang 4', { exact: true })).toBeVisible();
+  await expect(board.getByText('Trang 4/5', { exact: true })).toBeVisible();
   await expect(board.getByTestId('leaderboard-entry')).toHaveCount(5);
   await expect(board.getByTestId('leaderboard-entry').nth(1)).toContainText('Hươu Sao');
   await board.getByRole('button', { name: 'Trang xếp hạng trước', exact: true }).click();
   await expect(board.getByTestId('leaderboard-entry').first().getByLabel('Vị trí 11', { exact: true })).toBeVisible();
   for (const [number, position, count] of [[4,16,5], [5,21,2]]) {
     await board.getByRole('button', { name: 'Trang xếp hạng sau', exact: true }).click();
-    await expect(board.getByText(`Trang ${number}`, { exact: true })).toBeVisible();
+    await expect(board.getByText(`Trang ${number}/5`, { exact: true })).toBeVisible();
     await expect(board.getByTestId('leaderboard-entry')).toHaveCount(count);
     await expect(board.getByTestId('leaderboard-entry').first().getByLabel(`Vị trí ${position}`, { exact: true })).toBeVisible();
   }
@@ -194,4 +194,45 @@ test('desktop catalog restores its columns after a compact resize and keeps the 
   await expect(page.getByTestId('game-recent-list')).toHaveCount(0);
   await expect(page.getByText('Phần thưởng đã nhận', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
+test('mobile bottom navigation fits five destinations and opens Games from the current tab', async ({ page, app, isMobile }, info) => {
+  test.skip(!isMobile, 'Mobile web navigation.');
+  app.realStudent = true;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await login(page, 'STUDENT');
+  const bar = page.getByRole('tablist');
+  const labels = ['Trang chủ', 'Bài học', 'Trò chơi', 'Thành tích', 'Của em'];
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(bar.getByRole('tab')).toHaveCount(5);
+    for (const label of labels) {
+      const item = bar.getByRole('tab', { name: label, exact: true });
+      await expect(item.getByText(label, { exact: true })).toBeVisible();
+      const box = await item.boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(await item.getByText(label, { exact: true }).evaluate(node => node.scrollWidth - node.clientWidth))
+        .toBeLessThanOrEqual(1);
+    }
+    await page.screenshot({ path: info.outputPath(`student-mobile-bottom-navigation-${width}.png`) });
+  }
+  await expect(page.getByTestId('student-leaderboard')).toHaveCount(0);
+  await bar.getByRole('tab', { name: 'Bài học', exact: true }).tap();
+  await expect(page).toHaveURL(/\/study\/lessons$/);
+  await bar.getByRole('tab', { name: 'Bài học', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByRole('tab', { name: 'Trò chơi', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/study\/games\?from=student-tabs$/);
+  await expect(page.getByRole('heading', { name: 'Khu trò chơi', exact: true })).toBeVisible();
+  const board = page.getByTestId('student-leaderboard');
+  await expect(board.getByText('Tất cả khối · Theo tổng số sao', { exact: true })).toBeVisible();
+  await expect(board.getByRole('button', { name: 'Lớp của em', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).tap();
+  await expect(page).toHaveURL(/\/study\/lessons$/);
+  await bar.getByRole('tab', { name: 'Trò chơi', exact: true }).tap();
+  await expect(page.getByRole('heading', { name: 'Khu trò chơi', exact: true })).toBeVisible();
 });
