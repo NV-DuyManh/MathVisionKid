@@ -361,6 +361,8 @@ def tank_after_removals_plan(text):
 
 def rice_sales_plan(text):
     text = normalized_units(_fold(re.sub(r'\s+', ' ', text)).strip())
+    text = re.sub(r'(?<=\d)(?=kg\b|ngay\b)', ' ', text)
+    text = re.sub(r' +([.,?])', r'\1', text)
     consumption = re.fullmatch(
         rf'(?:mot )?gia dinh an het ({_NUMBER}) kg gao trong ([1-9]\d{{0,3}}) ngay\. '
         r'moi ngay gia dinh an so gao (?:nhu nhau|bang nhau)\. '
@@ -369,7 +371,7 @@ def rice_sales_plan(text):
     )
     match = re.fullmatch(
         rf'mot cua hang(?: ban gao| gao)? trong ([1-9]\d{{0,3}}) ngay ban duoc ({_NUMBER}) kg gao[.,] '
-        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay,? (?:thi )?cua hang (?:do )?ban duoc bao (?:nhieu )?kg gao\? '
+        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay,? (?:thi )?cua hang (?:do )?(?:da )?ban duoc bao (?:nhieu )?kg gao\? '
         r'biet so kg gao (?:ban (?:duoc )?moi ngay|moi ngay ban(?: duoc)?) (?:la )?(?:nhu nhau|bang nhau)\.?',
         text,
     )
@@ -383,12 +385,17 @@ def rice_sales_plan(text):
         return None
     action = 'ăn' if consumption else 'bán'
     topic = 'Lượng gạo theo số ngày' if consumption else 'Lượng gạo bán được'
-    return _word_problem_plan(topic, f'Tính số ki-lô-gam gạo {action} trong số ngày đề hỏi.', [
-        (f'Tìm lượng gạo {action} mỗi ngày', f'Lượng gạo {action} mỗi ngày như nhau.',
-         f'Chia số ki-lô-gam đã {action} cho số ngày tương ứng.', f'{mass}/{days}', 'kg'),
-        (f'Tìm lượng gạo {action} trong số ngày đề hỏi', f'Mỗi ngày {action} cùng một lượng gạo.',
-         'Nhân lượng gạo mỗi ngày với số ngày đề hỏi.', f'{{s0}}*{target}', 'kg'),
+    plan = _word_problem_plan(topic, f'Tính lượng gạo {action} trong {target} ngày.', [
+        (f'Tìm lượng gạo {action} mỗi ngày', f'Mỗi ngày {action} cùng một lượng gạo.',
+         f'Chia đều {mass.replace(".", ",")} kg gạo cho {days} ngày để tìm lượng gạo mỗi ngày.', f'{mass}/{days}', 'kg'),
+        (f'Tìm lượng gạo {action} trong {target} ngày', f'Đề bài hỏi lượng gạo {action} trong {target} ngày.',
+         f'Nhân lượng gạo mỗi ngày vừa tìm được với {target}.', f'{{s0}}*{target}', 'kg'),
     ])
+    subject = 'gia đình ăn' if consumption else 'cửa hàng bán được'
+    for step, period in zip(plan['steps'], ('mỗi ngày', f'trong {target} ngày')):
+        step['question'] = f'{period.capitalize()}, {subject} bao nhiêu ki-lô-gam gạo?'
+        step['solutionSentence'] = f'Số ki-lô-gam gạo {subject} {period} là:'
+    return plan
 
 
 def _staggered_meeting(text):

@@ -381,10 +381,12 @@ class ProviderResult(dict):
         self.provider = provider
 
 
-async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = None, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False, preferred_provider: Literal['groq', 'gemini'] | None = None, only_provider: Literal['groq', 'gemini'] | None = None, slot_wait_seconds: float = 0.25, fallback_after_seconds: float = PROVIDER_TIMEOUT_SECONDS) -> dict:
+async def _generate(system_prompt: str, user_text: str, image_b64: ImageInput = None, *, max_output_tokens: int | None = None, timeout_seconds: float = 14.0, response_schema: dict | None = None, reasoning: bool = False, preferred_provider: Literal['groq', 'gemini'] | None = None, only_provider: Literal['groq', 'gemini'] | None = None, slot_wait_seconds: float = 0.25, fallback_after_seconds: float | None = None) -> dict:
     # Detailed lessons need more space than a single hint. Other callers keep
     # their existing budget. Quota failures never trigger key sweeps.
     _image_inputs(image_b64)
+    if fallback_after_seconds is None:
+        fallback_after_seconds = PROVIDER_TIMEOUT_SECONDS
     options = {}
     if max_output_tokens is not None or timeout_seconds != 14.0:
         options = {"max_output_tokens": max(256, min(max_output_tokens or 1500, 7000)),
@@ -542,7 +544,13 @@ def safe_fallback(request: GuideRequest) -> GuideResponse:
 
 
 async def read_problem(image_bytes: bytes) -> ReadResponse:
-    image_b64 = normalize_image(image_bytes)
+    image = decode_tutor_image(image_bytes)
+    if settings.tutor_transcript_dir:
+        from app.tutoring.notebook import reviewed_transcript
+        if transcript := reviewed_transcript(image_bytes):
+            return ReadResponse(problemText=transcript.problemText, needsReview=True,
+                                notes='Em hãy đối chiếu đề bài với ảnh trước khi bắt đầu.')
+    image_b64 = encode_tutor_image(image)
     parsed = await _generate(READ_PROMPT, "Hãy đọc đề toán trong ảnh và trả JSON, không giải bài.", image_b64)
     try:
         response = ReadResponse.model_validate(parsed)

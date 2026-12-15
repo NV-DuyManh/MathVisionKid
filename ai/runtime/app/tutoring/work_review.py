@@ -1085,7 +1085,8 @@ def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow
     from app.tutoring.lesson import Plan, expression_at, numeric_values
     from app.tutoring.short_math import price_before_discount_plan, rice_sales_plan, tank_after_removals_plan
 
-    proof = (rice_sales_plan(request.problemText) or tank_after_removals_plan(request.problemText)
+    rate = rice_sales_plan(request.problemText)
+    proof = (rate or tank_after_removals_plan(request.problemText)
              or price_before_discount_plan(request.problemText))
     if proof is None:
         return None
@@ -1105,6 +1106,7 @@ def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow
     expected = _written_quantity(f'{values[-1]} {steps[-1].unit}')
     final = None
     corrected = rows.copy()
+    calculations = [row for row in rows if row.rowKind == 'CALCULATION']
     for row, written in zip(rows, _written_comparison_rows([row.sourceText for row in rows], request.problemText)):
         if row.rowKind == 'ANSWER':
             answer = _ANSWER_LINE.match(written)
@@ -1122,6 +1124,17 @@ def _review_verified_sequence(request: WorkReviewRequest, rows: list[ReviewedRow
             if not checked or not sides:
                 return None
             _, value = checked
+            # A pupil may correct only the division and leave the old product.
+            # Its arithmetic is still true, but its factors no longer match.
+            if (rate and len(calculations) == 2 and row is calculations[-1]
+                    and final and final.quantity == _written_quantity(f'{values[0]} kg').quantity
+                    and re.fullmatch(r'\s*\d+(?:\.\d+)?\s*[*×]\s*\d+(?:\.\d+)?\s*', sides[0])
+                    and value != Fraction(values[-1])):
+                corrected[row.lineIndex] = row.model_copy(update={
+                    'status': 'FIX', 'errorKind': 'OPERAND',
+                    'feedback': 'Phép nhân đúng với các số em viết, nhưng em cần dùng lượng gạo mỗi ngày vừa tính và số ngày đề hỏi.',
+                    'hints': ['Đối chiếu hai thừa số với kết quả ở dòng trên và số ngày trong câu hỏi.']})
+                return _fallback(request, corrected)
             # An equivalent fraction can reuse an earlier value without introducing new data.
             written_operands = re.sub(r'(?<![\d.,])(\d{1,12})\s*/\s*([1-9]\d{0,11})(?![\d.,])',
                 lambda match: '' if Fraction(int(match[1]), int(match[2])) in known else match[0], sides[0])
