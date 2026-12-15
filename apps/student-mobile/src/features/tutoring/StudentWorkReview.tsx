@@ -449,7 +449,7 @@ function ReviewSession({
       variant="secondary" style={resultButtonStyle} onPress={() => setShowReviewSpeech(value => !value)} />
     {showReviewSpeech ? <LessonNarration compact scope={RICE_WORK_REVIEW_EXAMPLE_ID}
       source={{ sessionId: result.sourceId, revision: 0 }} paragraphs={RICE_WORK_REVIEW_SPEECH[speechPart]}
-      audioLoader={loadReviewSpeech} /> : null}
+      audioLoader={loadReviewSpeech} audioLoaderOverridesCache /> : null}
   </View> : null;
 
   const completionActions = result?.status === 'CORRECT' && enabled && !disabled && !expired ? <>

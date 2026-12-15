@@ -20,12 +20,13 @@ import { VoicePicker } from './VoicePicker';
 type Props = { scope: string; source: NarrationSource; paragraphs: string[]; disabled?: boolean; compact?: boolean; onFinished?: () => void;
   preparedFallback?: boolean;
   startWithDevice?: boolean;
+  audioLoaderOverridesCache?: boolean;
   audioLoader?: (voice: NarrationVoice, signal: AbortSignal) => Promise<Uint8Array> };
 const ONLINE_NARRATION_WAIT_MS = 40_000;
 export function LessonNarration(props: Props) {
   return <Narration key={JSON.stringify([NARRATION_RENDER_POLICY, props.scope, props.source, props.paragraphs, props.disabled])} {...props} />;
 }
-function Narration({ source, paragraphs, disabled = false, compact = false, onFinished, audioLoader, preparedFallback = false, startWithDevice = false }: Props) {
+function Narration({ source, paragraphs, disabled = false, compact = false, onFinished, audioLoader, audioLoaderOverridesCache = false, preparedFallback = false, startWithDevice = false }: Props) {
   const cache = useContext(NarrationCacheContext);
   const bookmarks = useContext(PlaybackBookmarksContext);
   const [cues,setCues] = useState<AudioCue[]>([]), [initialPosition,setInitialPosition] = useState(0), [activeCue,setActiveCue] = useState(-1);
@@ -104,8 +105,8 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
         setAttempt(value => value + 1);
       }
     });
-    // Explicit catalog loaders are already authorized outside lesson sessions.
-    const preparedAudio = audioLoader ? audioLoader(voice, controller.signal).then(saveNarration) : getPreparedNarrationAsset(cache, audioSource, JSON.parse(text), controller.signal, voice, update => {
+    // Catalog review speech is not a session asset. Quiz still shares its warm-up cache.
+    const preparedAudio = audioLoader && (!cache || audioLoaderOverridesCache) ? audioLoader(voice, controller.signal).then(saveNarration) : getPreparedNarrationAsset(cache, audioSource, JSON.parse(text), controller.signal, voice, update => {
       if (active && !controller.signal.aborted) setProgress(update);
     });
     void preparedAudio.then(async prepared => {
@@ -133,7 +134,7 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
         : 'Em thử lại hoặc nghe bằng giọng thiết bị nhé.');
     });
     return () => { active = false; clearTimeout(watchdog); clearTimeout(displayTimer); clearTimeout(fallbackTimer); controller.abort(); listener.remove(); asset?.dispose(); playerMeasure.current?.('cancelled');void bookmarks?.flush(); };
-  }, [sourceId, revision, text, disabled, attempt, voice, cache, bookmarks, bookmarkId, audioLoader, serverFallback, isWeb]);
+  }, [sourceId, revision, text, disabled, attempt, voice, cache, bookmarks, bookmarkId, audioLoader, audioLoaderOverridesCache, serverFallback, isWeb]);
   const chooseVoice = (selected: NarrationChoice) => {
     if (!voice || disabled || (voice === selected && !(Platform.OS === 'web' && serverFallback))) return;
     if (isNarrationVoice(voice)) onlineVoice.current = voice;

@@ -432,7 +432,7 @@ it('uses the catalog audio loader under the lesson cache provider and keeps an h
   try {
     await act(async () => { view = TestRenderer.create(
       <NarrationCacheContext.Provider value={createNarrationCache()}>
-        <LessonNarration scope="rice-review" source={source} paragraphs={paragraphs} audioLoader={loader} />
+        <LessonNarration scope="rice-review" source={source} paragraphs={paragraphs} audioLoader={loader} audioLoaderOverridesCache />
       </NarrationCacheContext.Provider>); });
     expect(loader).toHaveBeenCalledWith('vi-VN-NamMinhNeural', expect.any(AbortSignal));
     expect(downloadNarration).not.toHaveBeenCalled();
