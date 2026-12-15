@@ -769,7 +769,7 @@ def source_parts(source: str) -> tuple[list[str], str]:
     if not questions:
         # OCR can lose sentence punctuation. An explicit Hỏi boundary is still
         # a source quote; never infer an implicit or multi-question boundary.
-        questions = list(re.finditer(r"(?<!\w)(Hỏi)\b", source, re.I))
+        questions = list(re.finditer(r"(?<!\w)((?:Vậy\s+)?Hỏi)\b", source, re.I))
     if not questions and multiple:
         # A complete A-D suffix makes this colon-ended stem an explicit source
         # request. Quote it verbatim; never include distractors as given facts.
@@ -791,9 +791,19 @@ def source_parts(source: str) -> tuple[list[str], str]:
     # A constant-rate condition can follow the question on a notebook page.
     # Keep the pupil's original wording in the summary and the reading quiz.
     prompt, separator, condition = question.partition('?')
-    if separator and re.fullmatch(r'Biết\s+[^.?!]+(?:như|bằng)\s+nhau\.?', condition.strip(), re.I):
+    equal_rate_condition = r'Biết\s+[^.?!]+(?:như|bằng)\s+nhau\.?'
+    if separator and re.fullmatch(equal_rate_condition, condition.strip(), re.I):
         question = prompt + separator
         clauses.append(condition.strip().rstrip('.'))
+    elif not separator:
+        # OCR sometimes drops the question mark. Only split an explicit
+        # quantity question followed by a complete equal-rate source clause.
+        boundary = re.fullmatch(
+            rf'(?P<question>[^.?!]*\bbao\s+nhiêu\b[^.?!]*?)\s+'
+            rf'(?P<condition>{equal_rate_condition})', question, re.I)
+        if boundary:
+            question = boundary['question'].rstrip()
+            clauses.append(boundary['condition'].strip().rstrip('.'))
     # Numbered headings and marks describe the worksheet, not its quantities.
     # Full matches preserve real givens such as "Lớp 5A có 36 học sinh".
     label = re.compile(r"(?:(?:bài(?:\s+tập)?|câu)\s+(?:số\s+)?\d+[a-z]?\s*[:.)]?"

@@ -16,6 +16,11 @@ import { analyzeRowPresentation, checkIncompleteWork, isWorkReviewIssue } from '
 import { CorrectAnswerFeedback } from './CorrectAnswerFeedback';
 import { WorkLineInput } from './WorkLineInput';
 import { WorkReviewReference } from './WorkReviewReference';
+import { LessonNarration } from './LessonNarration';
+import { downloadExampleNarration } from './narrationApi';
+import type { NarrationVoice } from './narrationVoices';
+import { RICE_WORK_REVIEW_EXAMPLE_ID, RICE_WORK_REVIEW_SPEECH } from '../../data/riceWorkReviewSpeech';
+import { riceReviewNarration } from './riceReviewNarration';
 
 const REVIEW_STEPS = ['Bài làm đã xác nhận', 'Kiểm tra phép tính', 'Mở nhận xét'];
 
@@ -89,6 +94,7 @@ function ReviewSession({
   const [hintCount, setHintCount] = useState(checkpoint?.hintCount ?? 0);
   const [showAlternative, setShowAlternative] = useState(checkpoint?.showAlternative ?? false);
   const [showDetails, setShowDetails] = useState(checkpoint?.showDetails ?? false);
+  const [showReviewSpeech, setShowReviewSpeech] = useState(false);
   const [rewrite, setRewrite] = useState<Record<number, string> | null>(checkpoint?.rewrite ?? null);
   const [focused, setFocused] = useState(false);
   const [sessionFocused, setSessionFocused] = useState(false);
@@ -100,6 +106,11 @@ function ReviewSession({
   const rewriteId = useId();
   const alternativeId = useId();
   const disabledNow = disabled || !enabled || expired;
+  const speechPart = result && !disabledNow ? riceReviewNarration(problemText, workText, result) : null;
+  const loadReviewSpeech = useCallback((voice: NarrationVoice, signal: AbortSignal) => {
+    if (!speechPart) return Promise.reject(new Error('Chưa có lời nhận xét để nghe.'));
+    return downloadExampleNarration(RICE_WORK_REVIEW_EXAMPLE_ID, 'easy', speechPart, voice, signal);
+  }, [speechPart]);
 
   useEffect(() => {
     onCheckpoint?.({ result, selectedLine, hintCount, showAlternative, showDetails, rewrite });
@@ -433,6 +444,14 @@ function ReviewSession({
       </> : null}
   </> : null;
 
+  const reviewSpeech = speechPart && sessionFocused && !busy && result ? <View testID="work-review-narration">
+    <AppButton title={showReviewSpeech ? 'Thu gọn lời nhận xét' : 'Nghe nhận xét bài làm'}
+      variant="secondary" style={resultButtonStyle} onPress={() => setShowReviewSpeech(value => !value)} />
+    {showReviewSpeech ? <LessonNarration compact scope={RICE_WORK_REVIEW_EXAMPLE_ID}
+      source={{ sessionId: result.sourceId, revision: 0 }} paragraphs={RICE_WORK_REVIEW_SPEECH[speechPart]}
+      audioLoader={loadReviewSpeech} /> : null}
+  </View> : null;
+
   const completionActions = result?.status === 'CORRECT' && enabled && !disabled && !expired ? <>
       <AppButton title="Hoàn tất nhận xét" style={resultButtonStyle} onPress={() => router.replace('/(tabs)')} />
     </> : null;
@@ -467,10 +486,10 @@ function ReviewSession({
       <View testID="work-review-result-column" style={styles.desktopResult}>
         {resultStatus}
         <View style={styles.desktopActions}>
-          {resultDetails}{completionActions}
+          {reviewSpeech}{resultDetails}{completionActions}
         </View>
       </View>
-    </View> : <>{resultStatus}{resultDetails}{completionActions}</>}
+    </View> : <>{resultStatus}{reviewSpeech}{resultDetails}{completionActions}</>}
 
   </View>;
 }

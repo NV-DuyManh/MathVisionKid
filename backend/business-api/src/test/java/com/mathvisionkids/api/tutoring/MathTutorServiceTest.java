@@ -173,6 +173,31 @@ class MathTutorServiceTest {
         server.verify();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"vi-VN-NamMinhNeural", "vi-VN-HoaiMyNeural"})
+    void riceReviewNarrationUsesBothExistingWebVoicesWithoutRevealingTheCorrection(String voice) {
+        byte[] wav = new byte[50];
+        System.arraycopy("RIFF0000WAVE".getBytes(StandardCharsets.US_ASCII), 0, wav, 0, 12);
+        server.expect(requestTo(URL + "/internal/v1/tutor/quiz/narration"))
+                .andExpect(jsonPath("$.owner").value("real-pupil"))
+                .andExpect(jsonPath("$.voice").value(voice))
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString("chia lại mười")))
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("ba mươi lăm"))))
+                .andRespond(withSuccess(wav, MediaType.parseMediaType("audio/wav")));
+        server.expect(requestTo(URL + "/internal/v1/tutor/quiz/narration"))
+                .andExpect(jsonPath("$.owner").value("real-pupil"))
+                .andExpect(jsonPath("$.voice").value(voice))
+                .andExpect(jsonPath("$.text").value(
+                        org.hamcrest.Matchers.containsString("ba mươi lăm ki lô gam")))
+                .andRespond(withSuccess(wav, MediaType.parseMediaType("audio/wav")));
+        for (String part : java.util.List.of("step-1", "solution")) {
+            var request = new ExampleNarrationRequest("grade-3-rice-work-review", "easy", part, voice);
+            assertArrayEquals(wav, service.exampleNarration(request, "real-pupil"));
+        }
+        server.verify();
+    }
+
     @Test void exampleNarrationRejectsAnUnknownExampleWithoutCallingSpeech() {
         var request = new ExampleNarrationRequest("grade-5-missing", "easy", "step-1", "vi-VN-NamMinhNeural");
         var error = assertThrows(ApiException.class, () -> service.exampleNarration(request, "real-pupil"));

@@ -104,7 +104,8 @@ function Narration({ source, paragraphs, disabled = false, compact = false, onFi
         setAttempt(value => value + 1);
       }
     });
-    const preparedAudio = audioLoader && !cache ? audioLoader(voice, controller.signal).then(saveNarration) : getPreparedNarrationAsset(cache, audioSource, JSON.parse(text), controller.signal, voice, update => {
+    // Explicit catalog loaders are already authorized outside lesson sessions.
+    const preparedAudio = audioLoader ? audioLoader(voice, controller.signal).then(saveNarration) : getPreparedNarrationAsset(cache, audioSource, JSON.parse(text), controller.signal, voice, update => {
       if (active && !controller.signal.aborted) setProgress(update);
     });
     void preparedAudio.then(async prepared => {

@@ -782,3 +782,29 @@ def test_applied_lesson_declines_an_unsupported_condition(problem):
 def test_exact_square_root_rejects_inexact_or_unsupported_expressions(expression):
     with pytest.raises(ValueError):
         lesson.calculate_exact(expression)
+
+@pytest.mark.asyncio
+async def test_rice_sales_longer_narration_does_not_reveal_guided_answers(monkeypatch):
+    from app.tutoring.short_math import rice_sales_plan
+
+    source = ('Một cửa hàng gạo trong 2 ngày bán được 10 kg gạo. Vậy hỏi trong 7 ngày thì cửa hàng đó bán được '
+              'bao nhiêu kg gạo? Biết số kg gạo bán được mỗi ngày là như nhau.')
+    generate = AsyncMock(side_effect=AssertionError('Verified rice plan must stay local'))
+    monkeypatch.setattr(lesson, 'generate_plan', generate)
+    request = lesson.LessonRequest(owner=str(uuid4()), problemText=source, problemConfirmed=True)
+    raw = rice_sales_plan(source)
+    assert raw is not None
+    guided = await lesson.reviewed_plan(request, lesson.source_understanding(source))
+    assert [s.kind for s in guided.steps[:3]] == ['UNDERSTAND'] * 3
+    assert len(guided.steps) == 5
+    assert 'phần bằng nhau' in str(raw['steps'][0]['guidance'])
+    assert 'kiểm tra' in str(raw['steps'][0]['guidance'])
+    assert 'Thay vì cộng lặp' in str(raw['steps'][1]['guidance'])
+    for public_words in [s['guidance'] for s in raw['steps']]:
+        assert '35' not in str(public_words) and 'ba mươi lăm' not in str(public_words)
+    assert 'được 5' not in str(raw['steps'][0]['guidance'])
+    answers = [''] * 3
+    for s in guided.steps[3:]:
+        answers.append(str(lesson.calculate_exact(lesson.expression_at(s, answers))))
+    assert answers[3:] == ['5', '35']
+    generate.assert_not_awaited()
