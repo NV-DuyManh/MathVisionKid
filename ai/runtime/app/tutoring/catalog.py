@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 import wave
 from app.config import settings
+from app.tutoring import reviewed_assets
 from app.tutoring.catalog_store import CatalogStore,normalized_source
 
 logger=logging.getLogger(__name__)
@@ -119,7 +120,7 @@ def _load_plan(request, *, include_private):
     from app.tutoring import public_source_library
     # Keep published inventories ahead of learned cache entries.
     part = getattr(request, 'worksheetPart', None)
-    origins = ('shared',) if part else ('published', 'public-source', 'shared')
+    origins = ('shared',) if part else ('published', 'public-source', 'reviewed', 'shared')
     if include_private:
         origins += ('private',)
     for origin in origins:
@@ -131,6 +132,10 @@ def _load_plan(request, *, include_private):
             else:
                 if origin == 'published':
                     raw = entries.get(source) if version == policy('plan') else None
+                elif origin == 'reviewed':
+                    if not shared_problem_only(request):
+                        continue
+                    raw = reviewed_assets.read('plans', source.encode(), '.json', 64 * 1024)
                 elif origin == 'shared':
                     if not shared_problem_only(request):
                         continue
@@ -188,7 +193,19 @@ def load_audio(request, *, shared_source=None):
 
 
 def load_shared_audio(request, source):
-    return _load_audio(None, shared_audio_text(request, source))
+    key = shared_audio_text(request, source)
+    return load_reviewed_audio('lesson-audio', key) or _load_audio(None, key)
+
+
+def load_reviewed_audio(subdirectory, key):
+    data = reviewed_assets.read(subdirectory, key.encode(), '.wav', 8 * 1024 * 1024)
+    if data is not None:
+        from app.tutoring.narration import validate_audio
+        try:
+            validate_audio(data)
+        except (ValueError, EOFError, wave.Error):
+            return None
+    return data
 
 
 def _load_audio(owner, key):

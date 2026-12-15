@@ -764,7 +764,7 @@ def source_parts(source: str) -> tuple[list[str], str]:
     multiple=split_choices(source)
     if multiple:source=multiple[0]
     questions = list(re.finditer(
-        r"(?:^|[.!?;\n]\s*)(Hỏi|Tính|Tìm|Đếm|Cần(?=\s+bao\s+nhiêu\b[^?]*\?)|(?:Hãy\s+)?Viết(?=\s+tỉ\s+số\b))\b",
+        r"(?:^|[.!?;\n]\s*)((?:Vậy\s+)?Hỏi|Tính|Tìm|Đếm|Cần(?=\s+bao\s+nhiêu\b[^?]*\?)|(?:Hãy\s+)?Viết(?=\s+tỉ\s+số\b))\b",
         source, re.I))
     if not questions:
         # OCR can lose sentence punctuation. An explicit Hỏi boundary is still
@@ -788,6 +788,12 @@ def source_parts(source: str) -> tuple[list[str], str]:
     # ponytail: extractive single-question sources only; use reviewed source spans
     # if support for implicit/multipart questions is later required.
     clauses = re.split(r"(?<!\d)[.,;!?]\s*|[;!?\n]\s*|,\s+(?!\d)", facts)
+    # A constant-rate condition can follow the question on a notebook page.
+    # Keep the pupil's original wording in the summary and the reading quiz.
+    prompt, separator, condition = question.partition('?')
+    if separator and re.fullmatch(r'Biết\s+[^.?!]+(?:như|bằng)\s+nhau\.?', condition.strip(), re.I):
+        question = prompt + separator
+        clauses.append(condition.strip().rstrip('.'))
     # Numbered headings and marks describe the worksheet, not its quantities.
     # Full matches preserve real givens such as "Lớp 5A có 36 học sinh".
     label = re.compile(r"(?:(?:bài(?:\s+tập)?|câu)\s+(?:số\s+)?\d+[a-z]?\s*[:.)]?"

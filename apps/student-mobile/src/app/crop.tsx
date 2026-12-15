@@ -106,7 +106,9 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
   const viewport = useSharedValue({ w: 0, h: 0 });
   const size = useSharedValue({ w: 0, h: 0 });
   const fine = useSharedValue(draft?.cropEdit?.fine ?? 0), turns = useSharedValue(draft?.cropEdit?.turns ?? 0);
-  const initialSelection = isDesktopStudentWeb(width) ? DESKTOP_INITIAL_SELECTION : FULL_IMAGE;
+  // A tutor photo can contain both the problem and handwritten work at the bottom.
+  const initialSelection = isDesktopStudentWeb(width) && draft?.mode !== 'MATH_TUTOR'
+    ? DESKTOP_INITIAL_SELECTION : FULL_IMAGE;
   const remembered = useSharedValue(draft?.cropEdit?.selection ?? initialSelection);
   const crop = useSharedValue<Rect>({ x: 0, y: 0, w: 0, h: 0 });
   const start = useSharedValue<Rect>({ x: 0, y: 0, w: 0, h: 0 });

@@ -15,6 +15,8 @@ import cv2
 import numpy as np
 from pydantic import Field, StrictBool, ValidationError, model_validator
 
+from app.config import settings
+from app.tutoring import reviewed_assets
 from app.tutoring.service import (
     TutorModel, GuideRequest, GuideResponse, Stage, _generate, _fold,
     decode_tutor_image, encode_tutor_image, safe_fallback, _UNSUPPORTED_VERDICTS, TutorUnavailable,
@@ -123,6 +125,28 @@ class NotebookRead(TutorModel):
                                or sum(len(q.problemText) for q in self.questions) > 24000):
             raise ValueError('Question choices must be distinct complete sources on a multiple-question page')
         return self
+
+
+class ReviewedTranscript(TutorModel):
+    """A verified copy of visible text, without answers inferred by the tutor."""
+    problemText: str = Field(min_length=3, max_length=4000)
+    lines: list[NotebookLine] = Field(default_factory=list, max_length=35)
+
+
+def reviewed_transcript(image_bytes: bytes) -> NotebookRead | None:
+    # Only an exact upload may reuse a reading. A single changed digit can
+    # reverse the verdict even when two photographs look nearly identical.
+    data = reviewed_assets.read('', image_bytes, '.json', 64 * 1024)
+    if data is None:
+        return None
+    try:
+        transcript = ReviewedTranscript.model_validate_json(data)
+        return NotebookRead(kind='MIXED' if transcript.lines else 'PROBLEM',
+                            problemText=transcript.problemText, lines=transcript.lines,
+                            problemNeedsReview=True)
+    except ValidationError:
+        logger.warning('Cannot load reviewed transcription, using standard recognition')
+        return None
 
 
 class CoachRequest(TutorModel):
@@ -444,6 +468,8 @@ async def _inspect_notebook(image_bytes: bytes) -> NotebookRead:
     started = time.monotonic()
     recheck_deadline = started + _INSPECT_RECHECK_WINDOW_SECONDS
     oriented = decode_tutor_image(image_bytes)
+    if transcript := reviewed_transcript(image_bytes):
+        return transcript
     width, height = oriented.size
     pixels = cv2.cvtColor(np.asarray(oriented), cv2.COLOR_RGB2BGR)
     # A full printed worksheet can exceed the worked-row cap. Classify it first;
@@ -503,7 +529,6 @@ async def _inspect_notebook(image_bytes: bytes) -> NotebookRead:
     needs_second_reader = result.kind == 'UNREADABLE' or (
         result.kind == 'MULTIPLE' and not isinstance(reading_images, tuple))
     if primary_provider and needs_second_reader:
-        from app.config import settings
         other = 'gemini' if primary_provider == 'groq' else 'groq'
         configured = bool(getattr(settings, other+'_enabled') and getattr(settings, other+'_api_keys').strip())
         remaining = min(10., recheck_deadline - time.monotonic())
