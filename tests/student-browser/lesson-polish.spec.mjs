@@ -1163,6 +1163,8 @@ for (const width of [375, 1440]) test(`lesson reference switches between text an
     await page.mouse.down();
     await page.mouse.move(x + 26, y + 24, { steps: 6 });
     await page.mouse.up();
+    // Compare the selection in the original view, not its auto-refitted projection.
+    await page.getByRole('button', { name: 'Thu nhỏ, giữ vùng cắt', exact: true }).click();
     await expect.poll(async () => (await corner.boundingBox()).x).toBeGreaterThan(topLeft.x + 10);
   }
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh' }).click();

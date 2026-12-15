@@ -195,6 +195,8 @@ test('Crop edges, quarter turn and fine angle survive an immediate real reload',
   await page.mouse.down();
   await page.mouse.move(left.x + 18, left.y, { steps: 5 });
   await page.mouse.up();
+  // Compare the selection in the original view, not its auto-refitted projection.
+  await page.getByRole('button', { name: 'Thu nhỏ, giữ vùng cắt', exact: true }).click();
   await expect.poll(async () => (await edges(page))[0].x - left.x).toBeGreaterThan(12);
   await page.getByRole('button', { name: 'Xoay ảnh 90 độ', exact: true }).click();
   const angle = page.getByRole('slider', { name: 'Góc căn thẳng ảnh', exact: true });
