@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     azure_speech_region: str = ""
 
     lesson_catalog_enabled: bool = True
+    # Private cache of operator-reviewed transcriptions and teaching assets.
+    # Never populated from live uploads.
+    tutor_transcript_dir: Path | None = None
     lesson_catalog_path: str = str(_SERVICE_DIR / 'state' / 'lesson-catalog.sqlite3')
     lesson_catalog_ttl_days: int = Field(default=30,ge=1,le=90)
     lesson_catalog_max_entries: int = Field(default=500,ge=1,le=5000)

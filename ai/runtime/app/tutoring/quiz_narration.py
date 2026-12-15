@@ -72,7 +72,9 @@ def narrate(request: QuizNarrationRequest) -> bytes:
         # Spring has already authorized the exact published question/solution.
         # Reuse the same private, voice/policy-scoped speech catalog as lessons.
         audio_request = SimpleNamespace(owner=request.owner, voice=request.voice, useFallback=False, paragraphs=[request.text])
-        data = catalog.load_audio(audio_request)
+        data = catalog.load_reviewed_audio('quiz-audio', catalog.audio_text(audio_request))
+        if data is None:
+            data = catalog.load_audio(audio_request)
         if data is None:
             chunks = {}
             deadline = started + 32

@@ -11,7 +11,7 @@ from fractions import Fraction
 
 from pydantic import Field
 
-from app.tutoring import catalog, lesson, plan_preparation
+from app.tutoring import catalog, lesson, plan_preparation, reviewed_assets
 from app.tutoring.choice_source import numeric_notation, split_choices
 from app.tutoring.fraction_remainder import alternate_tank_context
 from app.tutoring.service import TutorModel, TutorUnavailable, _generate
@@ -93,7 +93,27 @@ def checked_exact(text):
     return plan
 
 
+def prepared_questions(stem):
+    """Optional reviewed practice texts. Answers still go through the current solver."""
+    data = reviewed_assets.read('practice', stem.encode(), '.json', 64 * 1024)
+    if data is None:
+        return []
+    try:
+        questions = json.loads(data)
+    except ValueError:
+        return []
+    if not isinstance(questions, list) or len(questions) > 32:
+        return []
+    pattern = re.sub(r'\d+', '#', stem)
+    return [q for q in questions if isinstance(q, str) and 3 <= len(q) <= 4000
+            and q != stem and re.sub(r'\d+', '#', q) == pattern]
+
+
 def candidates(stem, rng):
+    prepared = prepared_questions(stem)
+    if prepared:
+        rng.shuffle(prepared)
+        yield from prepared
     # Keep units, exercise/class labels and relation words intact. Each changed
     # whole source must be solved again, rather than copying an old answer key.
     tokens = list(re.finditer(r'(?<![\w.,/])\d+(?:[.,]\d+)?(?:/\d+)?(?![\w.,/])', stem))
