@@ -425,3 +425,23 @@ it('shows a ready player immediately without waiting for the progress completion
   expect(StyleSheet.flatten(player.props.style)?.display).not.toBe('none');
   expect(view.root.findAllByProps({testID:'narration-preparation'})).toHaveLength(0);
 });
+
+it('uses the catalog audio loader under the lesson cache provider and keeps an honest device fallback', async () => {
+  await saveNarrationVoice('vi-VN-NamMinhNeural');
+  const loader = jest.fn().mockRejectedValue(Object.assign(new Error('provider unavailable'), { response: { status: 503 } }));
+  try {
+    await act(async () => { view = TestRenderer.create(
+      <NarrationCacheContext.Provider value={createNarrationCache()}>
+        <LessonNarration scope="rice-review" source={source} paragraphs={paragraphs} audioLoader={loader} />
+      </NarrationCacheContext.Provider>); });
+    expect(loader).toHaveBeenCalledWith('vi-VN-NamMinhNeural', expect.any(AbortSignal));
+    expect(downloadNarration).not.toHaveBeenCalled();
+    expect(text()).toContain('Chưa mở được giọng đọc');
+    expect(text()).not.toContain('Đang dùng giọng Việt dự phòng.');
+    await act(async () => button('Giọng nữ').props.onPress());
+    expect(loader).toHaveBeenLastCalledWith('vi-VN-HoaiMyNeural', expect.any(AbortSignal));
+    await act(async () => button('Dùng giọng đọc trên thiết bị').props.onPress());
+    expect(view.root.findByType(DeviceNarration).props.paragraphs).toEqual(paragraphs);
+    expect(loader).toHaveBeenCalledTimes(2);
+  } finally { await saveNarrationVoice('vi-VN-NamMinhNeural'); }
+});
