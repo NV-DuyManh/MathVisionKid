@@ -184,6 +184,12 @@ it('opens the summary first for a word problem without a reading phase', async (
   expect(readText()).toContain('Tóm tắt bài toán');
   expect(readText()).toContain('Tính diện tích hình thang.');
   expect(button('Chiều cao')).toBeUndefined();
+  act(() => button('Nghe giảng').props.onPress());
+  expect(view.root.findByType(LessonNarration).props.paragraphs).toEqual([
+    'Đề bài đã cho.', 'Cho hình thang ABCD có AB = 8 cm, CD = 15 cm. Diện tích tam giác ACD là 90 cm²',
+    'Điều cần tìm.', 'Tính diện tích hình thang.',
+  ]);
+  act(() => button('Đóng Nghe giảng').props.onPress());
   act(() => button('Bắt đầu giải').props.onPress());
   expect(button('Chiều cao')).toBeDefined();
 });

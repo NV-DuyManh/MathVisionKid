@@ -642,7 +642,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const teachBeforeChoices = choiceStep !== undefined && openedChoiceStep !== choiceStep
     && !lesson?.completed.some(item => item.kind !== 'UNDERSTAND') && lesson?.status !== 'TRY_AGAIN';
   const workedSteps = lesson?.completed.filter(item => item.expression) ?? [];
-  const narrationParts = summaryVisible && lesson?.summary ? ['Đề bài đã cho.', ...lesson.summary.givens, 'Điều cần tìm.', lesson.summary.question]
+  const narrationParts = summaryVisible && lessonSummary ? ['Đề bài đã cho.', ...lessonSummary.givens, 'Điều cần tìm.', lessonSummary.question]
     : displayedReview ? completedNarration([displayedReview]) : step ? stepNarration(step, visibleHint)
     : lesson ? completedNarration(lesson.completed.filter(item => item.kind !== 'UNDERSTAND')) : [];
   const preparedCurriculumSpeech = !!getCurriculumProblem(problem);
