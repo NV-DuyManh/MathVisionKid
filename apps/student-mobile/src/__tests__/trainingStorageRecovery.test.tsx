@@ -8,7 +8,7 @@ import { trainingResults } from '../features/training-games/resultStore';
 
 // Native audio I/O is covered separately in trainingNativeAudio.test.ts.
 jest.mock('../features/training-games/nativeAudioController', () => ({ NativeAudioController: require('@mathvisionkid/training-games').AudioController }));
-jest.mock('expo-router', () => ({ usePreventRemove: jest.fn() }));
+jest.mock('expo-router', () => ({ usePreventRemove: jest.fn(), useNavigation: () => ({ dispatch: jest.fn() }) }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: require('react-native').View }));
 jest.mock('../features/training-games/nativeDiagnostics', () => ({ useTrainingNativeDiagnostics: jest.fn() }));
 

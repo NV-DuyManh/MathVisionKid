@@ -101,6 +101,35 @@ for (const [width,height,rotate] of [[800,600,false],[660,920,false],[2160,3000,
  });
 }
 
+test('resizes the same bottom grip in both directions without resetting the crop', async ({page,app}, testInfo)=>{
+  app.realStudent=true;
+  await login(page,'STUDENT');
+  await expect(page.getByText('Tiện ích nhanh',{exact:true})).toBeVisible();
+  await page.goto(`${sites.portal.origin}/study/camera?mode=MATH_TUTOR`);
+  const chooser=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'Chọn ảnh từ thư viện',exact:true}).click();
+  await (await chooser).setFiles(await picture(page,800,600,false));
+  await page.getByRole('checkbox',{name:'Tôi đã kiểm tra và che thông tin riêng tư trong ảnh'}).click();
+  await page.getByRole('button',{name:'Tiếp tục xem lại',exact:true}).click();
+  const photo=page.getByLabel('Ảnh bài tập đang căn chỉnh');
+  const grip=page.getByLabel('Kéo cạnh dưới',{exact:true});
+  await expect(photo).toBeVisible();
+  await expect(page.getByRole('button',{name:'Dùng toàn ảnh'})).toHaveCount(0);
+  await grip.scrollIntoViewIfNeeded();
+  // Do not click another control between drags. That would clear Chrome's selection.
+  for(const fraction of [.75,.89,.66,.82]){
+    const frame=await photo.boundingBox();
+    await drag(page,testInfo.project.name==='mobile','Kéo cạnh dưới',{
+      x:frame.x+frame.width/2,y:frame.y+frame.height*fraction,
+    });
+    await expect(grip).toHaveCSS('outline-style','none');
+    await expect.poll(async()=>{
+      const box=await grip.boundingBox(), image=await photo.boundingBox();
+      return Math.abs((box.y+box.height/2-image.y)/image.height-fraction);
+    }).toBeLessThan(.025);
+  }
+});
+
 test('missing crop input opens recovery without submitting an image', async ({page,app})=>{
   app.realStudent=true;
   await login(page,'STUDENT');

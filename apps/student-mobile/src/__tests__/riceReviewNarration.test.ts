@@ -32,6 +32,13 @@ it('quotes the wrong division, distinguishes valid multiplication, and hides the
   expect(text).not.toMatch(/35|ba mươi lăm/u);
   expect(riceReviewNarration(problem, wrong, review(wrong, true))).toBeNull();
 });
+it('recognizes both reviews without punctuation and still requires the same amounts and equal rate', () => {
+  const unpunctuated = problem.replace(/[.?]/g, '');
+  expect(riceReviewNarration(unpunctuated, right, review(right, true))).toBe('solution');
+  expect(riceReviewNarration(unpunctuated, wrong, review(wrong, false))).toBe('step-1');
+  expect(riceReviewNarration(unpunctuated.replace('như nhau', 'khác nhau'), right, review(right, true))).toBeNull();
+  expect(riceReviewNarration(unpunctuated.replace('7 ngày', '17 ngày'), wrong, review(wrong, false))).toBeNull();
+});
 it('does not overwrite the OCR, extend to stale evidence, or narrate other problems', () => {
   const verified = review(right, true);
   expect(riceReviewNarration(problem, wrong, verified)).toBeNull();

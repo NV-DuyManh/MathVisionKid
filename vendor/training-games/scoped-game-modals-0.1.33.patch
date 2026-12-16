@@ -1,0 +1,66 @@
+--- a/src/games/energy-defense/components/DefenseOverlay.tsx
++++ b/src/games/energy-defense/components/DefenseOverlay.tsx
+@@ -1,5 +1,6 @@
+ import React from 'react';
+-import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
++import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
++import { TrainingModal as Modal } from '../../../shared/components/TrainingModal';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import type { BattleState, EndlessRecord } from '../logic/controller';
+ import { formatTime } from '../theme';
+--- a/src/games/planet-rescue/screens/PlanetRescueScreen.tsx
++++ b/src/games/planet-rescue/screens/PlanetRescueScreen.tsx
+@@ -1,6 +1,7 @@
+ import { SpaceScene } from '../components/SpaceScene';
+ import React, { useEffect, useRef, useState } from 'react';
+-import { BackHandler, Modal, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { BackHandler, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { TrainingModal as Modal } from '../../../shared/components/TrainingModal';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { toMixedFraction } from '../../../shared/math/fraction';
+ import { useEmbeddedTraining, useTrainingBack, useTrainingServices } from '../../../shared/integration/context';
+--- a/src/games/block-island/screens/ConstructionScreen.tsx
++++ b/src/games/block-island/screens/ConstructionScreen.tsx
+@@ -1,5 +1,6 @@
+ import React, { useCallback, useEffect, useMemo, useState } from 'react';
+-import { BackHandler, Modal, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { BackHandler, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { TrainingModal as Modal } from '../../../shared/components/TrainingModal';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import Svg, { Path } from 'react-native-svg';
+ import { useEmbeddedTraining, useTrainingBack, useTrainingServices } from '../../../shared/integration/context';
+--- a/src/shared/components/TrainingModal.tsx
++++ b/src/shared/components/TrainingModal.tsx
+@@ -0,0 +1,2 @@
++// Native overlays retain React Native's presentation and focus handling.
++export { Modal as TrainingModal } from 'react-native';
+--- a/src/shared/components/TrainingModal.web.tsx
++++ b/src/shared/components/TrainingModal.web.tsx
+@@ -0,0 +1,27 @@
++import { useEffect, useRef } from 'react';
++import { Modal, type ModalProps } from 'react-native';
++import { useEmbeddedTraining } from '../integration/context';
++
++/** Keep embedded game menus inside the inert-able playing field. */
++export function TrainingModal({ visible = true, children, onRequestClose, ...props }: ModalProps) {
++  const embedded = useEmbeddedTraining();
++  const dialog = useRef<HTMLDivElement>(null);
++  useEffect(() => {
++    if (!visible || !embedded) return;
++    const element = dialog.current;
++    const previous = document.activeElement;
++    element?.querySelector<HTMLElement>('button, [role="button"]')?.focus({ preventScroll: true });
++    return () => {
++      if ((element?.contains(document.activeElement) || document.activeElement === document.body)
++        && previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
++    };
++  }, [visible, embedded]);
++  if (!embedded) return <Modal {...props} visible={visible} onRequestClose={onRequestClose}>{children}</Modal>;
++  if (!visible) return null;
++  return <div ref={dialog} role="dialog" aria-modal="false" aria-label="Điều khiển trò chơi"
++    data-testid="embedded-game-menu" onKeyDown={event => {
++      if (event.key === 'Escape' && onRequestClose) { event.stopPropagation(); onRequestClose(event as never); }
++    }} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', zIndex: 10 }}>
++    {children}
++  </div>;
++}

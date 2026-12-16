@@ -6,7 +6,7 @@ import { TRAINING_GAME_IDS } from '@mathvisionkid/training-games';
 
 // Native audio I/O is covered separately in trainingNativeAudio.test.ts.
 jest.mock('../features/training-games/nativeAudioController', () => ({ NativeAudioController: require('@mathvisionkid/training-games').AudioController }));
-jest.mock('expo-router', () => ({ usePreventRemove: jest.fn() }));
+jest.mock('expo-router', () => ({ usePreventRemove: jest.fn(), useNavigation: () => ({ dispatch: jest.fn() }) }));
 jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: require('react-native').View }));
 // This preset runs CommonJS without dynamic-import VM support. Exercise host
 // commit/exit with its component injection seam; real lazy entry selection and

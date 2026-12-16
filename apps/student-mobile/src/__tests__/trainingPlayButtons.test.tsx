@@ -13,6 +13,9 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
 }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
+// Navigation and touch targets use native hosts; artwork is covered in browser tests.
+jest.mock('expo-image', () => ({ Image: 'ExpoImage' }));
+jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('../context/AuthContext', () => ({ AuthContext: require('react').createContext(undefined) }));
 jest.mock('../features/student-profile/studentUsage', () => ({ readGameTimeStatus: jest.fn() }));
 

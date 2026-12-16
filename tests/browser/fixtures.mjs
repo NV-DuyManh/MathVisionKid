@@ -126,7 +126,7 @@ export const test = base.extend({
       }
       if (state.expired || !role) return reject();
       if (path === '/me') return json(state.realStudent && role === 'STUDENT'
-        ? { ...profile(role), displayName: state.studentProfile?.displayName ?? profile(role).displayName, userId: '550e8400-e29b-41d4-a716-446655440000' } : profile(role));
+        ? { ...profile(role), gradeLevel: state.studentProfile?.gradeLevel ?? 5, displayName: state.studentProfile?.displayName ?? profile(role).displayName, userId: '550e8400-e29b-41d4-a716-446655440000' } : profile(role));
       if (state.realStudent && path.startsWith('/student/profile')) {
         state.studentProfile ??= makeStudentProfile();
         if (path === '/student/profile/password') return body.currentPassword === 'incorrect-password'
@@ -197,6 +197,12 @@ export const test = base.extend({
       if (path.startsWith('/teacher/') && role !== 'TEACHER') return reject(403);
       if (path.startsWith('/admin/') && role !== 'ADMIN') return reject(403);
       if (respond) return respond({ body, json, reject, route, query: record.query });
+      if ((role === 'STUDENT' && path === '/student/grade') || (role === 'ADMIN' && /^\/admin\/users\/[^/]+\/grade$/.test(path))) {
+        const grade = state.studentProfile?.gradeLevel ?? 5;
+        return json({ gradeLevel: grade, revision: '17679894-4edb-4151-8778-64b7e2c70f98', academicYear: '2026-2027',
+          nextGrade: grade < 5 ? grade + 1 : null, canPromote: grade < 5, blockedReason: grade === 5 ? 'GRADE_MAXIMUM' : null,
+          nextEligibleAt: null, history: [] });
+      }
       if (role === 'STUDENT' && path === '/student/parent-control/status' && method === 'GET')
         return json({ pinConfigured: false, dailyLimitReached: false, dailyLimitConfigured: false, activityVerified: true });
       if (role === 'STUDENT' && path === '/student/app-usage/game-status' && method === 'GET')

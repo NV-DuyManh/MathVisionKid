@@ -14,9 +14,9 @@ jest.mock('../features/tutoring/voicePreferences', () => ({ voicePreferences: { 
 const source = { sessionId: 'owned-narration-preparation-123', revision: 1 }, parts = ['Dữ kiện đã mở.', 'Câu hỏi bước này.'];
 const bytes = new Uint8Array(50);
 let view: TestRenderer.ReactTestRenderer, state: (next: string) => void, cache: NarrationCache;
-function Reader({ current = source, paragraphs = parts, wholeLesson = true }: { current?: NarrationSource | null; paragraphs?: string[]; wholeLesson?: boolean }) {
+function Reader({ current = source, paragraphs = parts, wholeLesson = true, warmBoth = false }: { current?: NarrationSource | null; paragraphs?: string[]; wholeLesson?: boolean; warmBoth?: boolean }) {
   cache = React.useContext(NarrationCacheContext)!;
-  useNarrationPreparation(current, paragraphs, { wholeLesson });
+  useNarrationPreparation(current, paragraphs, { wholeLesson, warmBoth });
   return null;
 }
 const screen = (current: NarrationSource | null = source, key = 'owner-a', paragraphs = parts) => <NarrationPreparation key={key}><Reader current={current} paragraphs={paragraphs} /></NarrationPreparation>;
@@ -34,6 +34,24 @@ it('does not request cloud audio for a saved device choice and resumes warming w
   await act(async () => { await saveNarrationVoice('vi-VN-NamMinhNeural'); });
   expect(downloadNarration).toHaveBeenCalledTimes(2);
   expect(prepareLessonMedia).toHaveBeenCalledWith(source,'vi-VN-NamMinhNeural',expect.any(AbortSignal));
+});
+
+it('keeps both issued voices available offline across device switches in a reviewed exercise', async () => {
+  (readNarrationVoice as jest.Mock).mockResolvedValue('device');
+  const review = jest.fn().mockResolvedValue(bytes);
+  await act(async () => {
+    view = TestRenderer.create(<NarrationPreparation download={review}><Reader wholeLesson={false} warmBoth /></NarrationPreparation>);
+  });
+  expect(review).toHaveBeenCalledTimes(2);
+  review.mockRejectedValue(new Error('offline'));
+  for (const voice of ['vi-VN-NamMinhNeural', 'vi-VN-HoaiMyNeural'] as const) {
+    await act(async () => { await saveNarrationVoice(voice); });
+    await expect(downloadPreparedNarration(cache, source, parts, new AbortController().signal, voice)).resolves.toEqual(bytes);
+    await act(async () => { await saveNarrationVoice('device'); });
+  }
+  expect(review).toHaveBeenCalledTimes(2);
+  expect(prepareLessonMedia).not.toHaveBeenCalled();
+  expect(downloadNarration).not.toHaveBeenCalled();
 });
 
 it('prepares one catalog fallback without requesting speculative neural voices', async () => {

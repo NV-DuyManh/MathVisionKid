@@ -154,6 +154,9 @@ test('learning streak shows gold star and sparkles only on completed days', asyn
 
 for (const width of widths) {
   test(`home and grade-five library retain current styling and usable controls at ${width}px`, async ({ page, app, isMobile }, testInfo) => {
+    // This sweep includes navigation, saved work, search, practice and camera.
+    // Keep the per-control expectations unchanged across touch and pointer runs.
+    test.setTimeout(90000);
     app.realStudent = true;
     app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'ready' }));
     await page.addInitScript(problemText => {

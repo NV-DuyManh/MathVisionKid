@@ -79,7 +79,7 @@ test('a failed save keeps the live game and offers a working save retry',async({
   test.setTimeout(60000);await prepare(page,app,isMobile);await start(page,'terrain-racing');
   await page.evaluate(()=>{window.restoreGameStorage=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key.includes('continuation%3A'))throw new DOMException('Storage full','QuotaExceededError');return window.restoreGameStorage.call(this,key,value);};});
   await page.getByRole('button',{name:'Lưu và thoát trò chơi',exact:true}).click();
-  await expect(page.getByRole('alert').filter({hasText:'Chưa lưu được ván chơi. Em thử chọn Lưu và thoát lại nhé.'})).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText:'Chưa lưu được ván chơi. Em thử thoát lại để lưu nhé.'})).toBeVisible();
   await expect(page).toHaveURL(/\/study\/games\/terrain-racing$/);
   await page.evaluate(()=>{Storage.prototype.setItem=window.restoreGameStorage;});
   await page.getByRole('button',{name:'Lưu và thoát',exact:true}).click();

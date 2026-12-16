@@ -28,7 +28,11 @@ const DESKTOP_INITIAL_SELECTION = { x: 0.05, y: 0.05, w: 0.90, h: 0.78 };
 type Edge = typeof EDGES[number];
 
 const webRulerStyles = `
-  [data-crop-edge]:focus-visible { outline: 3px solid ${COLORS.primaryDark}; outline-offset: -4px; }
+  [data-crop-edge]:focus { outline: none; }
+  [data-crop-edge]:focus-visible > div { box-shadow: 0 0 0 2px #10121D, 0 0 0 4px white; }
+  @media (forced-colors: active) {
+    [data-crop-edge]:focus-visible > div { outline: 2px solid Highlight; }
+  }
   .student-crop-ruler { position: relative; border-radius: 4px; }
   .student-crop-ruler:focus-within { outline: 2px solid ${COLORS.primaryDark}; outline-offset: 4px; }
   .student-crop-ruler input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; appearance: none; }
@@ -242,6 +246,10 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
       const rect = canvas.getBoundingClientRect(), dimensions = viewport.get();
       const initial = crop.get(), view = cropViewport.get();
       if (!rect.width || !rect.height || !initial.w || !initial.h) return;
+      // Chrome can select the grip on one drag, then start a native drag
+      // and cancel the next pointer stream. Keep keyboard focus without scrolling.
+      event.preventDefault();
+      if (hit.tabIndex >= 0) hit.focus({ preventScroll: true });
       const scaleX = dimensions.w / rect.width, scaleY = dimensions.h / rect.height;
       const handle = hit.dataset.cropTarget === 'move' ? null : closestCropHandle(
         ((event.clientX - rect.left) * scaleX - view.offsetX) / view.zoom,
@@ -276,8 +284,12 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
         remember();
       }
     };
+    const blockNativeDrag = (event: DragEvent) => event.preventDefault();
     const previousTouchAction = canvas.style.touchAction;
+    const previousUserSelect = canvas.style.userSelect;
     canvas.style.touchAction = 'none';
+    canvas.style.userSelect = 'none';
+    canvas.addEventListener('dragstart', blockNativeDrag);
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', finish);
@@ -285,6 +297,8 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
     canvas.addEventListener('lostpointercapture', finish);
     return () => {
       canvas.style.touchAction = previousTouchAction;
+      canvas.style.userSelect = previousUserSelect;
+      canvas.removeEventListener('dragstart', blockNativeDrag);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', finish);
@@ -324,7 +338,7 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
       adjustEdge(edge, key === inwardKey);
     },
   });
-  const reset = () => { selectImageRegion(initialSelection, { turns: 0, fine: 0 }); turns.set(0); fine.set(0); };
+  const reset = () => { selectImageRegion(FULL_IMAGE, { turns: 0, fine: 0 }); turns.set(0); fine.set(0); };
   const done = async () => {
     if (disabled || lock.current || !image) return;
     const f = frame.get(), c = crop.get();
@@ -397,7 +411,7 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
         <View style={styles.secondaryRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Đặt lại ảnh và khung cắt" disabled={disabled} style={styles.secondary} onPress={reset}><Ionicons name="refresh" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Đặt lại</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Thu nhỏ, giữ vùng cắt" disabled={disabled} style={styles.secondary} onPress={() => focus.set(null)}><Ionicons name="contract" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Thu nhỏ</Text></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dùng toàn ảnh" disabled={disabled} style={styles.secondary} onPress={() => selectImageRegion(FULL_IMAGE)}><Ionicons name="expand" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Toàn ảnh</Text></Pressable>
+          {Platform.OS !== 'web' && <Pressable accessibilityRole="button" accessibilityLabel="Dùng toàn ảnh" disabled={disabled} style={styles.secondary} onPress={() => selectImageRegion(FULL_IMAGE)}><Ionicons name="expand" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Toàn ảnh</Text></Pressable>}
         </View>
         {Platform.OS === 'web' && recovery.issue === 'unavailable' && image
           ? <Text role="alert">Chưa lưu được ảnh trên thiết bị. Em vẫn có thể làm tiếp; tải lại trang có thể làm mất ảnh.</Text> : null}

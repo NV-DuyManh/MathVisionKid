@@ -4,16 +4,16 @@ import { workReviewLines, type WorkReview } from './api/TutorService';
 const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd')
   .replace(/(?:ki|ky)[\s-]*lo[\s-]*gam/g, 'kg');
 
-function exactPrompt(problemText: string): boolean {
+export function isRiceReviewPrompt(problemText: string): boolean {
   const normalized = fold(problemText).replace(/\s+/g, ' ').replace(/\s+([?,.])/g, '$1').trim();
-  return /^mot cua hang(?: (?:ban )?gao)? trong 2 ngay ban duoc 10\s*kg gao[.,] (?:vay )?hoi trong 7 ngay,? (?:thi )?cua hang (?:do )?(?:da )?ban duoc bao nhieu kg gao[?]? biet so kg gao (?:ban (?:duoc )?moi ngay|moi ngay ban(?: duoc)?) (?:la )?(?:nhu nhau|bang nhau)[.]?$/.test(normalized);
+  return /^mot cua hang(?: (?:ban )?gao)? trong 2\s*ngay ban duoc 10\s*kg gao[.,]? (?:vay )?hoi trong 7\s*ngay,? (?:thi )?cua hang (?:do )?(?:da )?ban duoc bao (?:nhieu )?kg gao\?? biet so kg gao (?:ban (?:duoc )?moi ngay|moi ngay ban(?: duoc)?) (?:la )?(?:nhu nhau|bang nhau)\.?$/.test(normalized);
 }
 const calculation = (text: string) => fold(text).replace(/[:÷∶]/g, '/').replace(/[×x]/g, '*')
   .replace(/＝/g, '=').replace(/[\s()]/g, '').replace(/\.$/, '');
 
 /** Not an OCR classifier: match only the confirmed source AND its verified row outcomes. */
 export function riceReviewNarration(problemText: string, workText: string, result: WorkReview): RiceWorkReviewPart | null {
-  if (!exactPrompt(problemText)) return null;
+  if (!isRiceReviewPrompt(problemText)) return null;
   const sourceRows = workReviewLines(workText);
   if (sourceRows.length !== result.rows.length
     || result.rows.some((row, index) => row.lineIndex !== index || row.sourceText !== sourceRows[index])) return null;

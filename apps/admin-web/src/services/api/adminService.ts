@@ -12,6 +12,7 @@ import type {
   AssignTeacherRequest,
   AdminAuditEventResponse,
   Page,
+  StudentGradeStatus,
 } from '../../types';
 
 export interface DashboardActivityDay {
@@ -49,6 +50,10 @@ export const adminService = {
   async getUser(userId: string): Promise<AdminUserResponse> {
     const { data } = await apiClient.get<AdminUserResponse>(`/admin/users/${userId}`);
     return data;
+  },
+
+  async getStudentGrade(userId: string, signal?: AbortSignal): Promise<StudentGradeStatus> {
+    return (await apiClient.get<StudentGradeStatus>(`/admin/users/${userId}/grade`, { signal })).data;
   },
 
   async createUser(payload: CreateUserRequest): Promise<AdminUserResponse> {

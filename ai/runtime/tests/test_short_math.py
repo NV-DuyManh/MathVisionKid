@@ -8,6 +8,40 @@ import pytest
 from app.tutoring import lesson
 
 
+@pytest.mark.parametrize('source, answers, unit', [
+    ('Bài 12 : Đoạn thẳng AB dài 63 mm , đoạn thẳng CD ngắn hơn đoạn thẳng AB 17 mm . '
+     'Hỏi đoạn thẳng CD dài bao nhiêu mm ?', [46], 'mm'),
+    ('Lan có 9 viên bi, An có nhiều hơn Lan 5 viên bi. Hỏi An có mấy viên bi?', [14], 'viên bi'),
+    ('Câu 3. Bác An mua 4 kg lê hết 80 000 đồng. Hỏi chị mua 3 kg lê cùng loại và 1 kg táo '
+     'giá 26 000 đồng thì hết bao nhiêu tiền? (1 điểm)', [20000, 60000, 86000], 'đồng'),
+    ('Bài 8 Chị Mai và cô Lan cùng vào siêu thị. Chị Mai mua 6 kg xoài hết 180 000 đồng. '
+     'Cô Lan mua 4 kg xoài cùng loại với chị Mai. Hỏi số tiền chị Mai phải trả nhiều hơn cô Lan '
+     'bao nhiêu nghìn đồng?', [30000, 120000, 60000, 60], 'nghìn đồng'),
+])
+def test_comparison_and_unit_prices_use_confirmed_quantities(source, answers, unit):
+    plan = lesson.Plan.model_validate(lesson.exact_plan_for_source(source))
+    request = lesson.LessonRequest(owner='public-problem', problemText=source, problemConfirmed=True)
+    lesson.validate_plan(plan, request, lesson.formula_constants(source))
+    actual = []
+    for step in plan.steps:
+        actual.append(str(lesson.calculate_exact(lesson.expression_at(step, actual))))
+    assert actual == list(map(str, answers))
+    assert plan.steps[-1].unit == unit
+    assert not lesson.source_understanding(source)[0].correctChoice.startswith(('Câu ', 'Bài '))
+    assert lesson.exact_plan_for_source(source + ' Sau đó bớt đi 3.') is None
+
+
+@pytest.mark.parametrize('source', [
+    'Lan có 9 viên bi, An có nhiều hơn Lan 5 viên bi. Hỏi Lan có mấy viên bi?',
+    'Đoạn thẳng AB dài 63 mm, đoạn thẳng CD ngắn hơn đoạn thẳng AB 17 cm. Hỏi đoạn thẳng CD dài bao nhiêu mm?',
+    'Đoạn thẳng AB dài 63 mm, đoạn thẳng BA ngắn hơn đoạn thẳng AB 17 mm. Hỏi đoạn thẳng BA dài bao nhiêu mm?',
+    'Mẹ mua 4 kg lê hết 80 000 đồng. Hỏi chị mua 3 kg táo cùng loại và 1 kg lê giá 26 000 đồng thì hết bao nhiêu tiền?',
+])
+def test_ambiguous_quantity_or_changed_subject_needs_separate_review(source):
+    from app.tutoring.applied_tasks import verified_plan
+    assert verified_plan(source) is None
+
+
 def test_blank_working_rows_and_explicit_mcq_instruction_do_not_require_cloud():
     from app.tutoring.short_math import verified_plan
     source = 'Câu 2. Tính bằng cách thuận tiện:\n724×63+724×37-4500 =\n=\n=……'

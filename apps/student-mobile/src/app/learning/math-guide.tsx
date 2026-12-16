@@ -46,6 +46,7 @@ import { CorrectAnswerFeedback } from '../../features/tutoring/CorrectAnswerFeed
 import { ComprehensionCheck } from '../../features/tutoring/ComprehensionCheck';
 import { loadLearningProgress,saveLearningProgress,sameStoredAnswer,type LearningProgress } from '../../features/tutoring/learningProgress';
 import { NarrationPreparation, useNarrationPreparation } from '../../features/tutoring/NarrationPreparation';
+import { isRiceReviewPrompt } from '../../features/tutoring/riceReviewNarration';
 import { QuizAfterLearningButton } from '../../features/quiz/QuizInvitation';
 import { useQuizPreparation } from '../../features/quiz/useQuizPreparation';
 import { tokenStorage } from '../../services/auth/tokenStorage';
@@ -634,7 +635,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     : lesson ? completedNarration(lesson.completed.filter(item => item.kind !== 'UNDERSTAND')) : [];
   const preparedCurriculumSpeech = !!getCurriculumProblem(problem);
   useNarrationPreparation(owner && lesson && !(Platform.OS === 'web' && preparedCurriculumSpeech) ? { sessionId: lesson.sessionId, revision: lesson.revision,
-    ...(preparedCurriculumSpeech ? { useFallback: true } : {}) } : null, narrationParts);
+    ...(preparedCurriculumSpeech ? { useFallback: true } : {}) } : null, narrationParts,
+    { warmBoth: Platform.OS === 'web' && isRiceReviewPrompt(problem) });
   const atReadingBoundary = !!lesson && lesson.understandingSteps === 3 && lesson.stepIndex === 3;
   const showReadingContinue = atReadingBoundary && !viewingHistory && !summaryVisible;
   useEffect(() => {

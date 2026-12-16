@@ -15,11 +15,13 @@ public class StudentProfileController {
     private final StudentProfileService profiles;
     private final StudentGameService games;
     private final StudentAccountService account;
+    private final StudentGradeService grades;
 
-    public StudentProfileController(StudentProfileService profiles, StudentGameService games, StudentAccountService account) {
+    public StudentProfileController(StudentProfileService profiles, StudentGameService games, StudentAccountService account, StudentGradeService grades) {
         this.profiles = profiles;
         this.games = games;
         this.account = account;
+        this.grades = grades;
     }
 
     @ModelAttribute
@@ -29,6 +31,9 @@ public class StudentProfileController {
 
     @GetMapping("/profile")
     public Profile profile(Principal principal, @RequestHeader(value = "X-MathVision-Client", required = false) String client) { return RankScheme.profile(profiles.get(principal.getName()), client); }
+
+    @GetMapping("/grade")
+    public StudentGradeService.Status grade(Principal principal) { return grades.get(principal.getName()); }
 
     @PutMapping("/profile")
     public Profile update(Principal principal, @Valid @RequestBody Edit edit, @RequestHeader(value = "X-MathVision-Client", required = false) String client) { return RankScheme.profile(profiles.update(principal.getName(), edit), client); }

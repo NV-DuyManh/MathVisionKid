@@ -11,7 +11,19 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "MATHVISION_POSTGRES_UPGRADE", matches = "true")
 class PostgresUpgradeTest {
     private static final UUID V45_PRIVACY_REVISION = UUID.fromString("73f1b538-5208-4bb7-a227-f4e96f3c8c15");
-    private static final int LATEST_VERSION = 50;
+    private static final int LATEST_VERSION = 53;
+
+    @Test void upgradeFrom52KeepsParentSettingsAndRequiresSchoolYearLimitByDefault() throws Exception {
+        verifyUpgrade("52");
+    }
+
+    @Test void upgradeFrom51KeepsParentPinAndMakesCooldownRequiredByDefault() throws Exception {
+        verifyUpgrade("51");
+    }
+
+    @Test void upgradeFrom50AddsGradeHistoryWithoutChangingExistingGrades() throws Exception {
+        verifyUpgrade("50");
+    }
 
     @Test void upgradeFrom48ReplacesLegacyAliasesWithoutChangingAccountPreferences() throws Exception {
         verifyUpgrade("48");
@@ -151,6 +163,17 @@ class PostgresUpgradeTest {
                 var upgrade = latest.migrate();
                 assertEquals(LATEST_VERSION - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
                 assertEquals(Integer.toString(LATEST_VERSION), latest.info().current().getVersion().getVersion());
+                if (Integer.parseInt(startingVersion) >= 38) {
+                    try (var rows = sql.executeQuery("SELECT grade_cooldown_exempt, grade_school_year_exempt FROM student_parent_control WHERE student_id='" + id + "'")) {
+                        assertTrue(rows.next()); assertFalse(rows.getBoolean(1)); assertFalse(rows.getBoolean(2));
+                    }
+                }
+                try (var rows = sql.executeQuery("SELECT grade_level FROM students WHERE student_id='" + id + "'")) {
+                    assertTrue(rows.next()); assertEquals(5, rows.getInt(1));
+                }
+                try (var rows = sql.executeQuery("SELECT COUNT(*) FROM student_grade_changes WHERE student_id='" + id + "'")) {
+                    assertTrue(rows.next()); assertEquals(0, rows.getInt(1));
+                }
                 if ("48".equals(startingVersion)) {
                     try (var rows = sql.executeQuery("""
                             SELECT public_alias, leaderboard_visible, leaderboard_name_hidden, leaderboard_share_all_grades

@@ -782,6 +782,8 @@ def source_parts(source: str) -> tuple[list[str], str]:
     # part of the question or use it as a population/measurement quantity.
     question = re.sub(r'\s*\(\s*\d+(?:[.,]\d+)?\s*điểm\s*\)\s*\.?\s*$', '', question, flags=re.I)
     facts = source[:boundary].strip()
+    # Inline exercise numbers are labels, not quantities in the first sentence.
+    facts = re.sub(r'^(?:Bài|Câu)\s+\d+\s*[.:)]?\s+(?=[^\W\d_])', '', facts, flags=re.I)
     if '?' in facts:
         raise UnderstandingUnsupported("A question cannot be treated as a confirmed given fact")
     facts = facts.rstrip('.;!')
