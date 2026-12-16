@@ -14,7 +14,7 @@ Run `npm run check:governance` for registry and workflow policy. CI selects affe
 
 Automatic head deletion is disabled so release/hotfix branches survive until both main and develop contain their changes. Use `git fetch origin --prune` and `git branch -d <merged-task>` only after verifying the PR, remaining local commits and open PR head/base references. Never force-delete branches in bulk.
 
-See [maintenance](docs/engineering/maintenance.md) before removing reports, datasets or local artifacts. New task evidence belongs in the PR or one dated folder under `report/`; do not create a second parallel report tree.
+See [maintenance](docs/engineering/maintenance.md) before removing reports, datasets or local artifacts. Keep review evidence in the PR and generated files in the ignored `.local-artifacts/` directory.
 
 ## Before changing code
 

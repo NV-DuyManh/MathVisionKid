@@ -88,7 +88,7 @@ augmentation:
       ruling_opacity: [0.1, 0.4]
 
 splits:
-  governance_manifest: "report/HANDWRITING_MODEL_V2_DATASET_MANIFEST.json"
+  governance_manifest: "docs/ocr/HANDWRITING_MODEL_V2_DATASET_MANIFEST.json"
   train_split: "TRAIN"
   dev_split: "DEV"
   holdout_split: "INDEPENDENT_HOLDOUT_V2"

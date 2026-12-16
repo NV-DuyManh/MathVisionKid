@@ -135,6 +135,7 @@ def test_prod2f_07_no_aq_literals_outside_env():
     scan_dirs = [
         root_dir / "report",
         root_dir / "reports",
+        root_dir / "docs" / "ocr",
         root_dir / "ai" / "runtime" / "app",
         root_dir / "ai" / "runtime" / "tests",
         root_dir / "ai" / "runtime" / "scripts",
@@ -164,6 +165,7 @@ def test_prod2f_08_no_aizasy_literals_outside_env():
     scan_dirs = [
         root_dir / "report",
         root_dir / "reports",
+        root_dir / "docs" / "ocr",
         root_dir / "ai" / "runtime" / "app",
         root_dir / "ai" / "runtime" / "tests",
         root_dir / "ai" / "runtime" / "scripts",
@@ -221,13 +223,12 @@ def test_prod2f_10_sha256_safe_fingerprints_active():
 # ==============================================================================
 
 def test_prod2f_11_prod2c_has_superseded_banner():
-    """PROD2F-11: PROD.2C report includes explicit SUPERSEDED banner pointing to current config."""
+    """PROD2F-11: PROD.2C archive link includes explicit SUPERSEDED banner pointing to current config."""
     root_dir = Path(__file__).resolve().parent.parent.parent.parent
-    prod2c_file = root_dir / "report" / "ai_hwtext_prod_2c_gemini_multikey_pool_failover.md"
-    if not prod2c_file.is_file():
-        prod2c_file = next(root_dir.glob("reports/**/ai_hwtext_prod_2c_gemini_multikey_pool_failover.md"), prod2c_file)
+    prod2c_file = root_dir / "docs" / "ocr" / "README.md"
     assert prod2c_file.is_file()
     content = prod2c_file.read_text(encoding="utf-8")
+    assert "reports/archive/ai_hwtext_prod_2c_gemini_multikey_pool_failover.md" in content
     assert "SUPERSEDED BY AI.HWTEXT.PROD.2E — HISTORICAL RECORD ONLY — CURRENT GEMINI MODEL: gemini-3.6-flash" in content
 
 

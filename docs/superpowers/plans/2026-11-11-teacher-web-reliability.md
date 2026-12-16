@@ -1,6 +1,6 @@
 # Teacher Web Reliability Implementation Plan
 
-> Mốc hiện tại là hoàn thiện Teacher Web trên `Loc/Teacher-features`. Tiêu chí bàn giao gồm luồng giáo viên qua stack cách ly, phân quyền, tính toàn vẹn dữ liệu và hồi quy trình duyệt. Đánh giá model thật và pilot là phần việc nghiệm thu cấp dự án sau mốc này. Xem [báo cáo tiến độ hiện tại](../../../report/teacher-web-reliability-session-2026-11-12.md).
+> Mốc hiện tại là hoàn thiện Teacher Web trên `Loc/Teacher-features`. Tiêu chí bàn giao gồm luồng giáo viên qua stack cách ly, phân quyền, tính toàn vẹn dữ liệu và hồi quy trình duyệt. Đánh giá model thật và pilot là phần việc nghiệm thu cấp dự án sau mốc này.
 
 **Mục tiêu** — Giáo viên tiểu học có thể đi từ danh sách lớp tới điểm chính thức và biết chính xác cần làm gì với từng bài AI chưa xử lý được.
 
@@ -159,7 +159,7 @@ Hai hoạt động có thể chạy độc lập. Benchmark model cần trọng 
 - [x] Kiểm chứng Chromium trên stack cách ly với FastAPI `FIXTURE`. Đợt 30 ảnh đạt 11 kiểm tra, 30/30 ảnh khớp hash, 0 lỗi, chốt một bài rồi mở bài tiếp theo. Kịch bản mất phản hồi và Back xác nhận hai phản hồi 201/200 cùng ID, một lần gửi ảnh, một dòng lịch sử và bản nháp được giữ khi chọn ở lại. [Biên nhận 30 ảnh](../../../.local-artifacts/teacher-round1/e2e-teacher-web-final-rerun-30/teacher-live-results.json) · [Biên nhận gửi lại và Back](../../../.local-artifacts/teacher-round1/duplicate-batch-live-results.json)
 - [x] Rà soát độc lập và kiểm chứng bằng Chrome DevTools MCP trên stack cách ly. Mở danh sách lớp và form giao bài chọn sẵn lớp, kiểm tra đợt 30/30, mở hàng đợi, duyệt một bài tổng hợp và mở bài tiếp theo. Hai vấn đề về bản nháp được sửa trước bàn giao.
 
-[Báo cáo phiên nghiệm thu](../../../report/teacher-web-reliability-session-2026-11-12.md) ghi rõ môi trường, hồi quy và biên nhận.
+Khi nghiệm thu, ghi rõ môi trường, kết quả kiểm thử hồi quy và biên nhận trong PR.
 
 ## Skills Applied
 
