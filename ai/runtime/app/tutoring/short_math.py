@@ -396,9 +396,14 @@ def rice_sales_plan(text):
          f'{{s0}}*{target}', 'kg'),
     ])
     subject = 'gia đình ăn' if consumption else 'cửa hàng bán được'
-    for step, period in zip(plan['steps'], ('mỗi ngày', f'trong {target} ngày')):
+    intros = (
+        f'Đề cho lượng gạo {action} và số ngày tương ứng. Vì lượng gạo mỗi ngày bằng nhau, em hãy tìm lượng gạo {action} mỗi ngày trước.',
+        f'Kết quả bước trước là lượng gạo {action} mỗi ngày. Em dùng lượng này để tìm tổng cho số ngày đề hỏi.',
+    )
+    for step, period, intro in zip(plan['steps'], ('mỗi ngày', f'trong {target} ngày'), intros):
         step['question'] = f'{period.capitalize()}, {subject} bao nhiêu ki-lô-gam gạo?'
         step['solutionSentence'] = f'Số ki-lô-gam gạo {subject} {period} là:'
+        step['intro'] = intro
     return plan
 
 

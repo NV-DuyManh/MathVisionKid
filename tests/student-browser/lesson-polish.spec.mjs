@@ -8,6 +8,11 @@ const firstStep = {
   unit: 'phần', workExcerpt: '', solutionSentence: 'Phân số chỉ số cây táo và xoài là:',
 };
 
+async function beginSolving(page) {
+  await expect(page.getByTestId('lesson-summary-screen')).toBeVisible();
+  await page.getByRole('button', { name: 'Bắt đầu giải', exact: true }).click();
+}
+
 test('orchard lesson opens each calculation on hint two and checks an exact retry on a short phone', async ({ page, app }, testInfo) => {
   test.setTimeout(90000);
   const source = 'Bài 6\nVườn cây nhà bác Nam có 1/3 số cây là cây táo, 2/5 số cây là cây xoài, còn lại là cây cam. Biết rằng số cây cam có trong vườn là 16 cây. Hỏi trong vườn nhà bác Nam có tất cả bao nhiêu cây?';
@@ -383,6 +388,7 @@ test('Sổ học tập keeps an unfinished lesson, its completed solution and ma
   await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText: problem }));
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await beginSolving(page);
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() =>
     Object.keys(localStorage).some(key => key.startsWith('mathvision_progress_')))).toBe(true);
@@ -456,6 +462,7 @@ test('refreshing a guided lesson preserves both answer input drafts', async ({ p
   await page.goto(`${sites.portal.origin}/study/learning/math-guide?${params}`);
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await beginSolving(page);
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   const number = page.getByRole('textbox', { name: 'Câu trả lời của em', exact: true });
   const numerator = page.getByRole('textbox', { name: 'Tử số câu trả lời', exact: true });
@@ -492,6 +499,7 @@ test('device speech recovery returns to the last selected online voice', async (
   await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: problem })}`);
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await beginSolving(page);
   await page.getByRole('button', { name: 'Nghe giảng', exact: true }).click();
   await page.getByRole('button', { name: 'Quay lại giọng đã chọn', exact: true }).click();
   await expect(page.getByRole('radio', { name: 'Giọng nữ', exact: true })).toBeChecked();
@@ -635,6 +643,7 @@ test('lesson preparation recovers two temporary service failures without a manua
   } finally {
     readyGate.resolve();
   }
+  await beginSolving(page);
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   expect(checks).toBe(3);
   await expect(page.getByRole('button', { name: 'Thử chuẩn bị lại', exact: true })).toHaveCount(0);
@@ -672,6 +681,7 @@ test('retryable preparation waits for the server cooldown and restarts the same 
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
   await expect.poll(() => calls.length).toBe(1);
   await expect(page.getByRole('alertdialog', { name: 'Chưa chuẩn bị được bước giải' })).toHaveCount(0);
+  await beginSolving(page);
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   expect(calls).toEqual([false, true, false]);
   expect(app.requests.filter(request => request.path === '/student/tutor/lesson')).toHaveLength(1);
@@ -707,6 +717,7 @@ test('unavailable preparation explains the cooldown immediately and unlocks manu
   await page.clock.fastForward(2500);
   await expect(retry).toBeEnabled();
   await retry.click();
+  await beginSolving(page);
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   expect(app.requests.filter(request => request.path === '/student/tutor/lesson/preparation')).toHaveLength(1);
 });
@@ -748,6 +759,7 @@ for (const queued of [false, true]) test(`manual preparation retry ${queued ? 'k
   if (queued) {
     await expect(dialog).toHaveCount(0);
     await page.clock.fastForward(2100);
+    await beginSolving(page);
     await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
     return;
   }
@@ -758,6 +770,7 @@ for (const queued of [false, true]) test(`manual preparation retry ${queued ? 'k
   await page.clock.fastForward(56000);
   await expect(retry).toBeEnabled();
   await retry.click();
+  await beginSolving(page);
   await expect(page.getByText(firstStep.question, { exact: true })).toBeVisible();
   await expect(dialog).toHaveCount(0);
 });
@@ -789,6 +802,7 @@ test('voice preparation recovers repeated brief outages while preserving the sel
   await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: problem })}`);
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await beginSolving(page);
   await page.getByRole('button', { name: 'Nghe giảng', exact: true }).click();
   await page.getByRole('radio', { name: 'Giọng nam', exact: true }).click();
   await expect(page.getByTestId('narration-player')).toBeVisible({ timeout: 20000 });
@@ -892,6 +906,7 @@ test('parent guidance stays on the current step and preserves the child’s draf
   await expect(page.getByRole('button', { name: 'Bắt đầu từng bước' })).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước' }).click();
+  await beginSolving(page);
 
   const numerator = page.getByRole('textbox', { name: 'Tử số câu trả lời' });
   await numerator.fill('11');
@@ -947,6 +962,7 @@ for (const width of [360, 390, 430, 768, 1024, 1280, 1440]) {
     await expect(page.getByRole('button', { name: 'Chụp bài khác', exact: true })).toHaveCount(0);
     await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
     await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+    await beginSolving(page);
     await expect(page.getByTestId('lesson-problem-content')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Thu gọn đề bài', exact: true })).toHaveCount(width < 768 ? 1 : 0);
     const dock = page.getByTestId('lesson-fixed-tools');
@@ -1198,6 +1214,7 @@ for (const width of [375, 1440]) test(`lesson reference switches between text an
   await expect(page.getByTestId('calculator-popup')).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await beginSolving(page);
   const body = page.getByTestId('lesson-problem-content');
   await expect(body).toContainText('Trong vườn');
   if (desktop) {
@@ -1298,6 +1315,7 @@ test('printed choices open after teaching and keep the explanation in the soluti
   await page.goto(`${sites.portal.origin}/study/learning/math-guide?${new URLSearchParams({ problemText: source })}`);
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await beginSolving(page);
   await expect(page.getByText(/Hàng đầu tiên là phần mười/)).toBeVisible();
   const choiceButton = (name) => page.getByRole('button', { name, exact: true });
   for (const choice of choices) await expect(choiceButton(choice)).toHaveCount(0);
@@ -1611,6 +1629,7 @@ test('editing after Home resume opens a new source and reload keeps only its les
   await page.goto(sites.portal.origin + '/study/learning/math-guide?' + new URLSearchParams({ problemText: original }));
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await beginSolving(page);
   const submit = async value => {
     await page.getByRole('textbox', { name: 'Câu trả lời của em', exact: true }).fill(value);
     await page.getByRole('button', { name: 'Kiểm tra bước này', exact: true }).click();
@@ -1630,6 +1649,7 @@ test('editing after Home resume opens a new source and reload keeps only its les
   await expect(restored).toHaveCount(0);
   await expect(page.getByText(/84 km/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await beginSolving(page);
   await submit('168');
   await expect(page.getByText('Đáp số: 168 lít.', { exact: true })).toBeVisible();
   await page.reload();

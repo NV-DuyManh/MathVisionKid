@@ -28,6 +28,7 @@ import { HintCheckIn } from '../../features/tutoring/HintCheckIn';
 import { HintSheetContent } from '../../features/tutoring/HintSheetContent';
 import { buildHintVisual } from '../../features/tutoring/hintVisualModel';
 import { ProblemSummary } from '../../features/tutoring/ProblemSummary';
+import { summarizeConfirmedProblem } from '../../features/tutoring/problemSummarySource';
 import { StudentWorkReview, type WorkReviewCheckpoint } from '../../features/tutoring/StudentWorkReview';
 import { WorkReviewPreparation } from '../../features/tutoring/WorkReviewPreparation';
 import { QuestionPicker } from '../../features/tutoring/QuestionPicker';
@@ -469,8 +470,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         }
         acceptLesson(result);
         if (!result.preparingMath || result.understandingSteps !== 0) setInitialStart(undefined);
-        setSummaryStage(result.revision === saved.revision ? saved.summaryStage
-          : result.understandingSteps === 3 && result.stepIndex === 3 ? 'summary' : undefined);
+        const understanding = result.understandingSteps ?? 0;
+        setSummaryStage(sameStep ? saved.summaryStage
+          : understanding > 0 && result.stepIndex === understanding ? 'summary' : undefined);
         setFractionInput(asFraction);
         setAttempt(asFraction && restored && !restored.includes('/') ? convertAnswerInput(restored, true) ?? restored : restored);
         setSubmittedAnswers(result.completed.map((item,index)=>checkedStudentAnswer(item,saved.completedAnswers?.[index])));
@@ -601,7 +603,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   }, [shortCalculationHint]);
   const fractionDenominator = fractionInput ? attempt.split('/')[1] || '' : '';
   const validAttempt = !!attempt.trim() && (!fractionInput || /^-?\d+\/[1-9]\d*$/.test(attempt));
-  const summaryVisible = !!lesson && summaryStage === 'summary' && !viewingHistory && !editing;
+  const understanding = lesson?.understandingSteps ?? 0;
+  const problemSummary = useMemo(() => !worksheet && problemConfirmed && !needsSourceClarification
+    ? summarizeConfirmedProblem(problem) : undefined, [worksheet, problemConfirmed, needsSourceClarification, problem]);
+  const lessonSummary = problemSummary && (lesson?.summary ?? problemSummary);
+  const summaryVisible = !!lesson && !!lessonSummary && !viewingHistory && !editing
+    && (summaryStage === 'summary' || (summaryStage !== 'solving' && understanding === 0
+      && lesson.stepIndex === 0 && !lesson.preparingMath));
   const solutionVisible = lesson?.status === 'COMPLETE' && !displayedReview && !step && !editing && !viewingHistory;
   useEffect(() => {
     if (Platform.OS !== 'web' || !owner || restoring || editing || lesson?.status !== 'COMPLETE') return;
@@ -613,11 +621,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     const recap = completedNarration(completed).join('\n').slice(0, Math.max(0, 2000 - conclusion.length)) + conclusion.slice(0, 2000);
     void saveCompletedLesson(owner, { id: worksheet ? `part_${lesson.sessionId}` : lessonId,
       timestamp: Date.now(), problemText: worksheetPart ? `Điền số thích hợp vào chỗ trống: ${worksheetPart.text}` : problem, workText: work, reflection: recap.trim(),
-      reviewedSteps: lesson.completed.length })
+      reviewedSteps: lesson.completed.length, ...(worksheet ? { worksheet: true } : { problemSummary: lessonSummary }) })
       .then(() => { if (current) setHistoryError(false); })
       .catch(() => { if (current) setHistoryError(true); });
     return () => { current = false; };
-  }, [owner, restoring, editing, lesson, worksheet, worksheetParts, lessonId, problem, work]);
+  }, [owner, restoring, editing, lesson, lessonSummary, worksheet, worksheetParts, lessonId, problem, work]);
   const activePartIndex = worksheet?.active ? worksheet.order.indexOf(worksheet.active) : -1;
   const nextPart = worksheet && activePartIndex >= 0
     ? [...worksheet.order.slice(activePartIndex + 1), ...worksheet.order.slice(0, activePartIndex)]
@@ -637,7 +645,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   useNarrationPreparation(owner && lesson && !(Platform.OS === 'web' && preparedCurriculumSpeech) ? { sessionId: lesson.sessionId, revision: lesson.revision,
     ...(preparedCurriculumSpeech ? { useFallback: true } : {}) } : null, narrationParts,
     { warmBoth: Platform.OS === 'web' && isRiceReviewPrompt(problem) });
-  const atReadingBoundary = !!lesson && lesson.understandingSteps === 3 && lesson.stepIndex === 3;
+  const atReadingBoundary = !!lesson && !!lessonSummary && understanding > 0 && lesson.stepIndex === understanding;
+  const lastReadingIndex = Math.max(0, understanding - 1);
   const showReadingContinue = atReadingBoundary && !viewingHistory && !summaryVisible;
   useEffect(() => {
     if (!lessonSessionId) return;
@@ -1060,7 +1069,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     try {
       await saveLesson(owner, { id: lessonId, timestamp: Date.now(), problemText: problem, workText: work,
         reflection: lesson?.completed.filter(row => row.expression).map(row => `${row.solutionSentence || row.title}\n${row.expression} = ${row.answer} ${row.unit}`).join('\n').slice(0, 2000) || '',
-        reviewedSteps: lesson?.completed.length ?? 0 });
+        reviewedSteps: lesson?.completed.length ?? 0, ...(worksheet ? { worksheet: true } : { problemSummary: lessonSummary }) });
       if (active.current) setSaved(true);
     } catch { if (active.current) { setFailedTask('save'); setError('Chưa lưu được bài. Em thử lại nhé.'); } }
     finally { if (active.current) setSaving(false); }
@@ -1431,7 +1440,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           ) : null}
         </View> : null}
 
-        {problem && work && !editing && !division && !invalidPhoto && !lesson && reviewStarted ? <View style={!reviewFocused ? styles.hidden : undefined}><StudentWorkReview
+        {problem && work && !editing && !division && !invalidPhoto && !lesson && reviewStarted ? <View style={!reviewFocused ? styles.hidden : undefined}>
+          {problemSummary ? <View style={styles.card}>
+            <Text accessibilityRole="header" style={styles.heading}>Tóm tắt bài toán</Text>
+            <ProblemSummary content={problemSummary} compact />
+          </View> : null}
+          <StudentWorkReview
           problemText={problem} workText={work} imageUri={workImage} problemImageUri={problemImage} photoCurrent={workImageCurrent} lines={evidenceLines}
           enabled={problemConfirmed && workConfirmed && !unreadReviewProblem(problem) && !unreadReviewWorkLines(work).length}
           autoStart={autoStartReview} desktop={desktop}
@@ -1457,7 +1471,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
                 if (atReadingBoundary && !viewingHistory && !summaryVisible && !displayedReview) {
                   setSummaryStage('summary'); scroll.current?.scrollTo({ y: 0, animated: false });
                 } else if (summaryVisible) {
-                  setHistoryIndex(2); scroll.current?.scrollTo({ y: 0, animated: false });
+                  setHistoryIndex(lastReadingIndex); scroll.current?.scrollTo({ y: 0, animated: false });
                 } else showHistory(visibleStepIndex - 1);
               }}
               style={({ pressed }) => [styles.historyButton, pressed && styles.problemPressed, (!!busy || visibleStepIndex === 0) && styles.historyDisabled]}>
@@ -1472,7 +1486,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           {summaryVisible ? <View testID="lesson-summary-screen" style={styles.card}>
             <Text accessibilityRole="header" style={styles.heading}>Tóm tắt bài toán</Text>
             <Text style={styles.body}>Trước khi giải, mình cùng xem lại những điều đề bài đã cho và điều cần tìm nhé!</Text>
-            <ProblemSummary lesson={lesson} compact />
+            <ProblemSummary lesson={lesson} content={lessonSummary} compact />
             {lesson.preparingMath ? <>
               {!(web && preparationIssue) && <Text style={styles.caption}>Phần hiểu đề đã được giữ. Mình đang chuẩn bị các bước giải cho em.</Text>}
               {preparationIssue
@@ -1520,9 +1534,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <Text style={styles.chosenCorrect}>Bước này đã được kiểm tra đúng</Text></View> : <CorrectAnswerFeedback key={`feedback:${lesson.sessionId}:${lesson.stepIndex}`} message="Đúng rồi!" detail={displayedReview.kind === 'UNDERSTAND' ? lesson.feedback || displayedReview.explanation : displayedReview.explanation || lesson.feedback} />}
             {displayedReview.expression ? <><Text style={styles.heading}>{lesson.outline.length === 1 ? 'Đối chiếu kết quả' : 'Viết vào bài giải'}</Text><SolutionLine item={displayedReview} /></> : null}
             {!viewingHistory&&displayedReview.kind!=='UNDERSTAND'&&lesson.completed.filter(item=>item.kind!=='UNDERSTAND').length%2===0?<ComprehensionCheck key={`check:${lesson.sessionId}:${lesson.revision}`} sessionId={lesson.sessionId} revision={lesson.revision}/>:null}
-            <View ref={showReadingContinue && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2 ? finalReadingAction : undefined}>
-              <AppButton title={atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2 ? 'Tiếp tục' : viewingHistory ? 'Bước tiếp theo' : !step ? 'Xem bài giải' : 'Tiếp tục bước tiếp theo'} disabled={!!busy || (!viewingHistory && expired)} onPress={() => {
-                if (atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2) {
+            <View ref={showReadingContinue && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === lastReadingIndex ? finalReadingAction : undefined}>
+              <AppButton title={atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === lastReadingIndex ? 'Tiếp tục' : viewingHistory ? 'Bước tiếp theo' : !step ? 'Xem bài giải' : 'Tiếp tục bước tiếp theo'} disabled={!!busy || (!viewingHistory && expired)} onPress={() => {
+                if (atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === lastReadingIndex) {
                   setSummaryStage('summary'); setHistoryIndex(null); return;
                 }
                 if (viewingHistory) { showHistory(visibleStepIndex + 1 < currentViewIndex ? visibleStepIndex + 1 : null); return; }
@@ -1652,13 +1666,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           onReady={() => { setTool(null); if (step.choices.length) firstChoice.current?.focus(); else answerInput.current?.focus(); }} />
       </HintSheetContent> : null}
       {tool === 'audio' ? <LessonListening scope={JSON.stringify([owner, lesson.sessionId, visibleStepIndex, lesson.revision, hintCount, !!displayedReview])}
-        sessionId={lesson.sessionId} revision={lesson.revision} stepIndex={summaryVisible ? 2 : Math.min(visibleStepIndex, Math.max(0, lesson.outline.length - 1))}
+        sessionId={lesson.sessionId} revision={lesson.revision} stepIndex={summaryVisible ? lastReadingIndex : Math.min(visibleStepIndex, Math.max(0, lesson.outline.length - 1))}
         step={summaryVisible ? { kind: 'UNDERSTAND', title: 'Tóm tắt bài toán', expression: '' } : displayedReview || step}
         onReturn={returnFromTool}
         paragraphs={narrationParts} preparedFallback={preparedCurriculumSpeech} /> : null}
       {tool === 'ask' ? <LessonQuestion initialQuestion={viewingHistory ? '' : questionDraft} onDraftChange={viewingHistory ? undefined : setQuestionDraft} onReturn={returnFromTool} key={`${owner}:${lesson.sessionId}:${lesson.revision}:${visibleStepIndex}:${!!displayedReview}`} scope={`${owner}:${lesson.sessionId}:${lesson.revision}:${visibleStepIndex}:${!!displayedReview}`}
-        sessionId={lesson.sessionId} revision={lesson.revision} stepIndex={summaryVisible ? 2 : Math.min(visibleStepIndex, Math.max(0, lesson.outline.length - 1))} /> : null}
-      {tool === 'summary' ? <ProblemSummary lesson={lesson} compact /> : null}
+        sessionId={lesson.sessionId} revision={lesson.revision} stepIndex={summaryVisible ? lastReadingIndex : Math.min(visibleStepIndex, Math.max(0, lesson.outline.length - 1))} /> : null}
+      {tool === 'summary' ? <ProblemSummary lesson={lesson} content={lessonSummary} compact /> : null}
       {tool === 'parent' && step && !displayedReview && !summaryVisible ? <>
         <Text accessibilityRole="header" style={styles.heading}>Bước {visibleStepIndex + 1}/{lesson.outline.length} · {step.title}</Text>
         <MathText style={styles.body}>{step.question}</MathText>
@@ -1674,7 +1688,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         {Platform.OS === 'web' && step && !displayedReview && !summaryVisible
           ? <AppButton title="Gợi ý cho bố mẹ" variant="secondary" onPress={() => setTool('parent')} /> : null}
         {work ? <AppButton title="Xem bài em đã viết" variant="secondary" onPress={() => setTool('work')} /> : null}
-        {lesson.understandingSteps === 3 && lesson.stepIndex >= 2 ? <AppButton title="Xem lại tóm tắt đề" variant="secondary" onPress={() => setTool('summary')} /> : null}
+        {lessonSummary && lesson.stepIndex >= lastReadingIndex ? <AppButton title="Xem lại tóm tắt đề" variant="secondary" onPress={() => setTool('summary')} /> : null}
         <AppButton title={saved ? 'Đã lưu bài của em' : 'Lưu bài để học tiếp'} loadingTitle="Đang lưu bài…" variant="secondary" disabled={saved || saving} loading={saving} onPress={() => void archive()} />
         <AppButton title="Chụp bài em đã làm để nhận xét" variant="secondary" onPress={() => { setTool(null); capture('ADD_WORK'); }} />
         <AppButton title="Chụp bài khác" variant="ghost" onPress={() => { setTool(null); capture(); }} /></> : null}

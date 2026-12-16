@@ -125,11 +125,11 @@ class Plan(TutorModel):
         if getattr(self, "canSolve", True) is False and not self.steps:
             return self
         count = sum(step.kind == "UNDERSTAND" for step in self.steps)
-        if (count not in {0, 3} or not 1 <= len(self.steps) - count <= 6
+        if (count > 3 or not 1 <= len(self.steps) - count <= 6
                 or any(step.kind != "UNDERSTAND" for step in self.steps[:count])
                 or any(step.kind != "MATH" for step in self.steps[count:])
                 or any(not step.choices or step.expression for step in self.steps[:count])):
-            raise ValueError("Use optional three opening comprehension choices and one to six math steps")
+            raise ValueError("Use up to three opening comprehension choices and one to six math steps")
         if self.finalAnswerSteps and (
             len(set(self.finalAnswerSteps)) != len(self.finalAnswerSteps)
             or any(not count <= index < len(self.steps) for index in self.finalAnswerSteps)
@@ -148,7 +148,7 @@ class ReadingPlan(TutorModel):
 
     @model_validator(mode='after')
     def reading_only(self):
-        if len(self.steps) not in (0, 3) or any(step.kind!='UNDERSTAND' or not step.choices or step.expression or step.unit for step in self.steps):
+        if any(step.kind!='UNDERSTAND' or not step.choices or step.expression or step.unit for step in self.steps):
             raise ValueError('Only source comprehension can open before mathematical review')
         return self
 
@@ -226,7 +226,7 @@ class LessonResponse(TutorModel):
     status: str
     feedback: str
     conclusion: str = ""
-    understandingSteps: Literal[0, 3] = 0
+    understandingSteps: int = Field(default=0, ge=0, le=3)
     summary: LessonSummary | None = None
     preparingMath: bool = False
     retryAfterSeconds: int = Field(default=0, ge=0, le=60)
@@ -829,6 +829,27 @@ def source_summary(source: str) -> LessonSummary | None:
         return None
 
 
+def lesson_summary(source: str) -> LessonSummary | None:
+    source = source.strip()
+    expression = re.sub(r"^(?:Bài|Câu)\s+\d+[a-z]?\s*[.):]\s*", "", source, flags=re.I)
+    direct_calculation = re.fullmatch(
+        r"(?:(?:Tính(?:\s+nhẩm|\s+giá trị(?:\s+của)?\s+biểu thức)?|Đặt tính rồi tính)\s*:?[ \t]*)?"
+        r"[0-9.,+−×÷:*/^()%\s-]+(?:=\s*)?[.?!]?", expression, re.I)
+    if direct_calculation and re.search(r"\d", expression):
+        return None
+    try:
+        summary = source_summary(source)
+        if summary is not None:
+            return summary
+    except UnderstandingUnsupported:
+        pass
+    except ValueError:
+        return None
+    if 0 < len(source) <= 200:
+        return LessonSummary(givens=[source], question="Thực hiện yêu cầu trong đề bài.")
+    return None
+
+
 def source_understanding(source: str) -> list[Step]:
     """Quote a clear fact/question boundary; never infer missing source meaning."""
     clauses, question = source_parts(source)
@@ -1097,16 +1118,23 @@ def unsolved_label(step: Step, text: str, fallback: str) -> str:
 
 
 def source_teaching(step: Step, session: Session) -> dict:
-    if step.kind != 'MATH' or not step.fractionNotation:
+    if step.kind != 'MATH':
         return {}
-    from app.tutoring.fraction_remainder import verified_plan
-    plan = verified_plan(session.problem_text)
+    if step.fractionNotation:
+        from app.tutoring.fraction_remainder import verified_plan
+        plan = verified_plan(session.problem_text)
+    elif not step.intro and step.unit == 'kg' and 'gạo' in step.title:
+        from app.tutoring.short_math import rice_sales_plan
+        plan = rice_sales_plan(session.problem_text)
+    else:
+        return {}
     if plan:
         for candidate in plan['steps']:
             expression = re.sub(r'\{s\d+\}', '{previous}', step.expression)
             expected = candidate['expression'].replace('{s0}', '{previous}')
             if step.title == candidate['title'] and expression == expected:
-                return candidate
+                # Rice plan hints keep their existing ordering and access gates.
+                return candidate if step.fractionNotation else {'intro': candidate['intro']}
     return {}
 
 
@@ -1139,10 +1167,15 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
         initial_teaching = [step.explanation]
     intro = {'FRACTION': 'Em nhập phân số biểu thị phần cần tìm.',
              'DECIMAL': 'Em viết giá trị cần tìm bằng số thập phân.'}.get(answer_kind, 'Em xác định đại lượng cần tìm rồi nhập kết quả của bước này.')
-    if step and step.intro and safe_teaching_prose(step.intro) and not re.search(
-        r'\b(cong|tru|nhan|chia|quy dong|dao nguoc|phep tinh)\b', _fold(step.intro)
-    ):
-        intro = step.intro
+    if step and step.kind == 'MATH':
+        # An approved opening sentence can explain the goal without opening a hint.
+        for context in (step.intro, *(step.initialGuidance or [])[:1]):
+            if context == 'Hai vế của đẳng thức có cùng giá trị.':
+                context = 'Em xem số chưa biết nằm ở đâu trong đẳng thức. Giá trị cần tìm phải làm cho vế trái và vế phải bằng nhau.'
+            if (context and not context.startswith('Đọc điều cần tìm:') and safe_teaching_prose(context)
+                    and not re.search(r'\b(cong|tru|nhan|chia|quy dong|dao nguoc|phep tinh)\b', _fold(context))):
+                intro = context
+                break
     if step is final_choice and choice_index is not None:
         intro = 'Đối chiếu cách làm với các phương án trong đề.'
     elif step and step.expression and initial_teaching:
@@ -1170,11 +1203,12 @@ def present(key: str, session: Session, status="READY", feedback="") -> LessonRe
         candidate_conclusion = f"Đáp số: {'; '.join(parts)}." if parts else ""
         if len(candidate_conclusion) <= 150:
             conclusion = candidate_conclusion
+    understanding = sum(item.kind == "UNDERSTAND" for item in session.plan.steps)
     response = LessonResponse(sessionId=key, revision=session.revision, topic=session.plan.topic,
         goal=session.plan.goal, outline=[unsolved_label(s, s.title, 'Tìm giá trị cần biết') for s in session.plan.steps], stepIndex=index,
         step=public, completed=session.completed, status="COMPLETE" if step is None and not waiting else status, feedback=feedback, conclusion=conclusion,
-        understandingSteps=sum(item.kind == "UNDERSTAND" for item in session.plan.steps),
-        summary=session.summary if index >= 2 and session.plan.steps[0].kind == "UNDERSTAND" else None,
+        understandingSteps=understanding,
+        summary=session.summary if index >= max(0, understanding - 1) and (understanding or not waiting) else None,
         preparingMath=isinstance(session.plan, ReadingPlan),
         retryAfterSeconds=min(60, max(0, math.ceil(session.preparation_retry_at-time.monotonic()))) if waiting and session.preparation_failure else 0,
         hintLevel=len(revealed), hintCount=len(hints), revealedHints=revealed)
@@ -1965,10 +1999,7 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
             raise TutorUnavailable('busy')
         _sessions.pop(evictable)
     key = secrets.token_urlsafe(32)
-    summary = None
-    if comprehension:
-        try:summary = source_summary(request.problemText)
-        except UnderstandingUnsupported:pass  # Never call a partial question a complete summary.
+    summary = lesson_summary(request.problemText) if request.worksheetPart is None else None
     session = Session(request.owner, plan, now + TTL,
         givens=frozenset(source_numbers(request.problemText)) | formula_constants(request.problemText),
         summary=summary, problem_text=request.problemText, worksheet_part=request.worksheetPart is not None,

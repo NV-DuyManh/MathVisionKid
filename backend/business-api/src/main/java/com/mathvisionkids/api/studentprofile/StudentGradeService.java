@@ -58,7 +58,7 @@ public class StudentGradeService {
 
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Status getForAdmin(UUID student) {
-        return status(student, clock.instant());
+        return status(student, clock.instant(), true);
     }
 
     // Wrong PIN attempts must survive a rejected promotion, as they do for parent limit changes.
@@ -138,6 +138,10 @@ public class StudentGradeService {
     }
 
     private Status status(UUID student, Instant now) {
+        return status(student, now, false);
+    }
+
+    private Status status(UUID student, Instant now, boolean includeCorrectionReasons) {
         var snapshot = db.query("""
                 SELECT s.grade_level, COALESCE((SELECT c.id FROM student_grade_changes c
                     WHERE c.student_id = s.student_id ORDER BY c.change_number DESC LIMIT 1), s.student_id),
@@ -171,7 +175,8 @@ public class StudentGradeService {
                 SELECT id, from_grade, to_grade, kind, reason, changed_at, reversed_by
                 FROM student_grade_changes WHERE student_id = ? ORDER BY change_number DESC LIMIT 20
                 """, (row, n) -> new Change(row.getObject(1, UUID.class), row.getInt(2), row.getInt(3), row.getString(4),
-                row.getString(5), row.getTimestamp(6).toInstant(), row.getObject(7, UUID.class)), student);
+                includeCorrectionReasons ? row.getString(5) : null, row.getTimestamp(6).toInstant(),
+                row.getObject(7, UUID.class)), student);
         int year = schoolYear(now);
         return new Status(grade, revision, year + "-" + (year + 1), grade < 5 ? grade + 1 : null,
                 blocked == null, blocked, eligible, history, cooldownDays, schoolYearLimitExempt);

@@ -1,5 +1,10 @@
 # Người đóng góp MathVision Kids
 
+Đợt tích hợp [PR #345](https://github.com/NV-DuyManh/MathVisionKid/pull/345)
+giữ commit `a52206be` của **Kha (deptraivodich)** và bốn commit gốc của
+**Trần Hoài Nam** từ #343. Phần bổ sung về tóm tắt cho bài lẻ, bài đã lưu
+và lời dẫn từng bước được phát triển riêng theo yêu cầu của owner.
+
 Ngày 16/12/2026, bản làm việc cục bộ tích hợp phần cắt và phóng ảnh,
 tóm tắt đề và lời giảng bài gạo của **Trần Hoài Nam** từ
 [PR #343](https://github.com/NV-DuyManh/MathVisionKid/pull/343)

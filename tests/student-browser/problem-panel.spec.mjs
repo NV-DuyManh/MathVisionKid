@@ -29,6 +29,7 @@ async function setup(page, app) {
 async function start(page) {
   await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
   await page.getByRole('button', { name: 'Bắt đầu từng bước', exact: true }).click();
+  await page.getByRole('button', { name: 'Bắt đầu giải', exact: true }).click();
   await expect(panel(page)).toBeVisible();
 }
 

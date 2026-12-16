@@ -239,6 +239,12 @@ class StudentGradeIntegrationTest {
         assertTrue(corrected.canPromote());
         assertEquals(2, corrected.history().size());
         assertNotNull(corrected.history().get(1).reversedBy());
+        mvc.perform(get("/api/v1/student/grade").header("Authorization", bearer(pupil)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.history[0].kind").value("ADMIN_CORRECTION"))
+                .andExpect(jsonPath("$.history[0].reason").doesNotExist());
+        mvc.perform(get(path + "/grade").header("Authorization", bearer(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.history[0].reason").value("Phụ huynh xác nhận nhầm lớp"));
         assertNotEquals(before.revision(), corrected.revision());
         mvc.perform(post(PROMOTE).header("Authorization", bearer(pupil)).contentType("application/json")
                 .content(body(before, "123456", originalOperation))).andExpect(status().isConflict());

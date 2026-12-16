@@ -453,7 +453,7 @@ public class MathTutorService {
     private LessonResponse lessonResponse(JsonNode body) {
         JsonNode outline = body.get("outline"), completed = body.get("completed"), step = body.get("step");
         JsonNode count = body.get("understandingSteps");
-        if (count != null && (!count.isIntegralNumber() || !count.canConvertToInt() || (count.asInt() != 0 && count.asInt() != 3))) throw unavailable();
+        if (count != null && (!count.isIntegralNumber() || !count.canConvertToInt() || count.asInt() < 0 || count.asInt() > 3)) throw unavailable();
         int understanding = count == null ? 0 : count.asInt();
         boolean preparing = body.has("preparingMath") && flag(body,"preparingMath");
         if (outline == null || !outline.isArray()
@@ -535,7 +535,7 @@ public class MathTutorService {
         LessonSummary summary = null;
         JsonNode quoted = body.get("summary");
         if (quoted != null && !quoted.isNull()) {
-            if (understanding != 3 || index.asInt() < 2 || !quoted.isObject()) throw unavailable();
+            if (index.asInt() < Math.max(0, understanding - 1) || !quoted.isObject()) throw unavailable();
             JsonNode values = quoted.get("givens");
             if (values == null || !values.isArray() || values.isEmpty() || values.size() > 12) throw unavailable();
             java.util.ArrayList<String> givens = new java.util.ArrayList<>();

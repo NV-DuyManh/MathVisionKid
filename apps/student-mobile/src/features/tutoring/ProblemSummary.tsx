@@ -3,26 +3,28 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MathText } from '../../components/domain/MathText';
 import { COLORS, FONTS } from '../../constants/theme';
-import type { LessonResponse } from './api/TutorService';
+import type { LessonResponse, LessonSummary } from './api/TutorService';
 
 /** Reading support follows checked choices; it never grades or solves a step. */
-export function ProblemSummary({ lesson, compact = false }: { lesson: LessonResponse; compact?: boolean }) {
+export function ProblemSummary({ lesson, content, compact = false }: {
+  lesson?: LessonResponse; content?: LessonSummary; compact?: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [focused, setFocused] = useState(false);
   const contentId = useId();
-  if (lesson.understandingSteps !== 3) return null;
-  const reading = lesson.step?.kind === 'UNDERSTAND';
-  const fact = lesson.completed[0]?.kind === 'UNDERSTAND' ? lesson.completed[0].answer : '';
-  const firstQuestion = lesson.completed[1]?.kind === 'UNDERSTAND' ? lesson.completed[1].answer : '';
-  const otherQuestion = lesson.completed[2]?.kind === 'UNDERSTAND' && lesson.completed[2].answer.endsWith('?')
-    ? lesson.completed[2].answer : '';
-  const question = [firstQuestion, otherQuestion].filter(Boolean).join('\n');
-  const summary = fact && question && lesson.stepIndex >= 2 ? lesson.summary : null;
+  const understanding = lesson?.understandingSteps ?? 0;
+  if (!content && !understanding) return null;
+  const reading = lesson?.step?.kind === 'UNDERSTAND';
+  const checked = lesson?.completed.slice(0, understanding) ?? [];
+  const fact = checked[0]?.kind === 'UNDERSTAND' ? checked[0].answer : '';
+  const question = checked.slice(1).filter(item => item.kind === 'UNDERSTAND' && item.answer.endsWith('?'))
+    .map(item => item.answer).join('\n');
+  const summary = content ?? (lesson && lesson.stepIndex >= Math.max(0, understanding - 1) ? lesson.summary : null);
   const open = reading || expanded;
   if (compact) return <View style={styles.content}>
     <View style={styles.givens}><View style={styles.panelHeading}><Ionicons name="checkmark-circle-outline" size={20} color={COLORS.primaryDark} accessible={false} /><Text style={styles.label}>Đã biết</Text></View>
       {(summary?.givens || (fact ? [fact] : [])).map((value, index) => <View key={index} style={styles.line}><Text style={styles.bullet} accessible={false}>•</Text><View style={styles.flex}><MathText style={styles.body}>{value}</MathText></View></View>)}
-      {!summary && !fact ? <Text style={styles.body}>Em chọn dữ kiện trong bước hiểu đề trước nhé.</Text> : null}
+      {!(summary?.givens.length || fact) ? <Text style={styles.body}>Em đọc yêu cầu bên dưới.</Text> : null}
     </View><View style={styles.asked}><View style={styles.panelHeading}><Ionicons name="help-circle-outline" size={20} color="#23734D" accessible={false} /><Text style={[styles.label, styles.askedLabel]}>Cần tìm</Text></View>
       <MathText style={styles.body}>{summary?.question || question || 'Em tìm câu hỏi trong đề nhé.'}</MathText></View>
     <Text style={styles.caption}>Em đối chiếu lại các số và đơn vị với đề gốc nhé.</Text>
