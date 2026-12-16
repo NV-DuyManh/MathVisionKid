@@ -185,16 +185,17 @@ test('Crop edges, quarter turn and fine angle survive an immediate real reload',
       Math.abs(bottom.y - image.y - image.height * region[3]));
   };
   await expect.poll(() => selectionError(expectedRegion)).toBeLessThan(3);
-  await page.getByRole('button', { name: 'Dùng toàn ảnh', exact: true }).click();
-  await expect.poll(() => selectionError([0, 1, 0, 1])).toBeLessThan(3);
+  await expect(page.getByRole('button', { name: 'Dùng toàn ảnh', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Đặt lại ảnh và khung cắt', exact: true }).click();
-  await expect.poll(() => selectionError(expectedRegion)).toBeLessThan(3);
+  await expect.poll(() => selectionError([0, 1, 0, 1])).toBeLessThan(3);
   await page.getByLabel('Kéo cạnh trái', { exact: true }).scrollIntoViewIfNeeded();
   const [left] = await edges(page);
   await page.mouse.move(left.x, left.y);
   await page.mouse.down();
   await page.mouse.move(left.x + 18, left.y, { steps: 5 });
   await page.mouse.up();
+  // Compare the selection in the original view, not its auto-refitted projection.
+  await page.getByRole('button', { name: 'Thu nhỏ, giữ vùng cắt', exact: true }).click();
   await expect.poll(async () => (await edges(page))[0].x - left.x).toBeGreaterThan(12);
   await page.getByRole('button', { name: 'Xoay ảnh 90 độ', exact: true }).click();
   const angle = page.getByRole('slider', { name: 'Góc căn thẳng ảnh', exact: true });
@@ -537,7 +538,7 @@ test('After reload the upload uses baked masked pixels and terminal completion d
   app.responses.set('GET /student/submissions/recovered-photo', ({ json }) => json(response));
   await start(page); await openCrop(page);
   await page.reload();
-  await page.getByRole('button', { name: 'Dùng toàn ảnh', exact: true }).click();
+  await page.getByRole('button', { name: 'Đặt lại ảnh và khung cắt', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
   await page.getByRole('button', { name: 'KIỂM TRA BÀI TOÁN', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Bài làm đúng', level: 2, exact: true })).toBeVisible();
@@ -761,7 +762,11 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
   }
   const result = page.getByText(needsCorrection ? 'Kiểm tra lại phép tính.' : 'Em làm đúng rồi!', { exact: true });
   await expect(result).toBeVisible();
-  if (!needsCorrection) await expectNoQuiz();
+  if (!needsCorrection) {
+    await expectNoQuiz();
+    await expect(page.getByRole('button', { name: 'Xem nhận xét chi tiết', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Thu gọn nhận xét', exact: true })).toHaveCount(0);
+  }
   await expect(page.getByText('Các phép tính em cần sửa', { exact: true })).toHaveCount(0);
   const photo = page.getByTestId(needsCorrection ? 'work-evidence-photo-frame' : 'work-review-photo-frame');
   await expect(photo).toBeVisible();
@@ -788,20 +793,11 @@ for (const needsCorrection of [false, true]) test(`Reloaded crop continues to a 
     await expect(resize).toHaveCount(0);
     await expect.poll(() => photoBody.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
     if (!needsCorrection) {
-      await expect(right.getByRole('button', { name: 'Xem nhận xét chi tiết', exact: true })).toBeInViewport();
       const completion = right.getByRole('button', { name: 'Hoàn tất nhận xét', exact: true });
       await expect(completion).toBeInViewport();
       const [resultColumn, completionBox] = await Promise.all([right.boundingBox(), completion.boundingBox()]);
-      for (const title of ['Xem nhận xét chi tiết', 'Hoàn tất nhận xét']) {
-        const action = right.getByRole('button', { name: title, exact: true });
-        const button = await action.boundingBox();
-        expect(button.x).toBeCloseTo(resultColumn.x, 0);
-        expect(button.width).toBeCloseTo(resultColumn.width, 0);
-        expect(button.height).toBeCloseTo(completionBox.height, 0);
-      }
-      await right.getByRole('button', { name: 'Xem nhận xét chi tiết', exact: true }).click();
-      await expect(right.getByText('Em đã trả lời câu hỏi.', { exact: true })).toBeVisible();
-      await right.getByRole('button', { name: 'Thu gọn nhận xét', exact: true }).click();
+      expect(completionBox.x).toBeCloseTo(resultColumn.x, 0);
+      expect(completionBox.width).toBeCloseTo(resultColumn.width, 0);
     }
     const [a, b] = await Promise.all([left.boundingBox(), right.boundingBox()]);
     expect(a.x + a.width).toBeLessThanOrEqual(b.x);
@@ -984,7 +980,7 @@ test('Work Review keeps separately captured problem and work photos in their own
   await start(page);
   for (const [mode, name, width, height] of [['MATH_TUTOR', 'work.png', 500, 1200], [null, 'problem.png', 900, 500]]) {
     await openCrop(page, { masks: false, mode, file: await picture(page, name, 'image/png', width, height) });
-    await page.getByRole('button', { name: 'Dùng toàn ảnh', exact: true }).click();
+    await page.getByRole('button', { name: 'Đặt lại ảnh và khung cắt', exact: true }).click();
     await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
     if (mode) await page.getByRole('button', { name: 'Chụp thêm đề bài' }).click();
   }
@@ -1049,7 +1045,7 @@ test('Home and Lessons discard older OCR and keep the selected photo through a d
     await page.getByRole('button', { name: 'Bài 1 · Cộng số thập phân', exact: true }).click();
     await page.getByRole('button', { name: 'Chụp bài làm: Cộng số thập phân', exact: true }).click();
     await openCrop(page, { mode: null, masks: false, file: await picture(page, 'b.png', 'image/png', 992, 540) });
-    await page.getByRole('button', { name: 'Dùng toàn ảnh', exact: true }).click();
+    await page.getByRole('button', { name: 'Đặt lại ảnh và khung cắt', exact: true }).click();
     await page.getByRole('button', { name: 'Xác nhận cắt ảnh', exact: true }).click();
     await expect(page.getByText(currentWork, { exact: true })).toBeVisible();
     delayed.resolve();

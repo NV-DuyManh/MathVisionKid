@@ -9,6 +9,7 @@ import { LessonSheet } from '../tutoring/LessonSheet';
 import { deleteNotebookEntry, saveLessonNote, type SavedLesson } from '../tutoring/learningHistory';
 import { discardLearningProgress } from '../tutoring/learningProgress';
 import type { NotebookTab } from './ProfileWeb';
+import { ProblemSummary } from '../tutoring/ProblemSummary';
 
 const collection = { saved: 'lessons', work: 'completed_lessons', notes: 'lesson_notes' } as const;
 
@@ -48,6 +49,10 @@ export function NotebookEntrySheet({ owner, lesson, tab, existingNote, onClose, 
         { ...lesson, timestamp: Date.now(), reflection: note.trim() }))} />
       <AppButton title="Hủy" variant="ghost" disabled={busy} onPress={() => { setError(false); setNote(existingNote ?? ''); setMode('view'); }} />
     </> : <>
+      {!isNote && lesson.problemSummary ? <View style={styles.section}>
+        <Text accessibilityRole="header" style={styles.heading}>Tóm tắt đề</Text>
+        <ProblemSummary content={lesson.problemSummary} compact />
+      </View> : null}
       {!isNote && lesson.workText && lesson.problemText ? <View style={styles.section}>
         <Text style={styles.heading}>Bài làm đã lưu</Text><MathText style={styles.body}>{lesson.workText}</MathText>
       </View> : null}

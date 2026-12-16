@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useFocusEffect, usePathname } from 'expo-router';
 import { profileApi, type StudentProfile } from './profileApi';
 import { onQuizChanged } from '../quiz/quizApi';
+import { onGradeChanged } from './gradeApi';
 
 type ProfileState = { value?: StudentProfile; failed?: boolean };
 type ProfileResource = ProfileState & { retry: () => void; accept: (value: StudentProfile) => void };
@@ -33,6 +34,11 @@ export function StudentWebProfileProvider({ owner, children }: PropsWithChildren
     pending.current = null;
     setResult({ owner, value });
   }, [owner]);
+  useEffect(() => onGradeChanged(() => {
+    pending.current?.abort();
+    pending.current = null;
+    refresh();
+  }), [refresh]);
   useEffect(() => {
     if (!owner) return;
     const unsubscribe = onQuizChanged(completed => { if (completed) refresh(); });
@@ -68,6 +74,7 @@ function useFocusedStudentProfile(owner: string | undefined): ProfileResource {
   const [result, setResult] = useState<{ owner: string; value?: StudentProfile; failed?: boolean }>();
   const [revision, setRevision] = useState(0);
   const active = useRef<AbortController | null>(null);
+  useEffect(() => onGradeChanged(() => setRevision(value => value + 1)), []);
   useFocusEffect(useCallback(() => {
     if (!owner) return;
     const request = new AbortController();

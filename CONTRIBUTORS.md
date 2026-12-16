@@ -1,5 +1,18 @@
 # Người đóng góp MathVision Kids
 
+Đợt tích hợp [PR #345](https://github.com/NV-DuyManh/MathVisionKid/pull/345)
+giữ commit `a52206be` của **Kha (deptraivodich)** và bốn commit gốc của
+**Trần Hoài Nam** từ #343. Phần bổ sung về tóm tắt cho bài lẻ, bài đã lưu
+và lời dẫn từng bước được phát triển riêng theo yêu cầu của owner.
+
+Ngày 16/12/2026, bản làm việc cục bộ tích hợp phần cắt và phóng ảnh,
+tóm tắt đề và lời giảng bài gạo của **Trần Hoài Nam** từ
+[PR #343](https://github.com/NV-DuyManh/MathVisionKid/pull/343)
+ở SHA 19838dc1288efe90f6ed68cf855f0156d90ae92c, gồm các commit
+72ed243d, 9d7bcd87, 2748a2cb, 19838dc1.
+
+Co-authored-by: Trần Hoài Nam <206640093+tranhoainam298@users.noreply.github.com>
+
 Ngày **11/12/2026**, **Kha (deptraivodich)** phát triển cùng Codex các bản sửa game
 và giao diện đã được owner duyệt trên nền `86b0ab8e34cf6176b066eae533d926a5fa7a9141`:
 bố cục desktop/catalog và BXH, xúc xắc, tạm dừng khi rời ứng dụng, bản lưu để chơi

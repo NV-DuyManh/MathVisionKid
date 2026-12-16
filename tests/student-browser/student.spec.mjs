@@ -88,9 +88,27 @@ test('Work Review edits all affected calculations with compact stacked fractions
   await expect(page.getByText('Sai tính toán', { exact: false }).first()).toBeVisible();
   await expect(page.getByText('Cần tính lại sau khi sửa bước trước', { exact: false }).first()).toBeVisible();
   await expect(page.getByText('Cần đối chiếu', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Em nhập các dòng vừa sửa', exact: true }).click();
+  const rewriteToggle = page.getByRole('button', { name: 'Em nhập các dòng vừa sửa', exact: true });
+  await expect(page.getByTestId(/^work-rewrite-row-/)).toHaveCount(0);
+  await rewriteToggle.click();
+  await expect(page.getByRole('textbox', { name: 'Dòng 2 em vừa sửa', exact: true })).toBeFocused();
+  await expect(rewriteToggle).toHaveAttribute('aria-expanded', 'true');
+  for (const lineIndex of [1, 2]) {
+    const correction = page.getByTestId(`work-rewrite-row-${lineIndex}`);
+    await expect(correction).toBeVisible();
+    expect(await correction.evaluate(node => node.previousElementSibling?.getAttribute('data-testid')))
+      .toBe(`work-evidence-card-${lineIndex}`);
+  }
+  expect(await rewriteToggle.evaluate(node => node.getAttribute('aria-controls').split(' ')
+    .every(id => document.getElementById(id)?.getAttribute('data-testid')?.startsWith('work-rewrite-row-')))).toBe(true);
+  await rewriteToggle.click();
+  await expect(page.getByTestId(/^work-rewrite-row-/)).toHaveCount(0);
+  await rewriteToggle.click();
+  await expect(page.getByTestId(/^work-rewrite-row-/)).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Chụp lại bài em đã sửa', exact: true })).toBeVisible();
   await page.getByRole('textbox', { name: 'Dòng 2 em vừa sửa', exact: true }).fill('30 - 15 = 15 (kg)');
+  await page.getByTestId('work-evidence-line-2').click();
+  await expect(page.getByRole('textbox', { name: 'Dòng 2 em vừa sửa', exact: true })).toHaveValue('30 - 15 = 15 (kg)');
   await page.getByRole('textbox', { name: 'Dòng 3 em vừa sửa, phần 1', exact: true }).fill('15 × ');
   await page.getByRole('textbox', { name: 'Dòng 3 em vừa sửa, phần 2', exact: true }).fill(' = 7,5 (kg)');
   const numerator = page.getByRole('textbox', { name: 'Dòng 3 em vừa sửa, tử số 1', exact: true });

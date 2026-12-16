@@ -1,3 +1,4 @@
+import { focusCropViewport, fromRelativeCropRect, projectCropRect, relativeCropRect } from '../cropGeometry';
 import { displayRectToSourceRect, calculateResize, closestCropHandle, MIN_CROP_SIZE, CropHandle } from '../cropGeometry';
 
 describe('continuous crop resizing', () => {
@@ -124,5 +125,36 @@ describe('cropGeometry - displayRectToSourceRect', () => {
     expect(res.h).toBe(1);
     expect(res.x + res.w).toBe(actualW);
     expect(res.y + res.h).toBe(actualH);
+  });
+});
+
+describe('crop viewport focus', () => {
+  const portrait = { w: 360, h: 500 };
+  const frame = { x: 25, y: 55, w: 310, h: 390 };
+  it('fits an off-center region, preserving margin for each handle', () => {
+    const selection = { x: 214, y: 273, w: 96, h: 135 };
+    const view = focusCropViewport(selection, portrait);
+    const displayed = projectCropRect(selection, view);
+    expect(view.zoom).toBeGreaterThan(3);
+    expect(displayed.x + displayed.w / 2).toBeCloseTo(portrait.w / 2);
+    expect(displayed.y + displayed.h / 2).toBeCloseTo(portrait.h / 2);
+    expect(Math.min(displayed.x, displayed.y, portrait.w - displayed.x - displayed.w,
+      portrait.h - displayed.y - displayed.h)).toBeGreaterThanOrEqual(27.99);
+  });
+  it('retains exactly the same source selection after changing preview size', () => {
+    const source = { x: 0.49, y: 0.61, w: 0.25, h: 0.17 };
+    for (const bounds of [frame, { x: 48, y: 36, w: 498, h: 160 }]) {
+      const box = fromRelativeCropRect(source, bounds);
+      const viewport = focusCropViewport(box, portrait);
+      const p = projectCropRect(box, viewport);
+      const projectedFrame = projectCropRect(bounds, viewport);
+      const normalized = relativeCropRect(p, projectedFrame);
+      for (const key of ['x', 'y', 'w', 'h'] as const) expect(normalized[key]).toBeCloseTo(source[key]);
+    }
+  });
+  it('caps tiny crop zoom and returns to neutral for a wide region or no focus', () => {
+    expect(focusCropViewport({ x: 44, y: 54, w: 8, h: 8 }, portrait).zoom).toBe(4);
+    expect(focusCropViewport(frame, portrait)).toEqual({ zoom: 1, offsetX: 0, offsetY: 0 });
+    expect(focusCropViewport(null, portrait)).toEqual({ zoom: 1, offsetX: 0, offsetY: 0 });
   });
 });

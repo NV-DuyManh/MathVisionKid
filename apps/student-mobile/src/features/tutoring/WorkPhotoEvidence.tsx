@@ -22,6 +22,7 @@ type Props = {
   maxPhotoHeight?: number | null;
   hasCurrentPhoto?: boolean;
   selectedLineDetails?: React.ReactNode;
+  renderLineCorrection?: (lineIndex: number) => React.ReactNode;
   photoLabel?: string;
 };
 
@@ -51,6 +52,7 @@ function WorkPhotoSource({
   maxPhotoHeight,
   hasCurrentPhoto = !!imageUri,
   selectedLineDetails,
+  renderLineCorrection,
   photoLabel = 'Ảnh bài em đã làm',
 }: Props & { onReload: () => void }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -175,31 +177,34 @@ function WorkPhotoSource({
           { borderColor: isSelected ? analysis.badgeColor : analysis.badgeBorder, backgroundColor: isSelected ? analysis.badgeBg : COLORS.surface },
           isSelected && { borderWidth: 2.5 },
         ];
-        return <View key={index} testID={`work-evidence-card-${index}`} style={details ? [frameStyle, styles.lineContent] : styles.lineContent}>
-          <Pressable testID={`work-evidence-line-${index}`} accessibilityRole="button" focusable
-            accessibilityLabel={`Dòng ${index + 1}: ${sourceText}. ${analysis.label}.${feedback ? ` ${feedback}` : ''}${missingPosition ? ` ${missingPosition}` : ''}`}
-            accessibilityHint="Chọn để xem nhận xét cho dòng này" aria-pressed={isSelected}
-            accessibilityState={web ? undefined : { selected: isSelected }}
-            onPress={() => onSelectLine(index)} onFocus={() => setFocused(index)} onBlur={() => setFocused(null)}
-            style={({ pressed }) => [
-              details ? styles.lineWithDetails : frameStyle,
-              focused === index && styles.focused,
-              pressed && styles.pressed,
-            ]}>
-            <View accessible={false} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.lineContent}>
-              <View style={styles.lineHeaderRow}>
-                <View style={[styles.statusTag, { backgroundColor: analysis.badgeBg, borderColor: analysis.badgeBorder }]}>
-                  <Text style={[styles.statusTagText, { color: analysis.badgeColor }]}>{`Dòng ${index + 1} · ${analysis.label}`}</Text>
+        return <React.Fragment key={index}>
+          <View testID={`work-evidence-card-${index}`} style={details ? [frameStyle, styles.lineContent] : styles.lineContent}>
+            <Pressable testID={`work-evidence-line-${index}`} accessibilityRole="button" focusable
+              accessibilityLabel={`Dòng ${index + 1}: ${sourceText}. ${analysis.label}.${feedback ? ` ${feedback}` : ''}${missingPosition ? ` ${missingPosition}` : ''}`}
+              accessibilityHint="Chọn để xem nhận xét cho dòng này" aria-pressed={isSelected}
+              accessibilityState={web ? undefined : { selected: isSelected }}
+              onPress={() => onSelectLine(index)} onFocus={() => setFocused(index)} onBlur={() => setFocused(null)}
+              style={({ pressed }) => [
+                details ? styles.lineWithDetails : frameStyle,
+                focused === index && styles.focused,
+                pressed && styles.pressed,
+              ]}>
+              <View accessible={false} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.lineContent}>
+                <View style={[styles.lineHeaderRow, web && styles.webLineHeaderRow]}>
+                  <View style={[styles.statusTag, web && styles.webStatusTag, { backgroundColor: analysis.badgeBg, borderColor: analysis.badgeBorder }]}>
+                    <Text style={[styles.statusTagText, { color: analysis.badgeColor }]}>{`Dòng ${index + 1} · ${analysis.label}`}</Text>
+                  </View>
+                  {isSelected ? <Text style={styles.selectedCaption}>Đang xem dòng này</Text> : null}
                 </View>
-                {isSelected ? <Text style={styles.selectedCaption}>Đang xem dòng này</Text> : null}
+                <MathText style={styles.body}>{sourceText}</MathText>
+                {feedback ? <Text style={styles.body}>{feedback}</Text> : null}
+                {missingPosition ? <Text style={styles.caption}>{missingPosition}</Text> : null}
               </View>
-              <MathText style={styles.body}>{sourceText}</MathText>
-              {feedback ? <Text style={styles.body}>{feedback}</Text> : null}
-              {missingPosition ? <Text style={styles.caption}>{missingPosition}</Text> : null}
-            </View>
-          </Pressable>
-          {details ? <View style={styles.lineContent} accessibilityLiveRegion="polite">{details}</View> : null}
-        </View>;
+            </Pressable>
+            {details ? <View style={styles.lineContent} accessibilityLiveRegion="polite">{details}</View> : null}
+          </View>
+          {renderLineCorrection?.(index)}
+        </React.Fragment>;
       })}
 
       {/* When the problem is incomplete, show the missing step card in ORANGE */}
@@ -230,7 +235,9 @@ const styles = StyleSheet.create({
   markerText: { color: COLORS.surface, fontFamily: FONTS.bold, fontSize: 12, lineHeight: 16 },
   lineContent: { gap: 6 },
   lineHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  webLineHeaderRow: { flexWrap: 'wrap', gap: 6 },
   statusTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, alignSelf: 'flex-start' },
+  webStatusTag: { maxWidth: '100%', flexShrink: 1 },
   statusTagText: { fontFamily: FONTS.bold, fontSize: 13, lineHeight: 18 },
   line: { minHeight: SIZES.minTouchTarget, width: '100%', borderWidth: 1.5, borderColor: COLORS.border,
     backgroundColor: COLORS.surface, borderRadius: 12, padding: 12, justifyContent: 'center' },

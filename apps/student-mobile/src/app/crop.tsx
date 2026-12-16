@@ -1,8 +1,8 @@
 import { STUDENT_WEB } from '../constants/studentWebDesign';
 import { isCompactStudentWeb, isDesktopStudentWeb, isWideDesktopStudentWeb } from '../components/ui/useIsCompactStudentWeb';
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { View, Text, StyleSheet, Image, Alert, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
-import type { ViewProps, ViewStyle } from 'react-native';
+import type { ViewInstance, ViewProps, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,7 +15,7 @@ import { AppButton } from '../components/ui/AppButton';
 import { ActivityRail } from '../components/ui/ActivityRail';
 import { ImageDraft, recognitionDraftStore, resolveFlowDomain } from '../features/recognition/state/recognitionDraftStore';
 import { normalizeLocalFileUri, resolveSafeCropImage } from '../features/recognition/image/imagePipeline';
-import { Rect, CropHandle, MIN_CROP_SIZE, calculateDrag, calculateResize, cropHandlePoint, closestCropHandle } from '../utils/cropGeometry';
+import { Rect, CropHandle, MIN_CROP_SIZE, calculateDrag, calculateResize, cropHandlePoint, closestCropHandle, focusCropViewport, fromRelativeCropRect, projectCropRect, relativeCropRect } from '../utils/cropGeometry';
 import { exportCropImage, normalizeRotation, rotatedFrame } from '../utils/cropRotation';
 import { imageDraftPersistence } from '../features/recognition/state/imageDraftPersistence';
 import { DraftImagePicker } from '../features/recognition/components/DraftImagePicker';
@@ -28,7 +28,11 @@ const DESKTOP_INITIAL_SELECTION = { x: 0.05, y: 0.05, w: 0.90, h: 0.78 };
 type Edge = typeof EDGES[number];
 
 const webRulerStyles = `
-  [data-crop-edge]:focus-visible { outline: 3px solid ${COLORS.primaryDark}; outline-offset: -4px; }
+  [data-crop-edge]:focus { outline: none; }
+  [data-crop-edge]:focus-visible > div { box-shadow: 0 0 0 2px #10121D, 0 0 0 4px white; }
+  @media (forced-colors: active) {
+    [data-crop-edge]:focus-visible > div { outline: 2px solid Highlight; }
+  }
   .student-crop-ruler { position: relative; border-radius: 4px; }
   .student-crop-ruler:focus-within { outline: 2px solid ${COLORS.primaryDark}; outline-offset: 4px; }
   .student-crop-ruler input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; appearance: none; }
@@ -103,6 +107,7 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
   const [processing, setProcessing] = useState(false);
   const recovery = useSyncExternalStore(imageDraftPersistence.subscribe, imageDraftPersistence.getSnapshot, imageDraftPersistence.getSnapshot);
   const mounted = useRef(true), lock = useRef(false);
+  const canvasRef = useRef<ViewInstance>(null);
   const viewport = useSharedValue({ w: 0, h: 0 });
   const size = useSharedValue({ w: 0, h: 0 });
   const fine = useSharedValue(draft?.cropEdit?.fine ?? 0), turns = useSharedValue(draft?.cropEdit?.turns ?? 0);
@@ -111,9 +116,13 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
     ? DESKTOP_INITIAL_SELECTION : FULL_IMAGE;
   const remembered = useSharedValue(draft?.cropEdit?.selection ?? initialSelection);
   const crop = useSharedValue<Rect>({ x: 0, y: 0, w: 0, h: 0 });
+  // View-only focus is frozen while a finger moves a handle. Export never
+  // reads the projected rectangle, so zooming cannot change the saved pixels.
+  const focus = useSharedValue<Rect | null>(null);
+  const gestureZoom = useSharedValue(1);
+  const pointerStart = useSharedValue<{ x: number; y: number } | null>(null);
   const start = useSharedValue<Rect>({ x: 0, y: 0, w: 0, h: 0 });
   const dragHandle = useSharedValue<CropHandle | null>(null);
-  const pointerStart = useSharedValue({ x: 0, y: 0 });
   const totalAngle = useDerivedValue(() => normalizeRotation(turns.get() * 90 + fine.get()));
   const frame = useDerivedValue(() => {
     const { w, h } = viewport.get();
@@ -143,26 +152,34 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
   // Preserve the selection's relative position while rotating or relaying out.
   useAnimatedReaction(() => frame.get(), (next, previous) => {
     if (!next.w || !next.h || !size.get().w) return;
-    const selection = previous?.w && previous?.h && crop.get().w ? {
-      x: (crop.get().x - previous.x) / previous.w, y: (crop.get().y - previous.y) / previous.h,
-      w: crop.get().w / previous.w, h: crop.get().h / previous.h,
-    } : remembered.get();
-    crop.set({ x: next.x + next.w * selection.x, y: next.y + next.h * selection.y, w: next.w * selection.w, h: next.h * selection.h });
+    const selection = previous?.w && previous?.h && crop.get().w
+      ? relativeCropRect(crop.get(), previous) : remembered.get();
+    crop.set(fromRelativeCropRect(selection, next));
   });
-  const imageStyle = useAnimatedStyle(() => ({
-    position: 'absolute', width: size.get().w * frame.get().scale, height: size.get().h * frame.get().scale,
-    left: (viewport.get().w - size.get().w * frame.get().scale) / 2,
-    top: (viewport.get().h - size.get().h * frame.get().scale) / 2,
-    transform: [{ rotate: `${totalAngle.get()}deg` }],
+  const cropViewport = useDerivedValue(() => {
+    const region = focus.get(), f = frame.get();
+    return focusCropViewport(region ? fromRelativeCropRect(region, f) : null, viewport.get());
+  });
+  const displayedCrop = useDerivedValue(() => projectCropRect(crop.get(), cropViewport.get()));
+  const imageStyle = useAnimatedStyle(() => {
+    const base = frame.get().scale, view = cropViewport.get();
+    const w = size.get().w * base, h = size.get().h * base;
+    const displayed = projectCropRect({
+      x: (viewport.get().w - w) / 2, y: (viewport.get().h - h) / 2, w, h,
+    }, view);
+    return { position: 'absolute', width: displayed.w, height: displayed.h,
+      left: displayed.x, top: displayed.y, transform: [{ rotate: `${totalAngle.get()}deg` }] };
+  });
+  const cropStyle = useAnimatedStyle(() => ({
+    left: displayedCrop.get().x, top: displayedCrop.get().y, width: displayedCrop.get().w, height: displayedCrop.get().h,
   }));
-  const cropStyle = useAnimatedStyle(() => ({ left: crop.get().x, top: crop.get().y, width: crop.get().w, height: crop.get().h }));
-  const gridStyle = useAnimatedStyle(() => ({ opacity: Math.min(crop.get().w, crop.get().h) >= 48 ? 1 : 0 }));
-  const cornerStyle = useAnimatedStyle(() => ({ width: Math.min(22, Math.max(4, crop.get().w / 2)), height: Math.min(22, Math.max(4, crop.get().h / 2)) }));
-  const topShade = useAnimatedStyle(() => ({ top: 0, left: 0, width: viewport.get().w, height: Math.max(0, crop.get().y) }));
-  const bottomShade = useAnimatedStyle(() => ({ top: crop.get().y + crop.get().h, left: 0, width: viewport.get().w, height: Math.max(0, viewport.get().h - crop.get().y - crop.get().h) }));
-  const leftShade = useAnimatedStyle(() => ({ left: 0, top: crop.get().y, width: Math.max(0, crop.get().x), height: crop.get().h }));
-  const rightShade = useAnimatedStyle(() => ({ left: crop.get().x + crop.get().w, top: crop.get().y, width: Math.max(0, viewport.get().w - crop.get().x - crop.get().w), height: crop.get().h }));
-  const remember = (rotation: { turns?: number; fine?: number } = {}, selection?: Rect) => {
+  const gridStyle = useAnimatedStyle(() => ({ opacity: Math.min(displayedCrop.get().w, displayedCrop.get().h) >= 48 ? 1 : 0 }));
+  const cornerStyle = useAnimatedStyle(() => ({ width: Math.min(22, Math.max(4, displayedCrop.get().w / 2)), height: Math.min(22, Math.max(4, displayedCrop.get().h / 2)) }));
+  const topShade = useAnimatedStyle(() => ({ top: 0, left: 0, width: viewport.get().w, height: Math.max(0, displayedCrop.get().y) }));
+  const bottomShade = useAnimatedStyle(() => ({ top: displayedCrop.get().y + displayedCrop.get().h, left: 0, width: viewport.get().w, height: Math.max(0, viewport.get().h - displayedCrop.get().y - displayedCrop.get().h) }));
+  const leftShade = useAnimatedStyle(() => ({ left: 0, top: displayedCrop.get().y, width: Math.max(0, displayedCrop.get().x), height: displayedCrop.get().h }));
+  const rightShade = useAnimatedStyle(() => ({ left: displayedCrop.get().x + displayedCrop.get().w, top: displayedCrop.get().y, width: Math.max(0, viewport.get().w - displayedCrop.get().x - displayedCrop.get().w), height: displayedCrop.get().h }));
+  const remember = useCallback((rotation: { turns?: number; fine?: number } = {}, selection?: Rect) => {
     if (Platform.OS !== 'web' || !draft) return;
     const f = frame.get(), c = crop.get();
     if (!f.w || !f.h || !c.w || !c.h) return;
@@ -173,29 +190,127 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
     remembered.set(edit.selection);
     recognitionDraftStore.updateDraft({ cropEdit: edit });
     imageDraftPersistence.saveCrop(draft, edit);
+  }, [crop, draft, fine, frame, remembered, turns]);
+  const updateGesture = (x: number, y: number) => {
+    'worklet';
+    const origin = pointerStart.get();
+    if (!origin) return;
+    const f = frame.get();
+    const bounds = { minX: f.x, minY: f.y, maxX: f.x + f.w, maxY: f.y + f.h };
+    const handle = dragHandle.get();
+    const dx = (x - origin.x) / gestureZoom.get(), dy = (y - origin.y) / gestureZoom.get();
+    crop.set(handle ? calculateResize(handle, dx, dy, start.get(), bounds)
+      : calculateDrag(dx, dy, start.get(), bounds));
   };
-  const gesture = (handle: CropHandle | null = null) => Gesture.Pan().enabled(!disabled).maxPointers(1).minDistance(1)
+  const gesture = (handle: CropHandle | null = null) => Gesture.Pan().enabled(Platform.OS !== 'web' && !disabled).maxPointers(1).minDistance(1)
+    .onTouchesDown(e => {
+      const touch = e.changedTouches[0];
+      if (touch && e.numberOfTouches === 1) pointerStart.set({ x: touch.absoluteX, y: touch.absoluteY });
+    })
     .onBegin(e => {
       const box = crop.get();
+      gestureZoom.set(cropViewport.get().zoom);
       start.set({ ...box });
-      pointerStart.set({ x: e.absoluteX, y: e.absoluteY });
+      if (!pointerStart.get()) pointerStart.set({ x: e.absoluteX, y: e.absoluteY });
       if (handle) {
         const point = cropHandlePoint(handle, box);
-        dragHandle.set(closestCropHandle(point.x + e.x - 24, point.y + e.y - 24, box));
+        dragHandle.set(closestCropHandle(point.x + (e.x - 24) / gestureZoom.get(), point.y + (e.y - 24) / gestureZoom.get(), box));
       } else dragHandle.set(null);
     })
     .onUpdate(e => {
+      // Capture the pointer-down origin before activation. Subsequent gesture
+      // coordinates are independent of the moving handle's screen position.
+      updateGesture(e.absoluteX, e.absoluteY);
+    })
+    .onEnd((event, success) => {
+      if (!success) return;
+      updateGesture(event.absoluteX, event.absoluteY);
       const f = frame.get();
-      const bounds = { minX: f.x, minY: f.y, maxX: f.x + f.w, maxY: f.y + f.h };
-      const handle = dragHandle.get();
-      // The handle moves while resizing. Screen coordinates keep the same finger anchor.
-      const dx = e.absoluteX - pointerStart.get().x, dy = e.absoluteY - pointerStart.get().y;
-      crop.set(handle ? calculateResize(handle, dx, dy, start.get(), bounds)
-        : calculateDrag(dx, dy, start.get(), bounds));
-    }).onEnd(() => { if (Platform.OS === 'web') runOnJS(remember)(); });
+      if (f.w && f.h && crop.get().w && crop.get().h) focus.set(relativeCropRect(crop.get(), f));
+      if (Platform.OS === 'web') runOnJS(remember)();
+    })
+    .onFinalize(() => pointerStart.set(null));
+  // Web uses client coordinates and the actual CSS-scaled canvas. Native
+  // Gesture Handler coordinates are kept separate; desktop workspace zoom
+  // can otherwise shift the selected pixel away from the mouse pointer.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || disabled) return;
+    const canvas = canvasRef.current as unknown as HTMLElement | null;
+    if (!canvas) return;
+    let pointer: { id: number; x: number; y: number; scaleX: number; scaleY: number;
+      handle: CropHandle | null; initial: Rect; moved: boolean } | null = null;
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0 || pointer) return;
+      const hit = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-crop-target]');
+      if (!hit || !canvas.contains(hit)) return;
+      const rect = canvas.getBoundingClientRect(), dimensions = viewport.get();
+      const initial = crop.get(), view = cropViewport.get();
+      if (!rect.width || !rect.height || !initial.w || !initial.h) return;
+      // Chrome can select the grip on one drag, then start a native drag
+      // and cancel the next pointer stream. Keep keyboard focus without scrolling.
+      event.preventDefault();
+      if (hit.tabIndex >= 0) hit.focus({ preventScroll: true });
+      const scaleX = dimensions.w / rect.width, scaleY = dimensions.h / rect.height;
+      const handle = hit.dataset.cropTarget === 'move' ? null : closestCropHandle(
+        ((event.clientX - rect.left) * scaleX - view.offsetX) / view.zoom,
+        ((event.clientY - rect.top) * scaleY - view.offsetY) / view.zoom, initial);
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY,
+        scaleX: scaleX / view.zoom, scaleY: scaleY / view.zoom, handle, initial, moved: false };
+      canvas.setPointerCapture(event.pointerId);
+    };
+    const move = (event: PointerEvent) => {
+      if (!pointer || pointer.id !== event.pointerId) return;
+      const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
+      if (!pointer.moved && Math.abs(dx) + Math.abs(dy) < 2) return;
+      pointer.moved = true;
+      const f = frame.get(), bounds = { minX: f.x, minY: f.y, maxX: f.x + f.w, maxY: f.y + f.h };
+      crop.set(pointer.handle
+        ? calculateResize(pointer.handle, dx * pointer.scaleX, dy * pointer.scaleY, pointer.initial, bounds)
+        : calculateDrag(dx * pointer.scaleX, dy * pointer.scaleY, pointer.initial, bounds));
+    };
+    const finish = (event: PointerEvent) => {
+      if (!pointer || pointer.id !== event.pointerId) return;
+      if (event.type === 'pointercancel' || event.type === 'lostpointercapture') {
+        crop.set(pointer.initial);
+        pointer = null;
+        return;
+      }
+      move(event);
+      const moved = pointer.moved;
+      pointer = null;
+      if (moved) {
+        const f = frame.get();
+        if (f.w && f.h && crop.get().w && crop.get().h) focus.set(relativeCropRect(crop.get(), f));
+        remember();
+      }
+    };
+    const blockNativeDrag = (event: DragEvent) => event.preventDefault();
+    const previousTouchAction = canvas.style.touchAction;
+    const previousUserSelect = canvas.style.userSelect;
+    canvas.style.touchAction = 'none';
+    canvas.style.userSelect = 'none';
+    canvas.addEventListener('dragstart', blockNativeDrag);
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', finish);
+    canvas.addEventListener('pointercancel', finish);
+    canvas.addEventListener('lostpointercapture', finish);
+    return () => {
+      canvas.style.touchAction = previousTouchAction;
+      canvas.style.userSelect = previousUserSelect;
+      canvas.removeEventListener('dragstart', blockNativeDrag);
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', finish);
+      canvas.removeEventListener('pointercancel', finish);
+      canvas.removeEventListener('lostpointercapture', finish);
+      if (pointer && canvas.hasPointerCapture(pointer.id)) canvas.releasePointerCapture(pointer.id);
+    };
+  }, [crop, cropViewport, disabled, focus, frame, remember, viewport]);
   const selectImageRegion = (selection: Rect, rotation: { turns?: number; fine?: number } = {}) => {
     const f = frame.get();
-    crop.set({ x: f.x + f.w * selection.x, y: f.y + f.h * selection.y, w: f.w * selection.w, h: f.h * selection.h });
+    focus.set(null);
+    crop.set(fromRelativeCropRect(selection, f));
     remember(rotation, selection);
   };
   const adjustEdge = (edge: Edge, inward: boolean) => {
@@ -208,11 +323,12 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
     const delta = edge === 'left' || edge === 'top' ? amount : -amount;
     crop.set(calculateResize(edge, horizontal ? delta : 0, horizontal ? 0 : delta, box,
       { minX: f.x, minY: f.y, maxX: f.x + f.w, maxY: f.y + f.h }));
+    focus.set(relativeCropRect(crop.get(), f));
     remember();
   };
-  const edgeKeyboardProps = (edge: Edge): Pick<ViewProps, 'tabIndex' | 'onKeyDown'> & { dataSet: { cropEdge: Edge } } => ({
+  const edgeKeyboardProps = (edge: Edge): Pick<ViewProps, 'tabIndex' | 'onKeyDown'> & { dataSet: { cropEdge: Edge; cropTarget: Edge } } => ({
     tabIndex: disabled ? -1 : 0,
-    dataSet: { cropEdge: edge },
+    dataSet: { cropEdge: edge, cropTarget: edge },
     onKeyDown: event => {
       const inwardKey = { top: 'ArrowDown', right: 'ArrowLeft', bottom: 'ArrowUp', left: 'ArrowRight' }[edge];
       const outwardKey = { top: 'ArrowUp', right: 'ArrowRight', bottom: 'ArrowDown', left: 'ArrowLeft' }[edge];
@@ -222,7 +338,7 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
       adjustEdge(edge, key === inwardKey);
     },
   });
-  const reset = () => { selectImageRegion(initialSelection, { turns: 0, fine: 0 }); turns.set(0); fine.set(0); };
+  const reset = () => { selectImageRegion(FULL_IMAGE, { turns: 0, fine: 0 }); turns.set(0); fine.set(0); };
   const done = async () => {
     if (disabled || lock.current || !image) return;
     const f = frame.get(), c = crop.get();
@@ -230,7 +346,7 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
     lock.current = true; setProcessing(true); setCropFailed(false);
     try {
       const result = await exportCropImage(image.uri, totalAngle.get(), {
-        x: (c.x - f.x) / f.w, y: (c.y - f.y) / f.h, w: c.w / f.w, h: c.h / f.h,
+        ...relativeCropRect(c, f),
       });
       if (!mounted.current || recognitionDraftStore.getDraft()?.imageSessionId !== draft?.imageSessionId) {
         imageDraftPersistence.releaseUrl(result.uri); return;
@@ -260,12 +376,13 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
         { label: 'Thử cắt lại', onPress: () => void done() },
         { label: 'Chỉnh vùng cắt', onPress: () => setCropFailed(false) },
       ]} />}
-      <View testID="crop-canvas" style={[styles.canvas, Platform.OS === 'web' && styles.webCanvas, desktop && styles.desktopCanvas]} onLayout={e => { viewport.set({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }); }}>
+      <View ref={canvasRef} testID="crop-canvas" style={[styles.canvas, Platform.OS === 'web' && styles.webCanvas, desktop && styles.desktopCanvas]} onLayout={e => { viewport.set({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }); }}>
         {image ? <Animated.Image source={{ uri: image.uri }} style={imageStyle} resizeMode="stretch" onError={() => setLoadError(true)} accessibilityLabel="Ảnh bài tập đang căn chỉnh" /> : null}
         {image && !loadError ? <>
           {[topShade, bottomShade, leftShade, rightShade].map((shade, i) => <Animated.View key={i} pointerEvents="none" style={[styles.shade, shade]} />)}
           <Animated.View style={[styles.crop, cropStyle]}>
-            <GestureDetector gesture={gesture()}><Animated.View style={StyleSheet.absoluteFill} /></GestureDetector>
+            <GestureDetector gesture={gesture()}><Animated.View style={StyleSheet.absoluteFill}
+              {...(Platform.OS === 'web' ? { dataSet: { cropTarget: 'move' } } : {})} /></GestureDetector>
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, gridStyle]}>
               {[33.33, 66.67].map(n => <React.Fragment key={n}><View style={[styles.horizontal, { top: `${n}%` }]} /><View style={[styles.vertical, { left: `${n}%` }]} /></React.Fragment>)}
             </Animated.View>
@@ -276,7 +393,8 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
               </Animated.View>
             </GestureDetector>)}
             {CORNERS.map(corner => <GestureDetector key={corner} gesture={gesture(corner)}>
-              <Animated.View accessibilityLabel={`Kéo ${HANDLE_LABELS[corner]}`} style={[styles.handle, styles[corner]]}><Animated.View pointerEvents="none" style={[styles.corner, styles[`${corner}Visual`], cornerStyle]} /></Animated.View>
+              <Animated.View accessibilityLabel={`Kéo ${HANDLE_LABELS[corner]}`} style={[styles.handle, styles[corner]]}
+                {...(Platform.OS === 'web' ? { dataSet: { cropTarget: corner } } : {})}><Animated.View pointerEvents="none" style={[styles.corner, styles[`${corner}Visual`], cornerStyle]} /></Animated.View>
             </GestureDetector>)}
           </Animated.View>
         </> : null}
@@ -292,7 +410,8 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
         </View>
         <View style={styles.secondaryRow}>
           <Pressable accessibilityRole="button" accessibilityLabel="Đặt lại ảnh và khung cắt" disabled={disabled} style={styles.secondary} onPress={reset}><Ionicons name="refresh" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Đặt lại</Text></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dùng toàn ảnh" disabled={disabled} style={styles.secondary} onPress={() => selectImageRegion(FULL_IMAGE)}><Ionicons name="expand" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Toàn ảnh</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Thu nhỏ, giữ vùng cắt" disabled={disabled} style={styles.secondary} onPress={() => focus.set(null)}><Ionicons name="contract" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Thu nhỏ</Text></Pressable>
+          {Platform.OS !== 'web' && <Pressable accessibilityRole="button" accessibilityLabel="Dùng toàn ảnh" disabled={disabled} style={styles.secondary} onPress={() => selectImageRegion(FULL_IMAGE)}><Ionicons name="expand" size={17} color={COLORS.primaryDark} /><Text style={styles.secondaryText}>Toàn ảnh</Text></Pressable>}
         </View>
         {Platform.OS === 'web' && recovery.issue === 'unavailable' && image
           ? <Text role="alert">Chưa lưu được ảnh trên thiết bị. Em vẫn có thể làm tiếp; tải lại trang có thể làm mất ảnh.</Text> : null}
@@ -302,8 +421,8 @@ function CropEditor({ draft, source, original, retrySubmissionId }: { draft: Ima
   return <GestureHandlerRootView style={styles.screen}><SafeAreaView style={[styles.screen, webWorkspace && styles.workspaceInsets]} edges={['top', 'bottom']}>
     <AppHeader title="Cắt & căn thẳng" showBack inWebWorkspace={webWorkspace} backFallback={Platform.OS === 'web' && draft?.privacyConfirmed ? '/privacy' : undefined} />
     <View style={styles.tip}><Ionicons name="crop-outline" size={18} color={COLORS.primaryDark} /><Text style={styles.tipText}>{Platform.OS === 'web'
-      ? 'Kéo cạnh hoặc góc để cắt. Có thể dùng Tab để chọn cạnh, rồi nhấn phím mũi tên. Kéo thước chia độ để căn thẳng.'
-      : 'Kéo cạnh hoặc góc để cắt. Kéo thước chia độ để căn thẳng.'}</Text></View>
+      ? 'Kéo cạnh hoặc góc để cắt, thả tay để phóng vùng đã chọn. Có thể dùng Tab để chọn cạnh, rồi nhấn phím mũi tên. Kéo thước chia độ để căn thẳng.'
+      : 'Kéo cạnh hoặc góc để cắt, thả tay để phóng vùng đã chọn. Kéo thước chia độ để căn thẳng.'}</Text></View>
     {Platform.OS === 'web' ? <ScrollView contentContainerStyle={styles.webEditor}>{editor}</ScrollView> : editor}
   </SafeAreaView></GestureHandlerRootView>;
 }

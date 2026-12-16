@@ -88,3 +88,35 @@ export function displayRectToSourceRect(
 
   return { x: realX, y: realY, w: realW, h: realH };
 }
+
+export type CropViewport = { zoom: number; offsetX: number; offsetY: number };
+
+export function relativeCropRect(box: Rect, frame: Rect): Rect {
+  'worklet';
+  return { x: (box.x - frame.x) / frame.w, y: (box.y - frame.y) / frame.h,
+    w: box.w / frame.w, h: box.h / frame.h };
+}
+
+export function fromRelativeCropRect(box: Rect, frame: Rect): Rect {
+  'worklet';
+  return { x: frame.x + frame.w * box.x, y: frame.y + frame.h * box.y,
+    w: frame.w * box.w, h: frame.h * box.h };
+}
+
+/** Reframe without changing any selected source coordinates, and keep all handles reachable. */
+export function focusCropViewport(selection: Rect | null, viewport: { w: number; h: number }): CropViewport {
+  'worklet';
+  const neutral = { zoom: 1, offsetX: 0, offsetY: 0 };
+  if (!selection || selection.w <= 0 || selection.h <= 0 || viewport.w <= 56 || viewport.h <= 56) return neutral;
+  const zoom = Math.min(4, (viewport.w - 56) / selection.w, (viewport.h - 56) / selection.h);
+  if (zoom <= 1) return neutral;
+  return { zoom,
+    offsetX: viewport.w / 2 - (selection.x + selection.w / 2) * zoom,
+    offsetY: viewport.h / 2 - (selection.y + selection.h / 2) * zoom };
+}
+
+export function projectCropRect(box: Rect, view: CropViewport): Rect {
+  'worklet';
+  return { x: box.x * view.zoom + view.offsetX, y: box.y * view.zoom + view.offsetY,
+    w: box.w * view.zoom, h: box.h * view.zoom };
+}

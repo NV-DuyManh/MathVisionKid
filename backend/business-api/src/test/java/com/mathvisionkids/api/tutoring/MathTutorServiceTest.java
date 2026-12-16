@@ -173,6 +173,31 @@ class MathTutorServiceTest {
         server.verify();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"vi-VN-NamMinhNeural", "vi-VN-HoaiMyNeural"})
+    void riceReviewNarrationUsesBothExistingWebVoicesWithoutRevealingTheCorrection(String voice) {
+        byte[] wav = new byte[50];
+        System.arraycopy("RIFF0000WAVE".getBytes(StandardCharsets.US_ASCII), 0, wav, 0, 12);
+        server.expect(requestTo(URL + "/internal/v1/tutor/quiz/narration"))
+                .andExpect(jsonPath("$.owner").value("real-pupil"))
+                .andExpect(jsonPath("$.voice").value(voice))
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString("chia lại mười")))
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("ba mươi lăm"))))
+                .andRespond(withSuccess(wav, MediaType.parseMediaType("audio/wav")));
+        server.expect(requestTo(URL + "/internal/v1/tutor/quiz/narration"))
+                .andExpect(jsonPath("$.owner").value("real-pupil"))
+                .andExpect(jsonPath("$.voice").value(voice))
+                .andExpect(jsonPath("$.text").value(
+                        org.hamcrest.Matchers.containsString("ba mươi lăm ki lô gam")))
+                .andRespond(withSuccess(wav, MediaType.parseMediaType("audio/wav")));
+        for (String part : java.util.List.of("step-1", "solution")) {
+            var request = new ExampleNarrationRequest("grade-3-rice-work-review", "easy", part, voice);
+            assertArrayEquals(wav, service.exampleNarration(request, "real-pupil"));
+        }
+        server.verify();
+    }
+
     @Test void exampleNarrationRejectsAnUnknownExampleWithoutCallingSpeech() {
         var request = new ExampleNarrationRequest("grade-5-missing", "easy", "step-1", "vi-VN-NamMinhNeural");
         var error = assertThrows(ApiException.class, () -> service.exampleNarration(request, "real-pupil"));
@@ -577,7 +602,7 @@ class MathTutorServiceTest {
         response.put("understandingSteps", understanding);
         response.put("stepIndex", index);
         response.set("outline", mapper.readTree("[\"Dữ kiện\",\"Câu hỏi\",\"Đối chiếu\",\"Tính\",\"Kiểm tra\"]"));
-        String kind = understanding == 3 ? "UNDERSTAND" : "MATH";
+        String kind = index < understanding ? "UNDERSTAND" : "MATH";
         response.withObject("step").put("kind", kind);
         response.set("completed", mapper.readTree(index == 0 ? "[]" : """
             [{"kind":"%s","title":"Dữ kiện","expression":"","answer":"Lan có 12 bút","unit":"","explanation":"Đọc đề."},
@@ -612,9 +637,9 @@ class MathTutorServiceTest {
         server.verify();
     }
 
-    @Test void summaryCannotArriveEarlyOrWithoutComprehensionAndNeverExceedsCaps() throws Exception {
+    @Test void summaryCannotArriveBeforeTheReadingBoundaryOrExceedCaps() throws Exception {
         String valid = "{\"givens\":[\"Có 12 bút\"],\"question\":\"Hỏi?\"}";
-        for (String response : java.util.List.of(summaryResponse(3, 0, valid), summaryResponse(0, 2, valid),
+        for (String response : java.util.List.of(summaryResponse(3, 0, valid), summaryResponse(2, 0, valid),
                 summaryResponse(3, 2, valid.replace("Có 12 bút", "a".repeat(201))),
                 summaryResponse(3, 2, valid.replace("Hỏi?", "a".repeat(101))),
                 summaryResponse(3, 2, "{\"givens\":[" + String.join(",", java.util.Collections.nCopies(13, "\"fact\"")) + "],\"question\":\"Hỏi?\"}"))) {
@@ -625,6 +650,17 @@ class MathTutorServiceTest {
             server.verify();
             server.reset();
         }
+    }
+
+    @ParameterizedTest @ValueSource(ints = {0, 1})
+    void summaryIsAcceptedForLessonsWithFewerReadingSteps(int understanding) throws Exception {
+        String summary = "{\"givens\":[\"Có 12 bút\"],\"question\":\"Hỏi có bao nhiêu bút?\"}";
+        server.expect(requestTo(URL + "/internal/v1/tutor/lesson"))
+                .andRespond(withSuccess(summaryResponse(understanding, 0, summary), MediaType.APPLICATION_JSON));
+        var result = service.lesson(new LessonRequest("Có 12 bút. Hỏi có bao nhiêu bút?", "", true, false), "student-a");
+        assertEquals(understanding, result.understandingSteps());
+        assertEquals("Hỏi có bao nhiêu bút?", result.summary().question());
+        server.verify();
     }
 
     @Test void summaryLimitsAndNullableOlderResponsesAreAccepted() throws Exception {
@@ -716,7 +752,7 @@ class MathTutorServiceTest {
         server.verify();
     }
 
-    @ParameterizedTest @ValueSource(strings = {"1", "\"3\"", "null", "4294967299"})
+    @ParameterizedTest @ValueSource(strings = {"-1", "4", "\"3\"", "null", "4294967299"})
     void corruptComprehensionCountsAreRejected(String count) {
         server.expect(requestTo(URL + "/internal/v1/tutor/lesson"))
                 .andRespond(withSuccess(comprehensionResponse().replace("\"understandingSteps\":3", "\"understandingSteps\":" + count), MediaType.APPLICATION_JSON));

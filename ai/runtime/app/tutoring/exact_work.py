@@ -476,6 +476,9 @@ def _review(request, rows, proof=None):
     lettered = plan.topic in {'Giảm rồi tăng giá', 'Tỉ lệ nước trong bể', 'Tỉ số từ số liệu khảo sát',
                               'Gấp hộp không nắp từ tấm bìa'}
     texts = _written_comparison_rows([row.sourceText for row in rows], request.problemText)
+    fruit = None
+    if plan.topic == 'Gấp một số lên nhiều lần':
+        fruit = re.search(r'\bhỏi (\w+) hái được bao nhiêu quả (\w+)', request.problemText, re.I)
     trip_fact = None
     if plan.topic == 'Vận tốc trung bình trên đường đi và về':
         first_row = next((row for row in rows if row.rowKind != 'HEADING'), None)
@@ -507,6 +510,16 @@ def _review(request, rows, proof=None):
             continue
         if answer_index is not None:
             return None
+        if fruit:
+            # Only the subject and fruit named in the verified question can label this step.
+            if row.rowKind == 'EXPLANATION' and not finished:
+                expected = f'Số quả {fruit[2]} {fruit[1]} hái được là'
+                if text.rstrip(' :').casefold() in ('giải', expected.casefold()):
+                    revised[row.lineIndex] = row.model_copy(update={
+                        'status': 'OK', 'errorKind': 'NONE', 'feedback': 'Em đã xác định đúng bước cần làm.'})
+                    continue
+                return None
+            text = re.sub(rf'\bquả\s+{re.escape(fruit[2])}\b', 'quả', text, flags=re.I)
         text = normalized_units(text).replace('％', '%')
         if row.lineIndex == trip_fact or row.rowKind == 'EXPLANATION':
             if row.lineIndex == trip_fact:

@@ -50,6 +50,58 @@ class StudentProfilePostgresConcurrencyTest {
     @Autowired StudentRewards rewards;
     @Autowired JdbcTemplate db;
     @Autowired TransactionTemplate transactions;
+    @Autowired StudentGradeService grades;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
+
+    @Test
+    void concurrentGradeConfirmationsAdvanceOnlyOnceOnPostgres() throws Exception {
+        var pupil = student("Synthetic Grade Pupil");
+        db.update("INSERT INTO student_parent_control(student_id, pin_hash) VALUES (?, ?)",
+                pupil.getId(), passwords.encode("123456"));
+        var before = grades.get(pupil.getEmail());
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var calls = java.util.stream.IntStream.range(0, 2).mapToObj(index -> pool.submit(() -> {
+                ready.countDown();
+                assertTrue(ready.await(10, TimeUnit.SECONDS));
+                try {
+                    grades.promote(pupil.getEmail(), "123456", before.revision(), before.gradeLevel(), UUID.randomUUID());
+                    return true;
+                } catch (ApiException rejected) { return false; }
+            })).toList();
+            int successes = 0;
+            for (var call : calls) if (call.get(20, TimeUnit.SECONDS)) successes++;
+            assertEquals(1, successes);
+        }
+        assertEquals(before.gradeLevel() + 1, grades.get(pupil.getEmail()).gradeLevel());
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM student_grade_changes WHERE student_id = ?", Integer.class, pupil.getId()));
+    }
+
+    @Test
+    void schoolYearExemptionPreservesExistingHistoryAndAllowsRepeatedPromotionsOnPostgres() {
+        var demo = student("Synthetic Exempt Pupil");
+        var regular = student("Synthetic Regular Pupil");
+        for (var pupil : java.util.List.of(demo, regular)) {
+            db.update("INSERT INTO student_parent_control(student_id, pin_hash) VALUES (?, ?)",
+                    pupil.getId(), passwords.encode("123456"));
+            var before = grades.get(pupil.getEmail());
+            grades.promote(pupil.getEmail(), "123456", before.revision(), 3, UUID.randomUUID());
+        }
+        var original = grades.get(demo.getEmail()).history().getFirst();
+        db.update("UPDATE student_parent_control SET grade_cooldown_exempt = TRUE, grade_school_year_exempt = TRUE WHERE student_id = ?", demo.getId());
+        var before = grades.get(demo.getEmail());
+        assertTrue(before.canPromote());
+        grades.promote(demo.getEmail(), "123456", before.revision(), 4, UUID.randomUUID());
+        var after = grades.get(demo.getEmail());
+        assertEquals(5, after.gradeLevel());
+        assertEquals("GRADE_MAXIMUM", after.blockedReason());
+        assertEquals(2, after.history().size());
+        assertEquals(original, after.history().get(1));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM student_grade_changes WHERE student_id = ? AND active_promotion = TRUE",
+                Integer.class, demo.getId()));
+        assertEquals("GRADE_SCHOOL_YEAR_LIMIT", grades.get(regular.getEmail()).blockedReason());
+        assertFalse(grades.get(regular.getEmail()).schoolYearLimitExempt());
+    }
 
     @DynamicPropertySource
     static void postgres(DynamicPropertyRegistry properties) {

@@ -38,6 +38,7 @@ public class AdminService {
     private final PasswordEncoder passwordEncoder;
     private final StudentProfileService studentProfiles;
     private final JdbcTemplate db;
+    private final com.mathvisionkids.api.studentprofile.StudentGradeService grades;
 
     public AdminService(UserRepository userRepository,
                         StudentRepository studentRepository,
@@ -45,7 +46,8 @@ public class AdminService {
                         ClassroomRepository classroomRepository,
                         AuditEventRepository auditEventRepository,
                         RefreshTokenService refreshTokenService,
-                        PasswordEncoder passwordEncoder, StudentProfileService studentProfiles, JdbcTemplate db) {
+                        PasswordEncoder passwordEncoder, StudentProfileService studentProfiles, JdbcTemplate db,
+                        com.mathvisionkids.api.studentprofile.StudentGradeService grades) {
         this.userRepository = userRepository;
         this.studentRepository = studentRepository;
         this.teacherRepository = teacherRepository;
@@ -55,6 +57,7 @@ public class AdminService {
         this.passwordEncoder = passwordEncoder;
         this.studentProfiles = studentProfiles;
         this.db = db;
+        this.grades = grades;
     }
 
     private void recordAudit(User actor, String eventType, Map<String, Object> metadata) {
@@ -243,6 +246,12 @@ public class AdminService {
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "User not found", HttpStatus.NOT_FOUND));
 
         boolean modified = false;
+        if (request.getGradeLevel() != null && user instanceof Student student
+                && (!request.getGradeLevel().equals(student.getGradeLevel()) || request.getGradeOperationId() != null)) {
+            grades.correct(student, admin.getId(), request.getGradeLevel(), request.getGradeRevision(),
+                    request.getGradeCorrectionReason(), request.getGradeOperationId());
+            modified = true;
+        }
         if (request.getDisplayName() != null && !request.getDisplayName().isBlank()) {
             String name = request.getDisplayName().trim();
             if (user instanceof Student student) {
@@ -260,11 +269,7 @@ public class AdminService {
             if (request.getGradeLevel() < 1 || request.getGradeLevel() > 5) {
                 throw new ApiException("VALIDATION_ERROR", "Grade level must be between 1 and 5", HttpStatus.BAD_REQUEST);
             }
-            Student student = studentRepository.findById(userId)
-                    .orElseThrow(() -> new ApiException("NOT_FOUND", "Student record not found", HttpStatus.NOT_FOUND));
-            student.setGradeLevel(request.getGradeLevel());
-            studentRepository.save(student);
-            modified = true;
+            // Grade mutations go through the audited, revision-checked correction above.
         }
 
         if (modified) {

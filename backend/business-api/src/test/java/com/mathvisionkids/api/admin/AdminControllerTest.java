@@ -142,6 +142,9 @@ public class AdminControllerTest {
             }
             // Delete audit events referencing any of the created users
             for (UUID userId : createdUserIds) {
+                jdbc.update("DELETE FROM student_grade_changes WHERE student_id = ? OR actor_id = ?", userId, userId);
+            }
+            for (UUID userId : createdUserIds) {
                 userRepository.findById(userId).ifPresent(u -> {
                     List<AuditEvent> events = auditEventRepository.findAll().stream()
                             .filter(e -> e.getUser() != null && e.getUser().getId().equals(u.getId()))
@@ -548,6 +551,11 @@ public class AdminControllerTest {
         UpdateUserRequest updateReq = new UpdateUserRequest();
         updateReq.setDisplayName("Updated Student Name");
         updateReq.setGradeLevel(4);
+        var gradeJson = mockMvc.perform(get("/api/v1/admin/users/" + studentUser.getId() + "/grade")
+                .header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        updateReq.setGradeRevision(UUID.fromString(objectMapper.readTree(gradeJson).get("revision").asText()));
+        updateReq.setGradeOperationId(UUID.randomUUID());
+        updateReq.setGradeCorrectionReason("Correct the declared student grade");
 
         mockMvc.perform(patch("/api/v1/admin/users/" + studentUser.getId())
                 .header("Authorization", "Bearer " + adminToken)

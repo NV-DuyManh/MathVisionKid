@@ -986,11 +986,96 @@ def _submerged_volume(text):
     ])
 
 
+def _elementary_comparison(source):
+    """Require both roles, the reference quantity and the requested subject to agree."""
+    name = r'[^\W\d_]{2,16}'
+    amount = r'[1-9]\d{0,5}'
+    count = re.fullmatch(
+        rf'(?P<a>{name}) có (?P<n>{amount}) (?P<unit>bông hoa|viên bi|quyển sách|cái bút)[,.] '
+        rf'(?P<b>{name}) có (?P<relation>nhiều|ít) hơn (?P=a) (?P<delta>{amount}) (?P=unit)\. '
+        r'hỏi (?P=b) có (?:mấy|bao nhiêu) (?P=unit)', source)
+    length = re.fullmatch(
+        rf'đoạn thẳng (?P<a>[a-z]{{2}}) dài (?P<n>{amount})\s*(?P<unit>mm|cm|dm|m)[,.] '
+        rf'đoạn thẳng (?P<b>[a-z]{{2}}) (?P<relation>dài|ngắn) hơn đoạn thẳng (?P=a) '
+        rf'(?P<delta>{amount})\s*(?P=unit)\. hỏi đoạn thẳng (?P=b) dài bao nhiêu\s*(?P=unit)', source)
+    match = count or length
+    if match:
+        if match['a'] == match['b'] or (length and (match['a'] == match['b'][::-1]
+                or any(s[0] == s[1] for s in (match['a'], match['b'])))):
+            return None
+        add = match['relation'] in ('nhiều', 'dài')
+        if not add and int(match['delta']) >= int(match['n']):
+            return None
+        title = 'Tìm độ dài đoạn thẳng thứ hai' if length else 'Tìm số lượng của bạn thứ hai'
+        return _word_problem_plan('So sánh hơn kém', title + '.', [
+            (title, 'Số cần tìm lớn hơn số đã biết.' if add else 'Số cần tìm nhỏ hơn số đã biết.',
+             'Cộng thêm phần chênh lệch vào số đã biết.' if add else 'Lấy số đã biết trừ phần chênh lệch.',
+             match['n'] + ('+' if add else '-') + match['delta'], match['unit']),
+        ])
+
+    times = re.fullmatch(
+        rf'(?P<a>{name}) hái được (?P<n>{amount}) quả (?P<fruit>{name})[,.] '
+        rf'(?P<b>{name}) hái được gấp (?P<factor>{amount}) lần số (?P=fruit) (?:của )?(?P=a)\. '
+        r'hỏi (?P=b) hái được bao nhiêu quả (?P=fruit)', source)
+    if times and times['a'] != times['b'] and int(times['factor']) > 1:
+        return _word_problem_plan('Gấp một số lên nhiều lần', 'Tìm số quả người thứ hai hái được.', [
+            ('Tìm số quả người thứ hai hái được', 'Mỗi phần bằng số quả người thứ nhất hái được.',
+             'Nhân số quả của người thứ nhất với số lần gấp lên.', f"{times['n']}*{times['factor']}", 'quả'),
+        ])
+
+
+def _shopping_cost(source):
+    person = r'(?:(?:cô|chị|anh|bác|bạn|chú) )?[^\W\d_]{2,16}'
+    item = r'[^\W\d_]{2,16}'
+    mass = r'[1-9]\d{0,3}'
+    price = r'[1-9]\d{2,8}'
+    purchase = (rf'(?P<a>{person}) mua (?P<n>{mass})\s*kg (?P<item>{item}) '
+                rf'hết (?P<paid>{price}) đồng\. ')
+    mixed = re.fullmatch(
+        purchase + rf'hỏi {person} mua (?P<m>{mass})\s*kg (?P=item) cùng loại và 1\s*kg '
+        rf'(?P<other>{item}) giá (?P<extra>{price}) đồng thì hết bao nhiêu tiền', source)
+    difference = re.fullmatch(
+        rf'(?P<first>{person}) và (?P<b>{person}) cùng vào (?:một )?siêu thị\. '
+        + purchase + rf'(?P=b) mua (?P<m>{mass})\s*kg (?P=item) cùng loại với (?:của )?(?P=a)\. '
+        r'hỏi số tiền (?P=a) phải trả (?:người bán hàng )?nhiều hơn (?P=b) bao nhiêu (?P<scale>nghìn )?đồng',
+        source)
+    match = mixed or difference
+    if not match or int(match['paid']) % int(match['n']):
+        return None
+    n, m, paid = match['n'], match['m'], match['paid']
+    rows = [('Tìm giá một ki-lô-gam', 'Cùng loại hàng thì giá mỗi ki-lô-gam như nhau.',
+             'Chia số tiền đã trả cho số ki-lô-gam đã mua.', f'{paid}/{n}', 'đồng'),
+            ('Tìm tiền mua lượng hàng cùng loại', 'Em đã biết giá một ki-lô-gam.',
+             'Nhân đơn giá với số ki-lô-gam mua ở lần sau.', f'{{s0}}*{m}', 'đồng')]
+    if mixed:
+        if mixed['other'] == mixed['item']:
+            return None
+        rows.append(('Tìm tổng tiền mua hai loại hàng', 'Đề cho sẵn tiền mua loại hàng thứ hai.',
+                     'Cộng tiền của hai loại hàng.', f"{{s1}}+{mixed['extra']}", 'đồng'))
+        return _word_problem_plan('Tính tiền mua hàng', 'Tìm tổng số tiền cần trả.', rows)
+    if difference['first'] != difference['a'] or difference['a'] == difference['b'] or int(n) <= int(m):
+        return None
+    rows.append(('Tìm số tiền trả nhiều hơn', 'Người thứ nhất mua nhiều hơn người thứ hai.',
+                 'Lấy số tiền trả lần đầu trừ số tiền trả lần sau.', f'{paid}-{{s1}}', 'đồng'))
+    if difference['scale']:
+        if (int(paid) // int(n) * (int(n) - int(m))) % 1000:
+            return None
+        rows.append(('Đổi số tiền chênh lệch sang nghìn đồng', 'Một nghìn đồng bằng một nghìn đơn vị đồng.',
+                     'Chia số tiền tính bằng đồng cho một nghìn.', '{s2}/1000', 'nghìn đồng'))
+    return _word_problem_plan('So sánh tiền mua hàng', 'Tìm số tiền chênh lệch theo đơn vị đề hỏi.', rows)
+
+
 def verified_plan(problem):
     """Recognize one complete exercise or return control to the reviewed path."""
     if len(problem) > 4000 or '[?]' in problem or '\ufffd' in problem:
         return None
-    text = normalized_units(' '.join(numeric_notation(problem).split()))
+    source = ' '.join(numeric_notation(problem).split())
+    statement = re.sub(r'^(?:(?:câu|bài) \d+\s*[.):]?|\d+[.)])\s+', '', source.lower())
+    statement = re.sub(r'\s*[.?]?\s*(?:\(\d+ điểm\))?$', '', statement)
+    statement = re.sub(r'\s+([,.])', r'\1', statement)
+    if plan := _elementary_comparison(statement) or _shopping_cost(statement):
+        return plan
+    text = normalized_units(source)
     text = re.sub(r'^(?:(?:cau|bai)\s+\d+\s*[.):]\s*)?(?:[a-h][.)]\s+)?', '', text)
     for solve in (_measurement_sum, _rectangular_tank, _open_tank_measurements, _cuboid_height, _related_geometry,
                   _rectangle_harvest, _circle_area, _equal_containers, _single_traveller,

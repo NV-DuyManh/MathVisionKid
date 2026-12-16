@@ -139,7 +139,7 @@ async def test_unsupported_comprehension_retains_standard_reviewed_math(monkeypa
     assert cloud.await_args_list[1].args[0] == lesson.REVIEW_PROMPT
     assert json.loads(cloud.await_args_list[1].args[1])['problemText'] == source
     assert response.understandingSteps == 0 and len(response.outline) == 2 and response.step.kind == 'MATH'
-    assert response.summary is None
+    assert (response.summary is None) == (source in {'Tính 1 : 3.', '12+5'})
     assert turn(turn(response, 'Làm theo đề'), answer).status == 'COMPLETE'
 
 
@@ -207,14 +207,16 @@ def test_source_parser_preserves_decimal_comma_and_rejects_unbounded_outline():
         lesson.Plan(topic='Tính', goal='Tính', steps=[lesson.Step(**step(expression='1+1'))] * 7)
 
 
-def test_nine_steps_keep_six_math_steps_and_exactly_three_opening_choices():
+def test_six_math_steps_allow_zero_to_three_opening_choices():
     source = 'Có 12 bút, thêm 5 bút. Hỏi có tất cả bao nhiêu bút?'
     math = lesson.Plan(topic='Số bút', goal='Tìm số bút.', finalAnswerStep=5,
         steps=[lesson.Step(**step(expression='12+5'))] * 6)
     plan = lesson.prepend_understanding(math, lesson.source_understanding(source))
     assert len(plan.steps) == 9 and plan.finalAnswerStep == 8
+    for count in (1, 2):
+        assert len(lesson.Plan(topic=plan.topic, goal=plan.goal, steps=[*plan.steps[:count], *math.steps]).steps) == count + 6
     with pytest.raises(ValueError):
-        lesson.Plan(topic=plan.topic, goal=plan.goal, steps=plan.steps[1:])
+        lesson.Plan(topic=plan.topic, goal=plan.goal, steps=[math.steps[0], plan.steps[0]])
 
 
 @pytest.mark.parametrize('heading', ['Bài 6', 'Câu 2 (2 điểm)', 'Toán lớp 5', '(2 điểm)'])
@@ -347,11 +349,13 @@ def test_summary_caps_accept_all_clauses_at_the_boundary_without_shortening():
 
 
 @pytest.mark.asyncio
-async def test_standard_lesson_never_publishes_a_summary_even_for_supported_source(monkeypatch):
+async def test_standard_word_problem_publishes_its_summary_without_comprehension(monkeypatch):
     monkeypatch.setattr(lesson, 'generate_plan', AsyncMock(return_value=lesson.Plan(
         topic='Số bút', goal='Tìm số bút.', steps=[step(expression='12+5'), step(expression='12+5')]
     )))
     response = await lesson.start_lesson(lesson.LessonRequest(owner='student-a',
         problemText='Có 12 bút, thêm 5 bút. Hỏi có tất cả bao nhiêu bút?', problemConfirmed=True))
-    assert response.summary is None
-    assert turn(turn(response, '17'), '17').summary is None
+    assert response.understandingSteps == 0
+    assert response.summary.givens == ['Có 12 bút', 'thêm 5 bút']
+    assert response.summary.question == 'Hỏi có tất cả bao nhiêu bút?'
+    assert turn(turn(response, '17'), '17').summary == response.summary

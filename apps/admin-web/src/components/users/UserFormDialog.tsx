@@ -16,7 +16,7 @@ export function UserFormDialog({ user, onClose, onSaved }: { user?: AdminUserRes
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim() || (!user && (!email.trim() || password.length < 6))) { setInvalid('Nhập đầy đủ thông tin và mật khẩu ít nhất 6 ký tự.'); return; }
-    const payload = { displayName: name.trim(), ...(student ? { gradeLevel: grade } : {}) };
+    const payload = { displayName: name.trim(), ...(!user && student ? { gradeLevel: grade } : {}) };
     void action.run(() => user ? adminService.updateUser(user.userId, payload) : adminService.createUser({ ...payload, role, email: email.trim().toLowerCase(), initialPassword: password }), () => { setPassword(''); onSaved?.(); onClose(); });
   };
   const titleId = 'user-form-title';
@@ -31,8 +31,9 @@ export function UserFormDialog({ user, onClose, onSaved }: { user?: AdminUserRes
             <TextField select label="Vai trò" value={role} disabled={action.pending} onChange={e => setRole(e.target.value as typeof role)}><MenuItem value="STUDENT">Học sinh</MenuItem><MenuItem value="TEACHER">Giáo viên</MenuItem></TextField>
             <TextField label="Mật khẩu khởi tạo" type="password" required autoComplete="new-password" value={password} disabled={action.pending} onChange={e => setPassword(e.target.value)} slotProps={{ htmlInput: { minLength: 6 } }} helperText="Ít nhất 6 ký tự. Bàn giao cho người dùng qua kênh riêng." />
           </>}
-          {student && <TextField select label="Khối lớp" value={grade} disabled={action.pending} onChange={e => setGrade(Number(e.target.value))}>{[1, 2, 3, 4, 5].map(n => <MenuItem value={n} key={n}>Khối {n}</MenuItem>)}</TextField>}
+          {student && !user && <TextField select label="Khối lớp" value={grade} disabled={action.pending} onChange={e => setGrade(Number(e.target.value))}>{[1, 2, 3, 4, 5].map(n => <MenuItem value={n} key={n}>Khối {n}</MenuItem>)}</TextField>}
           {user && <TypographyNote />}
+          {user && student && <Alert severity="info">Sửa lớp khai báo nhầm trong mục Lớp và lịch sử điều chỉnh trên trang chi tiết người dùng.</Alert>}
         </Box>
       </DialogContent>
       <DialogActions sx={{ p: 3 }}><Button onClick={onClose} disabled={action.pending}>Hủy</Button><Button type="submit" variant="contained" disabled={action.pending}>{action.pending ? 'Đang lưu…' : user ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button></DialogActions>

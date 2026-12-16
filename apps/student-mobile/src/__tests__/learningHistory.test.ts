@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { loadLessons, saveLesson } from '../features/tutoring/learningHistory';
+import { summarizeConfirmedProblem } from '../features/tutoring/problemSummarySource';
 
 const records = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -29,4 +30,19 @@ it('does not report a successful save without an account or valid content', asyn
   await expect(saveLesson(undefined, lesson())).rejects.toThrow();
   await expect(saveLesson('a', { ...lesson(), workText: 'x'.repeat(6001) })).rejects.toThrow();
   expect(records.size).toBe(0);
+});
+
+it('can reconstruct the summary of an older word problem and preserve it when saved', async () => {
+  const oldRecord = { ...lesson(), problemText: 'Bán 10 kg gạo trong 2 ngày. Hỏi 7 ngày bán bao nhiêu kg gạo? Biết mỗi ngày bán như nhau.' };
+  await saveLesson('student-a', oldRecord);
+  expect([...records.values()][0]).not.toContain('problemSummary');
+  const [saved] = await loadLessons('student-a');
+  const { problemSummary } = saved;
+  expect(problemSummary).toEqual({
+    givens: ['Bán 10 kg gạo trong 2 ngày', 'Biết mỗi ngày bán như nhau'],
+    question: 'Hỏi 7 ngày bán bao nhiêu kg gạo?',
+  });
+  await saveLesson('student-a', saved);
+  expect(await loadLessons('student-a')).toEqual([{ ...oldRecord, problemSummary }]);
+  expect(summarizeConfirmedProblem('Câu 1: Đặt tính rồi tính: 12 + 8 = ?')).toBeUndefined();
 });

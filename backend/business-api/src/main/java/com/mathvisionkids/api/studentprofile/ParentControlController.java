@@ -20,11 +20,13 @@ public class ParentControlController {
     private final ParentControlService controls;
     private final JwtUtil jwt;
     private final ParentPinRecoveryService recovery;
+    private final StudentGradeService grades;
 
-    ParentControlController(ParentControlService controls, JwtUtil jwt, ParentPinRecoveryService recovery) {
+    ParentControlController(ParentControlService controls, JwtUtil jwt, ParentPinRecoveryService recovery, StudentGradeService grades) {
         this.controls = controls;
         this.jwt = jwt;
         this.recovery = recovery;
+        this.grades = grades;
     }
 
     @ModelAttribute
@@ -73,6 +75,15 @@ public class ParentControlController {
     ParentControlService.Settings save(Principal principal, @Valid @RequestBody DailyLimit request) {
         return controls.saveDailyLimit(principal.getName(), request.pin(), request.minutes());
     }
+
+    @PostMapping("/grade-promotion")
+    StudentGradeService.Status promote(Principal principal, @Valid @RequestBody GradePromotion request) {
+        return grades.promote(principal.getName(), request.pin(), request.revision(), request.fromGrade(), request.operationId());
+    }
+
+    record GradePromotion(@NotNull @Pattern(regexp = "[0-9]{6}") String pin,
+                          @NotNull java.util.UUID revision, @NotNull @Min(1) @Max(5) Integer fromGrade,
+                          @NotNull java.util.UUID operationId) {}
 
     @PutMapping("/game-limit")
     ParentControlService.Settings saveGameLimit(Principal principal, @Valid @RequestBody DailyLimit request) {
