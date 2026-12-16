@@ -607,9 +607,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const problemSummary = useMemo(() => !worksheet && problemConfirmed && !needsSourceClarification
     ? summarizeConfirmedProblem(problem) : undefined, [worksheet, problemConfirmed, needsSourceClarification, problem]);
   const lessonSummary = problemSummary && (lesson?.summary ?? problemSummary);
+  const atReadingBoundary = !!lesson && !!lessonSummary && understanding > 0 && lesson.stepIndex === understanding;
+  const readyForSummary = !!lesson && !lesson.preparingMath && (
+    (understanding === 0 && lesson.stepIndex === 0)
+    || (atReadingBoundary && lesson.status === 'READY' && !reviewedStep)
+  );
   const summaryVisible = !!lesson && !!lessonSummary && !viewingHistory && !editing
-    && (summaryStage === 'summary' || (summaryStage !== 'solving' && understanding === 0
-      && lesson.stepIndex === 0 && !lesson.preparingMath));
+    && (summaryStage === 'summary' || (summaryStage !== 'solving' && readyForSummary));
   const solutionVisible = lesson?.status === 'COMPLETE' && !displayedReview && !step && !editing && !viewingHistory;
   useEffect(() => {
     if (Platform.OS !== 'web' || !owner || restoring || editing || lesson?.status !== 'COMPLETE') return;
@@ -645,7 +649,6 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   useNarrationPreparation(owner && lesson && !(Platform.OS === 'web' && preparedCurriculumSpeech) ? { sessionId: lesson.sessionId, revision: lesson.revision,
     ...(preparedCurriculumSpeech ? { useFallback: true } : {}) } : null, narrationParts,
     { warmBoth: Platform.OS === 'web' && isRiceReviewPrompt(problem) });
-  const atReadingBoundary = !!lesson && !!lessonSummary && understanding > 0 && lesson.stepIndex === understanding;
   const lastReadingIndex = Math.max(0, understanding - 1);
   const showReadingContinue = atReadingBoundary && !viewingHistory && !summaryVisible;
   useEffect(() => {
