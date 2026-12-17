@@ -18,7 +18,7 @@ async function prepare(page, app, mobile) {
 }
 async function start(page, game) {
   await page.goto(`${sites.portal.origin}/study/games/${game}`);
-  if(game==='race-to-finish') { await page.getByTestId('start-race-button').click(); await expect(page.getByTestId('roll-dice-button')).toBeEnabled({timeout:20000}); await page.getByTestId('roll-dice-button').click(); await expect(page.getByTestId('question-countdown')).toBeVisible({timeout:15000}); }
+  if(game==='race-to-finish') { await expect(page.getByTestId('start-race-button')).toContainText('XUẤT PHÁT ĐUA NGAY', {timeout: 20000}); await page.getByTestId('start-race-button').click(); await expect(page.getByTestId('roll-dice-button')).toBeEnabled({timeout:20000}); await page.getByTestId('roll-dice-button').click(); await expect(page.getByTestId('question-countdown')).toBeVisible({timeout:15000}); }
   if(game==='energy-defense') await page.getByTestId('energy-start').click();
   if(game==='planet-rescue'){await page.getByTestId('rescue-mode-medium').click();await page.getByTestId('rescue-start').click();await expect(page.getByTestId('rescue-arena')).toBeVisible();}
   if(game==='block-island'){await page.getByTestId('island-start').click();await page.getByTestId('island-confirm-new').click();}
@@ -31,6 +31,9 @@ const stateKeys={ 'race-to-finish':s=>[s.state.gamePhase,s.state.question,s.stat
 for(const game of Object.keys(stateKeys))test(`${game} saves a paused game and offers continue or new`,async({page,app,isMobile},info)=>{
   test.setTimeout(90000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await prepare(page,app,isMobile);await start(page,game);
+  const typed = game === 'race-to-finish' && await page.getByTestId('math-answer-input').isVisible();
+  if (typed) await page.getByTestId('math-answer-input').fill('2');
+  if (game === 'block-island') await page.getByTestId('island-coach-skip').click();
   if(game==='energy-defense')await page.locator('[data-testid^="energy-crystal-"]').first().click();
   await page.getByRole('button',{name:'Tạm dừng trò chơi',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Trò chơi đã tạm dừng',exact:true})).toBeVisible();
@@ -42,6 +45,11 @@ for(const game of Object.keys(stateKeys))test(`${game} saves a paused game and o
   await page.getByRole('button',{name:'Chơi tiếp',exact:true}).click();
   await expect(page.getByTestId('game-playback-ready')).toBeVisible();
   await expect(page.getByTestId(({ 'race-to-finish':'question-countdown', 'terrain-racing':'supercar-question', 'energy-defense':'energy-console', 'planet-rescue':'rescue-arena', 'block-island':'island-play' })[game])).toBeVisible();
+  if (typed) await expect(page.getByTestId('math-answer-input')).toHaveValue('2');
+  if (game === 'block-island') {
+    expect(saved.payload.guide).toBe(-1);
+    await expect(page.getByTestId('island-coach-skip')).toHaveCount(0);
+  }
   await page.screenshot({path:info.outputPath('resumed.png')});
   await page.getByRole('button',{name:'Tạm dừng trò chơi',exact:true}).click();
   await page.getByRole('button',{name:'Lưu và thoát',exact:true}).click();
@@ -106,4 +114,43 @@ test('Star Race resumes the verified question and its draft, and can start a fre
   await info.attach('star-race',{body:await page.screenshot(),contentType:'image/png'});
   await page.getByRole('button',{name:'Lưu và thoát trò chơi',exact:true}).click();await expect(page).toHaveURL(`${sites.portal.origin}/study/games`);
   await page.goto(`${sites.portal.origin}/study/games/arithmetic-quest`);await page.getByRole('button',{name:'Chơi mới',exact:true}).click();await expect(page.getByTestId('quest-question')).toContainText('Chặng 1/5');expect(starts).toBe(2);
+});
+
+test('race entry keeps the board visible and toolbar save resumes before the first roll', async ({page, app, isMobile}) => {
+  test.setTimeout(90000);
+  await prepare(page, app, isMobile);
+  const catalog = sites.portal.origin + '/study/games';
+  const openRace = () => page.getByTestId('training-card-race-to-finish').getByRole('button').first().click();
+  await page.goto(catalog);
+  await openRace();
+  await expect(page.getByTestId('start-race-button')).toContainText('XUẤT PHÁT ĐUA NGAY', {timeout: 20000});
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/v1/student/app-usage/game-heartbeat', async route => {
+    if (route.request().postDataJSON().active) await wait;
+    await route.fallback();
+  });
+  await page.getByTestId('start-race-button').click();
+  const roll = page.getByTestId('roll-dice-button');
+  await expect(page.getByTestId('camera-world')).toBeVisible();
+  try {
+    await expect(page.getByTestId('game-playback-blocked')).toBeVisible();
+    await expect.soft(page.getByLabel('Đang kiểm tra thời gian chơi')).toBeHidden({timeout: 700});
+    await expect(roll).toBeHidden();
+  } finally { release(); }
+  await expect(roll).toBeEnabled({timeout: 15000});
+  await page.getByRole('button', {name: 'Lưu và thoát trò chơi', exact: true}).click();
+  await expect(page).toHaveURL(catalog);
+  const saved = await checkpoint(page, 'race-to-finish');
+  expect(saved.payload.state.gamePhase).toBe('ready_to_roll');
+  await openRace();
+  await page.getByRole('button', {name: 'Chơi tiếp', exact: true}).click();
+  await expect(roll).toBeEnabled({timeout: 15000});
+  await roll.click();
+  await expect(page.getByTestId('question-countdown')).toBeVisible({timeout: 15000});
+  await page.getByRole('button', {name: 'Lưu và thoát trò chơi', exact: true}).click();
+  await expect(page).toHaveURL(catalog);
+  const next = await checkpoint(page, 'race-to-finish');
+  expect(next.payload.state.startedAt).toBe(saved.payload.state.startedAt);
+  expect(next.payload.state.question).toBeTruthy();
 });

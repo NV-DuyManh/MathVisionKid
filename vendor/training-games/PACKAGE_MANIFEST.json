@@ -1,15 +1,15 @@
 {
   "name": "@mathvisionkid/training-games",
-  "version": "0.1.34",
-  "filename": "mathvisionkid-training-games-0.1.34.tgz",
-  "sha256": "9c3c1fe3e640d846108f181c30e6790df83a6ab644cf7e69124cd0adede363a4",
-  "bytes": 17487295,
+  "version": "0.1.36",
+  "filename": "mathvisionkid-training-games-0.1.36.tgz",
+  "sha256": "860b975c5d85feddc74909e3a7801305fbaa337469f6f629be75aadb6d8dd1a8",
+  "bytes": 17487810,
   "sourceFiles": 231,
   "baseline": {
-    "filename": "mathvisionkid-training-games-0.1.33.tgz",
-    "sha256": "7c1cf8379e4696e767c25f0e54c56513ebebebff7a472f5114e1a1bd593ca642"
+    "filename": "mathvisionkid-training-games-0.1.34.tgz",
+    "sha256": "9c3c1fe3e640d846108f181c30e6790df83a6ab644cf7e69124cd0adede363a4"
   },
-  "patch": "race-entry-camera-0.1.34.patch",
+  "patch": "web-game-resume-0.1.36.patch",
   "files": [
     {
       "file": "src/games/block-island/components/IslandArt.tsx",
@@ -113,8 +113,8 @@
     },
     {
       "file": "src/games/block-island/screens/ConstructionScreen.tsx",
-      "bytes": 18748,
-      "sha256": "5cf97b247811513ef407ae8205042ce4a31e01ab7db32d6f3fb7ec0b0d98e72c"
+      "bytes": 19148,
+      "sha256": "df39681465e876fdfa95e52c5449ca9307d3786ad8c3d96bbc8bfd78e65b2332"
     },
     {
       "file": "src/games/energy-defense/assets/round3/citadel.png",
@@ -688,13 +688,13 @@
     },
     {
       "file": "src/games/race-to-finish/components/GameCamera.tsx",
-      "bytes": 9640,
-      "sha256": "d5c2eabe859c7b805e7dc21d7dccd652dcf0bc0b228ff588d87316c96999f8f5"
+      "bytes": 10086,
+      "sha256": "83fa9d3a1c3fc44cfa4a82bd91e03d70c5be664f3c89618c03fde76fb95e4fdb"
     },
     {
       "file": "src/games/race-to-finish/components/MathQuestionModal.tsx",
-      "bytes": 8614,
-      "sha256": "35e3686c708c97ca466e327bdcee314b241aca61a7769edb2133ce4f74aac8b2"
+      "bytes": 8766,
+      "sha256": "88a3661b71b8c64998b56e4213ad4fe98c4ba885a1d2f7f35d281b5b85dfa444"
     },
     {
       "file": "src/games/race-to-finish/components/MysteryRollModal.tsx",
@@ -738,8 +738,8 @@
     },
     {
       "file": "src/games/race-to-finish/hooks/useRaceGame.ts",
-      "bytes": 4623,
-      "sha256": "2d83ef17a36aa34064e6d25c390e8c2c72b071b2a09e47d94e26309f17852437"
+      "bytes": 4707,
+      "sha256": "68f6e8b1d91d2b2e113366fe3d45b32caa4b4be6fdf367b52515ad7830b29bd3"
     },
     {
       "file": "src/games/race-to-finish/hooks/useReducedMotion.ts",
@@ -813,13 +813,13 @@
     },
     {
       "file": "src/games/race-to-finish/screens/RaceToFinishScreen.tsx",
-      "bytes": 12686,
-      "sha256": "dc31237d4f59bd5db788f3f381c0ab48c1ee4f5f60e5eed97253d9705372217a"
+      "bytes": 12782,
+      "sha256": "470b5b7502504d62812d382cffe63475cd9a10f296a566a806f18d445b76eb17"
     },
     {
       "file": "src/games/race-to-finish/state/RaceController.ts",
-      "bytes": 12015,
-      "sha256": "c753f6395a12819b534c6f3e5b636bdc5319fe3a70d019ea24566f78d30fb5d9"
+      "bytes": 12439,
+      "sha256": "d3fdd57aa03bd111128a48b9517d0443085fd6dbf7317bf8bf19a8842c9a2dca"
     },
     {
       "file": "src/games/race-to-finish/state/raceReducer.ts",

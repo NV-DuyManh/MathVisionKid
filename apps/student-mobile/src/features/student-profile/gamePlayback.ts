@@ -33,7 +33,13 @@ export class GamePlayback {
     return () => { if (this.controls === controls) this.controls = undefined; };
   }
   registerExit(exit: () => void) { this.exit = exit; return () => { if (this.exit === exit) this.exit = undefined; }; }
-  pause() { this.pauseRequested = true; this.setSuspended(true); this.failGrant(); this.controls?.pause(); this.listeners.forEach(fn => fn()); }
+  pause(forExit = false) {
+    this.pauseRequested = true;
+    this.setSuspended(true);
+    this.failGrant();
+    if (!forExit) this.controls?.pause();
+    this.listeners.forEach(fn => fn());
+  }
   resume() { this.controls?.resume(); this.pauseRequested = false; this.listeners.forEach(fn => fn()); }
   leave(fallback: () => void) { if (this.exit) this.exit(); else fallback(); }
 }

@@ -84,7 +84,14 @@ function Quest({ mode, studentId }: { mode: GameMode; studentId: string }) {
     const current = latest.current;
     return current.run ? storeQuest(saveKey, current.run.completed ? null : { schemaVersion: 1, id: current.run.id, question: current.run.question, input: current.input, pending: current.pending }) : Promise.resolve();
   }, [saveKey]);
-  const leave = () => { void save().then(() => router.dismissTo('/games')).catch(() => setError('Chưa lưu được ván chơi. Em thử lưu và thoát lại nhé.')); };
+  const leave = () => {
+    playback?.setSaveError(null);
+    void save().then(() => router.dismissTo('/games')).catch(() => {
+      const message = 'Chưa lưu được ván chơi. Em thử lưu và thoát lại nhé.';
+      playback?.setSaveError(message);
+      setError(message);
+    });
+  };
   useEffect(() => playback?.registerExit(leave));
   useEffect(() => {
     let active = true;

@@ -29,6 +29,7 @@ function PlaybackLease({ children, onLeave, playback, allowed, verify }: GatePro
   const [state, setState] = useState<Playback>('checking');
   const [attempt, setAttempt] = useState(0);
   const [opened, setOpened] = useState(false);
+  const [saving, setSaving] = useState(false);
   const paused = useSyncExternalStore(playback.subscribe, playback.getPaused, playback.getPaused);
   const presentationPaused = useSyncExternalStore(playback.subscribe, playback.getPresentationPaused, playback.getPresentationPaused);
   const saveError = useSyncExternalStore(playback.subscribe, playback.getSaveError, playback.getSaveError);
@@ -207,13 +208,20 @@ function PlaybackLease({ children, onLeave, playback, allowed, verify }: GatePro
     };
   }, [attempt, allowed, paused, playing, playback]);
 
-  const leave = () => { playback.pause(); stopLease.current(); playback.leave(onLeave); };
+  const leave = () => {
+    // Freeze the current turn without opening the pause menu on the way out.
+    const directSave = Platform.OS === 'web' && !interrupted;
+    setSaving(directSave);
+    playback.pause(directSave);
+    stopLease.current();
+    playback.leave(onLeave);
+  };
   const resume = () => {
     if (verifying || presentationPaused || (Platform.OS === 'web' && (document.hidden || !navigator.onLine))) return;
     setVerifying(true);
     void (allowed ? Promise.resolve(true) : verify()).then(verified => {
       if (!verified) return;
-      playback.resume(); setState('checking'); setAttempt(value => value + 1);
+      setSaving(false); playback.resume(); setState('checking'); setAttempt(value => value + 1);
     }).finally(() => setVerifying(false));
   };
   const remaining = budget.remaining === null ? null : Math.max(0, budget.remaining - (budget.running ? Math.max(0, now - budget.at) : 0));
@@ -228,9 +236,10 @@ function PlaybackLease({ children, onLeave, playback, allowed, verify }: GatePro
         <Pressable accessibilityRole="button" accessibilityLabel="Lưu và thoát trò chơi" onPress={leave} style={s.action}><Text style={s.actionText}>Lưu và thoát</Text></Pressable></View>
     </View>}
     {opened && <View style={s.root} pointerEvents={blocked && !presentationPaused ? 'none' : 'auto'} aria-hidden={blocked && !presentationPaused || undefined} accessibilityElementsHidden={blocked && !presentationPaused} importantForAccessibility={blocked && !presentationPaused ? 'no-hide-descendants' : 'auto'}>{children}</View>}
-    {leaseState === 'checking' && !paused && allowed && <View style={s.loading}><ActivityIndicator accessibilityLabel="Đang kiểm tra thời gian chơi" /></View>}
+    {/* A new lease still blocks input and timers. Keep an already mounted web board visible. */}
+    {(!opened || Platform.OS !== 'web') && leaseState === 'checking' && !paused && allowed && <View style={s.loading}><ActivityIndicator accessibilityLabel="Đang kiểm tra thời gian chơi" /></View>}
     </View>
-    {interrupted && <GameInterruption>
+    {interrupted && (!saving || saveError) && <GameInterruption>
       {paused && allowed && leaseState !== 'game-limit' && leaseState !== 'connection' ? <View style={s.scrim}><View style={s.card} accessibilityViewIsModal={Platform.OS !== 'web'}>
         <Text accessibilityRole="header" style={s.title}>Trò chơi đã tạm dừng</Text><Text style={s.copy}>{presentationPaused ? 'Xoay ngang điện thoại để xem đủ bàn đua rồi chọn tiếp tục chơi.' : 'Ván chơi và thời gian còn lại được giữ nguyên. Em sẵn sàng thì chơi tiếp nhé.'}</Text>
         {saveError && <Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>}

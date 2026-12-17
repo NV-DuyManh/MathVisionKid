@@ -1,0 +1,201 @@
+diff --git a/src/games/block-island/screens/ConstructionScreen.tsx b/src/games/block-island/screens/ConstructionScreen.tsx
+index 57ce5bd9..04b9ebdd 100644
+--- a/src/games/block-island/screens/ConstructionScreen.tsx
++++ b/src/games/block-island/screens/ConstructionScreen.tsx
+@@ -1,5 +1,5 @@
+ import React, { useCallback, useEffect, useMemo, useState } from 'react';
+-import { BackHandler, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { BackHandler, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+ import { TrainingModal as Modal } from '../../../shared/components/TrainingModal';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import Svg, { Path } from 'react-native-svg';
+@@ -14,16 +14,24 @@ import { IslandWorld } from '../components/IslandWorld';
+ import { MaterialPalette } from '../components/MaterialPalette';
+ const COACH=['↓ Chọn vật liệu trong kho ∞.','↑ Nhấn xem trước, rê chỉnh, thả để đặt.','Gợi ý xây: xem phần cần thêm, không tự xây.','Đủ số đo → Kiểm tra để niêm phong và xây tiếp.'];
+ export const BlockIslandScreen:React.FC<{onExit:()=>void}>=({onExit})=>{
+-  const { soundManager } = useTrainingServices();
++  const { soundManager, continuation } = useTrainingServices();
+   const grade = useEmbeddedTraining()?.gradeLevel;
+   const profileDifficulty = grade === 3 ? 'easy' : grade === 4 ? 'medium' : undefined;
+   const game=useIsland(),{state,timer}=game,q=state.quests[state.index],m=useMemo(()=>measureWorld(state.blocks,q.floors),[state.blocks,q.floors]);
+   const {width,height}=useWindowDimensions(),insets=useSafeAreaInsets(),wide=width>=950,short=height-insets.top-insets.bottom<700;
+-  const [draft,setDraft]=useState<Difficulty>(profileDifficulty ?? 'easy'),[guide,setGuide]=useState(0),[sound,setSound]=useState(()=>soundManager.isSoundEnabled());
++  const [draft,setDraft]=useState<Difficulty>(profileDifficulty ?? 'easy'),[sound,setSound]=useState(()=>soundManager.isSoundEnabled());
++  const [guide, setGuide] = useState(() => {
++    if (Platform.OS !== 'web' || !game.started) return 0;
++    const step = (continuation?.initial as { guide?: number } | null)?.guide;
++    return typeof step === 'number' && Number.isInteger(step) && step >= -1 && step < COACH.length ? step : -1;
++  });
+   const [menu,setMenu]=useState<'pause'|'help'|'clear'|'result'|'floors'|'new-run'|null>(null);
+   const locked=timer.isPaused||state.phase!=='editing',finished=state.phase!=='editing',ready=useMemo(()=>!objectiveIssue(state.blocks,q),[state.blocks,q]);
+   const open=(value:typeof menu)=>{timer.pause();setMenu(value);},resume=()=>{setMenu(null);timer.resume();},exit=()=>{timer.pause();onExit();};
+-  useTrainingContinuation(game.checkpoint,()=>open('pause'),resume);
++  useTrainingContinuation(() => {
++    const saved = game.checkpoint();
++    return saved && Platform.OS === 'web' ? { ...saved, guide } : saved;
++  },()=>open('pause'),resume);
+   useTrainingBack(() => { if (!game.started) exit(); else open('pause'); });
+   useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(!game.started)return false;timer.pause();setMenu('pause');return true;});return()=>sub.remove();},[game.started,timer]);
+   const onCell=game.cell,onPreview=game.preview;
+diff --git a/src/games/race-to-finish/components/GameCamera.tsx b/src/games/race-to-finish/components/GameCamera.tsx
+index 033b5ddb..4bca5717 100644
+--- a/src/games/race-to-finish/components/GameCamera.tsx
++++ b/src/games/race-to-finish/components/GameCamera.tsx
+@@ -11,6 +11,6 @@ import type { Player } from '../types';
+ export const CAMERA_MODE = { intro: 0, focusCurrentPlayer: 1, manualPan: 2, followMovement: 3, transitionToPlayer: 4, recenterForRoll: 5 } as const;
+ interface Props {
+-  width: number; height: number; players: Player[]; activePlayerIndex: number;
++  intro: boolean; width: number; height: number; players: Player[]; activePlayerIndex: number;
+   moving: boolean; shortcut: boolean; paused: boolean; actionId: number; sessionId: number;
+   onMovementComplete: (id: number) => void; onIntroComplete: () => void; reduced: boolean;
+   panEnabled: boolean; rolling: boolean; focusRequest: number; onFocusComplete: (request: number) => void;
+@@ -23,13 +23,19 @@ export function GameCamera(props: Props) {
+   const hudSpace = overview ? Math.min(56, height * .12) : 0;
+   const boardViewportHeight = Math.max(1, height - hudSpace * 2);
+   const bounds = useMemo(() => fitToBoard(width, boardViewportHeight, overview), [width, boardViewportHeight, overview]);
++  // A restored web turn is interactive immediately. Replaying the intro would
++  // overwrite recenterForRoll and lose a roll requested during its first frames.
++  const restoredSession = useRef(Platform.OS === 'web' && !props.intro ? sessionId : null).current;
++  const restored = restoredSession === sessionId;
++  const openingScale = restored ? bounds.zoom : bounds.fit * (overview ? 1 : 1.06);
++  const openingMode = restored ? CAMERA_MODE.focusCurrentPlayer : CAMERA_MODE.intro;
+   const tracked = useSharedValue({ x: 80, y: 290 });
+   const center = useSharedValue({ x: bounds.worldWidth / 2, y: bounds.worldHeight / 2 });
+-  const scale = useSharedValue(bounds.fit * (overview ? 1 : 1.06));
++  const scale = useSharedValue(openingScale);
+   const elapsed = useSharedValue(0);
+-  const introDone = useSharedValue(false);
++  const introDone = useSharedValue(restored);
+   const frozen = useSharedValue(paused);
+-  const mode = useSharedValue<number>(CAMERA_MODE.intro);
++  const mode = useSharedValue<number>(openingMode);
+   const panStart = useSharedValue({ x: bounds.worldWidth / 2, y: bounds.worldHeight / 2 });
+   const focusStart = useSharedValue({ x: bounds.worldWidth / 2, y: bounds.worldHeight / 2 });
+   const focusScale = useSharedValue(bounds.zoom);
+@@ -53,10 +59,10 @@ export function GameCamera(props: Props) {
+   const notifyFocus = (request: number) => { if (mounted.current && request === currentRequest.current) focusCallback.current(request); };
+   useEffect(() => { frozen.set(paused); }, [paused, frozen]);
+   useEffect(() => {
+-    elapsed.set(0); introDone.set(false);
+-    mode.set(CAMERA_MODE.intro); focusRequest.set(0);
++    elapsed.set(0); introDone.set(restored);
++    mode.set(openingMode); focusRequest.set(0);
+     center.set({ x: bounds.worldWidth / 2, y: bounds.worldHeight / 2 });
+-    scale.set(bounds.fit * (overview ? 1 : 1.06));
++    scale.set(openingScale);
+     // Viewport changes retain intro progress; a new session explicitly resets it.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [sessionId]);
+diff --git a/src/games/race-to-finish/components/MathQuestionModal.tsx b/src/games/race-to-finish/components/MathQuestionModal.tsx
+index 86c104c2..5dc413d2 100644
+--- a/src/games/race-to-finish/components/MathQuestionModal.tsx
++++ b/src/games/race-to-finish/components/MathQuestionModal.tsx
+@@ -10,12 +10,13 @@ import { QUESTION_TIME_LIMIT_MS } from '../state/turnTiming';
+ interface Props {
+   question: RaceQuestion; player: Player; dice: number; submittedAnswer: string | null;
+   correct: boolean | null; paused: boolean; onAnswer: (input: string) => void;
++  initialDraft?: string; onDraftChange?: (text: string) => void;
+   failure: 'incorrect' | 'timeout' | null;
+   onAcknowledge: () => void; getTimeRemaining: () => number;
+   closing: boolean; actionId: number; onDismissed: (id: number) => void;
+ }
+ export function MathQuestionModal({ question, player, dice, submittedAnswer, correct, failure, paused, onAnswer,
+-  onAcknowledge, getTimeRemaining, closing, actionId, onDismissed }: Props) {
++  initialDraft, onDraftChange, onAcknowledge, getTimeRemaining, closing, actionId, onDismissed }: Props) {
+   const grade = useGameGrade();
+   const opacity = useSharedValue(1);
+   const latest = useRef({ closing, paused, actionId, onDismissed });
+@@ -34,7 +35,11 @@ export function MathQuestionModal({ question, player, dice, submittedAnswer, cor
+     return () => cancelAnimation(opacity);
+   }, [closing, paused, actionId, opacity]);
+   const fade = useAnimatedStyle(() => ({ opacity: opacity.value }));
+-  const [input, setInput] = useState('');
++  const [input, setInput] = useState(Platform.OS === 'web' ? initialDraft ?? '' : '');
++  const changeInput = (value: string) => {
++    setInput(value);
++    if (Platform.OS === 'web') onDraftChange?.(value);
++  };
+   const [remaining, setRemaining] = useState(QUESTION_TIME_LIMIT_MS);
+   useEffect(() => {
+     const refresh = () => setRemaining(getTimeRemaining());
+@@ -72,7 +77,7 @@ export function MathQuestionModal({ question, player, dice, submittedAnswer, cor
+             </TouchableOpacity>
+           ))}</View> : <>
+             <Text style={styles.hint}>{question.unit ? `Nhập phần số; đơn vị: ${question.unit}.` : 'Nhập số hoặc phân số, ví dụ 0,5 hoặc 1/2.'}</Text>
+-            <TextInput testID="math-answer-input" accessibilityLabel="Đáp án toán" value={input} onChangeText={setInput}
++            <TextInput testID="math-answer-input" accessibilityLabel="Đáp án toán" value={input} onChangeText={changeInput}
+               editable={!locked} autoCorrect={false} keyboardType="default" returnKeyType="done" onSubmitEditing={submit}
+               style={styles.input} placeholder="Đáp án của em" />
+             <TouchableOpacity testID="math-submit" accessibilityRole="button" disabled={locked || !input.trim()} onPress={submit}
+diff --git a/src/games/race-to-finish/hooks/useRaceGame.ts b/src/games/race-to-finish/hooks/useRaceGame.ts
+index 87177d1c..ac00dd4b 100644
+--- a/src/games/race-to-finish/hooks/useRaceGame.ts
++++ b/src/games/race-to-finish/hooks/useRaceGame.ts
+@@ -48,6 +48,7 @@ export function useRaceGame() {
+     activePlayer: state.players[state.activePlayerIndex] || null,
+     setIsPaused: (paused: boolean) => controller.send({ type: 'PAUSE', paused }),
+     startGame: controller.startGame, handleRollDice: () => controller.roll(state.actionId),
++    answerDraft: controller.answerDraft, setAnswerDraft: controller.setAnswerDraft,
+     handleAnswer: (answer: string) => controller.answer(answer, state.actionId),
+     handleAcknowledgeAnswer: () => controller.acknowledgeAnswer(state.actionId),
+     getQuestionTimeRemaining: controller.getQuestionTimeRemaining,
+diff --git a/src/games/race-to-finish/screens/RaceToFinishScreen.tsx b/src/games/race-to-finish/screens/RaceToFinishScreen.tsx
+index 1d7fd4b1..a2d81579 100644
+--- a/src/games/race-to-finish/screens/RaceToFinishScreen.tsx
++++ b/src/games/race-to-finish/screens/RaceToFinishScreen.tsx
+@@ -125,7 +125,7 @@ export const RaceToFinishScreen: React.FC<{ onExit: () => void }> = ({ onExit })
+         {game.gamePhase === 'setup' ? <SafeAreaView style={styles.safe} edges={['left', 'right', 'top', 'bottom']}>
+           <SetupModal visible assetsReady={assetsReady} onStartGame={start} onExit={exit} />
+         </SafeAreaView> : game.activePlayer && <>
+-          <GameCamera width={viewport.width} height={viewport.height} players={game.players} activePlayerIndex={game.activePlayerIndex}
++          <GameCamera intro={intro} width={viewport.width} height={viewport.height} players={game.players} activePlayerIndex={game.activePlayerIndex}
+             moving={!!game.motion && ['moving', 'applying_effect'].includes(game.gamePhase)} shortcut={game.motion?.kind === 'shortcut'}
+             paused={cameraPaused} sessionId={game.sessionId} actionId={game.actionId} reduced={reduced}
+             panEnabled={!intro && !modalVisible && !focusPending} rolling={game.gamePhase === 'rolling'}
+@@ -150,6 +150,7 @@ export const RaceToFinishScreen: React.FC<{ onExit: () => void }> = ({ onExit })
+               paused={game.isPaused} revealed={game.gamePhase === 'mystery_result'} actionId={game.actionId} onSpinComplete={game.onSpinComplete}
+               activePlayer={game.activePlayer} onUseCleanse={game.handleUseCleanse} />
+             {game.question && game.activePlayer && <MathQuestionModal key={game.question.key} question={game.question}
++              initialDraft={game.answerDraft} onDraftChange={game.setAnswerDraft}
+               player={game.activePlayer} dice={game.currentDiceValue} submittedAnswer={game.submittedAnswer} correct={game.answerCorrect}
+               failure={game.answerFailure} paused={game.isPaused} onAnswer={game.handleAnswer} onAcknowledge={game.handleAcknowledgeAnswer}
+               closing={game.gamePhase === 'closing_answer'} actionId={game.actionId} onDismissed={game.onFeedbackDismissed}
+diff --git a/src/games/race-to-finish/state/RaceController.ts b/src/games/race-to-finish/state/RaceController.ts
+index d3da08e2..16ce2000 100644
+--- a/src/games/race-to-finish/state/RaceController.ts
++++ b/src/games/race-to-finish/state/RaceController.ts
+@@ -21,6 +21,10 @@ export class RaceController {
+   private botBags = new Map<string, BotAnswerBag>();
+   private rng: RandomSource;
+   private questionDeadline: number | null = null;
++  answerDraft = '';
++  setAnswerDraft = (text: string) => {
++    if (this.state.gamePhase === 'showing_question') this.answerDraft = text;
++  };
+   private questionRemaining = QUESTION_TIME_LIMIT_MS;
+   private pausedAt: number | null = null;
+   private pausedDuration = 0;
+@@ -51,6 +55,7 @@ export class RaceController {
+   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+   checkpoint = () => this.state.gamePhase === 'setup' || this.state.gamePhase === 'finished' ? null : ({
+     kind: 'race-to-finish', state: this.state, activeMillis: this.getActivePlaytime(), learnerCounts: this.learnerCounts,
++    answerDraft: this.answerDraft || undefined,
+     questionRemaining: this.getQuestionTimeRemaining(), delay: this.timer !== null ? Math.max(0, this.deadline - Date.now()) : this.remainingDelay,
+   });
+   restore(value: unknown) {
+@@ -59,6 +64,7 @@ export class RaceController {
+     if (!Array.isArray(saved.state?.players) || saved.state.players.length < 2 || !Number.isFinite(saved.activeMillis)) throw new Error('Invalid saved race');
+     this.state = { ...saved.state, isPaused: false };
+     this.learnerCounts = saved.learnerCounts;
++    this.answerDraft = this.state.gamePhase === 'showing_question' && typeof saved.answerDraft === 'string' ? saved.answerDraft : '';
+     this.questionRemaining = saved.questionRemaining;
+     this.restoredDelay = saved.delay;
+     this.pausedDuration = Math.max(0, Date.now() - this.state.startedAt - saved.activeMillis);
+@@ -112,6 +118,7 @@ export class RaceController {
+       if (event.paused) this.pausedAt = Date.now();
+       else if (this.pausedAt !== null) { this.pausedDuration += Date.now() - this.pausedAt; this.pausedAt = null; }
+     }
++    if (next.gamePhase !== 'showing_question' || event.type === 'DICE_DONE') this.answerDraft = '';
+     if (next.gamePhase === 'finished') this.finishedAt = Date.now();
+     const wasPaused = this.state.isPaused;
+     if (event.type === 'DICE_DONE') {
