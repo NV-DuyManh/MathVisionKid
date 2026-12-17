@@ -14,6 +14,7 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: 
 }, [fn]) }));
 jest.mock('../features/tutoring/api/TutorService', () => ({ ...jest.requireActual('../features/tutoring/api/TutorService'), TutorService: { reviewWork: jest.fn() } }));
 jest.mock('../features/tutoring/WorkPhotoEvidence', () => ({ WorkPhotoEvidence: 'WorkPhotoEvidence' }));
+jest.mock('../features/tutoring/LessonNarration', () => ({ LessonNarration: 'LessonNarration' }));
 const props = { problemText: 'Lan có 12 bút, thêm 5 bút. Hỏi có tất cả bao nhiêu bút?', workText: 'Số bút là:\n12 + 5 = 18',
   imageUri: 'file:///masked-work.jpg', lines: [], enabled: true, onReviseWork: jest.fn(), onCaptureWork: jest.fn() };
 const makeResult = (sourceId: string, status = 'NEEDS_REVISION') => ({ sourceId, status, summary: 'Cùng xem phép tính em đã viết.',
@@ -313,4 +314,24 @@ it('shows a FIX row with a wrong numeric claim even when classified as EXPLANATI
   expect(text()).toContain('Chiều dài hơn chiều rộng là: 10 (m)');
   expect(text()).toContain('hiệu phải gồm cả hai phần');
   expect(button('Em nhập dòng vừa sửa')).toBeDefined();
+});
+
+it('offers narration only after checked rice work, and opens the player only on request', async () => {
+  const problemText = 'Một cửa hàng gạo trong 2 ngày bán được 10 kg gạo. Vậy hỏi trong 7 ngày thì cửa hàng đó bán được bao nhiêu kg gạo? Biết số kg gạo bán được mỗi ngày là như nhau.';
+  const workText = '10 : 2 = 5 (kg)\n5 x 7 = 35 (kg)';
+  (TutorService.reviewWork as jest.Mock).mockImplementation(async ({ sourceId }) => ({
+    ...makeResult(sourceId, 'CORRECT'), complete: true,
+    rows: workText.split('\n').map((sourceText, lineIndex) => ({
+      sourceText, lineIndex, status: 'OK', feedback: 'Đúng rồi.', hints: [],
+      rowKind: 'CALCULATION', errorKind: 'NONE', arithmeticCorrect: true,
+    })),
+  }));
+  await act(async () => { view = TestRenderer.create(<StudentWorkReview {...props} problemText={problemText} workText={workText} autoStart />); });
+  const players = () => view.root.findAllByType('LessonNarration' as any);
+  expect(players()).toHaveLength(0);
+  await act(async () => button('Nghe nhận xét bài làm').props.onPress());
+  expect(players()).toHaveLength(1);
+  expect(players()[0].props.paragraphs.join(' ')).toContain('ba mươi lăm ki lô gam');
+  await act(async () => button('Thu gọn lời nhận xét').props.onPress());
+  expect(players()).toHaveLength(0);
 });

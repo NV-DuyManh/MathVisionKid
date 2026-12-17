@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 from app.config import settings
-from app.tutoring import catalog, lesson, narration, notebook, quiz_narration, quiz_variants, service, work_review
+from app.tutoring import catalog, lesson, media_preparation, narration, notebook, quiz_narration, quiz_variants, service, work_review
 
 
 SOURCE = ('Một cửa hàng gạo trong 2 ngày bán được 10 kg gạo. '
@@ -147,6 +147,28 @@ def test_missing_spaces_do_not_drop_the_rate_condition():
     assert lesson.exact_plan_for_source(text)
     assert lesson.exact_plan_for_source(text.split('Biết')[0]) is None
     assert lesson.exact_plan_for_source(text.replace('như nhau', 'khác nhau')) is None
+
+
+@pytest.mark.asyncio
+async def test_rice_steps_have_distinct_context_even_when_opening_an_old_plan(monkeypatch):
+    old_plan = lesson.Plan.model_validate(lesson.exact_plan_for_source(SOURCE))
+    for step in old_plan.steps:
+        step.intro = ''
+    monkeypatch.setattr(catalog, 'load_ready_plan', lambda request: old_plan)
+    request = lesson.LessonRequest(owner='narration-audit', problemText=SOURCE, problemConfirmed=True, operationId=str(uuid4()))
+    response = await lesson.start_lesson(request)
+    session = lesson._sessions[response.sessionId]
+    scripts, _ = media_preparation.project_scripts(session)
+    assert 'Vì lượng gạo mỗi ngày bằng nhau' in scripts[0][0]
+    assert 'Kết quả bước trước là lượng gạo bán mỗi ngày' in scripts[1][0]
+    assert scripts[0][0] != scripts[1][0]
+    assert response.step.expression == ''
+    assert response.step.explanation in session.narration_texts
+    assert all(not lesson.numeric_values(paragraph) for speech in scripts for paragraph in speech[:1])
+    answer = lesson.answer_lesson(lesson.TurnRequest(owner=request.owner, sessionId=response.sessionId,
+        revision=response.revision, answer='5'))
+    assert answer.step.explanation in session.narration_texts
+    assert scripts[1][0] == answer.step.explanation
 
 
 def test_read_only_cache_keeps_voice_and_confirmed_source_boundaries(reviewed, tmp_path, monkeypatch):

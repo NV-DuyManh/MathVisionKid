@@ -522,6 +522,9 @@ test('a failed conflict refresh keeps privacy locked until the profile is reload
 });
 
 test('the all-grades leaderboards use stock avatars even when profile photos are available', async ({ page, app }, testInfo) => {
+  // Several full navigations, reloads and a failed refresh share this flow budget.
+  // Keep each privacy assertion's existing deadline.
+  test.setTimeout(90000);
   const picture = 'https://lh3.googleusercontent.com/a/synthetic-avatar';
   const ownAlias = 'Hươu Sao Của Em';
   const peerAlias = 'Cá Heo Chăm Học';

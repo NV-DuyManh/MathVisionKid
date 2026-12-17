@@ -17,6 +17,8 @@ jest.mock('../components/ui/useIsCompactStudentWeb', () => ({
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
 jest.mock('../context/AuthContext', () => ({ AuthContext: require('react').createContext(undefined) }));
 jest.mock('../features/student-profile/profileApi', () => ({ profileApi: { get: jest.fn(), leaderboard: jest.fn() } }));
+// This renderer has no DOM; cross-tab grade events are exercised in browser tests.
+jest.mock('../features/student-profile/gradeApi', () => ({ onGradeChanged: () => () => {} }));
 
 it('shows registered-grade ranking, keeps public names and handles an empty name', async () => {
   const rank = { name: 'Sắt III', masterStars: 0, progress: 1, goal: 3 };

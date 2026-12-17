@@ -98,6 +98,10 @@ public class ParentControlService {
         return new Settings(control.dailyMinutes(), minutes);
     }
 
+    void verifyGradeChangePin(UUID student, String pin) {
+        verify(student, pin);
+    }
+
     private UUID lockedStudent(String principal) {
         var student = profiles.student(principal).getId();
         profiles.lockStudent(student);

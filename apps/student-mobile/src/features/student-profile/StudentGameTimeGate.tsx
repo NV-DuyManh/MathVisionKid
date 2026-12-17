@@ -1,5 +1,5 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PropsWithChildren } from 'react';
-import { ActivityIndicator, AppState, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type PropsWithChildren } from 'react';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import apiClient from '../../services/api/apiClient';
 import { tokenStorage } from '../../services/auth/tokenStorage';
 import { createUsageConnectionId } from './studentUsage';
@@ -8,6 +8,7 @@ import { StudentGameAccess, VerifyStudentGameAccess } from './StudentDailyLimit'
 import { GamePlayback, GamePlaybackContext } from './gamePlayback';
 import { COLORS, FONTS } from '../../constants/theme';
 import { AppButton } from '../../components/ui/AppButton';
+import { GameInterruption } from './GameInterruption';
 
 const RENEW_MS = 4_000;
 type GameLease = { leaseMillis: number; remainingMillis: number | null; gameLimitReached: boolean };
@@ -38,7 +39,12 @@ function PlaybackLease({ children, onLeave, playback, allowed, verify }: GatePro
   const stopLease = useRef<() => void>(() => {});
   const leaseState = allowed && !paused && !playing ? 'ready' : state;
   const blocked = !allowed || paused || presentationPaused || leaseState !== 'ready';
+  const interrupted = (paused && !presentationPaused) || leaseState === 'connection' || leaseState === 'game-limit' || !allowed;
+  const surface = useRef<ComponentRef<typeof View>>(null);
   useLayoutEffect(() => { playback.setSuspended(blocked); }, [playback, blocked]);
+  useLayoutEffect(() => {
+    if (Platform.OS === 'web' && surface.current) (surface.current as unknown as HTMLElement).inert = interrupted;
+  }, [interrupted]);
   useEffect(() => {
     if (!budget.running || budget.remaining === null) return;
     const tick = setInterval(() => setNow(performance.now()), 250);
@@ -214,6 +220,8 @@ function PlaybackLease({ children, onLeave, playback, allowed, verify }: GatePro
   const seconds = remaining === null ? null : Math.ceil(remaining / 1000);
   const clock = seconds === null ? 'Không giới hạn' : `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
   return <View style={s.root} testID={blocked ? 'game-playback-blocked' : 'game-playback-ready'}>
+    <View ref={surface} style={s.root} pointerEvents={interrupted ? 'none' : 'auto'} aria-hidden={interrupted || undefined}
+      accessibilityElementsHidden={interrupted} importantForAccessibility={interrupted ? 'no-hide-descendants' : 'auto'}>
     {opened && <View style={s.toolbar} testID="game-time-toolbar">
       <Text accessibilityRole="timer" accessibilityLabel={seconds === null ? 'Thời gian chơi không giới hạn' : `Thời gian chơi còn lại ${clock}`} style={[s.clock, seconds !== null && seconds <= 60 && s.warning]} testID="game-time-remaining">{seconds === null ? clock : `Còn ${clock}`}</Text>
       <View style={s.actions}><Pressable accessibilityRole="button" accessibilityLabel="Tạm dừng trò chơi" onPress={() => { playback.pause(); stopLease.current(); }} style={s.action}><Text style={s.actionText}>Tạm dừng</Text></Pressable>
@@ -221,13 +229,14 @@ function PlaybackLease({ children, onLeave, playback, allowed, verify }: GatePro
     </View>}
     {opened && <View style={s.root} pointerEvents={blocked && !presentationPaused ? 'none' : 'auto'} aria-hidden={blocked && !presentationPaused || undefined} accessibilityElementsHidden={blocked && !presentationPaused} importantForAccessibility={blocked && !presentationPaused ? 'no-hide-descendants' : 'auto'}>{children}</View>}
     {leaseState === 'checking' && !paused && allowed && <View style={s.loading}><ActivityIndicator accessibilityLabel="Đang kiểm tra thời gian chơi" /></View>}
-    {((paused && !presentationPaused) || leaseState === 'connection' || leaseState === 'game-limit' || !allowed) && <Modal visible transparent animationType="none" onRequestClose={() => {}}>
-      {paused && allowed && leaseState !== 'game-limit' && leaseState !== 'connection' ? <View style={s.scrim}><View style={s.card} accessibilityViewIsModal>
+    </View>
+    {interrupted && <GameInterruption>
+      {paused && allowed && leaseState !== 'game-limit' && leaseState !== 'connection' ? <View style={s.scrim}><View style={s.card} accessibilityViewIsModal={Platform.OS !== 'web'}>
         <Text accessibilityRole="header" style={s.title}>Trò chơi đã tạm dừng</Text><Text style={s.copy}>{presentationPaused ? 'Xoay ngang điện thoại để xem đủ bàn đua rồi chọn tiếp tục chơi.' : 'Ván chơi và thời gian còn lại được giữ nguyên. Em sẵn sàng thì chơi tiếp nhé.'}</Text>
         {saveError && <Text accessibilityRole="alert" style={s.warning}>{saveError}</Text>}
         <AppButton title="Tiếp tục chơi" disabled={verifying || presentationPaused} onPress={resume} /><AppButton title="Lưu và thoát" variant="secondary" onPress={leave} />
-      </View></View> : <StudentPauseScreen reason={leaseState === 'game-limit' ? leaseState : 'connection'} checking={verifying} onLeave={leave} onContinue={resume} />}
-    </Modal>}
+      </View></View> : <StudentPauseScreen reason={leaseState === 'game-limit' ? leaseState : 'connection'} checking={verifying} saveError={saveError} onLeave={leave} onContinue={resume} />}
+    </GameInterruption>}
   </View>;
 }
 

@@ -17,12 +17,17 @@ import { RecoveryNotice } from '../../components/ui/RecoveryNotice';
 import { loadLessons, type SavedLesson } from '../../features/tutoring/learningHistory';
 import { MathText } from '../../components/domain/MathText';
 import { getLessonArtwork } from '../../features/lesson-artwork/lessonArtwork';
+import { useStudentProfile } from '../../features/student-profile/useStudentProfile';
+import { LearningGradePicker } from '../../features/primary-lessons/LearningGradePicker';
+import { primaryGrade } from '../../data/primaryMathLessons';
 
 export default function PracticeLessonsScreen() {
   const insets = useSafeAreaInsets(), router = useRouter();
   const compactWeb = useIsCompactStudentWeb();
   const desktopWeb = IS_STUDENT_WEB && !compactWeb;
   const auth = useContext(AuthContext);
+  const profile = useStudentProfile(auth?.user?.id || auth?.user?.userId);
+  const [review, setReview] = useState<{ current: number; grade: 1 | 2 | 3 | 4 | 5 }>();
   const params = useLocalSearchParams<{ section?: string; q?: string }>();
   const [pageWidth, setPageWidth] = useState(0);
   const [grade, setGrade] = useState<1 | 2 | 3 | 4 | 5>(1);
@@ -52,9 +57,9 @@ export default function PracticeLessonsScreen() {
     }).catch(() => { if (active) setProgressUnavailable(true); });
     return () => { active = false; };
   }, [owner]));
-  const registeredGrade = Number(auth?.user?.gradeLevel ?? auth?.user?.grade);
+  const registeredGrade = Number(profile.value?.gradeLevel ?? auth?.user?.gradeLevel ?? auth?.user?.grade);
   const hasRegisteredGrade = Number.isInteger(registeredGrade) && registeredGrade >= 1 && registeredGrade <= 5;
-  const activeGrade = hasRegisteredGrade ? registeredGrade as 1 | 2 | 3 | 4 | 5 : grade;
+  const activeGrade = hasRegisteredGrade ? review?.current === registeredGrade ? review.grade : registeredGrade as 1 | 2 | 3 | 4 | 5 : grade;
   const problems = getProblemsByGrade(activeGrade);
   const savedIds = savedProgress?.owner === owner ? savedProgress?.ids : undefined;
   const recent = savedProgress?.owner === owner ? savedProgress?.recent : undefined;
@@ -202,6 +207,8 @@ export default function PracticeLessonsScreen() {
     contentContainerStyle={[styles.content, desktopWeb && styles.webContent, { paddingTop: insets.top + 12, paddingBottom: pageWidth >= 768 ? 32 : 108 }]}>
     {!desktopWeb ? <StudentPageHeader compact title="Bài học" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />
       : !webWide && <View {...{ dataSet: { studentSecondaryHeader: 'true' } }}><StudentPageHeader compact title="Bài học" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} /></View>}
+    {primaryGrade(registeredGrade) && <LearningGradePicker current={registeredGrade as 1 | 2 | 3 | 4 | 5} selected={activeGrade}
+      onChange={grade => { setReview({ current: registeredGrade, grade }); setOpened(null); setHint(false); }} />}
     {auth?.user && !hasRegisteredGrade ? <RecoveryNotice title="Chưa tải được lớp của em" message="Em tải lại hồ sơ để mở đúng chương trình học nhé."
       actions={[{ label: 'Tải lại hồ sơ', onPress: () => { void auth.refreshUser?.(); } }]} /> : desktopWeb ? (
       <>

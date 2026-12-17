@@ -382,8 +382,15 @@ class StudentAccountIntegrationTest {
             admin.setRole("ADMIN");
             users.saveAndFlush(admin);
 
+            var gradeResponse = mvc.perform(get("/api/v1/admin/users/" + pupil.getId() + "/grade")
+                            .with(user(admin.getEmail()).roles("ADMIN")))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            var update = mapper.createObjectNode().put("displayName", "Tên Mới").put("gradeLevel", 4)
+                    .put("gradeRevision", mapper.readTree(gradeResponse).path("revision").asText())
+                    .put("gradeOperationId", UUID.randomUUID().toString())
+                    .put("gradeCorrectionReason", "Sửa khối lớp đã khai báo nhầm");
             mvc.perform(patch("/api/v1/admin/users/" + pupil.getId()).with(user(admin.getEmail()).roles("ADMIN"))
-                            .contentType("application/json").content("{\"displayName\":\"Tên Mới\",\"gradeLevel\":4}"))
+                            .contentType("application/json").content(update.toString()))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.gradeLevel").value(4));
         } else {
             changeProfile("{\"displayName\":\"Tên Mới\"}", null).andExpect(status().isOk());

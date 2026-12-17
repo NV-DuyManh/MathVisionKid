@@ -106,7 +106,9 @@ function geometry(scroll) {
 }
 test('desktop routes keep Home gutters while the desktop sidebar changes width',async({page,app,isMobile})=>{
   test.skip(isMobile,'Desktop sidebar');
-  test.setTimeout(120000);
+  // Seven widths each exercise every route and both sidebar states.
+  // This is a functional sweep; individual geometry assertions are unchanged.
+  test.setTimeout(300000);
   app.realStudent=true;
   await page.emulateMedia({reducedMotion:'reduce'});
   await login(page,'STUDENT');

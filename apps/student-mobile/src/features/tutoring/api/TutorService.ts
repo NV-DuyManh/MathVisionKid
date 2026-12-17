@@ -99,7 +99,7 @@ export type LearningCheck = {expression:string;question:string;checked:boolean;c
 export type LessonResponse = {
   sessionId: string; revision: number; topic: string; goal: string; outline: string[]; stepIndex: number;
   step: LessonStep | null; completed: CompletedLessonStep[];
-  status: 'READY' | 'HINT' | 'TRY_AGAIN' | 'CORRECT' | 'COMPLETE' | 'PREPARING' | 'RETRYABLE' | 'UNAVAILABLE'; feedback: string; conclusion?: string; understandingSteps?: 0 | 3; preparingMath?: boolean;
+  status: 'READY' | 'HINT' | 'TRY_AGAIN' | 'CORRECT' | 'COMPLETE' | 'PREPARING' | 'RETRYABLE' | 'UNAVAILABLE'; feedback: string; conclusion?: string; understandingSteps?: 0 | 1 | 2 | 3; preparingMath?: boolean;
   summary?: LessonSummary | null;
   retryAfterSeconds?: number;
   hintLevel?: number; hintCount?: number;
@@ -123,7 +123,7 @@ function lessonResponse(value: any): LessonResponse {
     && (index >= understanding || (s.expression === '' && s.unit === '' && !s.solutionSentence));
   const guidanceValid = (v: any) => v === undefined || (Array.isArray(v) && v.length <= 6 && v.every((item: any) => bounded(item, 500) && item.trim()));
   const summary = value?.summary;
-  const summaryValid = summary == null || (understanding === 3 && value.stepIndex >= 2
+  const summaryValid = summary == null || (value.stepIndex >= Math.max(0, understanding - 1)
     && typeof summary === 'object' && !Array.isArray(summary)
     && Array.isArray(summary.givens) && summary.givens.length >= 1 && summary.givens.length <= 12
     && summary.givens.every((item: any) => bounded(item, 200) && item.trim())
@@ -136,7 +136,7 @@ function lessonResponse(value: any): LessonResponse {
         && s.choiceChecks.filter(Boolean).length === 1 && new Set(s.choices).size === s.choices.length))))
     && bounded(s.expression, 220) && bounded(s.unit, 20) && bounded(s.workExcerpt, 500)
     && (s.solutionSentence === undefined || bounded(s.solutionSentence, 220)) && guidanceValid(s.guidance);
-  if (!value || !summaryValid || ![0, 3].includes(understanding) || !bounded(value.sessionId, 100) || value.sessionId.length < 20 || !Number.isInteger(value.revision) || value.revision < 0
+  if (!value || !summaryValid || ![0, 1, 2, 3].includes(understanding) || !bounded(value.sessionId, 100) || value.sessionId.length < 20 || !Number.isInteger(value.revision) || value.revision < 0
       || !bounded(value.topic, 120) || !bounded(value.goal, 220) || !bounded(value.feedback, 500)
       || (value.preparingMath !== undefined && typeof value.preparingMath !== 'boolean')
       || (value.retryAfterSeconds !== undefined && (!Number.isInteger(value.retryAfterSeconds) || value.retryAfterSeconds < 0 || value.retryAfterSeconds > 60

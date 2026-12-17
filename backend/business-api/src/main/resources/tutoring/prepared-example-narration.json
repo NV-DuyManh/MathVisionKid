@@ -1918,5 +1918,9 @@
     "step-2": "Một xe đi 48 km trong 45 phút. Nếu giữ vận tốc đó và đi thêm 30% quãng đường đã đi thì mất thêm bao lâu?\nỞ bước trước, em đã chọn “14,4 km”. Dùng kết quả đó và các dữ kiện còn lại để trả lời đề bài.",
     "step-2-checked": "Một xe đi 48 km trong 45 phút. Nếu giữ vận tốc đó và đi thêm 30% quãng đường đã đi thì mất thêm bao lâu?\nQuãng đường thêm là 14,4 km. Vận tốc 48 : 0,75 = 64 km/giờ. Thời gian thêm 0,225 giờ, tức 13 phút 30 giây.",
     "solution": "Quãng đường thêm là 14,4 km. Vận tốc 48 : 0,75 = 64 km/giờ. Thời gian thêm 0,225 giờ, tức 13 phút 30 giây."
+  },
+  "grade-3-rice-work-review:easy": {
+    "step-1": "Em chọn đúng cách: tìm số gạo bán trong một ngày trước, vì đề nói mỗi ngày bán bằng nhau. Nhưng ở dòng đầu, em viết mười chia hai bằng sáu. Ta kiểm tra ngược: hai phần, mỗi phần sáu ki lô gam, sẽ là mười hai ki lô gam, không phải mười ki lô gam của đề.\nPhép tính sáu nhân bảy bằng bốn mươi hai tự nó đúng. Điều cần sửa là số sáu: đó chưa phải lượng gạo bán trong một ngày. Vì vậy, bốn mươi hai ki lô gam chưa trả lời đúng câu hỏi.\nEm hãy chia lại mười ki lô gam thành hai phần bằng nhau. Lấy phần vừa tìm được nhân với bảy ngày, rồi viết lại đáp số và đơn vị ki lô gam nhé.",
+    "solution": "Em làm đúng cả hai bước. Đề cho cửa hàng bán mười ki lô gam gạo trong hai ngày, và lượng bán mỗi ngày như nhau. Ta chia mười cho hai để tìm lượng gạo của một ngày. Mỗi ngày bán năm ki lô gam; kiểm tra lại, năm cộng năm đúng bằng mười.\nTrong bảy ngày, cửa hàng có bảy phần bằng nhau, mỗi phần là năm ki lô gam. Vì vậy mình lấy năm nhân bảy, được ba mươi lăm ki lô gam. Đây là tổng của cả bảy ngày, không phải lượng bán của một ngày.\nKhi viết lời giải, em ghi rõ tìm lượng gạo mỗi ngày trước, rồi mới tính lượng gạo trong bảy ngày. Cuối bài nhớ ghi đáp số: ba mươi lăm ki lô gam gạo."
   }
 }

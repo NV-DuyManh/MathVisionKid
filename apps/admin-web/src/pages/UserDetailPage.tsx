@@ -17,6 +17,7 @@ import { StatusChip } from '../components/common/StatusChip';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { UserFormDialog } from '../components/users/UserFormDialog';
 import { PasswordResetDialog } from '../components/users/PasswordResetDialog';
+import { StudentGradeManagement } from '../components/users/StudentGradeManagement';
 
 export function UserDetailPage() {
   const { userId = '' } = useParams();
@@ -125,6 +126,7 @@ function UserDetail({ userId }: { userId: string }) {
                 ) : <Typography color="text.secondary" sx={{ mt: 1.5 }}>Chưa có lớp học liên quan.</Typography>}
               </CardContent>
             </Card>
+            {user.role === 'STUDENT' && <StudentGradeManagement key={userId} userId={userId} />}
             {editing && <UserFormDialog user={user} onClose={() => setEditing(false)} />}
             {resetting && <PasswordResetDialog user={user} onClose={() => setResetting(false)} />}
             <ConfirmDialog

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   AppState,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -20,6 +19,9 @@ import { AppButton } from '../../components/ui/AppButton';
 import { COLORS, FONTS } from '../../constants/theme';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { ParentOverview, formatDailyLimit, formatUsage, useUsageWeek } from './ParentOverview';
+import { ParentGradePanel } from './ParentGradePanel';
+import { ParentPinInput as PinCells } from './ParentPinInput';
+import { ParentPinModal as PinModal } from './ParentPinModal';
 import {
   confirmParentPinCode,
   isParentGrantRejected,
@@ -228,6 +230,7 @@ function ParentWorkspace({ owner, onExit, onChooseLesson }: ParentWorkspaceProps
             ) : null}
 
             {section === 'overview' ? (
+              <>
               <ParentOverview
                 owner={owner}
                 dailyMinutes={settings.dailyMinutes}
@@ -241,6 +244,8 @@ function ParentWorkspace({ owner, onExit, onChooseLesson }: ParentWorkspaceProps
                   switchSection('limits');
                 }}
               />
+              <ParentGradePanel key={owner} owner={owner} />
+              </>
             ) : (
               <>
                 <View style={styles.segment} role="group" accessibilityLabel="Loại thời gian cần giới hạn">
@@ -286,84 +291,6 @@ function ParentWorkspace({ owner, onExit, onChooseLesson }: ParentWorkspaceProps
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
-}
-
-function keepDialogFocus(event: any, onExit?: () => void) {
-  const key = event.nativeEvent?.key;
-  if (key === 'Escape') {
-    onExit?.();
-    return;
-  }
-  if (key !== 'Tab') return;
-  const dialog = event.currentTarget.querySelector('[role="dialog"]');
-  const controls = dialog?.querySelectorAll(
-    'button:not([disabled]), input:not([disabled]), [role="button"]:not([aria-disabled="true"])',
-  );
-  if (!controls?.length) return;
-  const first = controls[0] as HTMLElement;
-  const last = controls[controls.length - 1] as HTMLElement;
-  if (event.nativeEvent.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.nativeEvent.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-
-function PinModal({ children, title, label = title, onExit, busy = false, embedded = false }: {
-  children: React.ReactNode;
-  title: string;
-  label?: string;
-  onExit: () => void;
-  busy?: boolean;
-  embedded?: boolean;
-}) {
-  const web = Platform.OS === 'web';
-  const dialogRef = useRef<React.ComponentRef<typeof View>>(null);
-  const close = () => { if (!busy) onExit(); };
-  useEffect(() => {
-    if (!web || typeof document === 'undefined') return;
-    const previous = document.activeElement as HTMLElement | null;
-    const frame = requestAnimationFrame(() => {
-      const dialog = dialogRef.current as unknown as HTMLElement | null;
-      if (!dialog?.contains(document.activeElement)) dialog?.focus();
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      if (previous?.isConnected && document.activeElement === document.body) previous.focus();
-    };
-  }, [web]);
-
-  const card = (
-    <View ref={dialogRef} tabIndex={web ? -1 : undefined} accessibilityRole={web ? 'dialog' : undefined} accessibilityViewIsModal
-      accessibilityLabel={label} aria-modal aria-busy={busy} style={[styles.surface, styles.pinDialog]}>
-      <View style={styles.pinDialogHeader}>
-        <View style={styles.headerIcon}>
-          <Ionicons name="shield-checkmark-outline" size={22} color={COLORS.primaryDark} accessible={false} aria-hidden />
-        </View>
-        <Text accessibilityRole="header" aria-level={2} style={[styles.heading, styles.headerCopy]}>{title}</Text>
-      </View>
-      {children}
-    </View>
-  );
-  if (web) {
-    const content = (
-      <View style={styles.pinScrim} testID="parent-pin-scrim"
-        onKeyDown={embedded ? (event: any) => keepDialogFocus(event, close) : undefined}>
-        {card}
-      </View>
-    );
-    return embedded ? content : <Modal transparent visible onRequestClose={close}>{content}</Modal>;
-  }
-  const content = (
-    <KeyboardAvoidingView style={styles.nativePinKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.nativePinScrim}>
-        {card}
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
-  return embedded ? content : <Modal transparent visible onRequestClose={close}>{content}</Modal>;
 }
 
 export function ParentProfilePinDialog({
@@ -604,73 +531,6 @@ function SelectionButton({
 }
 
 type FormError = { field: 'pin' | 'duration' | 'request'; message: string };
-function PinCells({
-  label,
-  inputRef,
-  value,
-  disabled,
-  error,
-  onChange,
-  onSubmit,
-}: {
-  label: string;
-  inputRef: React.Ref<InputInstance>;
-  value: string;
-  disabled?: boolean;
-  error?: string;
-  onChange: (value: string) => void;
-  onSubmit?: () => void;
-}) {
-  const [focused, setFocused] = useState(false);
-  const errorId = useId();
-  return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <View testID="pin-cells" style={styles.pinCells}>
-        {Array.from({ length: PIN_LENGTH }, (_, index) => (
-          <View
-            key={index}
-            testID="pin-cell"
-            style={[
-              styles.pinCell,
-              focused && index === Math.min(value.length, PIN_LENGTH - 1) && styles.pinCellActive,
-              !!error && styles.pinCellError,
-            ]}
-          >
-            <Text style={styles.pinCellText}>{value[index] ? '•' : ''}</Text>
-          </View>
-        ))}
-        <TextInput
-          ref={inputRef}
-          testID={`pin-input-${label}`}
-          accessibilityLabel={label}
-          accessibilityHint="Nhập đủ 6 chữ số. Mã PIN sẽ được ẩn."
-          aria-invalid={!!error}
-          aria-describedby={error ? errorId : undefined}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="off"
-          inputMode="numeric"
-          maxLength={PIN_LENGTH}
-          onSubmitEditing={onSubmit}
-          secureTextEntry
-          editable={!disabled}
-          value={value}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onChangeText={text => onChange(text.replace(/[^0-9]/g, '').slice(0, PIN_LENGTH))}
-          style={styles.pinCellInput}
-        />
-      </View>
-      {!!error && (
-        <Text nativeID={errorId} accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 function DailyUsageLimit({
   kind,
   minutes,
@@ -1101,30 +961,6 @@ const styles = StyleSheet.create({
   page: { width: '100%', maxWidth: 1120, alignSelf: 'center', padding: 16, paddingBottom: 40, gap: 16 },
   pageWide: { paddingHorizontal: 28, paddingTop: 22, gap: 20 },
   pageWebWide: { maxWidth: 1280, paddingHorizontal: 36, paddingTop: 26, gap: 22 },
-  pinScrim: {
-    position: 'fixed',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    zIndex: 1100,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-    backgroundColor: 'rgba(27, 19, 56, .48)',
-    ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(5px)' } as object) : {}),
-  } as any,
-  nativePinKeyboard: { flex: 1, backgroundColor: 'rgba(27, 19, 56, .48)' },
-  nativePinScrim: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  pinDialog: {
-    width: '100%',
-    maxWidth: 480,
-    ...(Platform.OS === 'web' ? { maxHeight: 'calc(100vh - 40px)', overflow: 'auto' } : {}),
-    padding: 20,
-    borderRadius: 26,
-    boxShadow: Platform.OS === 'web' ? '0 24px 70px rgba(27, 19, 56, .24)' : undefined,
-  } as any,
-  pinDialogHeader: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   toolbarAction: { minHeight: 46, paddingHorizontal: 14 },
   lockAction: {
@@ -1314,34 +1150,6 @@ const styles = StyleSheet.create({
   ruleText: { flex: 1, minWidth: 0, fontFamily: FONTS.semiBold, fontSize: 13, lineHeight: 20, color: STUDENT_WEB.muted },
   field: { gap: 6 },
   fieldLabel: { fontFamily: FONTS.bold, fontSize: 15, color: STUDENT_WEB.ink },
-  pinCells: { position: 'relative', flexDirection: 'row', gap: 9 },
-  pinCell: {
-    flex: 1,
-    minWidth: 0,
-    height: 58,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 13,
-  },
-  pinCellActive: { borderWidth: 2, borderColor: COLORS.primaryDark, backgroundColor: COLORS.primaryLight },
-  pinCellError: { borderColor: COLORS.errorText, backgroundColor: '#FFF5F7' },
-  pinCellText: { fontFamily: FONTS.extraBold, fontSize: 26, lineHeight: 32, color: COLORS.textPrimary },
-  pinCellInput: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    opacity: 0.01,
-    zIndex: 1,
-    width: '100%',
-    height: '100%',
-    color: 'transparent',
-    padding: 0,
-  },
   input: {
     minHeight: 48,
     borderWidth: 1,

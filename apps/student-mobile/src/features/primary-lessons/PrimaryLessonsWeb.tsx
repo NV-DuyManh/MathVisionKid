@@ -25,13 +25,16 @@ import { CorrectAnswerFeedback } from '../tutoring/CorrectAnswerFeedback';
 
 import { PRIMARY_CATALOG_ARTWORK } from './primaryCatalogArtwork';
 import { checkPracticeAnswer, practiceHint, PRIMARY_PRACTICE_ANSWERS } from './practiceAnswer';
+import { LearningGradePicker } from './LearningGradePicker';
 
 export function PrimaryLessonsWeb() {
   const pageScroll = useWebPageScrollReset();
   const auth = useContext(AuthContext);
   const owner = auth?.isAuthenticated ? auth.user?.id || auth.user?.userId : undefined;
   const { value, failed, retry } = useStudentProfile(owner);
-  const grade = primaryGrade(value?.gradeLevel);
+  const currentGrade = primaryGrade(value?.gradeLevel);
+  const [review, setReview] = useState<{ owner: string; current: PrimaryGrade; selected: PrimaryGrade }>();
+  const grade = review && review.owner === owner && review.current === currentGrade ? review.selected : currentGrade;
   const compact = useIsCompactStudentWeb();
   const router = useRouter();
   const { q, lesson, section } = useLocalSearchParams<{ q?: string; lesson?: string; section?: string }>();
@@ -41,6 +44,8 @@ export function PrimaryLessonsWeb() {
   return <ScrollView ref={pageScroll} testID="student-page-scroll" keyboardShouldPersistTaps="handled" style={compact ? styles.compactBackground : styles.desktopBackground}
     contentContainerStyle={[styles.screen, compact ? styles.compactContent : styles.desktopContent]}>
     {compact && <StudentPageHeader compact title="Bài học" onBack={() => router.replace('/(tabs)')} onAvatar={() => router.push('/account')} />}
+    {owner && currentGrade && grade && <LearningGradePicker current={currentGrade} selected={grade}
+      onChange={selected => setReview({ owner, current: currentGrade, selected })} />}
     {owner && grade ? <LessonCatalog key={JSON.stringify([owner, grade, query, requestedLesson, section])}
       owner={owner} grade={grade} initialQuery={query} requestedLesson={requestedLesson}
       requestedSection={typeof section === 'string' ? section : ''} /> :

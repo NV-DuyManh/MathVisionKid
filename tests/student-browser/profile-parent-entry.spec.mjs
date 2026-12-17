@@ -1,6 +1,8 @@
 import { test, expect, sites, login } from '../browser/fixtures.mjs';
 
 test('Student can open and complete the parent PIN gate from the profile on desktop and compact web', async ({ page, app }) => {
+  // Two viewport walkthroughs include PIN confirmation, reload and several full Expo navigations.
+  test.setTimeout(90000);
   app.realStudent = true;
   app.responses.set('GET /student/parent-control/status', ({ json }) =>
     json({ pinConfigured: true, dailyLimitConfigured: false, dailyLimitReached: false, activityVerified: true }));

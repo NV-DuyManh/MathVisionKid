@@ -6,7 +6,7 @@ const cp = require('node:child_process');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
-if (['0.1.30', '0.1.31', '0.1.32'].includes(JSON.parse(fs.readFileSync(path.join(root, 'vendor/training-games/PACKAGE_MANIFEST.json'), 'utf8')).version)) {
+if (['0.1.30', '0.1.31', '0.1.32', '0.1.33', '0.1.34'].includes(JSON.parse(fs.readFileSync(path.join(root, 'vendor/training-games/PACKAGE_MANIFEST.json'), 'utf8')).version)) {
   cp.execFileSync(process.execPath, [path.join(__dirname, 'build-training-games-desktop.cjs')], { stdio: 'inherit' });
   process.exit(0);
 }

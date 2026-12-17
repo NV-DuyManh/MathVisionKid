@@ -39,6 +39,18 @@ export interface CreateUserRequest {
 export interface UpdateUserRequest {
   displayName?: string;
   gradeLevel?: number;
+  gradeRevision?: string;
+  gradeOperationId?: string;
+  gradeCorrectionReason?: string;
+}
+
+export interface StudentGradeStatus {
+  gradeLevel: number;
+  revision: string;
+  academicYear: string;
+  canPromote: boolean;
+  nextEligibleAt: string | null;
+  history: { id: string; fromGrade: number; toGrade: number; kind: string; reason: string | null; changedAt: string; reversedBy: string | null }[];
 }
 
 export interface ResetPasswordRequest {

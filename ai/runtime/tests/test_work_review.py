@@ -26,6 +26,20 @@ def request(**changes):
     })
 
 
+def test_fruit_multiplier_checks_subject_and_unit_before_accepting_work():
+    from app.tutoring.exact_work import review_exact_work
+    source = '1. Lan hái được 8 quả táo, An hái được gấp 3 lần số táo của Lan. Hỏi An hái được bao nhiêu quả táo?'
+    work = 'Giải\nSố quả táo An hái được là:\n8 × 3 = 24 (quả)\nĐáp số: 24 quả táo.'
+    def check(text):
+        req = request(problemText=source, workText=text)
+        return review_exact_work(req, review._local_rows(text.splitlines(), source))
+    assert check(work).status == 'CORRECT'
+    for wrong in [work.replace('An', 'Lan'), work.replace('24 quả táo', '24 quả lê'),
+                  work.replace('8 × 3', '8 × 4'), work.replace('24 quả táo', '25 quả táo')]:
+        result = check(wrong)
+        assert result is None or result.status != 'CORRECT'
+
+
 def assessment(source, **changes):
     rows = [row.strip() for row in source.workText.splitlines() if row.strip()]
     return {
