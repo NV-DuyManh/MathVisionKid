@@ -829,6 +829,36 @@ def source_summary(source: str) -> LessonSummary | None:
         return None
 
 
+def compact_source_summary(stem: str, *, printed_choice: bool) -> LessonSummary | None:
+    stem = re.sub(r"^(?:Bài|Câu)\s+\d+[a-z]?\s*[.):]\s*", "", stem, flags=re.I)
+    equation = re.fullmatch(
+        r"Tìm\s+x\s*(?:\(\s*\d+(?:[.,]\d+)?\s*điểm\s*\))?\s*:\s*"
+        r"(?:[a-h][.)]\s*)?(x\s*[-+−×÷*/:]\s*-?\d+(?:[.,]\d+)?\s*=\s*-?\d+(?:[.,]\d+)?)\s*\.?",
+        stem, re.I,
+    )
+    if equation:
+        return LessonSummary(givens=[equation[1]], question="Tìm x.")
+    if not printed_choice:
+        return None
+    percentage = re.fullmatch(r"(\d+(?:[.,]\d+)?\s*%)\s+của\s+(\d[\d., ]*\s*[^\W\d_]+)\s+là\s*:", stem, re.I)
+    if percentage:
+        return LessonSummary(
+            givens=[percentage[1], percentage[2].strip()],
+            question=f"Tính {percentage[1]} của {percentage[2].strip()}.",
+        )
+    before, separator, after = stem.partition(" thì ")
+    if not (separator and after.endswith("?") and re.search(r"\bbao nhiêu\b", after, re.I)):
+        before, separator, after = stem.rpartition(". ")
+        if not (separator and after.endswith(":")):
+            return None
+    if not re.search(r"\d", before) or "?" in before:
+        return None
+    question = after[0].upper() + after[1:]
+    if question.endswith(":"):
+        question = question[:-1] + "?"
+    return LessonSummary(givens=[before.rstrip(".")], question=question)
+
+
 def lesson_summary(source: str) -> LessonSummary | None:
     source = source.strip()
     expression = re.sub(r"^(?:Bài|Câu)\s+\d+[a-z]?\s*[.):]\s*", "", source, flags=re.I)
@@ -845,8 +875,16 @@ def lesson_summary(source: str) -> LessonSummary | None:
         pass
     except ValueError:
         return None
-    if 0 < len(source) <= 200:
-        return LessonSummary(givens=[source], question="Thực hiện yêu cầu trong đề bài.")
+    choices = split_choices(source)
+    stem = choices[0] if choices else source
+    try:
+        compact = compact_source_summary(stem, printed_choice=choices is not None)
+        if compact is not None:
+            return compact
+        if 0 < len(stem) <= 200:
+            return LessonSummary(givens=[stem], question="Thực hiện yêu cầu trong đề bài.")
+    except ValidationError:
+        return None
     return None
 
 
