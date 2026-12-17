@@ -101,6 +101,7 @@ test('a guided example opens by ID when the lesson has two examples at the same 
   const chapterId = 'grade-5-review';
   const lesson = {
     lessonId, chapterId, title: 'Ôn phép tính với số tự nhiên', gradeLevel: 5, publishedVersion: 2,
+    explanation: 'Đặt thừa số chung ra ngoài ngoặc.', sortOrder: 1,
     examples: [
       { id: 'new-easy', level: 'easy', prompt: 'Tính tổng của hai số 6 và 9.', answer: '15' },
       { id: 'prepared-easy', level: 'easy', prompt: 'Tính nhẩm 48 × 13 + 48 × 7.', answer: '48 × (13 + 7) = 960.' },
