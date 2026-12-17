@@ -58,7 +58,6 @@ export const LandingPage: React.FC = () => {
     const normalized = (role || '').toUpperCase().replace('ROLE_', '');
     if (normalized === 'STUDENT') return '/student';
     if (normalized === 'TEACHER') return '/teacher-entry';
-    if (normalized === 'ADMIN') return '/admin-entry';
     return '/login';
   };
 

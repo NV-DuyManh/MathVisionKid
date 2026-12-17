@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useId, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useId, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -12,7 +12,7 @@ import { useWebPageScrollReset } from '../../components/ui/useWebPageScrollReset
 import { COLORS, FONTS, MATHVISION_COLORS } from '../../constants/theme';
 import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { AuthContext } from '../../context/AuthContext';
-import { foldLessonSearch, getPrimaryChapters, matchesPrimaryLesson, primaryGrade } from '../../data/primaryMathLessons';
+import { foldLessonSearch, matchesPrimaryLesson, primaryGrade } from '../../data/primaryMathLessons';
 import type { PrimaryGrade, PrimaryLesson } from '../../data/primaryMathLessons';
 import { getLessonArtwork } from '../lesson-artwork/lessonArtwork';
 import { logFlowDomain, recognitionDraftStore } from '../recognition/state/recognitionDraftStore';
@@ -24,8 +24,9 @@ import { readLessonStorage, writeLessonStorage } from '../tutoring/lessonStorage
 import { CorrectAnswerFeedback } from '../tutoring/CorrectAnswerFeedback';
 
 import { PRIMARY_CATALOG_ARTWORK } from './primaryCatalogArtwork';
-import { checkPracticeAnswer, practiceHint, PRIMARY_PRACTICE_ANSWERS } from './practiceAnswer';
+import { checkPracticeAnswer, practiceHint } from './practiceAnswer';
 import { LearningGradePicker } from './LearningGradePicker';
+import { fetchPublishedStudentLessons, type DynamicPracticeMeta, type PublishedLessonExample, type ResolvedStudentCatalog } from './studentLessonsApi';
 
 export function PrimaryLessonsWeb() {
   const pageScroll = useWebPageScrollReset();
@@ -55,10 +56,45 @@ export function PrimaryLessonsWeb() {
   </ScrollView>;
 }
 
-function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedSection }: {
+type CatalogProps = {
   owner: string; grade: PrimaryGrade; initialQuery: string; requestedLesson: string; requestedSection: string;
-}) {
-  const chapters = useMemo(() => getPrimaryChapters(grade), [grade]);
+};
+
+function LessonCatalog(props: CatalogProps) {
+  const { grade } = props;
+  const [catalog, setCatalog] = useState<ResolvedStudentCatalog>();
+  const [failed, setFailed] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const loadCatalog = useCallback(() => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setFailed(false);
+    void fetchPublishedStudentLessons(grade, controller.signal)
+      .then((resolved) => {
+        if (!controller.signal.aborted) setCatalog(resolved);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCatalog(undefined);
+          setFailed(true);
+        }
+      });
+  }, [grade]);
+
+  useFocusEffect(useCallback(() => {
+    loadCatalog();
+    return () => activeRequest.current?.abort();
+  }, [loadCatalog]));
+  if (failed) return <RecoveryNotice title="Chưa tải được bài học" message="Em thử tải lại danh mục bài học nhé."
+    actions={[{ label: 'Tải lại bài học', onPress: loadCatalog }]} />;
+  if (!catalog) return <Text accessibilityRole="status" style={styles.copy}>Đang tải bài học…</Text>;
+  return <PublishedLessonCatalog {...props} catalog={catalog} />;
+}
+
+function PublishedLessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedSection, catalog }:
+  CatalogProps & { catalog: ResolvedStudentCatalog }) {
+  const { chapters, examplesByLesson, practiceMetaByLesson } = catalog;
   const section = chapters.some(chapter => chapter.lessons.some(lesson =>
     lesson.practice.some(problem => problem.section === requestedSection))) ? requestedSection : '';
   const target = requestedLesson ? chapters.find(chapter => chapter.lessons.some(lesson => lesson.id === requestedLesson)) : undefined;
@@ -176,7 +212,7 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
                 <Text style={[styles.lessonTitle, styles.flex]}>{lessonNumber}. {lesson.title}</Text>
                 <Ionicons name={open ? 'chevron-up' : 'chevron-forward'} size={19} color={COLORS.primaryDark} accessible={false} />
               </Pressable>
-              {open && <LessonDetails key={lesson.id} lesson={lesson} lessonNumber={lessonNumber} saved={saved} completed={completed} onComplete={markComplete} />}
+              {open && <LessonDetails key={lesson.id} lesson={lesson} lessonNumber={lessonNumber} saved={saved} completed={completed} examples={examplesByLesson[lesson.id]} practice={practiceMetaByLesson[lesson.id]} onComplete={markComplete} />}
             </View>;
           })}
         </View>}
@@ -187,7 +223,8 @@ function LessonCatalog({ owner, grade, initialQuery, requestedLesson, requestedS
 }
 
 function LessonPicture({ id }: { id: string }) {
-  return <Image source={PRIMARY_CATALOG_ARTWORK[id]} style={styles.picture} resizeMode="cover" accessible={false} />;
+  const source = PRIMARY_CATALOG_ARTWORK[id] ?? PRIMARY_CATALOG_ARTWORK['grade-3-review'];
+  return <Image source={source} style={styles.picture} resizeMode="cover" accessible={false} />;
 }
 
 function LessonSection({ id, title, open, onPress, children }: {
@@ -205,56 +242,64 @@ function LessonSection({ id, title, open, onPress, children }: {
   </View>;
 }
 
-function LessonDetails({ lesson, lessonNumber, saved, completed, onComplete }: {
-  lesson: PrimaryLesson; lessonNumber: number; saved?: Set<string>; completed: string[]; onComplete: (id: string) => void;
+function LessonDetails({ lesson, lessonNumber, saved, completed, examples, practice, onComplete }: {
+  lesson: PrimaryLesson; lessonNumber: number; saved?: Set<string>; completed: string[]; examples: PublishedLessonExample[]; practice: DynamicPracticeMeta[]; onComplete: (id: string) => void;
 }) {
   const router = useRouter();
   const [openSection, setOpenSection] = useState<'examples' | 'practice'>();
-  const [openItem, setOpenItem] = useState<'easy' | 'advanced' | number>();
+  const [openItem, setOpenItem] = useState<string | number>();
   const [exampleHint, setExampleHint] = useState(false);
-  const answerKeys = PRIMARY_PRACTICE_ANSWERS[lesson.id];
+  const [showSolution, setShowSolution] = useState(false);
   const toggleSection = (section: 'examples' | 'practice') => {
     setOpenSection(current => current === section ? undefined : section);
     setOpenItem(undefined);
     setExampleHint(false);
+    setShowSolution(false);
   };
   return <View nativeID={`content-${lesson.id}`} style={styles.detail}>
     <MathText style={styles.copy}>{lesson.explanation}</MathText>
     <AreaDiagram lessonId={lesson.id} />
     <LessonSection id={`examples-${lesson.id}`} title={`${lessonNumber}.1 Ví dụ`} open={openSection === 'examples'} onPress={() => toggleSection('examples')}>
-      {(['easy', 'advanced'] as const).map((level, index) => {
-        const title = level === 'easy' ? 'Ví dụ dễ' : 'Ví dụ nâng cao';
-        const open = openItem === level;
-        const detailId = `example-${lesson.id}-${level}`;
+      {examples.map((example, index) => {
+        const level = example.level;
+        const title = examples.filter(item => item.level === level).length > 1
+          ? `Ví dụ ${index + 1}` : level === 'easy' ? 'Ví dụ dễ' : 'Ví dụ nâng cao';
+        const open = openItem === example.id;
+        const detailId = `example-${lesson.id}-${example.id}`;
         const hintId = `${detailId}-hint`;
-        return <View key={level} style={styles.example}>
+        const prepared = getPrimaryMathExample(lesson.id, level);
+        const canOpenGuide = prepared?.problem === example.prompt && prepared.solution === example.answer;
+        return <View key={example.id} style={styles.example}>
           <Pressable accessibilityRole="button" accessibilityLabel={title} aria-expanded={open}
             aria-controls={open ? detailId : undefined} style={[styles.lessonButton, styles.exampleButton]}
-            onPress={() => { setOpenItem(open ? undefined : level); setExampleHint(false); }}>
+            onPress={() => { setOpenItem(open ? undefined : example.id); setExampleHint(false); setShowSolution(false); }}>
             <Text style={[styles.lessonTitle, styles.flex]}>{title}</Text>
             <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={19} color={COLORS.primaryDark} accessible={false} />
           </Pressable>
           {open && <View nativeID={detailId} style={styles.detail}>
-            <MathText style={styles.copy}>{lesson.examples[index][0]}</MathText>
+            <MathText style={styles.copy}>{example.prompt}</MathText>
             <Pressable accessibilityRole="button" aria-expanded={exampleHint}
               aria-controls={exampleHint ? hintId : undefined} onPress={() => setExampleHint(value => !value)} style={styles.action}>
               <Text style={styles.link}>{exampleHint ? 'Ẩn gợi ý cách giải' : 'Xem gợi ý cách giải'}</Text>
             </Pressable>
             {exampleHint && <View nativeID={hintId}><MathText style={styles.copy}>
-              {getPrimaryMathExample(lesson.id, level)?.steps[0].hint ?? lesson.explanation}
+              {example.hint || (canOpenGuide ? prepared.steps[0].hint : lesson.explanation)}
             </MathText></View>}
-            <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${title}`}
-              onPress={() => router.push({ pathname: '/learning/math-guide', params: { exampleId: lesson.id, exampleLevel: level } })} />
+            {canOpenGuide ? <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${title}`}
+              onPress={() => router.push({ pathname: '/learning/math-guide', params: { exampleId: lesson.id, exampleLevel: level } })} /> :
+              <>
+                <AppButton title={showSolution ? 'Ẩn lời giải' : 'Xem lời giải'} onPress={() => setShowSolution(value => !value)} />
+                {showSolution && <MathText style={styles.copy}>{example.answer}</MathText>}
+              </>}
           </View>}
         </View>;
       })}
     </LessonSection>
-    <LessonSection id={`practice-${lesson.id}`} title={`${lessonNumber}.2 Luyện tập (${lesson.practice.length + lesson.selfPractice.length} bài)`}
+    <LessonSection id={`practice-${lesson.id}`} title={`${lessonNumber}.2 Luyện tập (${practice.length} bài)`}
       open={openSection === 'practice'} onPress={() => toggleSection('practice')}>
-      {[...lesson.practice.map(problem => ({ problem, question: problem.problemText })),
-        ...lesson.selfPractice.map(([question]) => ({ problem: undefined, question }))].map(({ problem, question }, position) => {
+      {practice.map(({ problem, prompt: question, id, answer: answerKey, hint }, position) => {
         const title = `Bài ${position + 1}`;
-        const id = `${lesson.id}-practice-${position + 1}`;
+        const hintText = hint ?? problem?.guidance ?? practiceHint(lesson.id, position, lesson.explanation);
         const done = completed.includes(id);
         const hasSaved = problem && saved?.has(problem.id);
         const open = openItem === position;
@@ -274,8 +319,8 @@ function LessonDetails({ lesson, lessonNumber, saved, completed, onComplete }: {
           </Pressable>
           {open && <View nativeID={id} style={styles.detail}>
             <MathText style={styles.copy}>{question}</MathText>
-            <PracticeResponse title={title} question={question} answerKey={answerKeys?.[position] ?? ''}
-              hint={problem?.guidance ?? practiceHint(lesson.id, position, lesson.explanation)} completed={done}
+            <PracticeResponse title={title} question={question} answerKey={answerKey}
+              hint={hintText} completed={done}
               onComplete={() => onComplete(id)} />
             {problem && <View style={styles.actions}>
               <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${problem.title}`}

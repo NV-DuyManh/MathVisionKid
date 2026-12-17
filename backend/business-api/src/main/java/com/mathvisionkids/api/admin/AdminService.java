@@ -414,7 +414,26 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public Page<AdminClassResponse> getClasses(Pageable pageable) {
-        return classroomRepository.findAll(pageable).map(c -> mapToClassResponse(c, false));
+        return getClasses(null, null, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AdminClassResponse> getClasses(String query, Integer gradeLevel, String academicYear, Pageable pageable) {
+        Specification<Classroom> spec = (root, cq, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+            if (query != null && !query.isBlank()) {
+                String search = "%" + query.trim().toLowerCase() + "%";
+                predicates.add(cb.like(cb.lower(root.get("name")), search));
+            }
+            if (gradeLevel != null) {
+                predicates.add(cb.equal(root.get("gradeLevel"), gradeLevel));
+            }
+            if (academicYear != null && !academicYear.isBlank()) {
+                predicates.add(cb.equal(cb.lower(root.get("academicYear")), academicYear.trim().toLowerCase()));
+            }
+            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+        return classroomRepository.findAll(spec, pageable).map(c -> mapToClassResponse(c, false));
     }
 
     @Transactional(readOnly = true)

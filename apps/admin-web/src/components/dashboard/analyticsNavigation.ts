@@ -1,11 +1,46 @@
-import InsightsOutlined from '@mui/icons-material/InsightsOutlined';
 import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
-import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
-import ShieldOutlined from '@mui/icons-material/ShieldOutlined';
+import SchoolOutlined from '@mui/icons-material/SchoolOutlined';
+import ScheduleOutlined from '@mui/icons-material/ScheduleOutlined';
+import CenterFocusWeakOutlined from '@mui/icons-material/CenterFocusWeakOutlined';
+import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 
 export const analyticsNavigation = [
-  { path: '/analytics/organization', label: 'Tài khoản và lớp', description: 'Cơ cấu, trạng thái và số bản ghi mới', icon: BarChartOutlined, tone: 'violet' },
-  { path: '/analytics/learning', label: 'Phân tích luyện tập', description: 'Lượt nộp Quiz, quay lại luyện và kết quả theo khối', icon: FactCheckOutlined, tone: 'teal' },
-  { path: '/usage/analytics', label: 'Giới hạn và sử dụng', description: 'Chế độ phụ huynh và thời gian dùng ứng dụng', icon: ShieldOutlined, tone: 'amber' },
-  { path: '/recognition/analytics', label: 'Theo dõi nhận diện', description: 'Phạm vi và chất lượng dữ liệu nhận diện chữ viết', icon: InsightsOutlined, tone: 'blue' },
+  {
+    path: '/analytics/organization',
+    label: 'Tài khoản & lớp học',
+    description: 'Cơ cấu, trạng thái và số bản ghi mới',
+    icon: BarChartOutlined,
+    tone: 'violet',
+  },
+  {
+    path: '/analytics/learning',
+    label: 'Hoạt động học tập',
+    description: 'Tương tác và kết quả luyện Quiz theo khối',
+    icon: SchoolOutlined,
+    tone: 'teal',
+  },
+  {
+    path: '/usage/analytics',
+    label: 'Sử dụng & phụ huynh',
+    description: 'Thời lượng ứng dụng, trò chơi và giới hạn phụ huynh',
+    icon: ScheduleOutlined,
+    tone: 'amber',
+  },
+];
+
+export const monitoringNavigation = [
+  {
+    path: '/recognition/analytics',
+    label: 'OCR & xử lý bài làm',
+    description: 'Phạm vi và chất lượng dữ liệu nhận diện chữ viết',
+    icon: CenterFocusWeakOutlined,
+    tone: 'blue',
+  },
+  {
+    path: '/audit',
+    label: 'Nhật ký hệ thống',
+    description: 'Tra cứu thao tác quản trị và chi tiết từng sự kiện',
+    icon: AssignmentOutlined,
+    tone: 'slate',
+  },
 ];
