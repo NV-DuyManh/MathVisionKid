@@ -206,4 +206,8 @@ def test_read_only_cache_keeps_voice_and_confirmed_source_boundaries(reviewed, t
                                              text=spoken[0], voice=speech.voice)
     asset('quiz-audio', catalog.audio_text(speech), '.wav', pcm.getvalue())
     monkeypatch.setattr(narration, 'render_audio', lambda *args, **kwargs: pytest.fail('unexpected live render'))
+    from threading import Event
+    monkeypatch.setattr(quiz_narration, '_active', {('rendering', 1): Event(), ('rendering', 2): Event()})
     assert quiz_narration.narrate(quiz) == pcm.getvalue()
+    with pytest.raises(quiz_narration.SpeechBusy):
+        quiz_narration.narrate(quiz.model_copy(update={'voice': other_voice.voice}))
