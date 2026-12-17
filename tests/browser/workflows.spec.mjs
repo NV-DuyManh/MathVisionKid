@@ -1,8 +1,8 @@
-import { test, expect, sites, login, openNavigation, profile } from './fixtures.mjs';
+import { workspaceHeading, test, expect, sites, login, openNavigation, profile } from './fixtures.mjs';
 
 test('Portal offers one shared sign-in route before the visitor chooses an account', async ({ page, app }) => {
   await page.goto(`${sites.portal.origin}/`);
-  await expect(page.locator('a[href="/student"], a[href="/teacher-entry"], a[href="/admin-entry"]')).toHaveCount(0);
+  await expect(page.locator('a[href="/student"], a[href="/teacher-entry"], a[href="/admin"]')).toHaveCount(0);
   await expect(page.getByText('Cổng làm việc', { exact: true })).toHaveCount(0);
   await page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).toHaveURL(`${sites.portal.origin}/login`);
@@ -64,7 +64,7 @@ test('admin opens a class roster and reviews an audit event from the ledger', as
   await expect(page.getByRole('table', { name: 'Danh sách học sinh trong lớp' })).toContainText('Kiểm thử STUDENT');
 
   await page.goto(`${sites.admin.origin}/audit`);
-  const detail = page.getByRole('button', { name: 'Xem sự kiện class-created-fixture' });
+  const detail = page.getByRole('button', { name: 'Chi tiết sự kiện class-created-fixture' });
   await detail.click();
   const dialog = page.getByRole('dialog', { name: 'Chi tiết sự kiện' });
   await expect(dialog).toContainText(event.actorEmail);
@@ -177,7 +177,7 @@ test('the shared login completes password recovery and registration using the ex
   await page.getByRole('button', { name: 'Xác nhận và đổi mật khẩu' }).click();
   await expect(page.getByText(/Đổi mật khẩu thành công/)).toBeVisible();
   await page.getByRole('button', { name: 'Đăng ký ngay', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'Vai trò', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Lọc theo vai trò', exact: true })).toHaveCount(0);
   await expect(page.locator('form .MuiFormLabel-asterisk:visible')).toHaveCount(0);
   await page.getByRole('combobox', { name: 'Khối lớp', exact: true }).selectOption('4');
   await page.getByRole('combobox', { name: 'Giới tính', exact: true }).selectOption('FEMALE');
@@ -222,17 +222,17 @@ for (const role of ['TEACHER', 'ADMIN']) {
   test(`${role} SSO, reload and logout preserve the correct session boundaries`, async ({ page, app, context }) => {
     await page.goto(sites.portal.origin);
     await login(page, role);
-    await expect(page.getByRole('heading', { name: `Xin chào, Kiểm thử ${role}`, exact: true })).toBeVisible();
+    await expect(workspaceHeading(page, role)).toBeVisible();
     expect(new URL(page.url()).hash).toBe('');
     expect(app.requests.filter(r => r.path === '/auth/sso/exchange')).toHaveLength(1);
     await page.reload();
-    await expect(page.getByRole('heading', { name: `Xin chào, Kiểm thử ${role}`, exact: true })).toBeVisible();
+    await expect(workspaceHeading(page, role)).toBeVisible();
     expect(app.requests.filter(r => r.path === '/auth/sso/exchange')).toHaveLength(1);
     const cookie = (await context.cookies(site.origin)).find(entry => entry.name === `__Host-mvk_${role.toLowerCase()}_session`);
     expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict' });
     const otherTab = await context.newPage();
     await otherTab.goto(`${site.origin}/dashboard`);
-    await expect(otherTab.getByRole('heading', { name: `Xin chào, Kiểm thử ${role}`, exact: true })).toBeVisible();
+    await expect(workspaceHeading(otherTab, role)).toBeVisible();
     await expect(otherTab).toHaveURL(`${site.origin}/dashboard`);
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
     await expect(page).toHaveURL(`${sites.portal.origin}/`);
@@ -372,10 +372,10 @@ test('admin filters users by role, locked state and search then clears the state
   await login(page, 'ADMIN');
   await openNavigation(page, 'ADMIN');
   await page.getByRole('link', { name: 'Người dùng', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Vai trò', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Lọc theo vai trò', exact: true }).click();
   await page.getByRole('option', { name: 'Học sinh', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Trạng thái', exact: true }).click();
-  await page.getByRole('option', { name: 'Đã bị khóa', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Lọc theo trạng thái', exact: true }).click();
+  await page.getByRole('option', { name: 'Đã khóa', exact: true }).click();
   await page.getByLabel('Tìm theo tên hoặc email').fill('An');
   await page.getByLabel('Tìm theo tên hoặc email').press('Enter');
   await expect.poll(() => app.requests.filter(r => r.path === '/admin/users').at(-1)?.query)
@@ -393,11 +393,11 @@ test('admin filters users by role, locked state and search then clears the state
   await expect(page.getByRole('table', { name: 'Danh sách người dùng' })).toContainText('An kiểm thử');
   await page.getByRole('link', { name: 'Xem chi tiết An kiểm thử' }).click();
   await page.reload();
-  await page.getByRole('link', { name: 'Danh sách người dùng' }).click();
+  await page.getByRole('link', { name: 'Danh bạ người dùng' }).click();
   await expect(page.getByLabel('Tìm theo tên hoặc email')).toHaveValue('An');
   await expect.poll(() => app.requests.filter(r => r.path === '/admin/users').at(-1)?.query)
     .toMatchObject({ role: 'STUDENT', active: 'false', query: 'An' });
-  await page.getByRole('combobox', { name: 'Trạng thái', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Lọc theo trạng thái', exact: true }).click();
   await page.getByRole('option', { name: 'Tất cả trạng thái', exact: true }).click();
   await expect.poll(() => app.requests.filter(r => r.path === '/admin/users').at(-1)?.query.active).toBeUndefined();
 });

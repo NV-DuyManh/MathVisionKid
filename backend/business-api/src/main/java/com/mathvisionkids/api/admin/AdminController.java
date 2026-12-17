@@ -102,10 +102,16 @@ public class AdminController {
 
     @GetMapping("/classes")
     public ResponseEntity<Page<AdminClassResponse>> getClasses(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Integer gradeLevel,
+            @RequestParam(required = false) String academicYear,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int boundedSize = Math.min(Math.max(size, 1), 100);
         Page<AdminClassResponse> classes = adminService.getClasses(
+                query,
+                gradeLevel,
+                academicYear,
                 PageRequest.of(page, boundedSize, Sort.by(Sort.Direction.DESC, "createdAt")));
         return ResponseEntity.ok(classes);
     }

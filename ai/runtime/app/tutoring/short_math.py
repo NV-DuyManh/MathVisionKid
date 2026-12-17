@@ -371,7 +371,7 @@ def rice_sales_plan(text):
     )
     match = re.fullmatch(
         rf'mot cua hang(?: ban gao| gao)? trong ([1-9]\d{{0,3}}) ngay ban duoc ({_NUMBER}) kg gao[.,]? '
-        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay,? (?:thi )?cua hang (?:do )?(?:da )?ban duoc bao (?:nhieu )?kg gao\?? '
+        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay,? (?:thi )?cua hang (?:do )?(?:(?:da|se) )?ban duoc bao (?:nhieu )?kg gao\?? '
         r'biet so kg gao (?:ban (?:duoc )?moi ngay|moi ngay ban(?: duoc)?) (?:la )?(?:nhu nhau|bang nhau)\.?',
         text,
     )

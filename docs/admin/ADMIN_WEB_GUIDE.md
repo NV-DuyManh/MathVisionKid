@@ -32,20 +32,20 @@ The **Admin Web Portal** (`admin-web/`) is an isolated, dedicated frontend web a
 
 ## 3. Authentication & RBAC Boundary
 
-### Authentication Flow
-1. **Login (`/login`):** Admin submits email and password.
-2. **Backend Authentication:** Spring Boot issues standard JWT token pair (`accessToken` and `refreshToken`).
-3. **Role Verification:** The client immediately calls `/api/v1/me` to inspect the authenticated principal's role.
-   - If `role === 'ADMIN'`: Tokens are retained in memory and local storage, user state is initialized, and user is redirected to `/dashboard`.
-   - If `role !== 'ADMIN'` (e.g. `TEACHER` or `STUDENT`): Tokens are immediately discarded, local state is purged, and the UI displays:
-     > *"Chỉ tài khoản Quản trị viên (ADMIN) mới có quyền truy cập cổng quản trị."*
-4. **Token Refresh Rotation:** If an API request encounters HTTP `401 Unauthorized`, Axios interceptor automatically requests a refreshed access token using `/api/v1/auth/refresh`. If refresh fails or account is disabled, session is terminated and user is redirected to `/login`.
+### Authentication flow
 
-### Dev Seed Account
-In development (`@Profile("dev")`), a pre-configured administrator account is seeded:
-- **Email:** `admin.demo@mathvision.local`
-- **Password:** `MathVision123!`
-- **Helper:** The login screen provides a quick-fill button ("Điền tài khoản Admin mẫu") for instant testing.
+1. Sign in through the shared Portal. Spring Boot authenticates the account and issues the Portal web session.
+2. The Portal obtains a single-use handoff ticket for an active Admin and navigates to the Admin origin. Admin exchanges it at `/auth/continue`, then verifies the account through `/api/v1/me`.
+3. The Admin browser uses an HttpOnly cookie and the matching session ID. An expired or unauthorized session is cleared and the user is sent back to the Portal sign-in flow.
+
+The local `dev` profile creates the development accounts in `SeedDataInitializer`. The shared login is also used in development.
+
+### Lesson catalog
+
+- Admin edits and previews a draft. Saving the draft keeps the current published content, grade, chapter and order visible to students.
+- Publishing promotes the draft in one transaction. Saves, publication and hiding use the current revision. When the revision has changed, reload and reconcile the draft before trying again.
+- Student Web reads the published catalog from Spring Boot. An unavailable catalog shows a retry action. Newly authored examples use their saved hints and solutions. Prepared step-by-step guides are used for matching published examples.
+- V55 backfills the last placement stored by V54. Apply it with the new Business API before enabling writes from the new Admin. Avoid mixed-version lesson writers during rollout.
 
 ---
 

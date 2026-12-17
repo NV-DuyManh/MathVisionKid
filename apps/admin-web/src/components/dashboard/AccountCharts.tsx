@@ -1,137 +1,103 @@
-import { useState } from 'react';
-import { Box, Card, CardContent, Skeleton, Tooltip, Typography } from '@mui/material';
+import { Box, Card, CardContent, Skeleton, Typography } from '@mui/material';
+import ScheduleOutlined from '@mui/icons-material/ScheduleOutlined';
 import type { AdminDashboardResponse } from '../../types';
 import { hasAccountStatus, isDashboardCount } from './dashboardCounts';
 
 const COUNT_FORMAT = new Intl.NumberFormat('vi-VN');
 const PERCENT_FORMAT = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
 
-function formatShare(share: number, roundedShare = share) {
-  if (share > 0 && share < 0.001) return '<0,1%';
-  if (share < 1 && share > 0.999) return '>99,9%';
-  return PERCENT_FORMAT.format(roundedShare);
-}
-
-function ChartMessage({ children }: { children: string }) {
-  return <Typography color="text.secondary" variant="body2" className="account-chart-message">{children}</Typography>;
-}
-
-export function AccountCharts({ data, loading, refreshing }: {
+export function AccountCharts({
+  data,
+  loading,
+  refreshing,
+  centerMode = 'total',
+}: {
   data: AdminDashboardResponse | undefined;
   loading: boolean;
   refreshing: boolean;
+  centerMode?: 'total' | 'percent';
 }) {
-  const [highlightedRole, setHighlightedRole] = useState<string | null>(null);
-  const roles = data ? [
-    { label: 'Học sinh', tone: 'student', total: data.totalStudents, active: data.activeStudents, locked: data.disabledStudents },
-    { label: 'Giáo viên', tone: 'teacher', total: data.totalTeachers, active: data.activeTeachers, locked: data.disabledTeachers },
-  ] : [];
-  const studentCount = data?.totalStudents;
-  const teacherCount = data?.totalTeachers;
-  const total = isDashboardCount(studentCount) && isDashboardCount(teacherCount)
-    ? studentCount + teacherCount
-    : null;
-  const studentShare = isDashboardCount(studentCount) && isDashboardCount(total) && total > 0
-    ? studentCount / total
-    : null;
-  // Give the second role the remaining tenths so displayed shares add up to 100%.
-  const studentTenths = studentShare === null ? null : Math.round(studentShare * 1000);
-  const centered = isDashboardCount(total) && total <= 99999;
+  const hasStatus =
+    data &&
+    hasAccountStatus(data.totalStudents, data.activeStudents, data.disabledStudents) &&
+    hasAccountStatus(data.totalTeachers, data.activeTeachers, data.disabledTeachers);
+
+  const activeTotal = hasStatus ? data.activeStudents + data.activeTeachers : null;
+  const lockedTotal = hasStatus ? data.disabledStudents + data.disabledTeachers : null;
+  const total = activeTotal !== null && lockedTotal !== null ? activeTotal + lockedTotal : null;
+  const activeShare = total && total > 0 && activeTotal !== null ? activeTotal / total : null;
+  const roundedActiveShare = activeShare === null ? null : Math.round(activeShare * 1000) / 1000;
+  const activePercent = activeShare !== null ? activeShare * 100 : 0;
 
   return (
-    <Box className="dashboard-columns account-charts" aria-busy={refreshing}>
-      <Card component="section" aria-labelledby="account-composition-heading">
-        <CardContent>
-          <Typography component="h2" variant="h4" id="account-composition-heading">Cơ cấu tài khoản</Typography>
-          <Typography variant="body2" color="text.secondary">Tỷ trọng tài khoản học sinh và giáo viên</Typography>
-          {loading ? (
-            <Skeleton variant="rounded" height={164} sx={{ mt: 2.5 }} aria-hidden />
-          ) : !isDashboardCount(total) ? (
-            <ChartMessage>Chưa có số liệu cơ cấu tài khoản.</ChartMessage>
-          ) : (
-            <Box className="account-composition">
-              <Box className="account-ring">
-                <Box
-                  aria-hidden
-                  className="account-donut"
-                  data-highlight={highlightedRole}
-                  style={studentShare === null ? undefined : {
-                    background: `conic-gradient(var(--student-slice) ${studentShare * 100}%, var(--teacher-slice) 0%)`,
-                  }}
-                />
-                {centered && <Box className="account-composition-total account-ring-total"><strong>{COUNT_FORMAT.format(total)}</strong><span>Tài khoản</span></Box>}
-              </Box>
-              <Box className="account-composition-details">
-                {!centered && <Box className="account-composition-total"><strong>{COUNT_FORMAT.format(total)}</strong><span>Tài khoản</span></Box>}
-                <Box component="ul" role="list" className="account-composition-legend" aria-label="Số tài khoản theo vai trò">
-                  {roles.map((role) => (
-                    <li key={role.tone}>
-                      <Tooltip describeChild placement="top" title={`${COUNT_FORMAT.format(role.total)} trong ${COUNT_FORMAT.format(total)} tài khoản`}>
-                        <button type="button" aria-pressed={highlightedRole === role.tone}
-                          onClick={() => setHighlightedRole(current => current === role.tone ? null : role.tone)}>
-                          <span className={`account-swatch account-swatch--${role.tone}`} aria-hidden />
-                          <span className="account-composition-label">{role.label}</span>
-                          <strong>{COUNT_FORMAT.format(role.total)}</strong>
-                          {studentTenths !== null && (
-                            <span className="account-composition-share">
-                              {formatShare(role.total / total, (role.tone === 'student' ? studentTenths : 1000 - studentTenths) / 1000)}
-                            </span>
-                          )}
-                        </button>
-                      </Tooltip>
-                    </li>
-                  ))}
-                </Box>
-              </Box>
-            </Box>
-          )}
-        </CardContent>
-      </Card>
+    <Card component="section" aria-labelledby="account-status-heading" aria-busy={refreshing}>
+      <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
+        <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, mb: 1.5 }}>
+          <ScheduleOutlined sx={{ color: '#5834E8', fontSize: 21, mt: 0.25 }} aria-hidden />
+          <Box>
+            <Typography component="h2" variant="h4" id="account-status-heading" sx={{ color: '#111638' }}>
+              Tình trạng tài khoản
+            </Typography>
+            <Typography variant="caption" sx={{ color: '#4A5273', display: 'block', mt: 0.25 }}>
+              {isDashboardCount(total)
+                ? `Học sinh và giáo viên · Tổng ${COUNT_FORMAT.format(total)} tài khoản (không tính quản trị viên).`
+                : 'Phạm vi học sinh và giáo viên (không tính tài khoản quản trị).'}
+            </Typography>
+          </Box>
+        </Box>
 
-      <Card component="section" aria-labelledby="account-status-heading">
-        <CardContent>
-          <Typography component="h2" variant="h4" id="account-status-heading">Trạng thái tài khoản</Typography>
-          <Typography variant="body2" color="text.secondary">Tài khoản được bật và đã khóa theo vai trò</Typography>
-          {loading ? (
-            <Skeleton variant="rounded" height={164} sx={{ mt: 2.5 }} aria-hidden />
-          ) : !data ? (
-            <ChartMessage>Chưa có số liệu trạng thái tài khoản.</ChartMessage>
-          ) : (
-            <Box component="ul" role="list" className="account-status-list" aria-label="Trạng thái theo vai trò">
-              {roles.map((role) => {
-                const hasStatus = hasAccountStatus(role.total, role.active, role.locked);
-                const activeShare = hasStatus && role.total > 0 ? role.active / role.total : null;
-                return (
-                  <li key={role.tone}>
-                    <Box className="account-status-heading">
-                      <Typography component="h3" variant="body2" sx={{ fontWeight: 800 }}>{role.label}</Typography>
-                      {activeShare !== null && (
-                        <span className="account-status-share">{formatShare(activeShare)} được bật</span>
-                      )}
-                    </Box>
-                    {activeShare !== null ? (
-                      <>
-                        <Box className="account-status-bar" aria-hidden>
-                          <span className="account-status-bar-active" style={{ width: `${activeShare * 100}%` }} />
-                          <span className="account-status-bar-locked" style={{ width: `${role.locked / role.total * 100}%` }} />
-                        </Box>
-                        <Box className="account-status-counts">
-                          <span><strong>{COUNT_FORMAT.format(role.active)}</strong> được bật</span>
-                          <span><strong>{COUNT_FORMAT.format(role.locked)}</strong> đã khóa</span>
-                        </Box>
-                      </>
-                    ) : (
-                      <Typography variant="caption" color="text.secondary">
-                        {hasStatus ? 'Chưa có tài khoản.' : 'Số liệu trạng thái chưa nhất quán.'}
-                      </Typography>
-                    )}
-                  </li>
-                );
-              })}
-            </Box>
-          )}
-        </CardContent>
-      </Card>
-    </Box>
+        {loading ? (
+          <Skeleton variant="rounded" height={164} sx={{ borderRadius: 2 }} aria-hidden />
+        ) : !isDashboardCount(total) || activeTotal === null || lockedTotal === null ? (
+          <Typography color="text.secondary" variant="body2" sx={{ py: 5, textAlign: 'center' }}>
+            Chưa có số liệu tình trạng tài khoản.
+          </Typography>
+        ) : (
+          <div className="mvk-donut-row">
+            <div
+              className="mvk-donut"
+              aria-hidden="true"
+              style={{
+                background:
+                  total === 0
+                    ? '#E8E6F7'
+                    : `conic-gradient(#5E40E4 0 ${activePercent}%, #DCDAF4 ${activePercent}% 100%)`,
+              }}
+            >
+              <div className="mvk-donut-hole">
+                {centerMode === 'percent' && activeShare !== null ? (
+                  <>
+                    <strong>{PERCENT_FORMAT.format(roundedActiveShare!)}</strong>
+                    <small>Hoạt động</small>
+                  </>
+                ) : (
+                  <>
+                    <strong>{COUNT_FORMAT.format(total)}</strong>
+                    <small>Tài khoản</small>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="mvk-legend" role="group" aria-label="Chi tiết tình trạng tài khoản">
+              <div className="mvk-legend-row">
+                <span className="mvk-dot" style={{ background: '#5E40E4' }} aria-hidden="true" />
+                <span>Hoạt động</span>
+                <b>{COUNT_FORMAT.format(activeTotal)}{roundedActiveShare !== null && ` (${PERCENT_FORMAT.format(roundedActiveShare)})`}</b>
+              </div>
+              <div className="mvk-legend-row">
+                <span className="mvk-dot" style={{ background: '#DCDAF4' }} aria-hidden="true" />
+                <span>Bị khóa</span>
+                <b>{COUNT_FORMAT.format(lockedTotal)}{roundedActiveShare !== null && ` (${PERCENT_FORMAT.format(1 - roundedActiveShare)})`}</b>
+              </div>
+              <Box sx={{ borderTop: '1px solid #ECEBF7', pt: 1 }} className="mvk-legend-row">
+                <span style={{ color: '#4A5273' }}>Tổng</span>
+                <b>{COUNT_FORMAT.format(total)}</b>
+              </Box>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
