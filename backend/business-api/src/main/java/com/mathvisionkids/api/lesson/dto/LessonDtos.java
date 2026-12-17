@@ -110,7 +110,16 @@ public final class LessonDtos {
             String title,
             String explanation,
             List<LessonExampleItem> examples,
-            List<LessonPracticeItem> practice
+            List<StudentPracticeItem> practice
+    ) {}
+
+    public record StudentPracticeItem(
+            String id,
+            String prompt,
+            String answer,
+            String hint,
+            String curriculumProblemId,
+            String completionKey
     ) {}
 
     public record StudentChapterDto(

@@ -105,7 +105,8 @@ class LessonCatalogIntegrationTest {
                 "title", "Bài kiểm thử cộng nhẩm",
                 "explanation", "Cộng các số tròn chục trước rồi cộng hàng đơn vị.",
                 "examples", List.of(Map.of("id", "ex-1", "level", "easy", "prompt", "Tính 20 + 15", "answer", "35")),
-                "practice", List.of(Map.of("id", "q-1", "prompt", "Tính 40 + 25", "answer", "65", "hint", "40 + 20 + 5"))
+                "practice", List.of(Map.of("id", "q-1", "prompt", "Tính 40 + 25", "answer", "65", "hint", "40 + 20 + 5"),
+                        Map.of("id", "q-2", "prompt", "Tính 20 + 30", "answer", "50"))
         );
 
         MvcResult createResult = mockMvc.perform(post("/api/v1/admin/lessons")
@@ -169,11 +170,16 @@ class LessonCatalogIntegrationTest {
         assertThat(objectMapper.readTree(pub1.getResponse().getContentAsString()).get("publishedVersion").asInt()).isEqualTo(1);
 
         // 6. Student now sees the published lesson
-        mockMvc.perform(get("/api/v1/student/lessons/" + lessonId)
+        MvcResult originalLesson = mockMvc.perform(get("/api/v1/student/lessons/" + lessonId)
                         .header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Bài kiểm thử cộng nhẩm"))
-                .andExpect(jsonPath("$.publishedVersion").value(1));
+                .andExpect(jsonPath("$.publishedVersion").value(1))
+                .andReturn();
+        JsonNode originalPractice = objectMapper.readTree(originalLesson.getResponse().getContentAsString()).get("practice");
+        String changedKey = originalPractice.get(0).get("completionKey").asText();
+        String unchangedKey = originalPractice.get(1).get("completionKey").asText();
+        assertThat(changedKey).matches("[0-9a-f]{64}").isNotEqualTo(unchangedKey);
 
         LessonChapter newChapter = chapterRepository.findByGradeLevelOrderBySortOrderAsc(5).getFirst();
         Map<String, Object> movedDraft = new HashMap<>(createBody);
@@ -182,6 +188,9 @@ class LessonCatalogIntegrationTest {
         movedDraft.put("sortOrder", 17);
         movedDraft.put("title", "Bản nháp chuyển khối");
         movedDraft.put("revision", revAfterPub);
+        movedDraft.put("practice", List.of(
+                Map.of("id", "q-1", "prompt", "Tính 40 + 28", "answer", "68"),
+                Map.of("id", "q-2", "prompt", "Tính 20 + 30", "answer", "50", "hint", "Cộng các số tròn chục")));
         MvcResult updated = mockMvc.perform(put("/api/v1/admin/lessons/" + lessonId)
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -197,7 +206,8 @@ class LessonCatalogIntegrationTest {
                 .andExpect(jsonPath("$.gradeLevel").value(3))
                 .andExpect(jsonPath("$.chapterId").value("grade-3-review"))
                 .andExpect(jsonPath("$.sortOrder").value(99))
-                .andExpect(jsonPath("$.title").value("Bài kiểm thử cộng nhẩm"));
+                .andExpect(jsonPath("$.title").value("Bài kiểm thử cộng nhẩm"))
+                .andExpect(jsonPath("$.practice[0].completionKey").value(changedKey));
         mockMvc.perform(get("/api/v1/student/lessons").param("gradeLevel", "3")
                         .header("Authorization", "Bearer " + studentToken))
                 .andExpect(jsonPath("$.chapters[*].lessons[?(@.lessonId == '%s')]", lessonId).isNotEmpty());
@@ -220,7 +230,9 @@ class LessonCatalogIntegrationTest {
                 .andExpect(jsonPath("$.gradeLevel").value(5))
                 .andExpect(jsonPath("$.chapterId").value(newChapter.getChapterId()))
                 .andExpect(jsonPath("$.sortOrder").value(17))
-                .andExpect(jsonPath("$.title").value("Bản nháp chuyển khối"));
+                .andExpect(jsonPath("$.title").value("Bản nháp chuyển khối"))
+                .andExpect(jsonPath("$.practice[0].completionKey").value(org.hamcrest.Matchers.not(changedKey)))
+                .andExpect(jsonPath("$.practice[1].completionKey").value(unchangedKey));
 
         long republishedRevision = objectMapper.readTree(republished.getResponse().getContentAsString()).get("revision").asLong();
 

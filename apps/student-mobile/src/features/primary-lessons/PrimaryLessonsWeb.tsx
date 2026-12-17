@@ -286,7 +286,8 @@ function LessonDetails({ lesson, lessonNumber, saved, completed, examples, pract
               {example.hint || (canOpenGuide ? prepared.steps[0].hint : lesson.explanation)}
             </MathText></View>}
             {canOpenGuide ? <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${title}`}
-              onPress={() => router.push({ pathname: '/learning/math-guide', params: { exampleId: lesson.id, exampleLevel: level } })} /> :
+              onPress={() => router.push({ pathname: '/learning/math-guide',
+                params: { exampleId: lesson.id, exampleLevel: level, publishedExampleId: example.id } })} /> :
               <>
                 <AppButton title={showSolution ? 'Ẩn lời giải' : 'Xem lời giải'} onPress={() => setShowSolution(value => !value)} />
                 {showSolution && <MathText style={styles.copy}>{example.answer}</MathText>}
@@ -297,10 +298,10 @@ function LessonDetails({ lesson, lessonNumber, saved, completed, examples, pract
     </LessonSection>
     <LessonSection id={`practice-${lesson.id}`} title={`${lessonNumber}.2 Luyện tập (${practice.length} bài)`}
       open={openSection === 'practice'} onPress={() => toggleSection('practice')}>
-      {practice.map(({ problem, prompt: question, id, answer: answerKey, hint }, position) => {
+      {practice.map(({ problem, prompt: question, id, completionKey, legacyCompletionKey, answer: answerKey, hint }, position) => {
         const title = `Bài ${position + 1}`;
         const hintText = hint ?? problem?.guidance ?? practiceHint(lesson.id, position, lesson.explanation);
-        const done = completed.includes(id);
+        const done = completed.includes(completionKey) || (!!legacyCompletionKey && completed.includes(legacyCompletionKey));
         const hasSaved = problem && saved?.has(problem.id);
         const open = openItem === position;
         const label = problem ? `${title} · ${problem.title}` : title;
@@ -319,9 +320,9 @@ function LessonDetails({ lesson, lessonNumber, saved, completed, examples, pract
           </Pressable>
           {open && <View nativeID={id} style={styles.detail}>
             <MathText style={styles.copy}>{question}</MathText>
-            <PracticeResponse title={title} question={question} answerKey={answerKey}
+            <PracticeResponse key={completionKey} title={title} question={question} answerKey={answerKey}
               hint={hintText} completed={done}
-              onComplete={() => onComplete(id)} />
+              onComplete={() => onComplete(completionKey)} />
             {problem && <View style={styles.actions}>
               <AppButton title="Học từng bước" accessibilityLabel={`Học từng bước: ${problem.title}`}
                 onPress={() => router.push({ pathname: '/learning/math-guide', params: { problemText: problem.problemText } })} />

@@ -16,6 +16,7 @@ export interface PublishedLessonPractice {
   answer: string;
   hint?: string | null;
   curriculumProblemId?: string | null;
+  completionKey: string;
 }
 
 export interface PublishedLessonDto {
@@ -46,6 +47,8 @@ export interface PublishedCatalogResponse {
 
 export interface DynamicPracticeMeta {
   id: string;
+  completionKey: string;
+  legacyCompletionKey?: string;
   answer: string;
   hint?: string;
   prompt: string;
@@ -96,7 +99,10 @@ export async function fetchPublishedStudentLessons(
         const problem = linked && { ...linked, problemText: item.prompt, guidance: item.hint || linked.guidance };
         if (problem) practice.push(problem);
         else selfPractice.push([item.prompt, item.answer]);
-        meta.push({ id: item.id, answer: item.answer, prompt: item.prompt, hint: item.hint ?? undefined, problem });
+        const legacyCompletionKey = lesson.publishedVersion === 1 && item.id.startsWith(`${lesson.lessonId}-practice-`)
+          ? item.id : undefined;
+        meta.push({ id: item.id, completionKey: item.completionKey, legacyCompletionKey,
+          answer: item.answer, prompt: item.prompt, hint: item.hint ?? undefined, problem });
       }
 
       practiceMetaByLesson[lesson.lessonId] = meta;

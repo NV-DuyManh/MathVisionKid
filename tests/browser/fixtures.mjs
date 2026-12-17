@@ -25,7 +25,11 @@ const pageOf = content => ({ content, number: 0, size: 20, totalElements: conten
 const lessonSeed = JSON.parse(readFileSync(new URL(
   '../../backend/business-api/src/main/resources/catalog/primary-lessons-seed.json', import.meta.url,
 )));
-const publishedLessons = lessonSeed.lessons.map(lesson => ({ ...lesson, publishedVersion: 1 }));
+const publishedLessons = lessonSeed.lessons.map(lesson => ({
+  ...lesson,
+  publishedVersion: 1,
+  practice: lesson.practice.map(item => ({ ...item, completionKey: JSON.stringify([lesson.lessonId, item.id]) })),
+}));
 
 // Production web bundles and browser storage/navigation are real. Only HTTP API
 // responses are fixtures; this suite does not claim to verify backend RBAC.

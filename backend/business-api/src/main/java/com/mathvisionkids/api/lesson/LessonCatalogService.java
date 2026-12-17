@@ -19,6 +19,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.text.Normalizer;
 import java.time.Instant;
 import java.util.*;
@@ -313,6 +316,8 @@ public class LessonCatalogService {
         List<LessonExampleItem> examples = readExamples(lesson.getDraftExamplesJson());
         if (examples.isEmpty() || examples.stream().anyMatch(e -> isBlank(e.prompt()) || isBlank(e.answer()))) {
             fieldErrors.put("examples", "Cần ít nhất một ví dụ có đầy đủ đề bài và lời giải");
+        } else if (examples.stream().map(LessonExampleItem::id).distinct().count() != examples.size()) {
+            fieldErrors.put("examples", "Mỗi ví dụ cần có một ID riêng");
         }
         List<LessonPracticeItem> practice = readPractice(lesson.getDraftPracticeJson());
         if (practice.isEmpty()) {
@@ -509,8 +514,24 @@ public class LessonCatalogService {
                 lesson.getPublishedTitle(),
                 lesson.getPublishedExplanation() != null ? lesson.getPublishedExplanation() : "",
                 readExamples(lesson.getPublishedExamplesJson()),
-                readPractice(lesson.getPublishedPracticeJson())
+                readPractice(lesson.getPublishedPracticeJson()).stream()
+                        .map(item -> new StudentPracticeItem(item.id(), item.prompt(), item.answer(), item.hint(),
+                                item.curriculumProblemId(), completionKey(lesson.getLessonId(), item)))
+                        .toList()
         );
+    }
+
+    private static String completionKey(String lessonId, LessonPracticeItem item) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            for (String part : List.of(lessonId, item.id(), item.prompt(), item.answer())) {
+                digest.update((part.length() + ":").getBytes(StandardCharsets.UTF_8));
+                digest.update(part.getBytes(StandardCharsets.UTF_8));
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException error) {
+            throw new IllegalStateException("SHA-256 unavailable", error);
+        }
     }
 
     private List<LessonExampleItem> readExamples(String json) {

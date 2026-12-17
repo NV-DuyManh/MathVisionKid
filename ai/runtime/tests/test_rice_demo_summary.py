@@ -11,6 +11,9 @@ ASK = 'Vậy hỏi trong 7 ngày thì cửa hàng đó bán được bao nhiêu 
 CONDITION = 'Biết số kg gạo bán được mỗi ngày là như nhau'
 SOURCE = f'{OPEN}. {ASK}? {CONDITION}.'
 OCR_NO_PUNCTUATION = f'{OPEN} {ASK} {CONDITION}'
+ASK_FUTURE = ASK.replace('cửa hàng đó bán', 'cửa hàng sẽ bán')
+ASK_FUTURE_WITH_DEMONSTRATIVE = ASK.replace('cửa hàng đó bán', 'cửa hàng đó sẽ bán')
+OCR_FUTURE = f'{OPEN}.\n{ASK_FUTURE}? {CONDITION}'
 ROW1 = 'Số kg gạo bán được trong 1 ngày'
 ROW2 = 'Số kg gạo bán được trong 7 ngày'
 
@@ -25,7 +28,9 @@ def test_confirmed_source_summary_preserves_question_and_equal_rate(source):
     assert '42' not in summary.model_dump_json()
 
 
-@pytest.mark.parametrize('source', [SOURCE, OCR_NO_PUNCTUATION])
+@pytest.mark.parametrize('source', [
+    SOURCE, OCR_NO_PUNCTUATION, OCR_FUTURE, f'{OPEN}. {ASK_FUTURE_WITH_DEMONSTRATIVE}? {CONDITION}',
+])
 def test_guidance_is_deterministic_with_or_without_ocr_punctuation(source):
     plan = lesson.Plan.model_validate(rice_sales_plan(source))
     values = []
@@ -66,11 +71,12 @@ def test_unconfirmed_context_does_not_become_word_problem():
 
 
 @pytest.mark.asyncio
-async def test_problem_only_lesson_reaches_summary_and_answer_without_provider(monkeypatch):
+@pytest.mark.parametrize('source,question', [(OCR_NO_PUNCTUATION, ASK), (OCR_FUTURE, ASK_FUTURE)])
+async def test_problem_only_lesson_reaches_summary_and_answer_without_provider(source, question, monkeypatch):
     provider_path = AsyncMock(side_effect=AssertionError('Unexpected provider call'))
     monkeypatch.setattr(lesson, 'generate_plan', provider_path)
     worked = await lesson.start_lesson(lesson.LessonRequest(owner='rice-demo-problem-only',
-        problemText=OCR_NO_PUNCTUATION, workText='', problemConfirmed=True,
+        problemText=source, workText='', problemConfirmed=True,
         guidedUnderstanding=True, startWithReading=True))
     assert worked.understandingSteps == 3 and worked.summary is None
     owned = lesson._sessions[worked.sessionId]
@@ -78,7 +84,7 @@ async def test_problem_only_lesson_reaches_summary_and_answer_without_provider(m
         worked = lesson.answer_lesson(lesson.TurnRequest(owner=owned.owner, sessionId=worked.sessionId,
             revision=worked.revision, answer=owned.plan.steps[index].correctChoice))
     assert worked.summary.givens == [OPEN, CONDITION]
-    assert worked.summary.question == ASK
+    assert worked.summary.question.rstrip('?') == question
     if owned.preparation_task:
         await owned.preparation_task
     worked = lesson.lesson_preparation(lesson.PreparationRequest(
@@ -92,15 +98,16 @@ async def test_problem_only_lesson_reaches_summary_and_answer_without_provider(m
 
 
 @pytest.mark.asyncio
-async def test_guided_rice_quiz_has_a_checked_new_answer_without_provider(monkeypatch):
+@pytest.mark.parametrize('source', [SOURCE, OCR_FUTURE])
+async def test_guided_rice_quiz_has_a_checked_new_answer_without_provider(source, monkeypatch):
     from app.tutoring import quiz_variants
 
     provider_path = AsyncMock(side_effect=AssertionError('Unexpected quiz provider call'))
     monkeypatch.setattr(quiz_variants, '_generate', provider_path)
     result = await quiz_variants.generate(quiz_variants.VariantRequest(
-        owner='private-rice-quiz-owner', problemText=SOURCE))
+        owner='private-rice-quiz-owner', problemText=source))
     assert result['unit'] == 'kg'
-    assert result['questionText'] != SOURCE and result['answer'] != '35'
+    assert result['questionText'] != source and result['answer'] != '35'
     provider_path.assert_not_awaited()
 
 

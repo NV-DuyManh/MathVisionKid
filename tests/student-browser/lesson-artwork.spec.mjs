@@ -96,6 +96,30 @@ test('missing profile grade offers recovery without showing a default grade', as
   await expect(page.getByRole('heading', { name: 'Toán lớp 3', exact: true })).toBeVisible();
 });
 
+test('a guided example opens by ID when the lesson has two examples at the same level', async ({ page, app }) => {
+  const lessonId = 'grade-5-review-natural';
+  const chapterId = 'grade-5-review';
+  const lesson = {
+    lessonId, chapterId, title: 'Ôn phép tính với số tự nhiên', gradeLevel: 5, publishedVersion: 2,
+    examples: [
+      { id: 'new-easy', level: 'easy', prompt: 'Tính tổng của hai số 6 và 9.', answer: '15' },
+      { id: 'prepared-easy', level: 'easy', prompt: 'Tính nhẩm 48 × 13 + 48 × 7.', answer: '48 × (13 + 7) = 960.' },
+    ],
+    practice: [],
+  };
+  app.responses.set('GET /student/lessons', ({ json }) => json({ gradeLevel: 5, chapters: [
+    { chapterId, gradeLevel: 5, title: 'Ôn số tự nhiên và phân số', icon: 'review', sortOrder: 1, lessons: [lesson] },
+  ] }));
+  app.responses.set(`GET /student/lessons/${lessonId}`, ({ json }) => json(lesson));
+  await enterLessons(page, app, 5);
+  await page.goto(`${sites.portal.origin}/study/lessons?lesson=${lessonId}`);
+  await page.getByRole('button', { name: '1.1 Ví dụ', exact: true }).click();
+  await page.getByRole('button', { name: 'Ví dụ 2', exact: true }).click();
+  await page.getByRole('button', { name: 'Học từng bước: Ví dụ 2', exact: true }).click();
+  await expect(page).toHaveURL(/publishedExampleId=prepared-easy/);
+  await expect(page.getByTestId('prepared-example-step')).toBeVisible();
+});
+
 test('prepared examples open directly and teach with the authored choices', async ({ page, app }) => {
   const tutorRequests = [];
   page.on('request', request => {
