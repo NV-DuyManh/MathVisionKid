@@ -8,6 +8,15 @@ dependency in this directory; it does not require the deleted source checkout.
 The current tarball contains the shipped gameplay source, and PACKAGE_MANIFEST.json
 records its provenance and per-file hashes.
 
+## Resume web games 0.1.36
+
+`web-game-resume-0.1.36.patch` applies to 0.1.34
+(`9c3c1fe3e640d846108f181c30e6790df83a6ab644cf7e69124cd0adede363a4`).
+A restored web session starts with the camera focused. The intro can no
+longer override a roll requested immediately after resuming. Web checkpoints also retain a typed
+answer for the active question and the Block Island tutorial step. Older
+saves remain readable. New races and native entry keep the previous behavior.
+
 ## Stable desktop Race entry 0.1.34
 
 `race-entry-camera-0.1.34.patch` applies to the immutable 0.1.33 archive
