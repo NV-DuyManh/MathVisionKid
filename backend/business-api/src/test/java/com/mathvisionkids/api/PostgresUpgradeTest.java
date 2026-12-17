@@ -11,7 +11,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "MATHVISION_POSTGRES_UPGRADE", matches = "true")
 class PostgresUpgradeTest {
     private static final UUID V45_PRIVACY_REVISION = UUID.fromString("73f1b538-5208-4bb7-a227-f4e96f3c8c15");
-    private static final int LATEST_VERSION = 53;
+    private static final int LATEST_VERSION = 55;
+
+    @Test void upgradeFrom54PreservesPublishedLessonPlacement() throws Exception {
+        verifyUpgrade("54");
+    }
 
     @Test void upgradeFrom52KeepsParentSettingsAndRequiresSchoolYearLimitByDefault() throws Exception {
         verifyUpgrade("52");
@@ -159,10 +163,43 @@ class PostgresUpgradeTest {
                 sql.execute("INSERT INTO submission_images(submission_id,file_path,content_type,file_size) VALUES ('"+source+"','synthetic/retained.png','image/png',68)");
                 sql.execute("INSERT INTO quiz_learning_sources(id,student_id,source_type,source_id,problem_text,fingerprint,completed,created_at) VALUES ('"+UUID.randomUUID()+"','"+id+"','LESSON','source','1 + 1 = ?',repeat('a',64),true,now())");
                 sql.execute("INSERT INTO student_quizzes(id,student_id,source_type,source_id,source_fingerprint,topic_code,topic_name,skill_code,grade_level,question_text,unit,answer_spec,validated_solution,status,created_at,updated_at,generation_version) VALUES ('"+quiz+"','"+id+"','LESSON','source',repeat('a',64),'ADDITION','Addition','ADD',5,'2 + 2 = ?','','4','2 + 2 = 4','READY',now(),now(),'test')");
+                if ("54".equals(startingVersion)) {
+                    sql.execute("""
+                            INSERT INTO lesson_chapters(chapter_id, grade_level, title, sort_order)
+                            VALUES ('upgrade-chapter', 3, 'Upgrade chapter', 1)
+                            """);
+                    sql.execute("""
+                            INSERT INTO lessons(lesson_id, chapter_id, grade_level, sort_order, status,
+                                                draft_title, published_title, published_version)
+                            VALUES ('upgrade-published', 'upgrade-chapter', 3, 7, 'PUBLISHED', 'Draft', 'Published', 1),
+                                   ('upgrade-draft', 'upgrade-chapter', 3, 8, 'DRAFT', 'New draft', NULL, 0)
+                            """);
+                }
                 var latest = Flyway.configure().dataSource(url, user, password).schemas(schema).defaultSchema(schema).load();
                 var upgrade = latest.migrate();
                 assertEquals(LATEST_VERSION - Integer.parseInt(startingVersion), upgrade.migrationsExecuted);
                 assertEquals(Integer.toString(LATEST_VERSION), latest.info().current().getVersion().getVersion());
+                if ("54".equals(startingVersion)) {
+                    try (var rows = sql.executeQuery("""
+                            SELECT published_chapter_id, published_grade_level, published_sort_order, published_title
+                            FROM lessons WHERE lesson_id = 'upgrade-published'
+                            """)) {
+                        assertTrue(rows.next());
+                        assertEquals("upgrade-chapter", rows.getString("published_chapter_id"));
+                        assertEquals(3, rows.getInt("published_grade_level"));
+                        assertEquals(7, rows.getInt("published_sort_order"));
+                        assertEquals("Published", rows.getString("published_title"));
+                    }
+                    try (var rows = sql.executeQuery("""
+                            SELECT published_chapter_id, published_grade_level, published_sort_order
+                            FROM lessons WHERE lesson_id = 'upgrade-draft'
+                            """)) {
+                        assertTrue(rows.next());
+                        assertNull(rows.getObject("published_chapter_id"));
+                        assertNull(rows.getObject("published_grade_level"));
+                        assertNull(rows.getObject("published_sort_order"));
+                    }
+                }
                 if (Integer.parseInt(startingVersion) >= 38) {
                     try (var rows = sql.executeQuery("SELECT grade_cooldown_exempt, grade_school_year_exempt FROM student_parent_control WHERE student_id='" + id + "'")) {
                         assertTrue(rows.next()); assertFalse(rows.getBoolean(1)); assertFalse(rows.getBoolean(2));

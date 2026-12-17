@@ -108,10 +108,15 @@ test('prepared examples open directly and teach with the authored choices', asyn
     if ((await examples.getAttribute('aria-expanded')) === 'false') await examples.click();
     const toggle = page.getByRole('button', { name: label, exact: true });
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.press('Enter');
-    const panel = page.locator(`#example-grade-5-review-natural-${level}`);
+    const panelId = await toggle.getAttribute('aria-controls');
+    expect(panelId).toBeTruthy();
+    const panel = page.locator(`[id="${panelId}"]`);
     await expect(panel.getByRole('button', { name: /Chụp bài làm/ })).toHaveCount(0);
-    await panel.getByRole('button', { name: 'Xem gợi ý cách giải' }).click();
-    await expect(panel.locator(`#example-grade-5-review-natural-${level}-hint`)).toBeVisible();
+    const hintButton = panel.getByRole('button', { name: 'Xem gợi ý cách giải' });
+    await hintButton.click();
+    const hintId = await panel.getByRole('button', { name: 'Ẩn gợi ý cách giải' }).getAttribute('aria-controls');
+    expect(hintId).toBeTruthy();
+    await expect(panel.locator(`[id="${hintId}"]`)).toBeVisible();
     await panel.getByRole('button', { name: `Học từng bước: ${label}` }).click();
     await expect(page).toHaveURL(new RegExp(`exampleLevel=${level}`));
     await expect(page.getByTestId('prepared-example-step')).toBeVisible();
