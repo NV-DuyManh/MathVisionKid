@@ -39,6 +39,13 @@ _active: dict[tuple, threading.Event] = {}
 
 
 def narrate(request: QuizNarrationRequest) -> bytes:
+    # Spring has already authorized the exact text. A validated local WAV
+    # needs no render slot, including when other voices are still rendering.
+    audio_request = SimpleNamespace(owner=request.owner, voice=request.voice, useFallback=False, paragraphs=[request.text])
+    reviewed = catalog.load_reviewed_audio('quiz-audio', catalog.audio_text(audio_request))
+    if reviewed is not None:
+        return reviewed
+
     key = (request.owner, str(request.quizId), request.voice,
            hashlib.sha256(request.text.encode()).hexdigest())
     with _lock:
@@ -69,12 +76,7 @@ def narrate(request: QuizNarrationRequest) -> bytes:
         # render_audio reuses synthesize_neural, spoken_math, deadlines and WAV encoding.
         # Preserve successful provider chunks on a transient empty turn. One retry
         # shares the original deadline and cannot restart an unlimited render.
-        # Spring has already authorized the exact published question/solution.
-        # Reuse the same private, voice/policy-scoped speech catalog as lessons.
-        audio_request = SimpleNamespace(owner=request.owner, voice=request.voice, useFallback=False, paragraphs=[request.text])
-        data = catalog.load_reviewed_audio('quiz-audio', catalog.audio_text(audio_request))
-        if data is None:
-            data = catalog.load_audio(audio_request)
+        data = catalog.load_audio(audio_request)
         if data is None:
             chunks = {}
             deadline = started + 32
