@@ -33,6 +33,12 @@ export const authService = {
   async loginWithGoogle(google: GoogleCredential, role?: 'STUDENT' | 'TEACHER', gradeLevel?: number) {
     return authenticate('/auth/google', { credential: google.idToken, profileAccessToken: google.profileAccessToken, role, gradeLevel });
   },
+  async exchangeGoogleHandoff(code: string, nonce: string): Promise<UserProfile> {
+    return authenticate('/auth/google/handoff/exchange', { code, nonce });
+  },
+  async completeGoogleHandoffSetup(setupCode: string, nonce: string, gradeLevel: number): Promise<UserProfile> {
+    return authenticate('/auth/google/handoff/complete', { setupCode, nonce, gradeLevel });
+  },
   async loginWithFacebook(credential: string, role?: 'STUDENT' | 'TEACHER', gradeLevel?: number) {
     return authenticate('/auth/facebook', { credential, role, gradeLevel });
   },

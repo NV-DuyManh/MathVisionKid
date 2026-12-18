@@ -57,14 +57,15 @@ public class GoogleAuthService {
                 .setAudience(audiences).build();
     }
 
-    @Transactional
-    public AuthResponse login(GoogleLoginRequest request) {
+    record VerifiedGoogleIdentity(String subject, String email, String displayName, String gender, Object picture, String nonce) {}
+
+    VerifiedGoogleIdentity verifyCredential(String credential) {
         if (!enabled || verifier == null) {
             throw new ApiException("GOOGLE_LOGIN_NOT_CONFIGURED", "Google login is not configured", HttpStatus.SERVICE_UNAVAILABLE);
         }
         GoogleIdToken token;
         try {
-            token = verifier.verify(request.getCredential());
+            token = verifier.verify(credential);
         } catch (GeneralSecurityException | IOException | IllegalArgumentException exception) {
             throw new ApiException("INVALID_GOOGLE_CREDENTIAL", "Google credential could not be verified", HttpStatus.UNAUTHORIZED);
         }
@@ -78,33 +79,64 @@ public class GoogleAuthService {
         if (!Boolean.TRUE.equals(payload.getEmailVerified()) || !trustedEmailDomain || subject == null || subject.isBlank()) {
             throw new ApiException("UNVERIFIED_GOOGLE_EMAIL", "A verified Google email is required", HttpStatus.UNAUTHORIZED);
         }
-
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
-        User user = users.findByGoogleSubject(subject).orElse(null);
+        Object displayNameObj = payload.get("name");
+        String displayName = displayNameObj instanceof String value && !value.isBlank()
+                ? value.trim() : normalizedEmail.substring(0, normalizedEmail.indexOf('@'));
+        Object picture = payload.get("picture");
+        String nonce = payload.getNonce();
+        return new VerifiedGoogleIdentity(subject, normalizedEmail, displayName, googleGender(payload.get("gender")), picture, nonce);
+    }
+
+    @Transactional
+    public AuthResponse login(GoogleLoginRequest request) {
+        VerifiedGoogleIdentity identity = verifyCredential(request.getCredential());
+        User user = resolveOrCreateUser(identity, request.getRole(), request.getGradeLevel());
+        return issueSession(user, identity, request.getProfileAccessToken());
+    }
+
+    @Transactional
+    User resolveOrCreateUser(VerifiedGoogleIdentity identity, String requestedRole, Integer gradeLevel) {
+        User user = findOrLinkExistingUser(identity);
         if (user == null) {
-            user = users.findByEmail(normalizedEmail).orElse(null);
-            if (user != null) {
-                if (user.getGoogleSubject() != null && !user.getGoogleSubject().equals(subject)) {
-                    throw new ApiException("GOOGLE_ACCOUNT_CONFLICT", "This email is linked to a different Google account", HttpStatus.CONFLICT);
-                }
-                user.setGoogleSubject(subject);
-                user = users.save(user);
-            } else {
-                user = createAccount(payload, normalizedEmail, subject, request);
-            }
-        } else if (!user.getEmail().equalsIgnoreCase(normalizedEmail)) {
-            if (users.existsByEmail(normalizedEmail)) {
-                throw new ApiException("GOOGLE_ACCOUNT_CONFLICT", "The Google account email belongs to another user", HttpStatus.CONFLICT);
-            }
-            user.setEmail(normalizedEmail);
-            user = users.save(user);
+            user = createAccount(identity, requestedRole, gradeLevel);
         }
         if (!Boolean.TRUE.equals(user.getActive())) {
             throw new ApiException("ACCOUNT_INACTIVE", "Account is disabled", HttpStatus.FORBIDDEN);
         }
-        Object picture = payload.get("picture");
+        return user;
+    }
+
+    @Transactional
+    User findOrLinkExistingUser(VerifiedGoogleIdentity identity) {
+        User user = users.findByGoogleSubject(identity.subject()).orElse(null);
+        if (user == null) {
+            user = users.findByEmail(identity.email()).orElse(null);
+            if (user != null) {
+                if (user.getGoogleSubject() != null && !user.getGoogleSubject().equals(identity.subject())) {
+                    throw new ApiException("GOOGLE_ACCOUNT_CONFLICT", "This email is linked to a different Google account", HttpStatus.CONFLICT);
+                }
+                user.setGoogleSubject(identity.subject());
+                user = users.save(user);
+            }
+        } else if (!user.getEmail().equalsIgnoreCase(identity.email())) {
+            if (users.existsByEmail(identity.email())) {
+                throw new ApiException("GOOGLE_ACCOUNT_CONFLICT", "The Google account email belongs to another user", HttpStatus.CONFLICT);
+            }
+            user.setEmail(identity.email());
+            user = users.save(user);
+        }
+        return user;
+    }
+
+    @Transactional
+    AuthResponse issueSession(User user, VerifiedGoogleIdentity identity, String profileAccessToken) {
+        if (!Boolean.TRUE.equals(user.getActive())) {
+            throw new ApiException("ACCOUNT_INACTIVE", "Account is disabled", HttpStatus.FORBIDDEN);
+        }
+        Object picture = identity.picture();
         if ("STUDENT".equals(user.getRole()) && !StudentProfileService.isGoogleAvatarUrl(picture)) {
-            picture = googleProfiles.avatar(request.getProfileAccessToken(), subject);
+            picture = googleProfiles.avatar(profileAccessToken, identity.subject());
         }
         AuthResponse session = refreshTokens.createSession(user.getId());
         if ("STUDENT".equals(user.getRole())) {
@@ -113,25 +145,36 @@ public class GoogleAuthService {
         return session;
     }
 
-    private User createAccount(GoogleIdToken.Payload payload, String email, String subject, GoogleLoginRequest request) {
-        String role = request.getRole() == null ? "STUDENT" : request.getRole().toUpperCase(Locale.ROOT);
-        if (role.equals("STUDENT") && request.getGradeLevel() == null) {
+    @Transactional
+    AuthResponse issueSessionForExistingUser(UUID userId, Object picture) {
+        User user = users.findById(userId)
+                .orElseThrow(() -> new ApiException("UNAUTHORIZED", "Authentication required", HttpStatus.UNAUTHORIZED));
+        if (!Boolean.TRUE.equals(user.getActive())) {
+            throw new ApiException("ACCOUNT_INACTIVE", "Account is disabled", HttpStatus.FORBIDDEN);
+        }
+        AuthResponse session = refreshTokens.createSession(user.getId());
+        if ("STUDENT".equals(user.getRole()) && StudentProfileService.isGoogleAvatarUrl(picture)) {
+            profiles.captureGoogleAvatar(user.getId(), picture);
+        }
+        return session;
+    }
+
+    private User createAccount(VerifiedGoogleIdentity identity, String requestedRole, Integer gradeLevel) {
+        String role = requestedRole == null ? "STUDENT" : requestedRole.toUpperCase(Locale.ROOT);
+        if (role.equals("STUDENT") && gradeLevel == null) {
             throw new ApiException("GOOGLE_STUDENT_GRADE_REQUIRED", "Choose a grade before creating a student account", HttpStatus.PRECONDITION_REQUIRED);
         }
 
         User user = role.equals("TEACHER") ? new Teacher() : new Student();
-        user.setEmail(email);
-        user.setGoogleSubject(subject);
-        Object displayName = payload.get("name");
-        String name = displayName instanceof String value && !value.isBlank()
-                ? value.trim() : email.substring(0, email.indexOf('@'));
-        user.setDisplayName(name);
+        user.setEmail(identity.email());
+        user.setGoogleSubject(identity.subject());
+        user.setDisplayName(identity.displayName());
         user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
         user.setRole(role);
-        user.setGender(googleGender(payload.get("gender")));
+        user.setGender(identity.gender());
         user.setActive(true);
-        if (user instanceof Student student) student.setGradeLevel(request.getGradeLevel());
         if (user instanceof Student student) {
+            student.setGradeLevel(gradeLevel);
             students.saveAndFlush(student);
             profiles.initialize(student.getId());
             return student;

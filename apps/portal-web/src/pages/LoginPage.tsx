@@ -21,6 +21,7 @@ import { authService } from '../services/authService';
 import type { GoogleCredential } from '../services/socialAuth';
 import { tokenStore } from '../services/apiClient';
 import { appConfig, googleConfigured, showDevTools } from '../config/runtime';
+import { hasAndroidGoogleAuthBridge, requestAndroidGoogleHandoff } from '../services/androidGoogleAuth';
 
 import './studentAuth.css';
 
@@ -103,7 +104,10 @@ export const LoginPage: React.FC = () => {
   const [authView, setAuthView] = useState<keyof typeof authIntro>(() => resetFromAccount ? 'request-reset' : 'login');
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [socialSetupCredential, setSocialSetupCredential] = useState<GoogleCredential>();
+  const [socialSetup, setSocialSetup] = useState<
+    { credential: GoogleCredential } | { setupCode: string; nonce: string }
+  >();
+  const androidGoogleAvailable = hasAndroidGoogleAuthBridge();
   const [socialSetupGrade, setSocialSetupGrade] = useState('1');
   const sessionCheck = useRef<AbortController | null>(null);
   const submitLock = useRef(false);
@@ -186,12 +190,14 @@ export const LoginPage: React.FC = () => {
       const cancelled = new Promise<never>((_, reject) => {
         request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true });
       });
-      const credential = await Promise.race([
+      const result = await Promise.race([
         cancelled,
-        import('../services/socialAuth').then(({ getGoogleCredential }) => {
-          request.signal.throwIfAborted();
-          return getGoogleCredential();
-        }),
+        androidGoogleAvailable
+          ? requestAndroidGoogleHandoff(requestedRole, request.signal)
+          : import('../services/socialAuth').then(async ({ getGoogleCredential }) => {
+            request.signal.throwIfAborted();
+            return { credential: await getGoogleCredential() };
+          }),
       ]);
       if (request.signal.aborted || googlePopup.current !== request) return;
       googlePopup.current = null;
@@ -199,8 +205,16 @@ export const LoginPage: React.FC = () => {
       if (!beginSubmission()) return;
       submittingCredential = true;
       setLoading(true);
+      if ('status' in result && result.status === 'grade_required') {
+        setSocialSetup({ setupCode: result.setupCode, nonce: result.nonce });
+        setAuthView('social-student-setup');
+        setSuccess(name + ' đã được xác minh. Chọn lớp để hoàn tất tạo tài khoản học sinh.');
+        return;
+      }
       try {
-        const user = await authService.loginWithGoogle(credential, requestedRole);
+        const user = 'credential' in result
+          ? await authService.loginWithGoogle(result.credential, requestedRole)
+          : await authService.exchangeGoogleHandoff(result.code, result.nonce);
         if (user.role === 'STUDENT') window.location.replace('/study/');
         else if (user.role === 'TEACHER' || user.role === 'ADMIN') {
           const origin = user.role === 'TEACHER' ? appConfig.teacherOrigin : appConfig.adminOrigin;
@@ -212,8 +226,8 @@ export const LoginPage: React.FC = () => {
         }
       } catch (err: any) {
         const code = err.response?.data?.error?.code;
-        if (code === name.toUpperCase() + '_STUDENT_GRADE_REQUIRED') {
-          setSocialSetupCredential(credential);
+        if ('credential' in result && code === 'GOOGLE_STUDENT_GRADE_REQUIRED') {
+          setSocialSetup(result);
           setAuthView('social-student-setup');
           setSuccess(name + ' đã được xác minh. Chọn lớp để hoàn tất tạo tài khoản học sinh.');
         } else if (code === 'GOOGLE_ACCOUNT_CONFLICT') {
@@ -226,13 +240,17 @@ export const LoginPage: React.FC = () => {
       }
     } catch (err: any) {
       if (request.signal.aborted || googlePopup.current !== request) return;
-      if (err.code === 'auth/account-exists-with-different-credential') {
+      if (err.code === 'mvk/forbidden') {
+        setError('Tài khoản này đang bị khóa hoặc không có quyền truy cập.');
+      } else if (err.code === 'mvk/conflict') {
+        setError('Email này đã có tài khoản. Hãy đăng nhập bằng phương thức đã đăng ký.');
+      } else if (err.code === 'auth/account-exists-with-different-credential') {
         setError('Email này đã liên kết với phương thức đăng nhập khác. Hãy dùng phương thức đó.');
       } else if (err.code === 'auth/popup-blocked') {
         setError('Trình duyệt đã chặn cửa sổ ' + name + '. Hãy cho phép cửa sổ bật lên rồi thử lại.');
-      } else if (err.code === 'auth/network-request-failed') {
+      } else if (err.code === 'auth/network-request-failed' || err.code === 'mvk/network-error') {
         setError('Chưa kết nối được dịch vụ đăng nhập. Hãy kiểm tra mạng rồi thử lại.');
-      } else if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+      } else if (!['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'mvk/cancelled'].includes(err.code)) {
         setError('Chưa mở được ' + name + '. Hãy dùng email hoặc thử lại sau.');
       }
     } finally {
@@ -250,7 +268,7 @@ export const LoginPage: React.FC = () => {
 
   const handleSocialStudentSetup = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!socialSetupCredential) {
+    if (!socialSetup) {
       setError('Phiên xác minh đã hết. Hãy đăng nhập lại.');
       setAuthView('login');
       return;
@@ -259,8 +277,11 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const user = await authService.loginWithGoogle(socialSetupCredential, 'STUDENT', Number(socialSetupGrade));
-      setSocialSetupCredential(undefined);
+      const grade = Number(socialSetupGrade);
+      const user = 'credential' in socialSetup
+        ? await authService.loginWithGoogle(socialSetup.credential, 'STUDENT', grade)
+        : await authService.completeGoogleHandoffSetup(socialSetup.setupCode, socialSetup.nonce, grade);
+      setSocialSetup(undefined);
       if (user.role.toUpperCase().replace('ROLE_', '') === 'STUDENT') window.location.replace('/study/');
       else {
         tokenStore.clearTokens();
@@ -730,19 +751,19 @@ export const LoginPage: React.FC = () => {
           <Button type="submit" fullWidth variant="contained" size="large" disabled={loading} aria-busy={loading} startIcon={loading ? <CircularProgress size={20} color="inherit" aria-hidden /> : undefined} sx={{ mt: 2, py: 1.4 }}>
             {loading ? 'Đang mở trang học sinh…' : 'Tiếp tục vào trang học sinh'}
           </Button>
-          <Button type="button" fullWidth disabled={loading} onClick={() => { setSocialSetupCredential(undefined); setAuthView('login'); setError(null); setSuccess(null); }} sx={{ mt: 1, textTransform: 'none' }}>
+          <Button type="button" fullWidth disabled={loading} onClick={() => { setSocialSetup(undefined); setAuthView('login'); setError(null); setSuccess(null); }} sx={{ mt: 1, textTransform: 'none' }}>
             Quay lại đăng nhập
           </Button>
         </Box>}
 
-        {authView === 'login' && googleConfigured && <Box sx={{ mb: 1.5 }}>
+        {authView === 'login' && (googleConfigured || androidGoogleAvailable) && <Box sx={{ mb: 1.5 }}>
           <Divider sx={{ mb: 2.5, color: 'text.secondary', fontSize: '0.875rem' }}>Hoặc</Divider>
           <Box sx={{ display: 'grid', justifyItems: 'center', gap: 1.25, minWidth: 0 }}>
-            {googleConfigured && <Button type="button" variant="outlined" fullWidth disabled={loading} onClick={() => void handleGoogleLogin()}
+            <Button type="button" variant="outlined" fullWidth disabled={loading} onClick={() => void handleGoogleLogin()}
               startIcon={<img src="/ui/google-g.png" alt="" width={18} height={18} style={{ objectFit: 'contain' }} />}
               sx={{ maxWidth: 400, minHeight: 44, textTransform: 'none', bgcolor: '#fff' }}>
               Tiếp tục với Google
-            </Button>}
+            </Button>
             {waitingForGoogle && <Button type="button" onClick={() => googlePopup.current?.abort()}>
               Hủy đăng nhập Google
             </Button>}
