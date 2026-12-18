@@ -1,8 +1,8 @@
 import React from 'react';
 import { Chip } from '@mui/material';
-import SchoolIcon from '@mui/icons-material/School';
-import PersonIcon from '@mui/icons-material/Person';
-import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import SchoolOutlined from '@mui/icons-material/SchoolOutlined';
+import PeopleOutline from '@mui/icons-material/PeopleAltOutlined';
+import WorkspacePremiumOutlined from '@mui/icons-material/WorkspacePremiumOutlined';
 import type { Role } from '../../types';
 
 interface RoleChipProps {
@@ -15,51 +15,45 @@ export const RoleChip: React.FC<RoleChipProps> = ({ role, size = 'small' }) => {
     case 'TEACHER':
       return (
         <Chip
-          icon={<SchoolIcon sx={{ fontSize: '14px !important' }} />}
-          label="GIÁO VIÊN"
+          icon={<SchoolOutlined sx={{ fontSize: '15px !important' }} />}
+          label="Giáo viên"
           size={size}
           sx={{
-            bgcolor: '#ECFDF5',
-            color: '#059669',
-            border: '1px solid #A7F3D0',
-            fontWeight: 800,
-            borderRadius: 1.5,
-            letterSpacing: '0.02em',
-            '& .MuiChip-icon': { color: '#059669' },
+            bgcolor: '#EEEBFF',
+            color: '#492BC7',
+            fontWeight: 700,
+            borderRadius: '8px',
+            '& .MuiChip-icon': { color: '#5834E8' },
           }}
         />
       );
     case 'STUDENT':
       return (
         <Chip
-          icon={<PersonIcon sx={{ fontSize: '14px !important' }} />}
-          label="HỌC SINH"
+          icon={<PeopleOutline sx={{ fontSize: '15px !important' }} />}
+          label="Học sinh"
           size={size}
           sx={{
-            bgcolor: '#EFF6FF',
-            color: '#2563EB',
-            border: '1px solid #BFDBFE',
-            fontWeight: 800,
-            borderRadius: 1.5,
-            letterSpacing: '0.02em',
-            '& .MuiChip-icon': { color: '#2563EB' },
+            bgcolor: '#EDE9FE',
+            color: '#4C1D95',
+            fontWeight: 700,
+            borderRadius: '8px',
+            '& .MuiChip-icon': { color: '#5834E8' },
           }}
         />
       );
     case 'ADMIN':
       return (
         <Chip
-          icon={<AdminPanelSettingsIcon sx={{ fontSize: '14px !important' }} />}
-          label="QUẢN TRỊ VIÊN"
+          icon={<WorkspacePremiumOutlined sx={{ fontSize: '15px !important' }} />}
+          label="Quản trị viên"
           size={size}
           sx={{
-            bgcolor: '#F1F5F9',
-            color: '#0F172A',
-            border: '1px solid #CBD5E1',
-            fontWeight: 800,
-            borderRadius: 1.5,
-            letterSpacing: '0.02em',
-            '& .MuiChip-icon': { color: '#0F172A' },
+            bgcolor: '#E9E5FF',
+            color: '#3C2DAB',
+            fontWeight: 700,
+            borderRadius: '8px',
+            '& .MuiChip-icon': { color: '#492BC7' },
           }}
         />
       );

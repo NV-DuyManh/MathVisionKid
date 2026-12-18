@@ -19,9 +19,10 @@ export function LoginPage() {
     void loginWithSsoTicket(code).then(() => navigate('/dashboard', { replace: true })).catch(() => setFailed(true));
   }, [loginWithSsoTicket, navigate]);
 
+  if (!failed) return null;
+
   return <main className="admin-auth">
-    {failed ? <div><p role="alert">Chưa mở được phiên quản trị. Vui lòng đăng nhập lại.</p>
+    <div><p role="alert">Chưa mở được phiên quản trị. Vui lòng đăng nhập lại.</p>
       <a href={`${appConfig.portalOrigin}/login?session=expired`}>Quay lại trang đăng nhập</a></div>
-      : <p role="status">Đang mở trang quản trị…</p>}
   </main>;
 }

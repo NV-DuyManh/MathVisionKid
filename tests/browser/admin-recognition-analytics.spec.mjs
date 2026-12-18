@@ -4,10 +4,10 @@ import { sites } from './sites.mjs';
 test('recognition analytics explains unavailable OCR aggregates', async ({ page, app }, testInfo) => {
   await login(page, 'ADMIN');
   await openNavigation(page, 'ADMIN');
-  await page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('link', { name: 'Theo dõi nhận diện' }).click();
+  await page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('link', { name: 'OCR & xử lý bài làm' }).click();
 
   const status = page.getByRole('region', { name: 'Chưa có nguồn thống kê tổng hợp' });
-  await expect(page.getByRole('heading', { name: 'Theo dõi nhận diện AI', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'OCR & xử lý bài làm', level: 1 })).toBeVisible();
   await expect(status.getByText(/nguồn tổng hợp đã xác minh/)).toBeVisible();
   await expect(status.getByText('Độ tin cậy', { exact: true })).toBeVisible();
   await expect(status.getByText('Độ chính xác', { exact: true })).toBeVisible();
@@ -26,6 +26,6 @@ test('recognition analytics requires an Admin session', async ({ page, app }) =>
 
   await expect(page).toHaveURL(`${sites.teacher.origin}/dashboard`);
   await expect(page.getByRole('heading', { name: 'Xin chào, Kiểm thử TEACHER', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Theo dõi nhận diện AI' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'OCR & xử lý bài làm' })).toHaveCount(0);
   expect(app.requests.filter(({ path }) => /^\/(admin|ocr)\//.test(path))).toEqual([]);
 });

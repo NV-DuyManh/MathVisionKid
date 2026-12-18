@@ -55,6 +55,7 @@ import { quizWait } from '../../features/quiz/quizApi';
 import { submissionId } from '../../features/quiz/quizInput';
 import { mathGuideScope, readMathGuideCheckpoint, saveMathGuideCheckpoint, type MathGuideCheckpoint } from '../../features/tutoring/mathGuideCheckpoint';
 import { getCurriculumProblem } from '../../data/primaryMathCurriculum';
+import { fetchPublishedStudentLesson, type PublishedLessonExample } from '../../features/primary-lessons/studentLessonsApi';
 import { exampleNarrationParagraphs, getPrimaryMathExample, type ExampleNarrationPart, type PrimaryMathExample } from '../../data/primaryMathExampleSteps';
 import { LessonNarration } from '../../features/tutoring/LessonNarration';
 import { downloadExampleNarration } from '../../features/tutoring/narrationApi';
@@ -100,7 +101,7 @@ function checkedStudentAnswer(step: Pick<CompletedLessonStep, 'answer' | 'choice
   return !step.choices?.length && entered !== undefined && sameStoredAnswer(entered, step.answer) ? entered : step.answer;
 }
 
-type GuideParams = { problemText?: string; workText?: string; lessonId?: string; reflection?: string; notebookResume?: string; guidePhotoId?: string; guideEntryId?: string; exampleId?: string; exampleLevel?: string };
+type GuideParams = { problemText?: string; workText?: string; lessonId?: string; reflection?: string; notebookResume?: string; guidePhotoId?: string; guideEntryId?: string; exampleId?: string; exampleLevel?: string; publishedExampleId?: string };
 type GuideTask = 'read' | 'lesson' | 'answer' | 'hint';
 type EditableField = 'problem' | 'work';
 
@@ -246,6 +247,49 @@ function PreparedExampleGuide({ owner, example }: { owner?: string; example: Pri
   </SafeAreaView>;
 }
 
+function PublishedExampleGuide({ owner, lessonId, level, publishedExampleId }: {
+  owner?: string; lessonId: string; level?: string; publishedExampleId?: string;
+}) {
+  const router = useRouter();
+  const [example, setExample] = useState<PublishedLessonExample | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchPublishedStudentLesson(lessonId, controller.signal).then(lesson => {
+      if (controller.signal.aborted) return;
+      const candidates = lesson.examples.filter(item => item.level === level);
+      const previousExample = getPrimaryMathExample(lessonId, level);
+      const selected = publishedExampleId === undefined
+        ? candidates.find(item => previousExample?.problem === item.prompt && previousExample.solution === item.answer) ?? candidates[0]
+        : lesson.examples.find(item => item.id === publishedExampleId);
+      setExample(selected ?? null);
+    }).catch(() => {
+      if (!controller.signal.aborted) setExample(null);
+    });
+    return () => controller.abort();
+  }, [lessonId, level, publishedExampleId]);
+
+  const prepared = getPrimaryMathExample(lessonId, level);
+  if (example && prepared && prepared.problem === example.prompt && prepared.solution === example.answer) {
+    return <PreparedExampleGuide owner={owner} example={prepared} />;
+  }
+  return <SafeAreaView style={styles.screen}>
+    <AppHeader title="Bài học" showBack backFallback="/(tabs)/lessons" />
+    {example ? (
+      <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
+        <MathText>{example.prompt}</MathText>
+        {!!example.hint && <MathText>{example.hint}</MathText>}
+        <Text accessibilityRole="header">Lời giải</Text>
+        <MathText>{example.answer}</MathText>
+      </ScrollView>
+    ) : example === undefined ? (
+      <Text accessibilityRole="status">Đang tải ví dụ…</Text>
+    ) : (
+      <RecoveryNotice title="Chưa mở được ví dụ" message="Em chọn lại ví dụ trong bài học nhé."
+        actions={[{ label: 'Về bài học', onPress: () => router.replace('/(tabs)/lessons') }]} />
+    )}
+  </SafeAreaView>;
+}
+
 export default function MathGuideScreen() {
   const { width } = useWindowDimensions();
   const auth = useContext(AuthContext);
@@ -277,9 +321,9 @@ export default function MathGuideScreen() {
   const sourceKey = JSON.stringify([owner, params.problemText, params.workText, params.lessonId, params.reflection, params.notebookResume,
     Platform.OS === 'web' ? [imageId, params.guideEntryId] : draft, choice?.edit]);
   if (isExampleRoute) {
-    const example = getPrimaryMathExample(params.exampleId, params.exampleLevel);
-    if (example && auth?.isAuthenticated && auth.user?.role === 'STUDENT') {
-      return <PreparedExampleGuide key={JSON.stringify([owner, params.exampleId, params.exampleLevel])} owner={owner} example={example} />;
+    if (typeof params.exampleId === 'string' && auth?.isAuthenticated && auth.user?.role === 'STUDENT') {
+      return <PublishedExampleGuide key={JSON.stringify([owner, params.exampleId, params.exampleLevel, params.publishedExampleId])}
+        owner={owner} lessonId={params.exampleId} level={params.exampleLevel} publishedExampleId={params.publishedExampleId} />;
     }
     return <SafeAreaView style={styles.screen}><AppHeader title="Bài học" showBack backFallback="/(tabs)/lessons" />
       <RecoveryNotice title="Chưa mở được ví dụ" message="Em chọn lại ví dụ trong bài học nhé."

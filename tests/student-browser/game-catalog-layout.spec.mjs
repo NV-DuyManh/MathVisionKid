@@ -254,7 +254,11 @@ test('mobile bottom navigation fits five destinations and opens Games from the c
   await expect(page.getByRole('heading', { name: 'Khu trò chơi', exact: true })).toBeVisible();
   await bar.getByRole('tab', { name: 'Thành tích', exact: true }).tap();
   await expect(page).toHaveURL(/\/study\/achievements$/);
+  await expect(bar.getByRole('tab', { name: 'Thành tích', exact: true })).toHaveAttribute('aria-selected', 'true');
   await bar.getByRole('tab', { name: 'Trò chơi', exact: true }).tap();
+  // The Games screen mounts its own bar. Wait for it before tapping Home.
+  await expect(page).toHaveURL(/\/study\/games\?from=student-tabs$/);
+  await expect(bar.getByRole('tab', { name: 'Trò chơi', exact: true })).toHaveAttribute('aria-selected', 'true');
   await bar.getByRole('tab', { name: 'Trang chủ', exact: true }).tap();
   await expect(page).toHaveURL(/\/study\/$/);
   await expect(bar.getByRole('tab', { name: 'Trang chủ', exact: true })).toHaveAttribute('aria-selected', 'true');

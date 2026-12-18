@@ -1,13 +1,7 @@
 import { readLessonStorage, writeLessonStorage } from './lessonStorage';
+export { sameStoredAnswer } from '../../../../../packages/shared-contracts/src/practiceAnswer';
 
 export type LearningProgress={version:1;at:number;lessonId:string;sessionId:string;revision:number;stepIndex:number;problemText:string;workText:string;attempt:string;question?:string;reviewing?:boolean;completedAnswers?:string[];summaryStage?:'summary'|'solving'};
-export function sameStoredAnswer(a:string,b:string):boolean{
-  if(a===b)return true;
-  const parse=(text:string)=>{const match=/^(-?)(\d{1,12})(?:[.,](\d{1,8}))?(?:\s*\/\s*(\d{1,12}))?$/.exec(text.trim());if(!match)return null;
-    const denominator=BigInt(match[4]||'1')*BigInt(10)**BigInt((match[3]||'').length);if(!denominator)return null;
-    return [BigInt((match[1]||'')+match[2]+(match[3]||'')),denominator];};
-  const left=parse(a),right=parse(b);return !!left&&!!right&&left[0]*right[1]===right[0]*left[1];
-}
 const keyFor=(owner:string)=>`mathvision_progress_${Array.from(owner).map(c=>c.codePointAt(0)!.toString(16)).join('_')}`;
 export function validLearningProgress(value:unknown):value is LearningProgress {
   const row=value as LearningProgress;

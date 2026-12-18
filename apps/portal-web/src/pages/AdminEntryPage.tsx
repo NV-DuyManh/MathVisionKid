@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Container, Paper, Box, Typography, CircularProgress, Alert, Button } from '@mui/material';
+import { Container, Alert, Button } from '@mui/material';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
-import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import { authService } from '../services/authService';
 import { tokenStore } from '../services/apiClient';
 import { appConfig } from '../config/runtime';
 
 export const AdminEntryPage: React.FC = () => {
-  const [status, setStatus] = useState<string>('Đang kiểm tra quyền truy cập...');
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
@@ -29,11 +27,9 @@ export const AdminEntryPage: React.FC = () => {
           return;
         }
 
-        setStatus('Đang khởi tạo phiên làm việc bảo mật...');
         const ticket = await authService.requestSsoTicket('ADMIN', controller.signal);
         if (controller.signal.aborted) return;
 
-        setStatus('Đang chuyển hướng đến không gian Quản trị viên...');
         window.location.replace(`${appConfig.adminOrigin}/auth/continue#sso=${encodeURIComponent(ticket.code)}`);
       } catch (err: any) {
         if (controller.signal.aborted) return;
@@ -45,49 +41,14 @@ export const AdminEntryPage: React.FC = () => {
     return () => controller.abort();
   }, [navigate]);
 
+  if (!error) return null;
+
   return (
-    <Container maxWidth="sm">
-      <Paper sx={{ p: { xs: 3, sm: 5 }, textAlign: 'center', borderRadius: 4 }}>
-        <Box
-          sx={{
-            width: 60,
-            height: 60,
-            borderRadius: 3,
-            bgcolor: '#FFFBEB',
-            color: '#D97706',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            mb: 2,
-          }}
-        >
-          <AdminPanelSettingsIcon sx={{ fontSize: 32 }} />
-        </Box>
-
-        <Typography variant="h5" sx={{ fontWeight: 800, color: '#0F172A', mb: 2 }}>
-          Không gian Quản trị — MathVision Kids
-        </Typography>
-
-        {error ? (
-          <Box>
-            <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
-              {error}
-            </Alert>
-            <Button component={RouterLink} to="/login" variant="contained">
-              Đăng nhập lại
-            </Button>
-          </Box>
-        ) : (
-          <Box sx={{ py: 3 }}>
-            <CircularProgress color="warning" size={40} sx={{ mb: 2 }} />
-            <Typography variant="body1" sx={{ color: '#475569', fontWeight: 500 }}>
-              {status}
-            </Typography>
-          </Box>
-        )}
-      </Paper>
+    <Container maxWidth="sm" sx={{ py: 4 }}>
+      <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>
+      <Button component={RouterLink} to="/login" variant="contained">
+        Đăng nhập lại
+      </Button>
     </Container>
   );
 };
-
-export default AdminEntryPage;

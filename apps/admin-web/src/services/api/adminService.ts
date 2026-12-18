@@ -13,6 +13,13 @@ import type {
   AdminAuditEventResponse,
   Page,
   StudentGradeStatus,
+  LessonChapterSummary,
+  AdminLessonSummary,
+  AdminLessonDetail,
+  CreateLessonRequest,
+  UpdateLessonRequest,
+  PublishLessonRequest,
+  HideLessonRequest,
 } from '../../types';
 
 export interface DashboardActivityDay {
@@ -87,6 +94,9 @@ export const adminService = {
 
   // Classes
   async getClasses(params?: {
+    query?: string;
+    gradeLevel?: number;
+    academicYear?: string;
     page?: number;
     size?: number;
   }): Promise<Page<AdminClassResponse>> {
@@ -138,6 +148,51 @@ export const adminService = {
     size?: number;
   }): Promise<Page<AdminAuditEventResponse>> {
     const { data } = await apiClient.get<Page<AdminAuditEventResponse>>('/admin/audit', { params });
+    return data;
+  },
+
+  // Lessons
+  async getLessonChapters(gradeLevel?: number): Promise<LessonChapterSummary[]> {
+    const { data } = await apiClient.get<LessonChapterSummary[]>('/admin/lessons/chapters', {
+      params: gradeLevel ? { gradeLevel } : undefined,
+    });
+    return data;
+  },
+
+  async getLessons(params?: {
+    gradeLevel?: number;
+    chapterId?: string;
+    status?: string;
+    query?: string;
+    page?: number;
+    size?: number;
+  }): Promise<Page<AdminLessonSummary>> {
+    const { data } = await apiClient.get<Page<AdminLessonSummary>>('/admin/lessons', { params });
+    return data;
+  },
+
+  async getLesson(lessonId: string): Promise<AdminLessonDetail> {
+    const { data } = await apiClient.get<AdminLessonDetail>(`/admin/lessons/${lessonId}`);
+    return data;
+  },
+
+  async createLesson(payload: CreateLessonRequest): Promise<AdminLessonDetail> {
+    const { data } = await apiClient.post<AdminLessonDetail>('/admin/lessons', payload);
+    return data;
+  },
+
+  async updateLesson(lessonId: string, payload: UpdateLessonRequest): Promise<AdminLessonDetail> {
+    const { data } = await apiClient.put<AdminLessonDetail>(`/admin/lessons/${lessonId}`, payload);
+    return data;
+  },
+
+  async publishLesson(lessonId: string, payload: PublishLessonRequest): Promise<AdminLessonDetail> {
+    const { data } = await apiClient.post<AdminLessonDetail>(`/admin/lessons/${lessonId}/publish`, payload);
+    return data;
+  },
+
+  async hideLesson(lessonId: string, payload?: HideLessonRequest): Promise<AdminLessonDetail> {
+    const { data } = await apiClient.post<AdminLessonDetail>(`/admin/lessons/${lessonId}/hide`, payload || {});
     return data;
   },
 };

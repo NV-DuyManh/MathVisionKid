@@ -165,9 +165,9 @@ These accounts are seeded by the backend's dev profile. They are local examples,
 
 | Role | Account | Password |
 | :--- | :--- | :--- |
-| Student | `minh.student@mathvision.local` | `MathVision123!` |
-| Teacher | `lan.teacher@mathvision.local` | `MathVision123!` |
-| Admin | `admin.demo@mathvision.local` | `MathVision123!` |
+| Student | `minh.student@mathvision.local` | `123` |
+| Teacher | `lan.teacher@mathvision.local` | `123` |
+| Admin | `admin.demo@mathvision.local` | `123` |
 
 The backend owns authentication and roles. Existing database records can differ from a fresh seeded installation.
 
