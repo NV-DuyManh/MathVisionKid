@@ -572,7 +572,7 @@ test('Reload after a lost upload response never automatically submits the same p
   await expect(page.getByLabel('Ảnh bài toán em đã chọn')).toBeVisible();
 });
 
-test('reload keeps the same approved photo and OCR cooldown', async ({ page, app }) => {
+test('OCR retry is available at 60 seconds and a reload preserves the provider cooldown', async ({ page, app }) => {
   const problemText = 'Một giỏ có 30 kg táo, đã bán 15 kg. Hỏi còn lại bao nhiêu kg táo?';
   app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'ready' }));
   let reads = 0;
@@ -599,16 +599,18 @@ test('reload keeps the same approved photo and OCR cooldown', async ({ page, app
   await page.clock.fastForward(59_999);
   await expect(dialog).toHaveCount(0);
   await page.clock.fastForward(1);
-  await expect(retry).toBeDisabled();
+  await expect(retry).toBeEnabled();
 
   await page.clock.resume();
   await page.reload();
-  await expect(retry).toBeDisabled();
+  await expect(retry).toBeEnabled();
   await expect(dialog.getByRole('button', { name: 'Nhập đề bằng chữ' })).toBeEnabled();
   expect(reads).toBe(1);
-  await page.clock.fastForward(31_000);
-  await expect(retry).toBeEnabled();
   await retry.click();
+  await expect(dialog).toHaveCount(0);
+  await page.clock.fastForward(20_000);
+  expect(reads).toBe(1);
+  await page.clock.fastForward(11_000);
   await expect(page.getByText(problemText, { exact: true }).first()).toBeVisible();
   expect(reads).toBe(2);
 });

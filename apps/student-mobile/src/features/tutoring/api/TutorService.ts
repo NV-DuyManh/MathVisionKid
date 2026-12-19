@@ -28,6 +28,7 @@ export interface NotebookRead {
   problemText: string; lines: NotebookLine[]; needsProblem: boolean; needsCrop?: boolean;
   problemNeedsReview?: boolean;
   questions?: NotebookQuestion[];
+  transcribedText?: string;
 }
 export type WorkReviewRequest = { sourceId: string; problemText: string; workText: string; problemConfirmed: boolean; workConfirmed: boolean };
 export type WorkReviewRow = { lineIndex: number; sourceText: string; status: 'OK' | 'FIX' | 'UNSURE'; feedback: string; hints: string[];
@@ -316,6 +317,9 @@ export const TutorService = {
       || typeof data.problemText !== 'string' || data.problemText.length > 4000 || typeof data.needsProblem !== 'boolean'
       || (data.problemNeedsReview !== undefined && typeof data.problemNeedsReview !== 'boolean')
       || (data.needsCrop !== undefined && typeof data.needsCrop !== 'boolean')
+      || (data.transcribedText !== undefined && (typeof data.transcribedText !== 'string' || data.transcribedText.length > 4000
+        || (!!data.transcribedText.trim() && (data.kind !== 'UNREADABLE' || data.problemText !== '' || data.lines?.length !== 0
+          || data.questions?.length || data.problemNeedsReview || !data.needsProblem))))
       || (data.questions !== undefined && (!Array.isArray(data.questions) || data.questions.length > 30
         || data.questions.some(q => !q || typeof q.label !== 'string' || !q.label.trim() || q.label.length > 100
           || typeof q.problemText !== 'string' || q.problemText.trim().length < 3 || q.problemText.length > 4000 || typeof q.uncertain !== 'boolean')

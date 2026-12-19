@@ -58,6 +58,53 @@ from app.tutoring.short_math import verified_plan
 from _lesson_test_data import step, mock_generation
 
 
+@pytest.mark.parametrize('source, answer', [
+    ('2 + 2 =', '4'),
+    ('2+2=', '4'),
+    ('23 + 16', '39'),
+    ('Tính: 8 × 7', '56'),
+    ('9,5 − 3,2 = ?', '6.3'),
+    ('2 nhân 3 bằng mấy?', '6'),
+    ('Hai nhân ba bằng mấy?', '6'),
+    ('Mười hai chia cho ba bằng bao nhiêu?', '4'),
+    ('Chín trừ đi bốn còn mấy?', '5'),
+    ('Mười chia cho hai được bao nhiêu?', '5'),
+    ('Bảy cộng với tám bằng bao nhiêu?', '15'),
+    ('2nhân3 bằng mấy?', '6'),
+    ('Tính hai nhân bảy.', '14'),
+])
+@pytest.mark.asyncio
+async def test_standalone_calculation_opens_and_grades_without_cloud(monkeypatch, source, answer):
+    from app.tutoring import catalog
+    monkeypatch.setattr(catalog, 'load_ready_plan', lambda _: None)
+    monkeypatch.setattr(catalog, 'save_plan', lambda *_: None)
+    provider = AsyncMock(side_effect=AssertionError('Expected exact arithmetic'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    owner = str(uuid4())
+    request = lesson.LessonRequest(owner=owner, problemText=source, problemConfirmed=True,
+                                   guidedUnderstanding=True, startWithReading=True, operationId=str(uuid4()))
+    started = await lesson.start_lesson(request)
+    assert started.step.kind == 'MATH'
+    assert started.understandingSteps == 0
+    wrong = lesson.answer_lesson(lesson.TurnRequest(owner=owner, sessionId=started.sessionId,
+                                                    revision=started.revision, answer='999'))
+    assert wrong.status == 'TRY_AGAIN'
+    complete = lesson.answer_lesson(lesson.TurnRequest(owner=owner, sessionId=started.sessionId,
+                                                       revision=wrong.revision, answer=answer))
+    assert complete.status == 'COMPLETE'
+    assert Fraction(complete.completed[-1].answer.replace(',', '.')) == Fraction(answer)
+    provider.assert_not_awaited()
+
+
+def test_spoken_calculation_requires_the_whole_original_question():
+    from app.tutoring.short_math import is_open_binary_calculation, spoken_calculation
+    assert spoken_calculation('Hai nhân ba bằng mấy? Sau đó cộng thêm một.') is None
+    assert spoken_calculation('Hai nhân [?] bằng mấy?') is None
+    assert not is_open_binary_calculation('2 + 2 = 5')
+    assert not is_open_binary_calculation('1/2')
+    assert not is_open_binary_calculation('2 + 3 × 4')
+
+
 @pytest.mark.parametrize(('source', 'answers'), [
     ('Có 18 con gà và 5 con vịt. Hỏi cả gà và vịt có bao nhiêu con?', ['23']),
     ('Một lớp học có 35 học sinh, trong đó có 3/5 số học sinh được xếp loại khá. '
