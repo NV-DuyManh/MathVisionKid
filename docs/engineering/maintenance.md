@@ -1,6 +1,6 @@
 # Dọn tệp và giữ bằng chứng
 
-Một task mới dùng PR hoặc một thư mục ngày dưới `report/`. Không tạo thêm bản sao ở `reports/`. Build/log/cache và ảnh test riêng tư ở vùng ignored, không trong Git. Mục đích là giữ repo gọn và truy xuất được; số file ít không quan trọng hơn bảo toàn dữ liệu.
+Ghi kết quả trong PR. Lưu ảnh thử, log và báo cáo sinh tự động ở `.local-artifacts/`. Hai thư mục báo cáo ở gốc và thư mục tạm tạo biểu đồ đều được Git bỏ qua. Build/log/cache và ảnh test riêng tư ở vùng ignored, không trong Git. Mục đích là giữ repo gọn và truy xuất được; số file ít không quan trọng hơn bảo toàn dữ liệu.
 
 Trước khi dọn: kiểm kê bytes, tracked/untracked, nội dung, đường dẫn tham chiếu và nơi đang dùng. Không coi toàn bộ `runtime/`, `report/` hay tệp cũ là rác. Giữ model/dataset/ảnh gốc/ground truth, hash receipts, provenance đóng góp, tài liệu còn được tham chiếu và báo cáo hiện tại. `demoUI` giữ trên máy owner, không đưa Git.
 
@@ -10,4 +10,4 @@ Trên Windows, xác minh absolute path nằm trong vùng dự định trước m
 
 Khi nhiều chat làm chung checkout, mỗi chat giữ phạm vi rõ. Chat cleanup không git switch/reset/stash/add/commit/push và không sửa source/CI của chat triển khai. Review danh sách xóa riêng trước tích hợp; kết quả phải nêu dung lượng thực, nơi khôi phục và phần cố ý giữ.
 
-`npm run check:governance` chặn mọi tệp tracked còn tồn tại nhưng bị `.gitignore` của repo loại trừ, gồm báo cáo ngoài danh sách cho phép, cache và output; `git add -f` không vượt qua được kiểm tra này. Chỉ ngoại lệ tường minh trong `.gitignore` được giữ trên Git; muốn thêm biên nhận cần sửa ngoại lệ và để owner review. Không dùng ignore cá nhân hoặc `.git/info/exclude` làm policy CI. Check chạy trong governance của mọi PR và ảnh hưởng `Quality gate` bắt buộc; báo cáo đầy đủ và log mới ở `.local-artifacts/` hoặc CI artifacts. Kiểm tra local bỏ qua đường dẫn đang xóa khỏi working tree; CI trên checkout sạch xác minh cây đã commit.
+`npm run check:governance` chặn mọi tệp tracked còn tồn tại nhưng bị `.gitignore` của repo loại trừ, gồm báo cáo ngoài danh sách cho phép, cache và output; `git add -f` không vượt qua được kiểm tra này. Biên nhận tác giả nằm trong [docs/contributions](../contributions/), tài liệu và manifest OCR nằm trong [docs/ocr](../ocr/). Không dùng ignore cá nhân hoặc `.git/info/exclude` làm policy CI. Check chạy trong governance của mọi PR và ảnh hưởng `Quality gate` bắt buộc; báo cáo đầy đủ và log mới ở `.local-artifacts/` hoặc CI artifacts. Kiểm tra local bỏ qua đường dẫn đang xóa khỏi working tree; CI trên checkout sạch xác minh cây đã commit.

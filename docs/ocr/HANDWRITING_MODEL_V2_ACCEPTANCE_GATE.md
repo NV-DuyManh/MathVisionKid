@@ -6,7 +6,7 @@
 **Status:** ACTIVE GATE SPECIFICATION — MODEL UPGRADE REQUIRED (`AI_ML_HANDOFF_REQUIRED`)  
 **Companion Documents:**
 - Handoff Analysis: `report/AI_ML_HANDOFF_HANDWRITING_MODEL_GAPS.md`
-- Locked Benchmark Manifest: `report/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json`
+- Locked Benchmark Manifest: `docs/ocr/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json`
 - Evidence Integrity Report: `report/ai_hwtext_prod_4b2r5_evidence_integrity_model_gate.md`
 
 ---
@@ -148,7 +148,7 @@ The vocabulary file `vocab.json` must support complete standard Vietnamese ortho
 
 ## 6. Minimum Acceptance Criteria & Gating Thresholds
 
-No candidate Model V2 checkpoint will be accepted for production release unless it satisfies the following thresholds evaluated against the locked 33-line benchmark (`report/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json`):
+No candidate Model V2 checkpoint will be accepted for production release unless it satisfies the following thresholds evaluated against the locked 33-line benchmark (`docs/ocr/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json`):
 
 | Metric | V1 Baseline (Current) | Model V2 Target Threshold | Gating Policy |
 |---|:---:|:---:|---|
@@ -165,15 +165,15 @@ No candidate Model V2 checkpoint will be accepted for production release unless 
 
 ## 7. Deterministic Benchmark Verification Command
 
-To evaluate candidate Model V2 against this acceptance gate, execute the following command within the repository root:
+The command below describes the historical evaluator interface. This checkout only includes the manifest validator. Run `python ai/runtime/evaluation/validate_benchmark_manifest.py` from the repository root with the original images available to verify their hashes. Model acceptance requires a separate evaluation.
 
 ```bash
 # Set candidate model path and run locked benchmark evaluator
 python services/ai-service/evaluation/eval_locked_benchmark.py \
-  --manifest report/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json \
+  --manifest docs/ocr/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json \
   --model-weights models/ocr/crnn_vi_handwriting_v2/best_cer.pth \
   --vocab models/ocr/crnn_vi_handwriting_v2/vocab.json \
-  --output report/HANDWRITING_MODEL_V2_VERIFICATION_RESULTS.json
+  --output .local-artifacts/HANDWRITING_MODEL_V2_VERIFICATION_RESULTS.json
 ```
 
 **Verification Gate Execution Rules:**

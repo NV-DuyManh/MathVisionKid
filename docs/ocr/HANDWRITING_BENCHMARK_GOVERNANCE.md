@@ -28,7 +28,7 @@ No model evaluation metric may be cited as evidence of real-world generalization
 
 ## 3. Reclassification of the 33-Line Benchmark (`REGRESSION_33`)
 
-The authoritative 33-line benchmark documented in `report/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json` spans 6 fixtures (`OWNER_POEM_BLOCK_1`, `OWNER_POEM_BLOCK_1_VAR2`, `SYNTHETIC_POEM_BLOCK_2`, `SYNTHETIC_POEM_BLOCK_3`, `OWNER_POEM_8_LINES`, and `WIDE_NOTEBOOK_SAMPLE`).
+The authoritative 33-line benchmark documented in `docs/ocr/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json` spans 6 fixtures (`OWNER_POEM_BLOCK_1`, `OWNER_POEM_BLOCK_1_VAR2`, `SYNTHETIC_POEM_BLOCK_2`, `SYNTHETIC_POEM_BLOCK_3`, `OWNER_POEM_8_LINES`, and `WIDE_NOTEBOOK_SAMPLE`).
 
 ### Formal Governance Classification:
 - **Designation:** `REGRESSION_33` (Engineering Regression Benchmark).

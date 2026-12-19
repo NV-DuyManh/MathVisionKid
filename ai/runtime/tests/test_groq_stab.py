@@ -25,8 +25,9 @@ client = TestClient(app)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES_MANIFEST = Path(__file__).resolve().parent / "fixtures" / "ocr_eval" / "manifest.json"
-CHECKLIST_PATH = next((PROJECT_ROOT / p for p in ["reports/archive/OWNER_ANDROID_OCR_TEST_CHECKLIST.md", "reports/current/OWNER_ANDROID_OCR_TEST_CHECKLIST.md", "report/OWNER_ANDROID_OCR_TEST_CHECKLIST.md"] if (PROJECT_ROOT / p).exists()), PROJECT_ROOT / "reports/archive/OWNER_ANDROID_OCR_TEST_CHECKLIST.md")
-TEMPLATE_PATH = next((PROJECT_ROOT / p for p in ["reports/archive/OWNER_ANDROID_OCR_RESULTS_TEMPLATE.md", "reports/current/OWNER_ANDROID_OCR_RESULTS_TEMPLATE.md", "report/OWNER_ANDROID_OCR_RESULTS_TEMPLATE.md"] if (PROJECT_ROOT / p).exists()), PROJECT_ROOT / "reports/archive/OWNER_ANDROID_OCR_RESULTS_TEMPLATE.md")
+OCR_DOCS = PROJECT_ROOT / "docs" / "ocr"
+CHECKLIST_PATH = OCR_DOCS / "OWNER_ANDROID_OCR_TEST_CHECKLIST.md"
+TEMPLATE_PATH = OCR_DOCS / "OWNER_ANDROID_OCR_RESULTS_TEMPLATE.md"
 
 
 def test_stab_01_actual_runtime_thresholds_documented():
