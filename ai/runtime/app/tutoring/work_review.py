@@ -1446,6 +1446,10 @@ async def review_work(request: WorkReviewRequest) -> WorkReviewResponse:
         if result.status == 'NEEDS_REVIEW':
             return result.model_copy(update={'nextAction': _DOT_CLARIFICATION})
         return result
+    from app.tutoring.vertical_arithmetic import review_vertical_work
+
+    if (verified := review_vertical_work(request, checked)) is not None:
+        return verified
     if verified := (_review_crossing_paths(request, request.problemText, checked)
                     or _review_verified_sequence(request, checked)
                     or _review_quantity_sum(request, checked)

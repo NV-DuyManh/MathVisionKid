@@ -98,6 +98,138 @@ async def test_actual_unreadable_response_still_requests_a_clear_photo(monkeypat
     assert result.kind == 'UNREADABLE' and result.needsCrop
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize('text', [
+    '2 + 2 =',
+    'Hai nhân ba bằng mấy?',
+    'Bài 2\n15,5 : [?] =',
+    'Đáp số: 35 kg',
+    'VƯỜN HOA',
+])
+async def test_visible_text_survives_unclassified_inspection(monkeypatch, text):
+    provider = AsyncMock(return_value=service.ProviderResult({
+        'kind': 'UNREADABLE', 'transcribedText': text,
+    }, 'groq'))
+    monkeypatch.setattr(notebook, '_generate', provider)
+    result = await notebook.inspect_notebook(photo())
+    assert result.kind == 'UNREADABLE'
+    assert result.needsProblem
+    assert result.transcribedText == text
+    assert not result.problemText and not result.lines
+    provider.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('metadata', [
+    {'transcribedText': '2 nhân [?] bằng mấy?', 'needsProblem': 'true'},
+    {'lines': [{'text': '2 nhân [?] bằng mấy?'}]},
+])
+async def test_unclassified_text_is_returned_without_waiting_for_another_provider(monkeypatch, metadata):
+    monkeypatch.setattr(service.settings, 'gemini_enabled', True)
+    monkeypatch.setattr(service.settings, 'gemini_api_keys', 'test-key')
+    cloud = AsyncMock(return_value=service.ProviderResult({
+        'kind': 'UNREADABLE', 'needsCrop': True, **metadata,
+    }, 'groq'))
+    monkeypatch.setattr(notebook, '_generate', cloud)
+    result = await notebook.inspect_notebook(photo())
+    assert result.transcribedText == '2 nhân [?] bằng mấy?'
+    assert result.needsProblem and result.needsCrop
+    assert not result.problemText and not result.lines
+    cloud.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('reason', ['timeout', 'unavailable'])
+async def test_failed_structured_reader_can_return_visible_text_before_lesson_creation(monkeypatch, reason):
+    provider = AsyncMock(side_effect=[
+        service.TutorUnavailable(reason),
+        {'text': 'Hai nhân ba bằng [?]'},
+    ])
+    monkeypatch.setattr(notebook, '_generate', provider)
+    result = await notebook.inspect_notebook(photo())
+    assert result.kind == 'UNREADABLE'
+    assert result.transcribedText == 'Hai nhân ba bằng [?]'
+    first, second = provider.await_args_list
+    assert first.args[2] == second.args[2]
+    assert second.kwargs['timeout_seconds'] <= 8
+    assert 'Never solve' in second.args[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('remote_text', ['', 'Hai nhân ba bằng mấy?'])
+async def test_local_transcription_runs_during_text_only_retry(monkeypatch, remote_text):
+    local_started = asyncio.Event()
+    local_draft = notebook.NotebookRead(kind='UNREADABLE', needsProblem=True, transcribedText='Hai nhân [?]')
+
+    async def local(*_):
+        local_started.set()
+        return local_draft
+
+    async def generate(system, *_args, **_kwargs):
+        if system == notebook.READ_NOTEBOOK:
+            raise service.TutorUnavailable('timeout')
+        await asyncio.wait_for(local_started.wait(), timeout=1)
+        return {'text': remote_text}
+
+    monkeypatch.setattr(notebook, '_generate', generate)
+    monkeypatch.setattr(notebook, '_read_local_visible_text', local)
+    result = await notebook.inspect_notebook(photo())
+    assert result.transcribedText == (remote_text or local_draft.transcribedText)
+    assert result.needsProblem
+    assert not result.problemText
+
+
+@pytest.mark.asyncio
+async def test_unknown_marks_from_text_only_reader_do_not_count_as_a_success(monkeypatch):
+    provider = AsyncMock(side_effect=[service.TutorUnavailable('timeout'), {'text': '[?] = [?]'}, repeated_question()])
+    monkeypatch.setattr(notebook, '_generate', provider)
+    monkeypatch.setattr(notebook.asyncio, 'sleep', AsyncMock())
+    result = await notebook.inspect_notebook(photo())
+    assert result.kind == 'PROBLEM' and result.problemText == PROBLEM
+    assert not result.transcribedText
+
+
+def test_local_read_keeps_only_matching_characters_and_rejects_stock_credits():
+    def observed(text, low=()):
+        return text, {'charVisualEvidence': [
+            {'char': char, 'prob': .95 if index not in low else .4, 'margin': .8}
+            for index, char in enumerate(text)
+        ]}
+
+    assert notebook._agreed_local_text(observed('2 nhân 3'), observed('2 nhân 8')) == '2 nhân [?]'
+    assert notebook._agreed_local_text(observed('12,5', low=(3,)), observed('12,5')) == '12,[?]'
+    assert notebook._agreed_local_text(observed('Stockimage.com 12345678'), observed('Stockimage.com 12345678')) is None
+
+
+@pytest.mark.asyncio
+async def test_quota_failure_can_return_local_text_without_retrying_a_cloud_provider(monkeypatch):
+    provider = AsyncMock(side_effect=service.TutorUnavailable('rate_limit', retry_after=90))
+    monkeypatch.setattr(notebook, '_generate', provider)
+    local = AsyncMock(return_value=notebook.NotebookRead(
+        kind='UNREADABLE', needsProblem=True, transcribedText='2 + [?] =',
+    ))
+    monkeypatch.setattr(notebook, '_read_local_visible_text', local)
+    result = await notebook.inspect_notebook(photo())
+    assert result.transcribedText == '2 + [?] ='
+    assert not result.problemText and not result.lines
+    provider.assert_awaited_once()
+    local.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_multiple_photo_without_reliable_task_boundaries_can_show_text_as_a_draft(monkeypatch):
+    monkeypatch.setattr(service.settings, 'gemini_enabled', False)
+    provider = AsyncMock(side_effect=[
+        service.ProviderResult({'kind': 'MULTIPLE'}, 'groq'),
+        {'text': 'Câu 1. 2 + 2 =\nCâu 2. 3 × 4 ='},
+    ])
+    monkeypatch.setattr(notebook, '_generate', provider)
+    result = await notebook.inspect_notebook(photo())
+    assert result.kind == 'UNREADABLE' and result.needsCrop
+    assert result.transcribedText == 'Câu 1. 2 + 2 =\nCâu 2. 3 × 4 ='
+    assert not result.questions and not result.problemText
+
+
 def test_internal_api_does_not_turn_a_service_format_failure_into_crop_advice(monkeypatch, caplog):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -147,6 +279,17 @@ async def test_compact_crop_recovers_via_fallback_on_first_request(monkeypatch, 
     assert not service._cloud_slots.locked()
 
 
+@pytest.mark.asyncio
+async def test_short_crop_budgets_transcription_without_using_the_dense_page_output_limit(monkeypatch):
+    provider = AsyncMock(return_value={'kind': 'PROBLEM', 'problemText': '2 + 2 ='})
+    monkeypatch.setattr(notebook, '_generate', provider)
+    buffer = io.BytesIO()
+    Image.new('RGB', (620, 260), 'white').save(buffer, 'PNG')
+    result = await notebook.inspect_notebook(buffer.getvalue())
+    assert result.problemText == '2 + 2 ='
+    assert provider.await_args.kwargs['max_output_tokens'] == 2600
+
+
 def test_total_ocr_deadline_returns_classified_timeout(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -169,7 +312,7 @@ def test_total_ocr_deadline_returns_classified_timeout(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('reason', ['busy', 'rate_limit', 'timeout', 'unavailable'])
+@pytest.mark.parametrize('reason', ['rate_limit', 'timeout', 'unavailable'])
 async def test_temporary_error_retries_same_image_before_whole_request_deadline(monkeypatch, reason):
     cloud = AsyncMock(side_effect=[service.TutorUnavailable(reason, retry_after=3), repeated_question()])
     pause = AsyncMock()

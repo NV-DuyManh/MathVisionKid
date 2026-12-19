@@ -133,7 +133,11 @@ public class MathTutorService {
             if (!questions.isEmpty() && (!kind.equals("MULTIPLE") || !problem.isEmpty() || !lines.isEmpty() || needsCrop)) throw unavailable();
         }
         boolean problemNeedsReview = body.has("problemNeedsReview") && flag(body, "problemNeedsReview");
-        return new NotebookRead(kind, problem, lines, flag(body, "needsProblem"), needsCrop, questions, problemNeedsReview);
+        boolean needsProblem = flag(body, "needsProblem");
+        String transcribedText = body.has("transcribedText") ? text(body, "transcribedText", 4000, true).strip() : "";
+        if (!transcribedText.isEmpty() && (!kind.equals("UNREADABLE") || !problem.isEmpty()
+                || !lines.isEmpty() || !questions.isEmpty() || problemNeedsReview || !needsProblem)) throw unavailable();
+        return new NotebookRead(kind, problem, lines, needsProblem, needsCrop, questions, problemNeedsReview, transcribedText);
     }
 
     private WrittenDivision writtenDivision(JsonNode value) {
@@ -621,10 +625,13 @@ public class MathTutorService {
             Object trace = attributes.getRequest().getAttribute("X-Request-ID");
             if (trace instanceof String value && value.matches("[a-zA-Z0-9_-]{1,100}")) headers.set("X-Request-ID", value);
         }
+        long started = System.nanoTime();
         try {
             RestTemplate transport = INSPECT_PATH.equals(path) ? inspectHttp : http;
             JsonNode result = transport.postForObject(baseUrl + path, new HttpEntity<>(payload, headers), JsonNode.class);
             if (result == null || !result.isObject()) throw unavailable();
+            logger.info("Tutor upstream finished request={} path={} durationMs={}",
+                    headers.getFirst("X-Request-ID"), path, (System.nanoTime() - started) / 1_000_000);
             return result;
         } catch (HttpStatusCodeException ex) {
             logger.warn("Tutor upstream request failed request={} path={} status={}", headers.getFirst("X-Request-ID"), path, ex.getStatusCode().value());

@@ -140,10 +140,17 @@ def narration_prepare_endpoint(request: narration.NarrationRequest):
 
 
 @router.post("/work-review", response_model=WorkReviewResponse, dependencies=[Depends(require_internal_key)])
-async def work_review_endpoint(request: WorkReviewRequest):
+async def work_review_endpoint(request: WorkReviewRequest, http_request: Request):
+    started = monotonic()
+    trace = _trace_request_id(http_request)
     try:
-        return await review_work(request)
+        result = await review_work(request)
+        logger.info('Work review finished request=%s status=%s elapsed_ms=%d',
+                    trace, result.status, (monotonic() - started) * 1000)
+        return result
     except TutorUnavailable as exc:
+        logger.info('Work review failed request=%s category=%s elapsed_ms=%d',
+                    trace, exc.reason, (monotonic() - started) * 1000)
         raise HTTPException(status_code=503, detail="Chưa kiểm tra được bài lúc này. Em giữ bài đã viết và thử lại nhé.",
                             headers={'X-Tutor-Failure': exc.reason}) from None
 
@@ -155,9 +162,11 @@ async def prepare_lesson_endpoint(request: plan_preparation.SourceDraft):
 
 @router.post("/lesson", response_model=LessonResponse, dependencies=[Depends(require_internal_key)])
 async def lesson_endpoint(request: LessonRequest, http_request: Request):
+    started = monotonic()
+    trace = _trace_request_id(http_request)
     try:
         result = await start_lesson(request)
-        _trace_lesson(http_request, result)
+        _trace_lesson(http_request, result, elapsed_ms=int((monotonic() - started) * 1000))
         try:
             media_preparation.schedule(media_preparation.PrepareRequest(owner=request.owner,sessionId=result.sessionId,revision=result.revision))
         except Exception as exc:
@@ -165,11 +174,17 @@ async def lesson_endpoint(request: LessonRequest, http_request: Request):
             logger.info('Lesson preparation not scheduled category=%s', type(exc).__name__)
         return result
     except SourceNeedsReview as exc:
+        logger.info('Tutor lesson failed request=%s category=source_review elapsed_ms=%d',
+                    trace, (monotonic() - started) * 1000)
         raise HTTPException(status_code=422, detail='Em kiểm tra lại chỗ chưa rõ trong đề nhé.',
                             headers={'X-Tutor-Failure': 'source_' + exc.issue}) from None
     except ValueError:
+        logger.info('Tutor lesson failed request=%s category=invalid_input elapsed_ms=%d',
+                    trace, (monotonic() - started) * 1000)
         raise HTTPException(status_code=400, detail="Em kiểm tra lại đề bài nhé.") from None
     except TutorUnavailable as exc:
+        logger.info('Tutor lesson failed request=%s category=%s elapsed_ms=%d',
+                    trace, exc.reason, (monotonic() - started) * 1000)
         raise HTTPException(status_code=503, detail="Chưa tạo được các bước học. Em giữ đề và thử lại nhé.",
                             headers={"X-Tutor-Failure": exc.reason}) from None
 
@@ -213,10 +228,20 @@ async def lesson_preparation_endpoint(request: PreparationRequest, http_request:
         raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
-def _trace_lesson(request: Request, result: LessonResponse):
-    trace = re.sub(r'[^a-zA-Z0-9_-]', '', request.headers.get('X-Request-ID', 'none'))[:100]
-    logger.info('Tutor response request=%s session=%s revision=%d step=%d status=%s preparing=%s',
-                trace, result.sessionId[:8], result.revision, result.stepIndex, result.status, result.preparingMath)
+def _trace_request_id(request: Request) -> str:
+    # Match the Business API's forwarding allowlist. Do not log malformed IDs.
+    value = request.headers.get('X-Request-ID', '')
+    return value if re.fullmatch(r'[a-zA-Z0-9_-]{1,100}', value) else 'none'
+
+
+def _trace_lesson(request: Request, result: LessonResponse, elapsed_ms: int | None = None):
+    trace = _trace_request_id(request)
+    if elapsed_ms is None:
+        logger.info('Tutor response request=%s session=%s revision=%d step=%d status=%s preparing=%s',
+                    trace, result.sessionId[:8], result.revision, result.stepIndex, result.status, result.preparingMath)
+    else:
+        logger.info('Tutor response request=%s session=%s revision=%d step=%d status=%s preparing=%s elapsed_ms=%d',
+                    trace, result.sessionId[:8], result.revision, result.stepIndex, result.status, result.preparingMath, elapsed_ms)
 
 
 @router.post('/lesson/ask', response_model=AskResponse, dependencies=[Depends(require_internal_key)])
@@ -286,17 +311,22 @@ async def guide_endpoint(request: GuideRequest):
 @router.post("/inspect", response_model=NotebookRead, dependencies=[Depends(require_internal_key)])
 async def inspect_endpoint(request: Request):
     started = monotonic()
+    trace = _trace_request_id(request)
     try:
         result = await inspect_notebook(await image_body(request))
-        logger.info('Notebook inspection finished kind=%s elapsed_ms=%d', result.kind, (monotonic() - started) * 1000)
+        logger.info('Notebook inspection finished request=%s kind=%s elapsed_ms=%d',
+                    trace, result.kind, (monotonic() - started) * 1000)
         return result
     except ValueError as exc:
+        logger.info('Notebook inspection failed request=%s category=invalid_image elapsed_ms=%d',
+                    trace, (monotonic() - started) * 1000)
         raise HTTPException(status_code=400, detail=str(exc)) from None
     except TutorUnavailable as exc:
         headers = {'X-Tutor-Failure': exc.reason}
         if exc.retry_after > 0:
             headers['Retry-After'] = str(ceil(exc.retry_after))
-        logger.info('Notebook inspection failed category=%s elapsed_ms=%d', exc.reason, (monotonic() - started) * 1000)
+        logger.info('Notebook inspection failed request=%s category=%s elapsed_ms=%d',
+                    trace, exc.reason, (monotonic() - started) * 1000)
         raise HTTPException(status_code=503, detail="Chưa đọc được bài. Em hãy giữ ảnh và thử lại nhé.",
                             headers=headers) from None
 

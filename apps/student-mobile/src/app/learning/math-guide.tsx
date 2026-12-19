@@ -62,7 +62,7 @@ import { downloadExampleNarration } from '../../features/tutoring/narrationApi';
 import type { NarrationVoice } from '../../features/tutoring/narrationVoices';
 
 const MASCOT = require('../../../assets/illustrations/robot-mascot.png');
-const PHOTO_BUSY_MESSAGE = 'Đang có nhiều yêu cầu đọc ảnh. Ảnh vẫn được giữ. Em đợi một chút rồi thử lại nhé.';
+const PHOTO_BUSY_MESSAGE = 'Đang có nhiều yêu cầu đọc ảnh. Ảnh vẫn được giữ để em đọc lại.';
 
 function SolutionLine({ item }: { item: CompletedLessonStep }) {
   const [expanded, setExpanded] = useState(false);
@@ -438,12 +438,6 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [failedTask, setFailedTask] = useState<GuideTask | 'save' | null>(restoredPhotoRetryAt ? 'read' : null);
   const [photoNeedsCrop, setPhotoNeedsCrop] = useState(false);
   const [photoRetryAt, setPhotoRetryAt] = useState(restoredPhotoRetryAt);
-  const [photoRetrySeconds, setPhotoRetrySeconds] = useState(() => Math.max(0, Math.ceil((restoredPhotoRetryAt - Date.now()) / 1000)));
-  useEffect(() => {
-    if (!photoRetrySeconds) return;
-    const timer = setTimeout(() => setPhotoRetrySeconds(Math.max(0, Math.ceil((photoRetryAt - Date.now()) / 1000))), 1000);
-    return () => clearTimeout(timer);
-  }, [photoRetryAt, photoRetrySeconds]);
   const [expired, setExpired] = useState(false);
   const [editing, setEditing] = useState<EditableField | null>(checkpoint ? checkpoint.editing : initialEdit ?? null);
   const [reviewFocused, setReviewFocused] = useState(checkpoint?.reviewFocused ?? false);
@@ -590,6 +584,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const calculationPosition = useRef(0);
   const lessonPosition = useRef(0);
   const invalidPhoto = reading && ['MULTIPLE', 'UNREADABLE'].includes(reading.kind);
+  const transcribedText = reading?.kind === 'UNREADABLE' ? reading.transcribedText?.trim() : undefined;
   const unreadablePhotoTitle = reading?.needsCrop ? 'Ảnh cần chọn vùng nhỏ hơn'
     : reading?.kind === 'MULTIPLE' ? 'Ảnh có nhiều bài toán' : 'Chưa đọc được đề từ ảnh này';
   const unreadablePhotoMessage = reading?.needsCrop ? 'Em chọn từng bài để mình đọc đủ đề và hình vẽ.'
@@ -730,7 +725,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   };
   const failureMessage = useCallback((failure: any, task?: GuideTask) => {
     const status = failure?.response?.status;
-    const code = failure?.response?.data?.error?.code;
+    const code = failure?.response?.data?.error?.code ?? failure?.code;
     const timedOut = failure?.code === 'ECONNABORTED' || failure?.code === 'ETIMEDOUT' || code === 'TUTOR_TIMEOUT';
     if (status === 401) {
       setExpired(true); setError('Phiên học đã hết hạn. Em đăng nhập lại để tiếp tục nhé.');
@@ -889,13 +884,19 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     });
   };
   const inspectPhoto = useCallback(async () => {
-    if (!photoAllowed || (web && Date.now() < photoRetryAt)) return;
+    if (!photoAllowed) return;
     await run('read', async signal => {
+      const deadline = Date.now() + OCR_WAIT_MS;
+      const cooldown = Math.min(photoRetryAt, deadline) - Date.now();
+      if (cooldown > 0) {
+        await quizWait(cooldown, signal);
+        if (Date.now() >= deadline) {
+          throw Object.assign(new Error(PHOTO_BUSY_MESSAGE), { code: 'TUTOR_RATE_LIMITED' });
+        }
+      }
       if (draft) await imageDraftPersistence.beginProcessing(draft);
       if (signal.aborted) throw new Error('Cancelled');
       const identity = await tokenStorage.getSessionId();
-      const deadline = Date.now() + OCR_WAIT_MS;
-      let upstreamRetryAt = 0;
       for (let attempt = 0; ; attempt += 1) {
         try {
           return await TutorService.inspect(imageUri, true, signal, identity, Math.max(1, deadline - Date.now()));
@@ -910,24 +911,15 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
             || !response && ['ERR_NETWORK', 'ETIMEDOUT', 'ECONNABORTED'].includes(networkCode ?? '');
           if (signal.aborted || !retryable) throw failure;
           const retryAfter = retryAfterMs(response?.headers?.['retry-after']);
-          if (web && retryAfter > 0) {
-            upstreamRetryAt = Date.now() + retryAfter;
-            setPhotoRetryAt(upstreamRetryAt);
-            setPhotoRetrySeconds(Math.ceil(retryAfter / 1000));
-          }
+          if (web && retryAfter > 0) setPhotoRetryAt(Date.now() + retryAfter);
           const delay = Math.max(Math.min(8000, 1000 * 2 ** attempt) + Math.random() * 250, retryAfter);
           const remaining = deadline - Date.now();
           if (remaining > 0) await quizWait(Math.min(delay, remaining), signal);
-          if (signal.aborted) throw failure;
-          if (Date.now() >= deadline) {
-            if (web) setPhotoRetrySeconds(Math.max(0, Math.ceil((upstreamRetryAt - Date.now()) / 1000)));
-            throw failure;
-          }
+          if (signal.aborted || Date.now() >= deadline) throw failure;
         }
       }
     }, result => {
       setPhotoRetryAt(0);
-      setPhotoRetrySeconds(0);
       recognitionDraftStore.updateDraft({ processingStarted: false, recoveredAfterReload: false });
       // The Web checkpoint stores text only; the existing masked-photo store retains the preview.
       if (Platform.OS !== 'web') void imageDraftPersistence.complete();
@@ -1161,6 +1153,18 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     }
     else { setWorkConfirmed(false); setWorkLines([]); setWorkImageCurrent(false); }
   };
+  const editTranscribedText = () => {
+    if (!transcribedText) return;
+    if (context?.purpose === 'ADD_WORK') {
+      edit('work');
+      setWork(transcribedText);
+      setWorkImage(imageUri);
+    } else {
+      edit('problem');
+      setProblem(transcribedText);
+      setProblemImage(imageUri);
+    }
+  };
   const sourceRows = workReviewLines(work);
   // A changed/flattened transcription cannot reuse physical boxes from an older image reading.
   const boundLines = workLines.length === sourceRows.length && workLines.every((line, index) => trimWorkReviewLine(line.text) === sourceRows[index] && !line.division)
@@ -1215,13 +1219,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const photoActions: RecoveryAction[] = [
     photoNeedsCrop
       ? { label: 'Chọn lại vùng bài toán', icon: 'crop-outline', onPress: () => web ? router.dismissTo('/crop' as any) : router.push('/crop' as any), disabled: !!busy }
-      : { label: 'Đọc lại ảnh', icon: 'refresh-outline', onPress: () => { void inspectPhoto(); }, disabled: !!busy || photoRetrySeconds > 0 },
+      : { label: 'Đọc lại ảnh', icon: 'refresh-outline', onPress: () => { void inspectPhoto(); }, disabled: !!busy },
     context?.purpose === 'ADD_WORK'
       ? { label: 'Nhập bài làm bằng chữ', icon: 'create-outline', onPress: () => edit('work'), disabled: !!busy }
       : { label: 'Nhập đề bằng chữ', icon: 'create-outline', onPress: () => edit('problem'), disabled: !!busy },
   ];
-  const recoveryMessage = failedTask === 'read' && photoRetrySeconds > 0
-    ? `${error} Em có thể đọc lại sau ${photoRetrySeconds} giây.` : error;
   const errorTitle = expired ? 'Em cần đăng nhập lại' : !web ? 'Chưa thực hiện được'
     : failedTask === 'read' ? (photoNeedsCrop ? 'Cần chọn lại vùng ảnh' : 'Chưa đọc được ảnh đề')
     : failedTask === 'save' ? 'Chưa lưu được bài học'
@@ -1241,7 +1243,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         icon: 'refresh-outline', onPress: () => { if (problemConfirmed && !problem.includes('[?]')) start(); else edit('problem'); }, disabled: !!busy },
       ...(web && failedTask === 'lesson' && problemConfirmed ? [{ label: 'Chỉnh lại đề', onPress: () => edit('problem'), disabled: !!busy }] : []),
     ]
-    : imageUri && photoAllowed && !lesson ? [{ label: 'Thử lại', accessibilityLabel: 'Đọc lại ảnh bài làm', icon: 'refresh-outline', onPress: () => { void inspectPhoto(); }, disabled: !!busy || photoRetrySeconds > 0 }]
+    : imageUri && photoAllowed && !lesson ? [{ label: 'Thử lại', accessibilityLabel: 'Đọc lại ảnh bài làm', icon: 'refresh-outline', onPress: () => { void inspectPhoto(); }, disabled: !!busy }]
     : web && failedTask === 'answer' ? [{ label: 'Xem lại câu trả lời', onPress: returnFromTool }]
     : [];
   const workReviewSaveAction = !(isDesktopStudentWeb(width) && reviewFocused)
@@ -1274,7 +1276,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   if (preparing) return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.preparing, photoWorkspace && styles.workspaceInsets, raisedReading && styles.desktopReading]}
       testID={preparing === 'read' ? 'lesson-reading-screen' : 'lesson-preparation-screen'} accessibilityLiveRegion="polite">
-      {error ? <RecoveryNotice dialog title={errorTitle} message={recoveryMessage} actions={errorActions} /> : null}
+      {error ? <RecoveryNotice dialog title={errorTitle} message={error} actions={errorActions} /> : null}
       {web && preparingLesson && preparationIssue && !error && !busy ? (
         <RecoveryNotice dialog dialogKey={lesson?.sessionId} title="Chưa chuẩn bị được bước giải"
           message={preparationRecoveryMessage}
@@ -1345,7 +1347,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           <AppIllustration source={MASCOT} style={[styles.mascot, desktop && styles.desktopMascot]} accessible={false} />
         </LinearGradient> : null}
 
-        {error ? <RecoveryNotice dialog title={errorTitle} message={recoveryMessage} actions={errorActions} /> : null}
+        {error ? <RecoveryNotice dialog title={errorTitle} message={error} actions={errorActions} /> : null}
         {web && preparationIssue && !error && !busy && !viewingHistory && (summaryVisible || !displayedReview) && (
           <RecoveryNotice dialog dialogKey={lesson?.sessionId} title="Chưa chuẩn bị được bước giải"
             message={preparationRecoveryMessage}
@@ -1364,6 +1366,14 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
             setReading({ kind: 'PROBLEM', problemText: question.problemText, lines: [], needsProblem: false });
             scroll.current?.scrollTo({ y: 0, animated: false });
           }}/>
+        </View> : transcribedText ? !editing && !error && <View style={styles.card} testID="photo-transcription">
+          <Text accessibilityRole="header" style={styles.heading}>Chữ đọc được từ ảnh</Text>
+          <Text selectable style={styles.body}>{transcribedText}</Text>
+          <Text style={styles.caption}>{reading?.needsCrop ? 'Em có thể cắt riêng từng bài để đọc đủ chữ.'
+            : 'Em đối chiếu với ảnh và sửa những chỗ chưa rõ trước khi dùng.'}</Text>
+          <AppButton title="Kiểm tra và sửa chữ" onPress={editTranscribedText} />
+          <AppButton title="Chọn lại vùng bài toán" variant="secondary"
+            onPress={() => web ? router.dismissTo('/crop' as any) : router.push('/crop' as any)} />
         </View> : invalidPhoto ? web ? !editing && !error && <RecoveryNotice dialog
           title={unreadablePhotoTitle} message={unreadablePhotoMessage}
           actions={[
@@ -1402,8 +1412,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           <TextInput accessibilityLabel={editing === 'work' ? 'Nội dung bài làm' : 'Nội dung đề bài'} value={editing === 'work' ? work : problem}
             onChangeText={editing === 'work' ? setWork : setProblem} maxLength={editing === 'work' ? 6000 : 4000} multiline style={styles.input} placeholder="Nhập nội dung ở đây nhé…" />
           <AppButton title="Dùng nội dung này" disabled={(editing === 'work' ? work : problem).trim().length < 3} onPress={() => {
-            if (editing === 'work') { setWorkLines([]); setUncertainWork(work.includes('[?]')); setWorkConfirmed(!work.includes('[?]')); }
-            else { setProblemConfirmed(!problem.includes('[?]')); setSourceNeedsReview(false); }
+            if (editing === 'work') { setWorkLines([]); setUncertainWork(work.includes('[?]')); setWorkConfirmed(!transcribedText && !work.includes('[?]')); }
+            else { setProblemConfirmed(!transcribedText && !problem.includes('[?]')); setSourceNeedsReview(!!transcribedText); }
             setReading({ kind: work ? 'MIXED' : 'PROBLEM', problemText: problem, lines: [], needsProblem: !problem });
             setEditing(null);
           }} />
