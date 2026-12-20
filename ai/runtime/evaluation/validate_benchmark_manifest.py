@@ -1,7 +1,7 @@
 """
 PROD.4B.2R5 — Locked Benchmark Manifest Validator
 Validates the cryptographic integrity, schema, and completeness of
-report/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json.
+docs/ocr/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json.
 """
 import os
 import sys
@@ -11,7 +11,7 @@ import hashlib
 def validate_manifest(manifest_path: str = None) -> int:
     if manifest_path is None:
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-        manifest_path = os.path.join(repo_root, "report", "HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json")
+        manifest_path = os.path.join(repo_root, "docs", "ocr", "HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json")
     
     if not os.path.exists(manifest_path):
         print(f"FAIL: Manifest not found at {manifest_path}")

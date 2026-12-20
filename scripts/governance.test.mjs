@@ -80,8 +80,8 @@ test('tracked artifacts are blocked even when forced into Git; local outputs and
   git('init', '--quiet');
   write('.gitignore', readFileSync(new URL('../.gitignore', import.meta.url), 'utf8'));
   const approved = ['src/module.ts', 'apps/student-mobile/src/__tests__/example.test.ts',
-    '.env.example', 'report/README.md', 'report/contributor-credit-20261031/verification.json',
-    'reports/archive/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json'];
+    '.env.example', 'docs/contributions/verification-20261031.json',
+    'docs/ocr/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json'];
   for (const path of approved) write(path);
   git('add', '--', '.gitignore', ...approved);
   // Local-only files and personal Git exclusions do not change the repository policy.
@@ -93,6 +93,8 @@ test('tracked artifacts are blocked even when forced into Git; local outputs and
   assert.doesNotThrow(() => checkTrackedArtifacts(fixture));
 
   const artifacts = ['report/readded with spaces;$(command).json', 'reports/archive/old.md',
+    'report/README.md', 'report/contributor-credit-20261031/verification.json',
+    'reports/archive/HANDWRITING_OCR_LOCKED_BENCHMARK_MANIFEST.json', '.chart-data-random/candidate.pptx',
     'report/contributor-credit-20261031/unapproved.json', 'apps/student-mobile/coverage/lcov.info',
     'runtime/server.log', 'output/bundle.js', '.local-artifacts/result.json',
     'ai/runtime/app/__pycache__/cached.pyc', 'demoUI/preview.html', '.env'];

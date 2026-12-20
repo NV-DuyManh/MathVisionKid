@@ -1,3 +1,0 @@
-preset = "basic"
-python-interpreter-path = "ai/runtime/.venv/Scripts/python.exe"
-search-path = ["ai/runtime", "."]

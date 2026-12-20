@@ -18,7 +18,7 @@ The diagnostic utility (`check_runtime.py`) provides an automated health and rea
 | **FastAPI** | `http://localhost:8000/health` & `/ready` | HTTP 200 & `status == "ready"` | Run `scripts/start-all.bat` or inspect `infra/local-runtime/logs/fastapi.log` |
 | **Celery Worker** | Celery Control Ping | Active worker responds with pong | Run `scripts/start-all.bat` or inspect `infra/local-runtime/logs/celery.log` |
 | **Teacher Web** | `http://localhost:5173` | HTTP 200 from Vite dev server | Run `scripts/start-all.bat` or inspect `infra/local-runtime/logs/teacher-web.log` |
-| **Student Mobile** | `app.json` & port `8081` | Config valid; reports `RUNNING` or `CONFIGURED` | Run `RUN_MATHVISION.bat` or `scripts/launch-student-metro.bat` |
+| **Student Mobile** | `app.json` & port `8081` | Config valid; reports `RUNNING` or `CONFIGURED` | Run `RUN_MATHVISION.bat` or `scripts/start-student-metro.ps1` |
 
 ## Diagnostic States
 

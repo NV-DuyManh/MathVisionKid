@@ -19,8 +19,3 @@ end_of_line = crlf
 
 [*.md]
 trim_trailing_whitespace = false
-
-# Frozen research evidence must retain its original bytes.
-[report/OCR_*.md]
-trim_trailing_whitespace = false
-insert_final_newline = false

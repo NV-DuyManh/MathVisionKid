@@ -1,4 +1,4 @@
-# scripts/reset-local-data.ps1
+# scripts/dev/reset-local-data.ps1
 param (
     [switch]$Force
 )
