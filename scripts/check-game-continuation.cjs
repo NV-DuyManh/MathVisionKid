@@ -1,6 +1,9 @@
 // Verify the installed game package, using active time rather than wall-clock gaps.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript'),assert=require('node:assert/strict');
-const root=path.resolve(__dirname,'../node_modules/@mathvisionkid/training-games/src');
+const entry = require.resolve('@mathvisionkid/training-games/race-to-finish', {
+  paths: [path.resolve(__dirname, '../apps/student-mobile')],
+});
+const root = path.resolve(path.dirname(entry), '../..');
 let now=1700000000000,sequence=0;const timers=new Map();
 class ClockDate extends Date {static now(){return now;}}
 const schedule=(fn,ms)=>{const id=++sequence;timers.set(id,{at:now+ms,fn});return id;};
