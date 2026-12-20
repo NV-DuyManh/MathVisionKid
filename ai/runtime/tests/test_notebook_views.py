@@ -112,6 +112,39 @@ async def test_dense_page_uses_two_regions_but_keeps_single_question_source(monk
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('regions', [[(110, 400, 610, 450)], [(110, 400, 610, 450), (120, 800, 490, 850)]])
+async def test_sparse_photo_sends_optional_detail_without_replacing_full_source(monkeypatch, regions):
+    from app.recognition import text_detector
+
+    monkeypatch.setattr(text_detector, 'detect_crop_regions', lambda _: regions)
+    image = Image.new('RGB', (720, 960), 'white')
+    image.paste('blue', (110, 400, 610, 450))
+    image.paste('red', (20, 880, 90, 950))
+    buffer = io.BytesIO()
+    image.save(buffer, 'PNG')
+    source = 'Hai nhân ba bằng mấy?'
+    provider = AsyncMock(return_value={'kind': 'PROBLEM', 'problemText': source})
+    monkeypatch.setattr(notebook, '_generate', provider)
+
+    result = await notebook.inspect_notebook(buffer.getvalue())
+    assert result.problemText == source
+    images = provider.await_args.args[2]
+    full = images[0] if isinstance(images, tuple) else images
+    with Image.open(io.BytesIO(base64.b64decode(full))) as original:
+        assert original.size == image.size
+        assert original.getpixel((60, 915))[0] > 240
+    if len(regions) == 1:
+        assert isinstance(images, tuple)
+        with Image.open(io.BytesIO(base64.b64decode(images[1]))) as detail:
+            assert detail.size == (524, 74)
+            assert detail.getpixel((200, 40))[2] > 240
+        assert 'ENTIRE photograph' in provider.await_args.args[1]
+        assert provider.await_args.kwargs['fallback_after_seconds'] == 8
+    else:
+        assert isinstance(images, str)
+
+
+@pytest.mark.asyncio
 async def test_legible_two_view_worksheet_returns_without_a_slow_comparison_but_requires_confirmation(monkeypatch):
     monkeypatch.setattr(service.settings, 'gemini_enabled', True)
     monkeypatch.setattr(service.settings, 'gemini_api_keys', 'mock-key')

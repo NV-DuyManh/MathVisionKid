@@ -51,9 +51,13 @@ public final class MathTutorDtos {
     public record NotebookQuestion(String label, String problemText, boolean uncertain) {}
     public record NotebookRead(String kind, String problemText, java.util.List<NotebookLine> lines,
                                boolean needsProblem, boolean needsCrop, java.util.List<NotebookQuestion> questions,
-                               boolean problemNeedsReview) {
+                               boolean problemNeedsReview, String transcribedText) {
         public NotebookRead(String kind, String problemText, java.util.List<NotebookLine> lines, boolean needsProblem, boolean needsCrop) {
             this(kind, problemText, lines, needsProblem, needsCrop, java.util.List.of(), false);
+        }
+        public NotebookRead(String kind, String problemText, java.util.List<NotebookLine> lines, boolean needsProblem,
+                            boolean needsCrop, java.util.List<NotebookQuestion> questions, boolean problemNeedsReview) {
+            this(kind, problemText, lines, needsProblem, needsCrop, questions, problemNeedsReview, "");
         }
     }
     public record CoachRequest(

@@ -20,6 +20,29 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
 class MathTutorServiceTest {
+    @Test
+    void inspectionReturnsUnclassifiedTextOutsideTheConfirmedQuestion() {
+        server.expect(requestTo(URL + "/internal/v1/tutor/inspect"))
+                .andRespond(withSuccess("""
+                        {"kind":"UNREADABLE","problemText":"","lines":[],"needsProblem":true,
+                         "transcribedText":"Hai nhân [?] bằng mấy?"}
+                        """, MediaType.APPLICATION_JSON));
+        var result = service.inspect(png(), true);
+        assertEquals("UNREADABLE", result.kind());
+        assertEquals("", result.problemText());
+        assertEquals("Hai nhân [?] bằng mấy?", result.transcribedText());
+    }
+
+    @Test
+    void inspectionRejectsUnclassifiedTextAttachedToAUsableQuestion() {
+        server.expect(requestTo(URL + "/internal/v1/tutor/inspect"))
+                .andRespond(withSuccess("""
+                        {"kind":"PROBLEM","problemText":"2 + 2 =","lines":[],"needsProblem":false,
+                         "transcribedText":"Hai nhân [?] bằng mấy?"}
+                        """, MediaType.APPLICATION_JSON));
+        error("TUTOR_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE, () -> service.inspect(png(), true));
+    }
+
     private static final String URL = "http://tutor.internal";
     private static final String READ = "{\"problemText\":\"Lan có 12 bút, cho bạn 3 bút. Hỏi còn bao nhiêu bút?\",\"needsReview\":true,\"notes\":\"Em hãy kiểm tra lại đề nhé.\"}";
     private static final String GUIDE = "{\"stage\":\"PLAN\",\"hint\":\"Khi cho bớt bút, số bút giảm đi.\",\"question\":\"Em chọn phép tính nào?\",\"feedback\":\"\",\"guarded\":false}";

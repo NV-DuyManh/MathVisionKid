@@ -69,6 +69,65 @@ test('unreadable photo offers cropping instead of sending the same image again',
   expect(app.requests.filter(request => request.path === '/student/tutor/inspect')).toHaveLength(1);
 });
 
+test('photo reading waits 60 seconds before showing recovery when the provider stays busy', async ({ page, app }) => {
+  let reads = 0;
+  app.responses.set(photoRoute, ({ route }) => {
+    reads += 1;
+    return route.fulfill({
+      status: 503, headers: { 'Retry-After': '1' }, json: { error: { code: 'TUTOR_BUSY' } },
+    });
+  });
+  await page.clock.install();
+  await scanPhoto(page, app);
+  await expect.poll(() => reads).toBe(1);
+  const dialog = page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' });
+  await page.clock.fastForward(59_000);
+  await expect.poll(() => reads).toBeGreaterThan(1);
+  await expect(dialog).toHaveCount(0);
+  await page.clock.fastForward(1_500);
+  await expect(dialog.getByRole('button', { name: 'Đọc lại ảnh', exact: true })).toBeVisible();
+});
+
+test('partial OCR stays visible and requires source confirmation before lesson preparation', async ({ page, app }) => {
+  const text = 'Hai nhân [?] bằng mấy?';
+  let reads = 0;
+  app.responses.set(photoRoute, ({ json, route }) => {
+    if (++reads === 1) return route.fulfill({
+      status: 503, headers: { 'Retry-After': '1' }, json: { error: { code: 'TUTOR_BUSY' } },
+    });
+    return json({ kind: 'UNREADABLE', problemText: '', lines: [], needsProblem: true, transcribedText: text });
+  });
+  const confirmed = 'Hai nhân ba bằng mấy?';
+  app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'unavailable' }));
+  app.responses.set('POST /student/quizzes/prepare', ({ reject }) => reject(503));
+  app.responses.set('POST /student/tutor/lesson', ({ route, body }) => {
+    expect(body.problemText).toBe(confirmed);
+    expect(body.problemConfirmed).toBe(true);
+    return route.fulfill({ status: 503, json: { error: { code: 'TUTOR_CONFIGURATION' } } });
+  });
+  const preparationRequests = () => app.requests.filter(request =>
+    request.path.startsWith('/student/tutor/lesson') || request.path === '/student/quizzes/prepare');
+  await scanPhoto(page, app);
+  const transcript = page.getByTestId('photo-transcription');
+  await expect(transcript).toContainText(text);
+  expect(preparationRequests()).toHaveLength(0);
+  await page.reload();
+  await expect(transcript).toContainText(text);
+  await transcript.getByRole('button', { name: 'Kiểm tra và sửa chữ' }).click();
+  const field = page.getByRole('textbox', { name: 'Nội dung đề bài' });
+  await expect(field).toHaveValue(text);
+  await field.fill(confirmed);
+  await page.getByRole('button', { name: 'Dùng nội dung này' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' })).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Bắt đầu từng bước' })).toBeDisabled();
+  expect(preparationRequests()).toHaveLength(0);
+  await page.getByRole('checkbox', { name: 'Em đã kiểm tra đề bài và các số' }).click();
+  await page.getByRole('button', { name: 'Bắt đầu từng bước' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Chưa mở được bài học' })).toBeVisible();
+  await expect(page.locator('#confirmed-problem-body')).toContainText(confirmed);
+  expect(reads).toBe(2);
+});
+
 test('unavailable quiz shows a recovery dialog and returns to the quiz list', async ({ page, app }) => {
   app.realStudent = true;
   app.responses.set('GET /student/quizzes/unavailable-quiz', ({ reject }) => reject(503));

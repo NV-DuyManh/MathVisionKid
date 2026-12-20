@@ -1939,7 +1939,7 @@ it('keeps a restored source and its lesson ID independent when the confirmed pro
 });
 
 
-it('honors an upstream OCR cooldown across retries and never replaces text after switching modes', async () => {
+it('offers an immediate OCR retry after the wait and preserves manual entry during provider cooldown', async () => {
   const os = jest.replaceProperty(Platform, 'OS', 'web');
   jest.useFakeTimers();
   try {
@@ -1952,14 +1952,35 @@ it('honors an upstream OCR cooldown across retries and never replaces text after
     await act(async () => jest.advanceTimersByTimeAsync(59_999));
     expect(button('Đọc lại ảnh')).toBeUndefined();
     await act(async () => jest.advanceTimersByTimeAsync(1));
-    expect(button('Đọc lại ảnh').props.disabled).toBe(true);
-    expect(readText()).toContain('30');
+    expect(button('Đọc lại ảnh').props.disabled).toBe(false);
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
     act(() => button('Nhập đề bằng chữ').props.onPress());
     act(() => input('Nội dung đề bài').props.onChangeText('Tính 5 + 8.'));
     act(() => button('Dùng nội dung này').props.onPress());
     await act(async () => jest.advanceTimersByTimeAsync(91000));
     expect(TutorService.inspect).toHaveBeenCalledTimes(1);
     expect(readText()).toContain('Tính 5 + 8.');
+  } finally { os.restore(); jest.useRealTimers(); }
+});
+
+it('cancels the queued OCR retry before sending the photo when the user stops waiting', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  jest.useFakeTimers();
+  try {
+    photo();
+    (TutorService.inspect as jest.Mock).mockRejectedValueOnce({
+      response: { status: 503, headers: { 'retry-after': '90' }, data: { error: { code: 'TUTOR_BUSY' } } },
+    });
+    await render(false);
+    await act(async () => jest.advanceTimersByTimeAsync(60_000));
+    await act(async () => button('Đọc lại ảnh').props.onPress());
+    expect(readText()).toContain('Mình đang đọc bài của em');
+    await act(async () => jest.advanceTimersByTimeAsync(29_999));
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
+    act(() => button('Dừng chờ, giữ ảnh').props.onPress());
+    await act(async () => jest.advanceTimersByTimeAsync(2));
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
+    expect(recognitionDraftStore.getDraft()?.croppedImageUri).toBe('file:///masked-crop.jpg');
   } finally { os.restore(); jest.useRealTimers(); }
 });
 

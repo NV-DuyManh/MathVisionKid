@@ -37,6 +37,19 @@ def test_crnn_confidence_is_derived_from_real_logits():
     assert weaker_metrics["rawCrnnConfidence"] < metrics["rawCrnnConfidence"]
 
 
+def test_transcript_only_decode_keeps_same_glyph_evidence_without_beam_search(monkeypatch):
+    provider = object.__new__(CrnnOcrProvider)
+    provider._inv_vocab = {1: '2', 2: '+'}
+    logits = torch.tensor([[[0.1, 0.9, 0.1], [0.9, 0.1, 0.1], [0.1, 0.1, 0.9]]]).log()
+    text, details = provider._decode_logits_with_uncertainty(logits)[0]
+    with monkeypatch.context() as patch:
+        patch.setattr(provider, '_decode_ctc_beam_search', lambda *_args, **_kw: pytest.fail('Unused candidate search'))
+        fast, fast_details = provider._decode_logits_with_uncertainty(logits, include_candidates=False)[0]
+    assert fast == text == '2+'
+    assert fast_details['charVisualEvidence'] == details['charVisualEvidence']
+    assert not fast_details['topCandidates']
+
+
 @pytest.mark.parametrize("schema", [GroqOcrCorrectionResponse, GeminiOcrCorrectionResponse])
 def test_missing_provider_confidence_remains_unknown(schema):
     response = schema(raw_text="Cm yêu mùa hè", suggested_text="Em yêu mùa hè")
