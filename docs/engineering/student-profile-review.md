@@ -22,14 +22,7 @@ Các ảnh dùng tài khoản và đề toán tổng hợp, được chụp từ
 
 Các ảnh dưới đây được chụp bằng Chromium ở 390 px và 1440 px với Spring Boot và PostgreSQL 16 cục bộ. Ảnh Đồng III dùng một sao nhận từ lượt chơi đã được máy chủ chấm. Ảnh Thách Đấu, danh hiệu và hai bảng xếp hạng dùng tài khoản, lớp và ledger tổng hợp được nạp riêng cho nghiệm thu.
 
-| Màn hình | Ảnh bấm để xem đầy đủ |
-| --- | --- |
-| Hồ sơ và tiến độ lên hạng | [Đồng III, 1/3 sao](../media/screenshots/pr60-profile-rank-mobile.png) |
-| Hồ sơ trên màn nhỏ | [Chỉnh sửa](../media/screenshots/pr60-profile-edit-mobile.png) · [Quyền riêng tư](../media/screenshots/pr60-profile-privacy-mobile.png) · [Xác nhận đăng xuất](../media/screenshots/pr60-profile-logout-mobile.png) |
-| Rank cao và thống kê | [Thách Đấu trên màn nhỏ](../media/screenshots/pr60-challenger-mobile.png) · [Thách Đấu trên desktop](../media/screenshots/pr60-rank-desktop.png) |
-| Nhiệm vụ, danh hiệu và lịch sử | [Nhiệm vụ và đường dẫn vào hoạt động](../media/screenshots/pr60-missions-mobile.png) · [Danh hiệu](../media/screenshots/pr60-titles-mobile.png) · [Lịch sử nhận sao](../media/screenshots/pr60-star-history.png) |
-| Xếp hạng theo bí danh | [Toàn hệ thống](../media/screenshots/pr60-leaderboard-global.png) · [Lớp 3A](../media/screenshots/pr60-leaderboard-class.png) |
-| Trò chơi | [Câu hỏi do máy chủ tạo](../media/screenshots/pr60-game-question.png) · [Thắng lượt chơi và nhận 1 sao](../media/screenshots/pr60-game-reward.png) |
+Danh sách và ảnh nghiệm thu của giao diện thời điểm đó nằm trong [bản lưu PR #60](https://github.com/NV-DuyManh/MathVisionKid/blob/0cc77057a952d870e10895c0638ba87114c0692d/docs/engineering/student-profile-review.md#rank-th%C3%A0nh-t%C3%ADch-v%C3%A0-%C4%91%C6%B0%E1%BB%9Dng-%C4%91ua-sao).
 
 ## Sửa theo review PR #60
 

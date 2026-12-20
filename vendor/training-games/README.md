@@ -8,6 +8,13 @@ dependency in this directory; it does not require the deleted source checkout.
 The current tarball contains the shipped gameplay source, and PACKAGE_MANIFEST.json
 records its provenance and per-file hashes.
 
+## Archived distributions
+
+The older distributions 0.1.1, 0.1.9, 0.1.13, 0.1.20, 0.1.21, 0.1.22,
+0.1.30, 0.1.32 and 0.1.33 are in the [historical vendor directory](https://github.com/NV-DuyManh/MathVisionKid/tree/0cc77057a952d870e10895c0638ba87114c0692d/vendor/training-games).
+Historical recipes can retrieve their exact tarballs from that revision.
+The package manifest identifies the current archive and its build baseline.
+
 ## Resume web games 0.1.36
 
 `web-game-resume-0.1.36.patch` applies to 0.1.34
