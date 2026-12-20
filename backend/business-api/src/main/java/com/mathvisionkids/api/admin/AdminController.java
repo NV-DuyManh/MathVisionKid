@@ -17,9 +17,11 @@ import java.util.UUID;
 public class AdminController {
 
     private final AdminService adminService;
+    private final com.mathvisionkids.api.studentprofile.StudentGradeService grades;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(AdminService adminService, com.mathvisionkids.api.studentprofile.StudentGradeService grades) {
         this.adminService = adminService;
+        this.grades = grades;
     }
 
     // ==========================================
@@ -49,6 +51,13 @@ public class AdminController {
     @GetMapping("/users/{userId}")
     public ResponseEntity<AdminUserResponse> getUser(@PathVariable UUID userId) {
         return ResponseEntity.ok(adminService.getUser(userId));
+    }
+
+    @GetMapping("/users/{userId}/grade")
+    public com.mathvisionkids.api.studentprofile.StudentGradeService.Status grade(@PathVariable UUID userId,
+            jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return grades.getForAdmin(userId);
     }
 
     @PatchMapping("/users/{userId}")
@@ -93,10 +102,16 @@ public class AdminController {
 
     @GetMapping("/classes")
     public ResponseEntity<Page<AdminClassResponse>> getClasses(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Integer gradeLevel,
+            @RequestParam(required = false) String academicYear,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int boundedSize = Math.min(Math.max(size, 1), 100);
         Page<AdminClassResponse> classes = adminService.getClasses(
+                query,
+                gradeLevel,
+                academicYear,
                 PageRequest.of(page, boundedSize, Sort.by(Sort.Direction.DESC, "createdAt")));
         return ResponseEntity.ok(classes);
     }

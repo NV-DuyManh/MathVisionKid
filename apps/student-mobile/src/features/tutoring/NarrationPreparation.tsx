@@ -27,7 +27,8 @@ function NarrationPreparationSession({ children, owner, download }: { children: 
 }
 
 /** Prepare only issued text while the pupil reads. No playback or future answers. */
-export function useNarrationPreparation(source: NarrationSource | null, paragraphs: string[], { wholeLesson = true }: { wholeLesson?: boolean } = {}) {
+export function useNarrationPreparation(source: NarrationSource | null, paragraphs: string[],
+  { wholeLesson = true, warmBoth = false }: { wholeLesson?: boolean; warmBoth?: boolean } = {}) {
   const cache = useContext(NarrationCacheContext);
   const bookmarks=useContext(PlaybackBookmarksContext);
   const sessionId = source?.sessionId, revision = source?.revision, useFallback = source?.useFallback === true, text = JSON.stringify(paragraphs);
@@ -52,11 +53,12 @@ export function useNarrationPreparation(source: NarrationSource | null, paragrap
       if (!active || generation !== id) return;
       const selected = chosen || saved;
       chosen = selected;
-      if (!isNarrationVoice(selected)) return;
-      prepareFuture(selected);
+      if (isNarrationVoice(selected)) prepareFuture(selected);
+      else if (!warmBoth || useFallback) return;
       // Warm both versions of the currently issued script. The shared bounded
       // render/cache joins server preparation instead of synthesizing duplicates.
-      const voices = useFallback ? [selected] : [selected, ...NARRATION_VOICES.map(option => option.id).filter(voice => voice !== selected)];
+      const all = NARRATION_VOICES.map(option => option.id);
+      const voices = !isNarrationVoice(selected) ? all : useFallback ? [selected] : [selected, ...all.filter(voice => voice !== selected)];
       await Promise.allSettled(voices.map(async voice => {
         const lease = cache.acquire({ sessionId, revision, ...(useFallback ? { useFallback: true } : {}) }, JSON.parse(text), voice, true);
         leases.add(lease);
@@ -73,14 +75,14 @@ export function useNarrationPreparation(source: NarrationSource | null, paragrap
     const unsubscribe = subscribeNarrationVoice(voice => {
       const wasDevice = chosen === 'device';
       chosen = voice;
-      if (!isNarrationVoice(voice)) { stop(); return; }
+      if (!isNarrationVoice(voice)) { if (!warmBoth || useFallback) stop(); return; }
       if (foreground) {
-        if (wasDevice) { void begin(); return; }
+        if (wasDevice && (!warmBoth || useFallback)) { void begin(); return; }
         // Both current assets already have leases. Keep the alternate download
         // alive when preference changes; only change the server's priority.
         prepareFuture(voice);
       }
     });
     return () => { active = false; stop(); listener.remove(); unsubscribe(); };
-  }, [cache, sessionId, revision, text, wholeLesson,bookmarks, useFallback]));
+  }, [cache, sessionId, revision, text, wholeLesson, bookmarks, useFallback, warmBoth]));
 }

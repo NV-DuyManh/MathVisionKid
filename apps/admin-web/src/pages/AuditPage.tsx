@@ -1,5 +1,22 @@
 import { useState } from 'react';
-import { Box, Button, Card, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Typography } from '@mui/material';
+import {
+  Box,
+  Button,
+  Card,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TablePagination,
+  TableRow,
+  TextField,
+  Typography,
+} from '@mui/material';
 import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
 import { useQuery } from '@tanstack/react-query';
 import { adminService } from '../services/api/adminService';
@@ -30,23 +47,62 @@ export function AuditPage() {
       <AdminTopbar title="Nhật ký hệ thống" />
       <PageContent>
         <PageHeader
-          title="Lịch sử hoạt động"
-          description="Tra cứu sự kiện, thời điểm và người thao tác."
+          title="Nhật ký hệ thống"
+          description="Tra cứu thao tác quản trị và chi tiết từng sự kiện."
           actions={
             <Button variant="outlined" startIcon={<RefreshOutlined />} disabled={query.isFetching} onClick={refresh}>
-              Làm mới nhật ký
+              Làm mới
             </Button>
           }
         />
         <RequestError error={query.error} retry={refresh} />
+
         <Card aria-busy={query.isFetching}>
-          <Box className="filter-bar">
-            <TextField select label="Loại sự kiện" size="small" value={type} sx={{ width: 290, maxWidth: '100%' }}
-              onChange={event => { setType(event.target.value); setPage(0); }}>
-              <MenuItem value="">Tất cả sự kiện</MenuItem>
-              {Object.entries(EVENT_LABELS).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
-            </TextField>
+          <Box
+            sx={{
+              p: { xs: 2, sm: 2.5 },
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: { xs: 'flex-start', sm: 'center' },
+              flexDirection: { xs: 'column', sm: 'row' },
+              gap: 1.5,
+              borderBottom: '1px solid #ECEBF7',
+            }}
+          >
+            <Box>
+              <Typography component="h2" variant="h4" sx={{ color: '#111638' }}>
+                Lịch sử hoạt động
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#4A5273', display: 'block', mt: 0.25 }}>
+                Các sự kiện mới nhất được hiển thị trước.
+              </Typography>
+            </Box>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}>
+              <Typography component="label" htmlFor="audit-event-type" variant="body2" sx={{ fontWeight: 600, color: '#111638' }}>
+                Loại sự kiện
+              </Typography>
+              <TextField
+                id="audit-event-type"
+                select
+                size="small"
+                value={type}
+                sx={{ minWidth: 230, maxWidth: '100%' }}
+                onChange={(event) => {
+                  setType(event.target.value);
+                  setPage(0);
+                }}
+                slotProps={{ select: { displayEmpty: true } }}
+              >
+                <MenuItem value="">Tất cả sự kiện</MenuItem>
+                {Object.entries(EVENT_LABELS).map(([value, label]) => (
+                  <MenuItem key={value} value={value}>
+                    {label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Box>
           </Box>
+
           {!query.error && (
             <>
               <LedgerTable label="Vùng cuộn bảng nhật ký">
@@ -56,26 +112,44 @@ export function AuditPage() {
                       <TableCell>Thời gian</TableCell>
                       <TableCell>Người thao tác</TableCell>
                       <TableCell>Sự kiện</TableCell>
-                      <TableCell align="right">Chi tiết</TableCell>
+                      <TableCell align="right">Thao tác</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {query.isLoading ? <TableSkeleton rows={5} columns={4} /> : query.data?.content.length ? query.data.content.map(event => (
-                      <TableRow hover key={event.auditEventId}>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                          <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString('vi-VN')}</time>
-                        </TableCell>
-                        <TableCell sx={{ maxWidth: 240, overflowWrap: 'anywhere' }}>{event.actorEmail || 'Hệ thống'}</TableCell>
-                        <TableCell><AuditEventChip type={event.eventType} /></TableCell>
-                        <TableCell align="right">
-                          <Button size="small" variant="outlined" aria-label={`Xem sự kiện ${event.auditEventId}`}
-                            onClick={() => setSelected(event)} sx={{ whiteSpace: 'nowrap' }}>Xem chi tiết</Button>
-                        </TableCell>
-                      </TableRow>
-                    )) : (
+                    {query.isLoading ? (
+                      <TableSkeleton rows={5} columns={4} />
+                    ) : query.data?.content.length ? (
+                      query.data.content.map((event) => (
+                        <TableRow hover key={event.auditEventId}>
+                          <TableCell sx={{ whiteSpace: 'nowrap', color: '#111638' }}>
+                            <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString('vi-VN')}</time>
+                          </TableCell>
+                          <TableCell sx={{ maxWidth: 240, overflowWrap: 'anywhere', color: '#111638' }}>
+                            {event.actorEmail || 'Hệ thống'}
+                          </TableCell>
+                          <TableCell>
+                            <AuditEventChip type={event.eventType} />
+                          </TableCell>
+                          <TableCell align="right">
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              aria-label={`Chi tiết sự kiện ${event.auditEventId}`}
+                              onClick={() => setSelected(event)}
+                              sx={{ whiteSpace: 'nowrap' }}
+                            >
+                              Chi tiết
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
                       <TableRow>
                         <TableCell colSpan={4}>
-                          <EmptyState title="Chưa có sự kiện phù hợp" description="Chọn loại sự kiện khác hoặc làm mới nhật ký." />
+                          <EmptyState
+                            title="Chưa có sự kiện phù hợp"
+                            description="Chọn loại sự kiện khác hoặc làm mới nhật ký."
+                          />
                         </TableCell>
                       </TableRow>
                     )}
@@ -83,13 +157,21 @@ export function AuditPage() {
                 </Table>
               </LedgerTable>
               <TablePagination
-                component="div" count={query.data?.totalElements || 0} page={page} rowsPerPage={size} rowsPerPageOptions={[10, 20, 50]}
+                component="div"
+                count={query.data?.totalElements || 0}
+                page={page}
+                rowsPerPage={size}
+                rowsPerPageOptions={[10, 20, 50]}
                 onPageChange={(_, value) => setPage(value)}
-                onRowsPerPageChange={event => { setSize(Number(event.target.value)); setPage(0); }}
+                onRowsPerPageChange={(event) => {
+                  setSize(Number(event.target.value));
+                  setPage(0);
+                }}
               />
             </>
           )}
         </Card>
+
         <Dialog open={!!selected} onClose={() => setSelected(null)} fullWidth maxWidth="sm" aria-labelledby="audit-title">
           <DialogTitle id="audit-title">Chi tiết sự kiện</DialogTitle>
           <DialogContent>
@@ -103,8 +185,12 @@ export function AuditPage() {
                     ['Mã sự kiện', selected.auditEventId],
                   ].map(([label, value]) => (
                     <Box key={label} sx={{ pt: 1, borderTop: 1, borderColor: 'divider' }}>
-                      <Typography component="dt" variant="body2" color="text.secondary">{label}</Typography>
-                      <Typography component="dd" variant="body2" sx={{ m: 0, fontWeight: 700, color: 'text.primary', overflowWrap: 'anywhere' }}>{value}</Typography>
+                      <Typography component="dt" variant="body2" color="text.secondary">
+                        {label}
+                      </Typography>
+                      <Typography component="dd" variant="body2" sx={{ m: 0, fontWeight: 700, color: 'text.primary', overflowWrap: 'anywhere' }}>
+                        {value}
+                      </Typography>
                     </Box>
                   ))}
                 </Box>
@@ -112,7 +198,11 @@ export function AuditPage() {
               </>
             )}
           </DialogContent>
-          <DialogActions sx={{ p: 3 }}><Button autoFocus variant="contained" onClick={() => setSelected(null)}>Đóng</Button></DialogActions>
+          <DialogActions sx={{ p: 3 }}>
+            <Button autoFocus variant="contained" onClick={() => setSelected(null)}>
+              Đóng
+            </Button>
+          </DialogActions>
         </Dialog>
       </PageContent>
     </Box>

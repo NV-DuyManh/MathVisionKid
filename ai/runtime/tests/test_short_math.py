@@ -8,6 +8,40 @@ import pytest
 from app.tutoring import lesson
 
 
+@pytest.mark.parametrize('source, answers, unit', [
+    ('Bài 12 : Đoạn thẳng AB dài 63 mm , đoạn thẳng CD ngắn hơn đoạn thẳng AB 17 mm . '
+     'Hỏi đoạn thẳng CD dài bao nhiêu mm ?', [46], 'mm'),
+    ('Lan có 9 viên bi, An có nhiều hơn Lan 5 viên bi. Hỏi An có mấy viên bi?', [14], 'viên bi'),
+    ('Câu 3. Bác An mua 4 kg lê hết 80 000 đồng. Hỏi chị mua 3 kg lê cùng loại và 1 kg táo '
+     'giá 26 000 đồng thì hết bao nhiêu tiền? (1 điểm)', [20000, 60000, 86000], 'đồng'),
+    ('Bài 8 Chị Mai và cô Lan cùng vào siêu thị. Chị Mai mua 6 kg xoài hết 180 000 đồng. '
+     'Cô Lan mua 4 kg xoài cùng loại với chị Mai. Hỏi số tiền chị Mai phải trả nhiều hơn cô Lan '
+     'bao nhiêu nghìn đồng?', [30000, 120000, 60000, 60], 'nghìn đồng'),
+])
+def test_comparison_and_unit_prices_use_confirmed_quantities(source, answers, unit):
+    plan = lesson.Plan.model_validate(lesson.exact_plan_for_source(source))
+    request = lesson.LessonRequest(owner='public-problem', problemText=source, problemConfirmed=True)
+    lesson.validate_plan(plan, request, lesson.formula_constants(source))
+    actual = []
+    for step in plan.steps:
+        actual.append(str(lesson.calculate_exact(lesson.expression_at(step, actual))))
+    assert actual == list(map(str, answers))
+    assert plan.steps[-1].unit == unit
+    assert not lesson.source_understanding(source)[0].correctChoice.startswith(('Câu ', 'Bài '))
+    assert lesson.exact_plan_for_source(source + ' Sau đó bớt đi 3.') is None
+
+
+@pytest.mark.parametrize('source', [
+    'Lan có 9 viên bi, An có nhiều hơn Lan 5 viên bi. Hỏi Lan có mấy viên bi?',
+    'Đoạn thẳng AB dài 63 mm, đoạn thẳng CD ngắn hơn đoạn thẳng AB 17 cm. Hỏi đoạn thẳng CD dài bao nhiêu mm?',
+    'Đoạn thẳng AB dài 63 mm, đoạn thẳng BA ngắn hơn đoạn thẳng AB 17 mm. Hỏi đoạn thẳng BA dài bao nhiêu mm?',
+    'Mẹ mua 4 kg lê hết 80 000 đồng. Hỏi chị mua 3 kg táo cùng loại và 1 kg lê giá 26 000 đồng thì hết bao nhiêu tiền?',
+])
+def test_ambiguous_quantity_or_changed_subject_needs_separate_review(source):
+    from app.tutoring.applied_tasks import verified_plan
+    assert verified_plan(source) is None
+
+
 def test_blank_working_rows_and_explicit_mcq_instruction_do_not_require_cloud():
     from app.tutoring.short_math import verified_plan
     source = 'Câu 2. Tính bằng cách thuận tiện:\n724×63+724×37-4500 =\n=\n=……'
@@ -22,6 +56,53 @@ def test_blank_working_rows_and_explicit_mcq_instruction_do_not_require_cloud():
     assert verified_plan(mcq)['steps'][0]['correctChoice'] == '24,18'
 from app.tutoring.short_math import verified_plan
 from _lesson_test_data import step, mock_generation
+
+
+@pytest.mark.parametrize('source, answer', [
+    ('2 + 2 =', '4'),
+    ('2+2=', '4'),
+    ('23 + 16', '39'),
+    ('Tính: 8 × 7', '56'),
+    ('9,5 − 3,2 = ?', '6.3'),
+    ('2 nhân 3 bằng mấy?', '6'),
+    ('Hai nhân ba bằng mấy?', '6'),
+    ('Mười hai chia cho ba bằng bao nhiêu?', '4'),
+    ('Chín trừ đi bốn còn mấy?', '5'),
+    ('Mười chia cho hai được bao nhiêu?', '5'),
+    ('Bảy cộng với tám bằng bao nhiêu?', '15'),
+    ('2nhân3 bằng mấy?', '6'),
+    ('Tính hai nhân bảy.', '14'),
+])
+@pytest.mark.asyncio
+async def test_standalone_calculation_opens_and_grades_without_cloud(monkeypatch, source, answer):
+    from app.tutoring import catalog
+    monkeypatch.setattr(catalog, 'load_ready_plan', lambda _: None)
+    monkeypatch.setattr(catalog, 'save_plan', lambda *_: None)
+    provider = AsyncMock(side_effect=AssertionError('Expected exact arithmetic'))
+    monkeypatch.setattr(lesson, 'generate_plan', provider)
+    owner = str(uuid4())
+    request = lesson.LessonRequest(owner=owner, problemText=source, problemConfirmed=True,
+                                   guidedUnderstanding=True, startWithReading=True, operationId=str(uuid4()))
+    started = await lesson.start_lesson(request)
+    assert started.step.kind == 'MATH'
+    assert started.understandingSteps == 0
+    wrong = lesson.answer_lesson(lesson.TurnRequest(owner=owner, sessionId=started.sessionId,
+                                                    revision=started.revision, answer='999'))
+    assert wrong.status == 'TRY_AGAIN'
+    complete = lesson.answer_lesson(lesson.TurnRequest(owner=owner, sessionId=started.sessionId,
+                                                       revision=wrong.revision, answer=answer))
+    assert complete.status == 'COMPLETE'
+    assert Fraction(complete.completed[-1].answer.replace(',', '.')) == Fraction(answer)
+    provider.assert_not_awaited()
+
+
+def test_spoken_calculation_requires_the_whole_original_question():
+    from app.tutoring.short_math import is_open_binary_calculation, spoken_calculation
+    assert spoken_calculation('Hai nhân ba bằng mấy? Sau đó cộng thêm một.') is None
+    assert spoken_calculation('Hai nhân [?] bằng mấy?') is None
+    assert not is_open_binary_calculation('2 + 2 = 5')
+    assert not is_open_binary_calculation('1/2')
+    assert not is_open_binary_calculation('2 + 3 × 4')
 
 
 @pytest.mark.parametrize(('source', 'answers'), [
@@ -782,3 +863,29 @@ def test_applied_lesson_declines_an_unsupported_condition(problem):
 def test_exact_square_root_rejects_inexact_or_unsupported_expressions(expression):
     with pytest.raises(ValueError):
         lesson.calculate_exact(expression)
+
+@pytest.mark.asyncio
+async def test_rice_sales_longer_narration_does_not_reveal_guided_answers(monkeypatch):
+    from app.tutoring.short_math import rice_sales_plan
+
+    source = ('Một cửa hàng gạo trong 2 ngày bán được 10 kg gạo. Vậy hỏi trong 7 ngày thì cửa hàng đó bán được '
+              'bao nhiêu kg gạo? Biết số kg gạo bán được mỗi ngày là như nhau.')
+    generate = AsyncMock(side_effect=AssertionError('Verified rice plan must stay local'))
+    monkeypatch.setattr(lesson, 'generate_plan', generate)
+    request = lesson.LessonRequest(owner=str(uuid4()), problemText=source, problemConfirmed=True)
+    raw = rice_sales_plan(source)
+    assert raw is not None
+    guided = await lesson.reviewed_plan(request, lesson.source_understanding(source))
+    assert [s.kind for s in guided.steps[:3]] == ['UNDERSTAND'] * 3
+    assert len(guided.steps) == 5
+    assert 'phần bằng nhau' in str(raw['steps'][0]['guidance'])
+    assert 'kiểm tra' in str(raw['steps'][0]['guidance'])
+    assert 'Thay vì cộng lặp' in str(raw['steps'][1]['guidance'])
+    for public_words in [s['guidance'] for s in raw['steps']]:
+        assert '35' not in str(public_words) and 'ba mươi lăm' not in str(public_words)
+    assert 'được 5' not in str(raw['steps'][0]['guidance'])
+    answers = [''] * 3
+    for s in guided.steps[3:]:
+        answers.append(str(lesson.calculate_exact(lesson.expression_at(s, answers))))
+    assert answers[3:] == ['5', '35']
+    generate.assert_not_awaited()

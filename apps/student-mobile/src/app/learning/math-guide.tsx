@@ -28,6 +28,7 @@ import { HintCheckIn } from '../../features/tutoring/HintCheckIn';
 import { HintSheetContent } from '../../features/tutoring/HintSheetContent';
 import { buildHintVisual } from '../../features/tutoring/hintVisualModel';
 import { ProblemSummary } from '../../features/tutoring/ProblemSummary';
+import { summarizeConfirmedProblem } from '../../features/tutoring/problemSummarySource';
 import { StudentWorkReview, type WorkReviewCheckpoint } from '../../features/tutoring/StudentWorkReview';
 import { WorkReviewPreparation } from '../../features/tutoring/WorkReviewPreparation';
 import { QuestionPicker } from '../../features/tutoring/QuestionPicker';
@@ -46,6 +47,7 @@ import { CorrectAnswerFeedback } from '../../features/tutoring/CorrectAnswerFeed
 import { ComprehensionCheck } from '../../features/tutoring/ComprehensionCheck';
 import { loadLearningProgress,saveLearningProgress,sameStoredAnswer,type LearningProgress } from '../../features/tutoring/learningProgress';
 import { NarrationPreparation, useNarrationPreparation } from '../../features/tutoring/NarrationPreparation';
+import { isRiceReviewPrompt } from '../../features/tutoring/riceReviewNarration';
 import { QuizAfterLearningButton } from '../../features/quiz/QuizInvitation';
 import { useQuizPreparation } from '../../features/quiz/useQuizPreparation';
 import { tokenStorage } from '../../services/auth/tokenStorage';
@@ -53,13 +55,14 @@ import { quizWait } from '../../features/quiz/quizApi';
 import { submissionId } from '../../features/quiz/quizInput';
 import { mathGuideScope, readMathGuideCheckpoint, saveMathGuideCheckpoint, type MathGuideCheckpoint } from '../../features/tutoring/mathGuideCheckpoint';
 import { getCurriculumProblem } from '../../data/primaryMathCurriculum';
+import { fetchPublishedStudentLesson, type PublishedLessonExample } from '../../features/primary-lessons/studentLessonsApi';
 import { exampleNarrationParagraphs, getPrimaryMathExample, type ExampleNarrationPart, type PrimaryMathExample } from '../../data/primaryMathExampleSteps';
 import { LessonNarration } from '../../features/tutoring/LessonNarration';
 import { downloadExampleNarration } from '../../features/tutoring/narrationApi';
 import type { NarrationVoice } from '../../features/tutoring/narrationVoices';
 
 const MASCOT = require('../../../assets/illustrations/robot-mascot.png');
-const PHOTO_BUSY_MESSAGE = 'Đang có nhiều yêu cầu đọc ảnh. Ảnh vẫn được giữ. Em đợi một chút rồi thử lại nhé.';
+const PHOTO_BUSY_MESSAGE = 'Đang có nhiều yêu cầu đọc ảnh. Ảnh vẫn được giữ để em đọc lại.';
 
 function SolutionLine({ item }: { item: CompletedLessonStep }) {
   const [expanded, setExpanded] = useState(false);
@@ -98,7 +101,7 @@ function checkedStudentAnswer(step: Pick<CompletedLessonStep, 'answer' | 'choice
   return !step.choices?.length && entered !== undefined && sameStoredAnswer(entered, step.answer) ? entered : step.answer;
 }
 
-type GuideParams = { problemText?: string; workText?: string; lessonId?: string; reflection?: string; notebookResume?: string; guidePhotoId?: string; guideEntryId?: string; exampleId?: string; exampleLevel?: string };
+type GuideParams = { problemText?: string; workText?: string; lessonId?: string; reflection?: string; notebookResume?: string; guidePhotoId?: string; guideEntryId?: string; exampleId?: string; exampleLevel?: string; publishedExampleId?: string };
 type GuideTask = 'read' | 'lesson' | 'answer' | 'hint';
 type EditableField = 'problem' | 'work';
 
@@ -244,6 +247,49 @@ function PreparedExampleGuide({ owner, example }: { owner?: string; example: Pri
   </SafeAreaView>;
 }
 
+function PublishedExampleGuide({ owner, lessonId, level, publishedExampleId }: {
+  owner?: string; lessonId: string; level?: string; publishedExampleId?: string;
+}) {
+  const router = useRouter();
+  const [example, setExample] = useState<PublishedLessonExample | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchPublishedStudentLesson(lessonId, controller.signal).then(lesson => {
+      if (controller.signal.aborted) return;
+      const candidates = lesson.examples.filter(item => item.level === level);
+      const previousExample = getPrimaryMathExample(lessonId, level);
+      const selected = publishedExampleId === undefined
+        ? candidates.find(item => previousExample?.problem === item.prompt && previousExample.solution === item.answer) ?? candidates[0]
+        : lesson.examples.find(item => item.id === publishedExampleId);
+      setExample(selected ?? null);
+    }).catch(() => {
+      if (!controller.signal.aborted) setExample(null);
+    });
+    return () => controller.abort();
+  }, [lessonId, level, publishedExampleId]);
+
+  const prepared = getPrimaryMathExample(lessonId, level);
+  if (example && prepared && prepared.problem === example.prompt && prepared.solution === example.answer) {
+    return <PreparedExampleGuide owner={owner} example={prepared} />;
+  }
+  return <SafeAreaView style={styles.screen}>
+    <AppHeader title="Bài học" showBack backFallback="/(tabs)/lessons" />
+    {example ? (
+      <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
+        <MathText>{example.prompt}</MathText>
+        {!!example.hint && <MathText>{example.hint}</MathText>}
+        <Text accessibilityRole="header">Lời giải</Text>
+        <MathText>{example.answer}</MathText>
+      </ScrollView>
+    ) : example === undefined ? (
+      <Text accessibilityRole="status">Đang tải ví dụ…</Text>
+    ) : (
+      <RecoveryNotice title="Chưa mở được ví dụ" message="Em chọn lại ví dụ trong bài học nhé."
+        actions={[{ label: 'Về bài học', onPress: () => router.replace('/(tabs)/lessons') }]} />
+    )}
+  </SafeAreaView>;
+}
+
 export default function MathGuideScreen() {
   const { width } = useWindowDimensions();
   const auth = useContext(AuthContext);
@@ -275,9 +321,9 @@ export default function MathGuideScreen() {
   const sourceKey = JSON.stringify([owner, params.problemText, params.workText, params.lessonId, params.reflection, params.notebookResume,
     Platform.OS === 'web' ? [imageId, params.guideEntryId] : draft, choice?.edit]);
   if (isExampleRoute) {
-    const example = getPrimaryMathExample(params.exampleId, params.exampleLevel);
-    if (example && auth?.isAuthenticated && auth.user?.role === 'STUDENT') {
-      return <PreparedExampleGuide key={JSON.stringify([owner, params.exampleId, params.exampleLevel])} owner={owner} example={example} />;
+    if (typeof params.exampleId === 'string' && auth?.isAuthenticated && auth.user?.role === 'STUDENT') {
+      return <PublishedExampleGuide key={JSON.stringify([owner, params.exampleId, params.exampleLevel, params.publishedExampleId])}
+        owner={owner} lessonId={params.exampleId} level={params.exampleLevel} publishedExampleId={params.publishedExampleId} />;
     }
     return <SafeAreaView style={styles.screen}><AppHeader title="Bài học" showBack backFallback="/(tabs)/lessons" />
       <RecoveryNotice title="Chưa mở được ví dụ" message="Em chọn lại ví dụ trong bài học nhé."
@@ -392,12 +438,6 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const [failedTask, setFailedTask] = useState<GuideTask | 'save' | null>(restoredPhotoRetryAt ? 'read' : null);
   const [photoNeedsCrop, setPhotoNeedsCrop] = useState(false);
   const [photoRetryAt, setPhotoRetryAt] = useState(restoredPhotoRetryAt);
-  const [photoRetrySeconds, setPhotoRetrySeconds] = useState(() => Math.max(0, Math.ceil((restoredPhotoRetryAt - Date.now()) / 1000)));
-  useEffect(() => {
-    if (!photoRetrySeconds) return;
-    const timer = setTimeout(() => setPhotoRetrySeconds(Math.max(0, Math.ceil((photoRetryAt - Date.now()) / 1000))), 1000);
-    return () => clearTimeout(timer);
-  }, [photoRetryAt, photoRetrySeconds]);
   const [expired, setExpired] = useState(false);
   const [editing, setEditing] = useState<EditableField | null>(checkpoint ? checkpoint.editing : initialEdit ?? null);
   const [reviewFocused, setReviewFocused] = useState(checkpoint?.reviewFocused ?? false);
@@ -468,8 +508,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         }
         acceptLesson(result);
         if (!result.preparingMath || result.understandingSteps !== 0) setInitialStart(undefined);
-        setSummaryStage(result.revision === saved.revision ? saved.summaryStage
-          : result.understandingSteps === 3 && result.stepIndex === 3 ? 'summary' : undefined);
+        const understanding = result.understandingSteps ?? 0;
+        setSummaryStage(sameStep ? saved.summaryStage
+          : understanding > 0 && result.stepIndex === understanding ? 'summary' : undefined);
         setFractionInput(asFraction);
         setAttempt(asFraction && restored && !restored.includes('/') ? convertAnswerInput(restored, true) ?? restored : restored);
         setSubmittedAnswers(result.completed.map((item,index)=>checkedStudentAnswer(item,saved.completedAnswers?.[index])));
@@ -543,6 +584,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const calculationPosition = useRef(0);
   const lessonPosition = useRef(0);
   const invalidPhoto = reading && ['MULTIPLE', 'UNREADABLE'].includes(reading.kind);
+  const transcribedText = reading?.kind === 'UNREADABLE' ? reading.transcribedText?.trim() : undefined;
   const unreadablePhotoTitle = reading?.needsCrop ? 'Ảnh cần chọn vùng nhỏ hơn'
     : reading?.kind === 'MULTIPLE' ? 'Ảnh có nhiều bài toán' : 'Chưa đọc được đề từ ảnh này';
   const unreadablePhotoMessage = reading?.needsCrop ? 'Em chọn từng bài để mình đọc đủ đề và hình vẽ.'
@@ -600,7 +642,17 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   }, [shortCalculationHint]);
   const fractionDenominator = fractionInput ? attempt.split('/')[1] || '' : '';
   const validAttempt = !!attempt.trim() && (!fractionInput || /^-?\d+\/[1-9]\d*$/.test(attempt));
-  const summaryVisible = !!lesson && summaryStage === 'summary' && !viewingHistory && !editing;
+  const understanding = lesson?.understandingSteps ?? 0;
+  const problemSummary = useMemo(() => !worksheet && problemConfirmed && !needsSourceClarification
+    ? summarizeConfirmedProblem(problem) : undefined, [worksheet, problemConfirmed, needsSourceClarification, problem]);
+  const lessonSummary = problemSummary && (lesson?.summary ?? problemSummary);
+  const atReadingBoundary = !!lesson && !!lessonSummary && understanding > 0 && lesson.stepIndex === understanding;
+  const readyForSummary = !!lesson && !lesson.preparingMath && (
+    (understanding === 0 && lesson.stepIndex === 0)
+    || (atReadingBoundary && lesson.status === 'READY' && !reviewedStep)
+  );
+  const summaryVisible = !!lesson && !!lessonSummary && !viewingHistory && !editing
+    && (summaryStage === 'summary' || (summaryStage !== 'solving' && readyForSummary));
   const solutionVisible = lesson?.status === 'COMPLETE' && !displayedReview && !step && !editing && !viewingHistory;
   useEffect(() => {
     if (Platform.OS !== 'web' || !owner || restoring || editing || lesson?.status !== 'COMPLETE') return;
@@ -612,11 +664,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     const recap = completedNarration(completed).join('\n').slice(0, Math.max(0, 2000 - conclusion.length)) + conclusion.slice(0, 2000);
     void saveCompletedLesson(owner, { id: worksheet ? `part_${lesson.sessionId}` : lessonId,
       timestamp: Date.now(), problemText: worksheetPart ? `Điền số thích hợp vào chỗ trống: ${worksheetPart.text}` : problem, workText: work, reflection: recap.trim(),
-      reviewedSteps: lesson.completed.length })
+      reviewedSteps: lesson.completed.length, ...(worksheet ? { worksheet: true } : { problemSummary: lessonSummary }) })
       .then(() => { if (current) setHistoryError(false); })
       .catch(() => { if (current) setHistoryError(true); });
     return () => { current = false; };
-  }, [owner, restoring, editing, lesson, worksheet, worksheetParts, lessonId, problem, work]);
+  }, [owner, restoring, editing, lesson, lessonSummary, worksheet, worksheetParts, lessonId, problem, work]);
   const activePartIndex = worksheet?.active ? worksheet.order.indexOf(worksheet.active) : -1;
   const nextPart = worksheet && activePartIndex >= 0
     ? [...worksheet.order.slice(activePartIndex + 1), ...worksheet.order.slice(0, activePartIndex)]
@@ -629,13 +681,14 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const teachBeforeChoices = choiceStep !== undefined && openedChoiceStep !== choiceStep
     && !lesson?.completed.some(item => item.kind !== 'UNDERSTAND') && lesson?.status !== 'TRY_AGAIN';
   const workedSteps = lesson?.completed.filter(item => item.expression) ?? [];
-  const narrationParts = summaryVisible && lesson?.summary ? ['Đề bài đã cho.', ...lesson.summary.givens, 'Điều cần tìm.', lesson.summary.question]
+  const narrationParts = summaryVisible && lessonSummary ? ['Đề bài đã cho.', ...lessonSummary.givens, 'Điều cần tìm.', lessonSummary.question]
     : displayedReview ? completedNarration([displayedReview]) : step ? stepNarration(step, visibleHint)
     : lesson ? completedNarration(lesson.completed.filter(item => item.kind !== 'UNDERSTAND')) : [];
   const preparedCurriculumSpeech = !!getCurriculumProblem(problem);
   useNarrationPreparation(owner && lesson && !(Platform.OS === 'web' && preparedCurriculumSpeech) ? { sessionId: lesson.sessionId, revision: lesson.revision,
-    ...(preparedCurriculumSpeech ? { useFallback: true } : {}) } : null, narrationParts);
-  const atReadingBoundary = !!lesson && lesson.understandingSteps === 3 && lesson.stepIndex === 3;
+    ...(preparedCurriculumSpeech ? { useFallback: true } : {}) } : null, narrationParts,
+    { warmBoth: Platform.OS === 'web' && isRiceReviewPrompt(problem) });
+  const lastReadingIndex = Math.max(0, understanding - 1);
   const showReadingContinue = atReadingBoundary && !viewingHistory && !summaryVisible;
   useEffect(() => {
     if (!lessonSessionId) return;
@@ -672,7 +725,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   };
   const failureMessage = useCallback((failure: any, task?: GuideTask) => {
     const status = failure?.response?.status;
-    const code = failure?.response?.data?.error?.code;
+    const code = failure?.response?.data?.error?.code ?? failure?.code;
     const timedOut = failure?.code === 'ECONNABORTED' || failure?.code === 'ETIMEDOUT' || code === 'TUTOR_TIMEOUT';
     if (status === 401) {
       setExpired(true); setError('Phiên học đã hết hạn. Em đăng nhập lại để tiếp tục nhé.');
@@ -831,13 +884,19 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     });
   };
   const inspectPhoto = useCallback(async () => {
-    if (!photoAllowed || (web && Date.now() < photoRetryAt)) return;
+    if (!photoAllowed) return;
     await run('read', async signal => {
+      const deadline = Date.now() + OCR_WAIT_MS;
+      const cooldown = Math.min(photoRetryAt, deadline) - Date.now();
+      if (cooldown > 0) {
+        await quizWait(cooldown, signal);
+        if (Date.now() >= deadline) {
+          throw Object.assign(new Error(PHOTO_BUSY_MESSAGE), { code: 'TUTOR_RATE_LIMITED' });
+        }
+      }
       if (draft) await imageDraftPersistence.beginProcessing(draft);
       if (signal.aborted) throw new Error('Cancelled');
       const identity = await tokenStorage.getSessionId();
-      const deadline = Date.now() + OCR_WAIT_MS;
-      let upstreamRetryAt = 0;
       for (let attempt = 0; ; attempt += 1) {
         try {
           return await TutorService.inspect(imageUri, true, signal, identity, Math.max(1, deadline - Date.now()));
@@ -852,24 +911,15 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
             || !response && ['ERR_NETWORK', 'ETIMEDOUT', 'ECONNABORTED'].includes(networkCode ?? '');
           if (signal.aborted || !retryable) throw failure;
           const retryAfter = retryAfterMs(response?.headers?.['retry-after']);
-          if (web && retryAfter > 0) {
-            upstreamRetryAt = Date.now() + retryAfter;
-            setPhotoRetryAt(upstreamRetryAt);
-            setPhotoRetrySeconds(Math.ceil(retryAfter / 1000));
-          }
+          if (web && retryAfter > 0) setPhotoRetryAt(Date.now() + retryAfter);
           const delay = Math.max(Math.min(8000, 1000 * 2 ** attempt) + Math.random() * 250, retryAfter);
           const remaining = deadline - Date.now();
           if (remaining > 0) await quizWait(Math.min(delay, remaining), signal);
-          if (signal.aborted) throw failure;
-          if (Date.now() >= deadline) {
-            if (web) setPhotoRetrySeconds(Math.max(0, Math.ceil((upstreamRetryAt - Date.now()) / 1000)));
-            throw failure;
-          }
+          if (signal.aborted || Date.now() >= deadline) throw failure;
         }
       }
     }, result => {
       setPhotoRetryAt(0);
-      setPhotoRetrySeconds(0);
       recognitionDraftStore.updateDraft({ processingStarted: false, recoveredAfterReload: false });
       // The Web checkpoint stores text only; the existing masked-photo store retains the preview.
       if (Platform.OS !== 'web') void imageDraftPersistence.complete();
@@ -1058,7 +1108,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
     try {
       await saveLesson(owner, { id: lessonId, timestamp: Date.now(), problemText: problem, workText: work,
         reflection: lesson?.completed.filter(row => row.expression).map(row => `${row.solutionSentence || row.title}\n${row.expression} = ${row.answer} ${row.unit}`).join('\n').slice(0, 2000) || '',
-        reviewedSteps: lesson?.completed.length ?? 0 });
+        reviewedSteps: lesson?.completed.length ?? 0, ...(worksheet ? { worksheet: true } : { problemSummary: lessonSummary }) });
       if (active.current) setSaved(true);
     } catch { if (active.current) { setFailedTask('save'); setError('Chưa lưu được bài. Em thử lại nhé.'); } }
     finally { if (active.current) setSaving(false); }
@@ -1102,6 +1152,18 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
       setWorksheetDraft(null);
     }
     else { setWorkConfirmed(false); setWorkLines([]); setWorkImageCurrent(false); }
+  };
+  const editTranscribedText = () => {
+    if (!transcribedText) return;
+    if (context?.purpose === 'ADD_WORK') {
+      edit('work');
+      setWork(transcribedText);
+      setWorkImage(imageUri);
+    } else {
+      edit('problem');
+      setProblem(transcribedText);
+      setProblemImage(imageUri);
+    }
   };
   const sourceRows = workReviewLines(work);
   // A changed/flattened transcription cannot reuse physical boxes from an older image reading.
@@ -1157,13 +1219,11 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   const photoActions: RecoveryAction[] = [
     photoNeedsCrop
       ? { label: 'Chọn lại vùng bài toán', icon: 'crop-outline', onPress: () => web ? router.dismissTo('/crop' as any) : router.push('/crop' as any), disabled: !!busy }
-      : { label: 'Đọc lại ảnh', icon: 'refresh-outline', onPress: () => { void inspectPhoto(); }, disabled: !!busy || photoRetrySeconds > 0 },
+      : { label: 'Đọc lại ảnh', icon: 'refresh-outline', onPress: () => { void inspectPhoto(); }, disabled: !!busy },
     context?.purpose === 'ADD_WORK'
       ? { label: 'Nhập bài làm bằng chữ', icon: 'create-outline', onPress: () => edit('work'), disabled: !!busy }
       : { label: 'Nhập đề bằng chữ', icon: 'create-outline', onPress: () => edit('problem'), disabled: !!busy },
   ];
-  const recoveryMessage = failedTask === 'read' && photoRetrySeconds > 0
-    ? `${error} Em có thể đọc lại sau ${photoRetrySeconds} giây.` : error;
   const errorTitle = expired ? 'Em cần đăng nhập lại' : !web ? 'Chưa thực hiện được'
     : failedTask === 'read' ? (photoNeedsCrop ? 'Cần chọn lại vùng ảnh' : 'Chưa đọc được ảnh đề')
     : failedTask === 'save' ? 'Chưa lưu được bài học'
@@ -1183,7 +1243,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         icon: 'refresh-outline', onPress: () => { if (problemConfirmed && !problem.includes('[?]')) start(); else edit('problem'); }, disabled: !!busy },
       ...(web && failedTask === 'lesson' && problemConfirmed ? [{ label: 'Chỉnh lại đề', onPress: () => edit('problem'), disabled: !!busy }] : []),
     ]
-    : imageUri && photoAllowed && !lesson ? [{ label: 'Thử lại', accessibilityLabel: 'Đọc lại ảnh bài làm', icon: 'refresh-outline', onPress: () => { void inspectPhoto(); }, disabled: !!busy || photoRetrySeconds > 0 }]
+    : imageUri && photoAllowed && !lesson ? [{ label: 'Thử lại', accessibilityLabel: 'Đọc lại ảnh bài làm', icon: 'refresh-outline', onPress: () => { void inspectPhoto(); }, disabled: !!busy }]
     : web && failedTask === 'answer' ? [{ label: 'Xem lại câu trả lời', onPress: returnFromTool }]
     : [];
   const workReviewSaveAction = !(isDesktopStudentWeb(width) && reviewFocused)
@@ -1216,7 +1276,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
   if (preparing) return <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
     <View style={[styles.preparing, photoWorkspace && styles.workspaceInsets, raisedReading && styles.desktopReading]}
       testID={preparing === 'read' ? 'lesson-reading-screen' : 'lesson-preparation-screen'} accessibilityLiveRegion="polite">
-      {error ? <RecoveryNotice dialog title={errorTitle} message={recoveryMessage} actions={errorActions} /> : null}
+      {error ? <RecoveryNotice dialog title={errorTitle} message={error} actions={errorActions} /> : null}
       {web && preparingLesson && preparationIssue && !error && !busy ? (
         <RecoveryNotice dialog dialogKey={lesson?.sessionId} title="Chưa chuẩn bị được bước giải"
           message={preparationRecoveryMessage}
@@ -1287,7 +1347,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           <AppIllustration source={MASCOT} style={[styles.mascot, desktop && styles.desktopMascot]} accessible={false} />
         </LinearGradient> : null}
 
-        {error ? <RecoveryNotice dialog title={errorTitle} message={recoveryMessage} actions={errorActions} /> : null}
+        {error ? <RecoveryNotice dialog title={errorTitle} message={error} actions={errorActions} /> : null}
         {web && preparationIssue && !error && !busy && !viewingHistory && (summaryVisible || !displayedReview) && (
           <RecoveryNotice dialog dialogKey={lesson?.sessionId} title="Chưa chuẩn bị được bước giải"
             message={preparationRecoveryMessage}
@@ -1306,6 +1366,14 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
             setReading({ kind: 'PROBLEM', problemText: question.problemText, lines: [], needsProblem: false });
             scroll.current?.scrollTo({ y: 0, animated: false });
           }}/>
+        </View> : transcribedText ? !editing && !error && <View style={styles.card} testID="photo-transcription">
+          <Text accessibilityRole="header" style={styles.heading}>Chữ đọc được từ ảnh</Text>
+          <Text selectable style={styles.body}>{transcribedText}</Text>
+          <Text style={styles.caption}>{reading?.needsCrop ? 'Em có thể cắt riêng từng bài để đọc đủ chữ.'
+            : 'Em đối chiếu với ảnh và sửa những chỗ chưa rõ trước khi dùng.'}</Text>
+          <AppButton title="Kiểm tra và sửa chữ" onPress={editTranscribedText} />
+          <AppButton title="Chọn lại vùng bài toán" variant="secondary"
+            onPress={() => web ? router.dismissTo('/crop' as any) : router.push('/crop' as any)} />
         </View> : invalidPhoto ? web ? !editing && !error && <RecoveryNotice dialog
           title={unreadablePhotoTitle} message={unreadablePhotoMessage}
           actions={[
@@ -1344,8 +1412,8 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           <TextInput accessibilityLabel={editing === 'work' ? 'Nội dung bài làm' : 'Nội dung đề bài'} value={editing === 'work' ? work : problem}
             onChangeText={editing === 'work' ? setWork : setProblem} maxLength={editing === 'work' ? 6000 : 4000} multiline style={styles.input} placeholder="Nhập nội dung ở đây nhé…" />
           <AppButton title="Dùng nội dung này" disabled={(editing === 'work' ? work : problem).trim().length < 3} onPress={() => {
-            if (editing === 'work') { setWorkLines([]); setUncertainWork(work.includes('[?]')); setWorkConfirmed(!work.includes('[?]')); }
-            else { setProblemConfirmed(!problem.includes('[?]')); setSourceNeedsReview(false); }
+            if (editing === 'work') { setWorkLines([]); setUncertainWork(work.includes('[?]')); setWorkConfirmed(!transcribedText && !work.includes('[?]')); }
+            else { setProblemConfirmed(!transcribedText && !problem.includes('[?]')); setSourceNeedsReview(!!transcribedText); }
             setReading({ kind: work ? 'MIXED' : 'PROBLEM', problemText: problem, lines: [], needsProblem: !problem });
             setEditing(null);
           }} />
@@ -1429,7 +1497,12 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           ) : null}
         </View> : null}
 
-        {problem && work && !editing && !division && !invalidPhoto && !lesson && reviewStarted ? <View style={!reviewFocused ? styles.hidden : undefined}><StudentWorkReview
+        {problem && work && !editing && !division && !invalidPhoto && !lesson && reviewStarted ? <View style={!reviewFocused ? styles.hidden : undefined}>
+          {problemSummary ? <View style={styles.card}>
+            <Text accessibilityRole="header" style={styles.heading}>Tóm tắt bài toán</Text>
+            <ProblemSummary content={problemSummary} compact />
+          </View> : null}
+          <StudentWorkReview
           problemText={problem} workText={work} imageUri={workImage} problemImageUri={problemImage} photoCurrent={workImageCurrent} lines={evidenceLines}
           enabled={problemConfirmed && workConfirmed && !unreadReviewProblem(problem) && !unreadReviewWorkLines(work).length}
           autoStart={autoStartReview} desktop={desktop}
@@ -1455,7 +1528,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
                 if (atReadingBoundary && !viewingHistory && !summaryVisible && !displayedReview) {
                   setSummaryStage('summary'); scroll.current?.scrollTo({ y: 0, animated: false });
                 } else if (summaryVisible) {
-                  setHistoryIndex(2); scroll.current?.scrollTo({ y: 0, animated: false });
+                  setHistoryIndex(lastReadingIndex); scroll.current?.scrollTo({ y: 0, animated: false });
                 } else showHistory(visibleStepIndex - 1);
               }}
               style={({ pressed }) => [styles.historyButton, pressed && styles.problemPressed, (!!busy || visibleStepIndex === 0) && styles.historyDisabled]}>
@@ -1470,7 +1543,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           {summaryVisible ? <View testID="lesson-summary-screen" style={styles.card}>
             <Text accessibilityRole="header" style={styles.heading}>Tóm tắt bài toán</Text>
             <Text style={styles.body}>Trước khi giải, mình cùng xem lại những điều đề bài đã cho và điều cần tìm nhé!</Text>
-            <ProblemSummary lesson={lesson} compact />
+            <ProblemSummary lesson={lesson} content={lessonSummary} compact />
             {lesson.preparingMath ? <>
               {!(web && preparationIssue) && <Text style={styles.caption}>Phần hiểu đề đã được giữ. Mình đang chuẩn bị các bước giải cho em.</Text>}
               {preparationIssue
@@ -1518,9 +1591,9 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
               <Text style={styles.chosenCorrect}>Bước này đã được kiểm tra đúng</Text></View> : <CorrectAnswerFeedback key={`feedback:${lesson.sessionId}:${lesson.stepIndex}`} message="Đúng rồi!" detail={displayedReview.kind === 'UNDERSTAND' ? lesson.feedback || displayedReview.explanation : displayedReview.explanation || lesson.feedback} />}
             {displayedReview.expression ? <><Text style={styles.heading}>{lesson.outline.length === 1 ? 'Đối chiếu kết quả' : 'Viết vào bài giải'}</Text><SolutionLine item={displayedReview} /></> : null}
             {!viewingHistory&&displayedReview.kind!=='UNDERSTAND'&&lesson.completed.filter(item=>item.kind!=='UNDERSTAND').length%2===0?<ComprehensionCheck key={`check:${lesson.sessionId}:${lesson.revision}`} sessionId={lesson.sessionId} revision={lesson.revision}/>:null}
-            <View ref={showReadingContinue && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2 ? finalReadingAction : undefined}>
-              <AppButton title={atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2 ? 'Tiếp tục' : viewingHistory ? 'Bước tiếp theo' : !step ? 'Xem bài giải' : 'Tiếp tục bước tiếp theo'} disabled={!!busy || (!viewingHistory && expired)} onPress={() => {
-                if (atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === 2) {
+            <View ref={showReadingContinue && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === lastReadingIndex ? finalReadingAction : undefined}>
+              <AppButton title={atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === lastReadingIndex ? 'Tiếp tục' : viewingHistory ? 'Bước tiếp theo' : !step ? 'Xem bài giải' : 'Tiếp tục bước tiếp theo'} disabled={!!busy || (!viewingHistory && expired)} onPress={() => {
+                if (atReadingBoundary && displayedReview.kind === 'UNDERSTAND' && visibleStepIndex === lastReadingIndex) {
                   setSummaryStage('summary'); setHistoryIndex(null); return;
                 }
                 if (viewingHistory) { showHistory(visibleStepIndex + 1 < currentViewIndex ? visibleStepIndex + 1 : null); return; }
@@ -1650,13 +1723,13 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
           onReady={() => { setTool(null); if (step.choices.length) firstChoice.current?.focus(); else answerInput.current?.focus(); }} />
       </HintSheetContent> : null}
       {tool === 'audio' ? <LessonListening scope={JSON.stringify([owner, lesson.sessionId, visibleStepIndex, lesson.revision, hintCount, !!displayedReview])}
-        sessionId={lesson.sessionId} revision={lesson.revision} stepIndex={summaryVisible ? 2 : Math.min(visibleStepIndex, Math.max(0, lesson.outline.length - 1))}
+        sessionId={lesson.sessionId} revision={lesson.revision} stepIndex={summaryVisible ? lastReadingIndex : Math.min(visibleStepIndex, Math.max(0, lesson.outline.length - 1))}
         step={summaryVisible ? { kind: 'UNDERSTAND', title: 'Tóm tắt bài toán', expression: '' } : displayedReview || step}
         onReturn={returnFromTool}
         paragraphs={narrationParts} preparedFallback={preparedCurriculumSpeech} /> : null}
       {tool === 'ask' ? <LessonQuestion initialQuestion={viewingHistory ? '' : questionDraft} onDraftChange={viewingHistory ? undefined : setQuestionDraft} onReturn={returnFromTool} key={`${owner}:${lesson.sessionId}:${lesson.revision}:${visibleStepIndex}:${!!displayedReview}`} scope={`${owner}:${lesson.sessionId}:${lesson.revision}:${visibleStepIndex}:${!!displayedReview}`}
-        sessionId={lesson.sessionId} revision={lesson.revision} stepIndex={summaryVisible ? 2 : Math.min(visibleStepIndex, Math.max(0, lesson.outline.length - 1))} /> : null}
-      {tool === 'summary' ? <ProblemSummary lesson={lesson} compact /> : null}
+        sessionId={lesson.sessionId} revision={lesson.revision} stepIndex={summaryVisible ? lastReadingIndex : Math.min(visibleStepIndex, Math.max(0, lesson.outline.length - 1))} /> : null}
+      {tool === 'summary' ? <ProblemSummary lesson={lesson} content={lessonSummary} compact /> : null}
       {tool === 'parent' && step && !displayedReview && !summaryVisible ? <>
         <Text accessibilityRole="header" style={styles.heading}>Bước {visibleStepIndex + 1}/{lesson.outline.length} · {step.title}</Text>
         <MathText style={styles.body}>{step.question}</MathText>
@@ -1672,7 +1745,7 @@ function MathGuideLesson({ owner, params, sourceDraft, initialEdit, useTopbarCal
         {Platform.OS === 'web' && step && !displayedReview && !summaryVisible
           ? <AppButton title="Gợi ý cho bố mẹ" variant="secondary" onPress={() => setTool('parent')} /> : null}
         {work ? <AppButton title="Xem bài em đã viết" variant="secondary" onPress={() => setTool('work')} /> : null}
-        {lesson.understandingSteps === 3 && lesson.stepIndex >= 2 ? <AppButton title="Xem lại tóm tắt đề" variant="secondary" onPress={() => setTool('summary')} /> : null}
+        {lessonSummary && lesson.stepIndex >= lastReadingIndex ? <AppButton title="Xem lại tóm tắt đề" variant="secondary" onPress={() => setTool('summary')} /> : null}
         <AppButton title={saved ? 'Đã lưu bài của em' : 'Lưu bài để học tiếp'} loadingTitle="Đang lưu bài…" variant="secondary" disabled={saved || saving} loading={saving} onPress={() => void archive()} />
         <AppButton title="Chụp bài em đã làm để nhận xét" variant="secondary" onPress={() => { setTool(null); capture('ADD_WORK'); }} />
         <AppButton title="Chụp bài khác" variant="ghost" onPress={() => { setTool(null); capture(); }} /></> : null}

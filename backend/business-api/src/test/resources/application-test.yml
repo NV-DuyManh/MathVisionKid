@@ -30,6 +30,9 @@ spring:
         - classpath:db/migration/V47__default_leaderboard_participation.sql
         - classpath:db/migration/V48__student_game_resume.sql
         - classpath:db/migration/V50__leaderboard_all_grades_consent.sql
+        - classpath:db/migration/V51__student_grade_changes.sql
+        - classpath:db/migration/V52__parent_grade_cooldown_override.sql
+        - classpath:db/migration/V53__parent_grade_school_year_override.sql
   flyway:
     enabled: false
 

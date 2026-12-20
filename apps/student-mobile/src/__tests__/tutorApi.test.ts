@@ -210,11 +210,18 @@ it.each([
 it.each([
   { ...publicLesson, understandingSteps: 3, outline: summaryLesson.outline, step: summaryLesson.step },
   { ...summaryLesson, stepIndex: 1, completed: summaryLesson.completed.slice(0, 1) },
-  { ...summaryLesson, understandingSteps: 0, step: publicLesson.step,
-    completed: summaryLesson.completed.map(row => ({ ...row, kind: 'MATH' })) },
-])('rejects summaries before both selections or without a comprehension phase', async response => {
+])('rejects summaries published before the reading boundary', async response => {
   (apiClient.post as jest.Mock).mockResolvedValue({ data: { ...response, summary: sourceSummary } });
   await expect(TutorService.answerLesson(publicLesson as any, 'answer')).rejects.toThrow('Chưa đọc được hướng dẫn');
+});
+
+it.each([0, 1])('accepts the source summary at the boundary for %i reading steps', async understandingSteps => {
+  const data = { ...publicLesson, understandingSteps, summary: sourceSummary,
+    outline: understandingSteps ? ['Dữ kiện', ...publicLesson.outline] : publicLesson.outline,
+    step: understandingSteps ? { ...publicLesson.step, kind: 'UNDERSTAND' } : publicLesson.step };
+  (apiClient.post as jest.Mock).mockResolvedValue({ data });
+  await expect(TutorService.startLesson(request.problemText, '', { problemConfirmed: true, workConfirmed: false }))
+    .resolves.toEqual(data);
 });
 
 it.each([2, 6])('opts into three comprehension steps with %i math steps while retaining existing arguments', async mathSteps => {

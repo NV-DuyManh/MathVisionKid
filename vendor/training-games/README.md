@@ -8,6 +8,41 @@ dependency in this directory; it does not require the deleted source checkout.
 The current tarball contains the shipped gameplay source, and PACKAGE_MANIFEST.json
 records its provenance and per-file hashes.
 
+## Resume web games 0.1.36
+
+`web-game-resume-0.1.36.patch` applies to 0.1.34
+(`9c3c1fe3e640d846108f181c30e6790df83a6ab644cf7e69124cd0adede363a4`).
+A restored web session starts with the camera focused. The intro can no
+longer override a roll requested immediately after resuming. Web checkpoints also retain a typed
+answer for the active question and the Block Island tutorial step. Older
+saves remain readable. New races and native entry keep the previous behavior.
+
+## Stable desktop Race entry 0.1.34
+
+`race-entry-camera-0.1.34.patch` applies to the immutable 0.1.33 archive
+(`7c1cf8379e4696e767c25f0e54c56513ebebebff7a472f5114e1a1bd593ca642`).
+Desktop Race starts at its fitted board scale and keeps that scale during the
+introduction, removing the quick 6% zoom-out after Start. Touch/native keep
+their existing introductory zoom, focus and movement tracking. Only three
+expressions in `GameCamera.tsx` change; all other 230 source files, assets,
+gameplay, timers, storage and the scoped game menus retain their 0.1.33 bytes.
+The builder verifies the baseline hash, patch, archive and per-file receipt.
+
+## Scoped web menus 0.1.33
+
+`scoped-game-modals-0.1.33.patch` applies to the immutable 0.1.32 archive
+(`16d735aab407ea6727685fdfb3b9e27c5b475dbb4cd6f476a770ff8637946fb5`).
+Energy Defense, Planet Rescue and Block Island use a platform wrapper for their
+menus. Embedded Web renders the menu inside its playing field, so the host's
+pause/expiry controls and workspace navigation remain reachable. Native and
+standalone Web retain React Native Modal. Game logic, timers, assets, questions,
+rewards and storage are unchanged. The two wrappers and three import changes
+are the only source delta; all 226 other source files retain their hashes.
+
+Reproduce/verify with `node scripts/build-training-games-desktop.cjs --build`
+and `node scripts/build-training-games-desktop.cjs`. The builder validates the
+baseline and patch and refuses to overwrite an existing versioned archive.
+
 ## Saved games and suspension 0.1.32
 
 The cumulative `continuation-games-0.1.32.patch` applies to the pinned 0.1.27

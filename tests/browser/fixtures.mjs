@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { sites, apiOrigin, studentPort } from './sites.mjs';
@@ -20,6 +21,15 @@ export const makeStudentProfile = (overrides = {}) => ({
 });
 const tokens = role => ({ accessToken: `fixture.${role}.access`, refreshToken: `fixture.${role}.refresh` });
 const pageOf = content => ({ content, number: 0, size: 20, totalElements: content.length, totalPages: 1 });
+
+const lessonSeed = JSON.parse(readFileSync(new URL(
+  '../../backend/business-api/src/main/resources/catalog/primary-lessons-seed.json', import.meta.url,
+)));
+const publishedLessons = lessonSeed.lessons.map(lesson => ({
+  ...lesson,
+  publishedVersion: 1,
+  practice: lesson.practice.map(item => ({ ...item, completionKey: JSON.stringify([lesson.lessonId, item.id]) })),
+}));
 
 // Production web bundles and browser storage/navigation are real. Only HTTP API
 // responses are fixtures; this suite does not claim to verify backend RBAC.
@@ -126,7 +136,7 @@ export const test = base.extend({
       }
       if (state.expired || !role) return reject();
       if (path === '/me') return json(state.realStudent && role === 'STUDENT'
-        ? { ...profile(role), displayName: state.studentProfile?.displayName ?? profile(role).displayName, userId: '550e8400-e29b-41d4-a716-446655440000' } : profile(role));
+        ? { ...profile(role), gradeLevel: state.studentProfile?.gradeLevel ?? 5, displayName: state.studentProfile?.displayName ?? profile(role).displayName, userId: '550e8400-e29b-41d4-a716-446655440000' } : profile(role));
       if (state.realStudent && path.startsWith('/student/profile')) {
         state.studentProfile ??= makeStudentProfile();
         if (path === '/student/profile/password') return body.currentPassword === 'incorrect-password'
@@ -197,6 +207,25 @@ export const test = base.extend({
       if (path.startsWith('/teacher/') && role !== 'TEACHER') return reject(403);
       if (path.startsWith('/admin/') && role !== 'ADMIN') return reject(403);
       if (respond) return respond({ body, json, reject, route, query: record.query });
+      if (method === 'GET' && (path === '/student/lessons' || path.startsWith('/student/lessons/'))) {
+        if (role !== 'STUDENT') return reject(403);
+        if (path !== '/student/lessons') {
+          const lesson = publishedLessons.find(item => item.lessonId === decodeURIComponent(path.slice('/student/lessons/'.length)));
+          return lesson ? json(lesson) : reject(404);
+        }
+        const gradeLevel = Number(url.searchParams.get('gradeLevel'));
+        const chapters = lessonSeed.chapters.filter(chapter => chapter.gradeLevel === gradeLevel).map(chapter => ({
+          ...chapter,
+          lessons: publishedLessons.filter(item => item.chapterId === chapter.chapterId),
+        }));
+        return json({ gradeLevel, chapters });
+      }
+      if ((role === 'STUDENT' && path === '/student/grade') || (role === 'ADMIN' && /^\/admin\/users\/[^/]+\/grade$/.test(path))) {
+        const grade = state.studentProfile?.gradeLevel ?? 5;
+        return json({ gradeLevel: grade, revision: '17679894-4edb-4151-8778-64b7e2c70f98', academicYear: '2026-2027',
+          nextGrade: grade < 5 ? grade + 1 : null, canPromote: grade < 5, blockedReason: grade === 5 ? 'GRADE_MAXIMUM' : null,
+          nextEligibleAt: null, history: [] });
+      }
       if (role === 'STUDENT' && path === '/student/parent-control/status' && method === 'GET')
         return json({ pinConfigured: false, dailyLimitReached: false, dailyLimitConfigured: false, activityVerified: true });
       if (role === 'STUDENT' && path === '/student/app-usage/game-status' && method === 'GET')
@@ -260,6 +289,11 @@ export const test = base.extend({
   },
 });
 
+export function workspaceHeading(page, role) {
+  const name = role === 'ADMIN' ? 'Tổng quan hệ thống' : `Xin chào, Kiểm thử ${role}`;
+  return page.getByRole('heading', { name, exact: true });
+}
+
 export async function login(page, role) {
   await page.goto(`${sites.portal.origin}/login`);
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(`${role.toLowerCase()}@example.test`);
@@ -268,7 +302,7 @@ export async function login(page, role) {
   if (role !== 'STUDENT') {
     await expect(page).toHaveURL(`${sites[role.toLowerCase()].origin}/dashboard`);
     // URL changes before auth bootstrap and the responsive navigation render.
-    await expect(page.getByRole('heading', { name: `Xin chào, Kiểm thử ${role}`, exact: true })).toBeVisible();
+    await expect(workspaceHeading(page, role)).toBeVisible();
   }
 }
 

@@ -370,8 +370,8 @@ def rice_sales_plan(text):
         text,
     )
     match = re.fullmatch(
-        rf'mot cua hang(?: ban gao| gao)? trong ([1-9]\d{{0,3}}) ngay ban duoc ({_NUMBER}) kg gao[.,] '
-        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay,? (?:thi )?cua hang (?:do )?(?:da )?ban duoc bao (?:nhieu )?kg gao\? '
+        rf'mot cua hang(?: ban gao| gao)? trong ([1-9]\d{{0,3}}) ngay ban duoc ({_NUMBER}) kg gao[.,]? '
+        r'(?:vay )?hoi trong ([1-9]\d{0,3}) ngay,? (?:thi )?cua hang (?:do )?(?:(?:da|se) )?ban duoc bao (?:nhieu )?kg gao\?? '
         r'biet so kg gao (?:ban (?:duoc )?moi ngay|moi ngay ban(?: duoc)?) (?:la )?(?:nhu nhau|bang nhau)\.?',
         text,
     )
@@ -387,14 +387,23 @@ def rice_sales_plan(text):
     topic = 'Lượng gạo theo số ngày' if consumption else 'Lượng gạo bán được'
     plan = _word_problem_plan(topic, f'Tính lượng gạo {action} trong {target} ngày.', [
         (f'Tìm lượng gạo {action} mỗi ngày', f'Mỗi ngày {action} cùng một lượng gạo.',
-         f'Chia đều {mass.replace(".", ",")} kg gạo cho {days} ngày để tìm lượng gạo mỗi ngày.', f'{mass}/{days}', 'kg'),
+         f'Hãy hình dung {mass.replace(".", ",")} kg gạo được chia thành {days} phần bằng nhau, mỗi ngày một phần. '
+         f'Em dùng phép chia để tìm một phần. Sau đó thử nhân lượng vừa tìm với {days} để kiểm tra có quay về tổng ban đầu không.',
+         f'{mass}/{days}', 'kg'),
         (f'Tìm lượng gạo {action} trong {target} ngày', f'Đề bài hỏi lượng gạo {action} trong {target} ngày.',
-         f'Nhân lượng gạo mỗi ngày vừa tìm được với {target}.', f'{{s0}}*{target}', 'kg'),
+         f'Dùng lượng gạo một ngày em vừa tìm. Ta có {target} ngày, nghĩa là có {target} phần bằng nhau. '
+         f'Thay vì cộng lặp, em lấy lượng một phần nhân với {target}, rồi ghi đơn vị ki-lô-gam gạo.',
+         f'{{s0}}*{target}', 'kg'),
     ])
     subject = 'gia đình ăn' if consumption else 'cửa hàng bán được'
-    for step, period in zip(plan['steps'], ('mỗi ngày', f'trong {target} ngày')):
+    intros = (
+        f'Đề cho lượng gạo {action} và số ngày tương ứng. Vì lượng gạo mỗi ngày bằng nhau, em hãy tìm lượng gạo {action} mỗi ngày trước.',
+        f'Kết quả bước trước là lượng gạo {action} mỗi ngày. Em dùng lượng này để tìm tổng cho số ngày đề hỏi.',
+    )
+    for step, period, intro in zip(plan['steps'], ('mỗi ngày', f'trong {target} ngày'), intros):
         step['question'] = f'{period.capitalize()}, {subject} bao nhiêu ki-lô-gam gạo?'
         step['solutionSentence'] = f'Số ki-lô-gam gạo {subject} {period} là:'
+        step['intro'] = intro
     return plan
 
 
@@ -645,6 +654,26 @@ def _spoken_integer(words):
     units = {**_DIGITS, 'tu': 4, 'lam': 5}
     return hundreds + tens + units[rest[0]] if len(rest) == 1 and rest[0] in units and units[rest[0]] else None
 
+
+def spoken_calculation(source):
+    """Parse only an entire, standalone two-operand question in Vietnamese."""
+    text = ' '.join(_fold(source).split())
+    match = re.fullmatch(
+        r'(?:tinh\s*:?\s*)?([a-z ]+|\d{1,9})\s*(cong(?: voi)?|tru(?: di)?|nhan(?: voi)?|chia(?: cho)?)\s*'
+        r'([a-z ]+?|\d{1,9})(?: (?:bang|la|duoc|con) (?:may|bao nhieu))?\s*[?.]?', text)
+    if not match:
+        return None
+    left, operation, right = match.groups()
+    a, b = (int(value) if value.isdecimal() else _spoken_integer(value) for value in (left, right))
+    if a is None or b is None:
+        return None
+    return a, {'cong': '+', 'tru': '-', 'nhan': '*', 'chia': '/'}[operation.split()[0]], b
+
+
+def is_open_binary_calculation(source):
+    return spoken_calculation(source) is not None or bool(re.fullmatch(
+        rf'\s*(?:Tính\s*:?\s*)?{_NUMBER}\s*(?:[+−\-×x*÷:]\s*{_NUMBER}\s*=?|'
+        rf'/\s*{_NUMBER}\s*=)\s*(?:\?|\.{2,}|…+)?\s*', source, flags=re.I))
 
 
 def _word_problem_plan(topic, goal, rows, *, final_steps=()):
@@ -1088,6 +1117,18 @@ def _verified_plan(problem):
         r'^(dat tinh roi tinh|tinh gia tri bieu thuc|tinh bang cach thuan tien nhat|tim [a-z])\s*'
         r'(?:\(\d+(?:[.,]\d+)? diem\))?\s*:\s*(?:[a-h][.)]\s+)?', r'\1: ', text)
     if not options:
+        from app.tutoring.vertical_arithmetic import parse_vertical_problem
+        if vertical := parse_vertical_problem(stem):
+            a, op, b = vertical
+            title, why, how = {
+                '+': ('Cộng hai số', 'Phép cộng gộp hai số lại để tìm kết quả có tất cả.',
+                      'Đặt các chữ số cùng hàng thẳng cột rồi cộng từ hàng đơn vị sang trái, nhớ cộng phần nhớ.'),
+                '-': ('Trừ hai số', 'Phép trừ tìm phần còn lại khi bớt đi một lượng.',
+                      'Đặt các chữ số cùng hàng thẳng cột rồi trừ từ hàng đơn vị sang trái, nhớ trả phần mượn.'),
+                '*': ('Nhân hai số', 'Phép nhân gộp các nhóm có số lượng bằng nhau.',
+                      'Đặt tính rồi nhân lần lượt từ phải sang trái và kiểm tra phần nhớ.'),
+            }[op]
+            return _result(title, why, how, f'{a}{op}{b}', ())
         from app.tutoring.applied_tasks import verified_plan as applied_plan
         if plan := applied_plan(stem):
             return plan
@@ -1177,6 +1218,9 @@ def _verified_plan(problem):
                 length_or_speed.replace(',', '.') + ('*' if distance else '/') + duration.replace(',', '.'),
                 options, 'km' if distance else 'km/giờ', reading_first=True)
 
+    if spoken := spoken_calculation(text):
+        a, operation, b = spoken
+        text = f'{a}{operation}{b}'
     # Exact arithmetic, including a single operation, decimals and fractions.
     arithmetic = re.fullmatch(r'(?:tinh(?: nhanh| gia tri bieu thuc sau bang cach thuan tien nhat)?\s*:?\s*|ket qua (?:cua )?(?:phep (?:tinh|nhan|chia) )?|phep (?:chia|nhan) )?'
                               r'(?:[a-z]\s*=\s*)?'

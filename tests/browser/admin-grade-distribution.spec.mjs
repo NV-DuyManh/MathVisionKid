@@ -16,9 +16,9 @@ test('admin grade distribution shows grade counts and handles refresh and reques
   failed = false;
   await region.getByRole('button', { name: 'Thử lại' }).click();
   const table = region.getByRole('table');
-  await expect(table.getByRole('columnheader')).toHaveText(['Khối', '1', '2', '3', '4', '5']);
-  await expect(table.getByRole('row', { name: /Học sinh/ }).getByRole('cell')).toHaveText(['0', '17', '0', '0', '0']);
-  await expect(table.getByRole('row', { name: /Lớp học/ }).getByRole('cell')).toHaveText(['0', '3', '0', '0', '0']);
+  await expect(table.getByRole('rowheader')).toHaveText(['Khối 1', 'Khối 2', 'Khối 3', 'Khối 4', 'Khối 5']);
+  await expect(table.getByRole('row', { name: 'Khối 2 17 3' }).getByRole('cell')).toHaveText(['', '17', '3']);
+  await expect(table.getByRole('row', { name: 'Khối 1 0 0' }).getByRole('cell')).toHaveText(['', '0', '0']);
 
   grades = empty;
   await page.getByRole('button', { name: 'Làm mới dữ liệu' }).click();

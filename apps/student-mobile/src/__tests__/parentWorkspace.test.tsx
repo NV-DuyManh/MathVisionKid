@@ -69,6 +69,11 @@ jest.mock('../features/student-profile/parentControlApi', () => ({
       : 'Chưa kết nối được với tài khoản. Vui lòng thử lại.',
 }));
 jest.mock('../features/student-profile/studentUsage', () => ({ readStudentUsageWeek: jest.fn() }));
+jest.mock('../features/student-profile/ParentGradePanel', () => ({ ParentGradePanel: () => null }));
+jest.mock('../features/student-profile/gradeApi', () => ({
+  readStudentGrade: jest.fn().mockResolvedValue({ gradeLevel: 5, revision: 'grade-5', academicYear: '2026-2027',
+    canPromote: false, nextGrade: null, nextEligibleAt: null }),
+}));
 
 let view: TestRenderer.ReactTestRenderer;
 const text = () =>

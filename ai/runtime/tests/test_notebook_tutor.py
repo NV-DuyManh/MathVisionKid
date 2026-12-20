@@ -21,6 +21,27 @@ def run(value):
     return asyncio.run(value)
 
 
+@pytest.mark.parametrize('source', ['2 + 2 =', '2+2=', '2 nhân 3 bằng mấy?', 'Hai nhân ba bằng mấy?'])
+def test_standalone_question_read_as_a_work_row_remains_confirmable(monkeypatch, source):
+    read = AsyncMock(return_value={'kind': 'WORK', 'lines': [{'text': source}]})
+    monkeypatch.setattr(notebook, '_generate', read)
+    result = run(notebook.inspect_notebook(image_bytes((440, 260))))
+    assert result.kind == 'PROBLEM'
+    assert result.problemText == source
+    assert result.problemNeedsReview
+    assert not result.lines
+    assert read.await_count == 1
+
+
+def test_completed_single_equation_is_not_promoted_to_question(monkeypatch):
+    read = AsyncMock(return_value={'kind': 'WORK', 'lines': [{'text': '2 + 2 = 5', 'role': 'EQUATION'}]})
+    monkeypatch.setattr(notebook, '_generate', read)
+    result = run(notebook.inspect_notebook(image_bytes((440, 260))))
+    assert result.kind == 'WORK'
+    assert not result.problemText
+    assert result.lines[0].text == '2 + 2 = 5'
+
+
 def test_stadium_measurement_from_a_diagram_requires_correction_before_use(monkeypatch):
     text = ('Một sân vận động được xây dựng trên mảnh đất tạo bởi một hình chữ nhật và hai nửa hình tròn '
             'có kích thước như hình bên. Diện tích mảnh đất đó là ? m².\n'

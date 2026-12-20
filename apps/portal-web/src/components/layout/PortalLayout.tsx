@@ -97,7 +97,7 @@ export const PortalLayout: React.FC = () => {
     return () => window.removeEventListener('pageshow', restore);
   }, [isLandingPage]);
 
-  const showLanding = isLandingPage && !checkingSession && !isStudent;
+  const showLanding = isLandingPage && !checkingSession && !isStudent && !isAdmin;
   useEffect(() => {
     if (!showLanding) return;
 
@@ -154,6 +154,8 @@ export const PortalLayout: React.FC = () => {
       </Box>
     );
   }
+
+  if (isLandingPage && isAdmin) return <Outlet context={{ user }} />;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', bgcolor: 'background.default' }}>
@@ -344,7 +346,7 @@ export const PortalLayout: React.FC = () => {
               {user ? (
                 <Button
                   component={RouterLink}
-                  to={isStudent ? '/student' : isTeacher ? '/teacher-entry' : isAdmin ? '/admin-entry' : '/login'}
+                  to={isStudent ? '/student' : isTeacher ? '/teacher-entry' : isAdmin ? '/admin' : '/login'}
                   sx={{
                     px: { xs: '10px', sm: '24px' },
                     py: '11px',
@@ -594,7 +596,7 @@ export const PortalLayout: React.FC = () => {
                   {isAdmin && (
                     <Button
                       component={RouterLink}
-                      to="/admin-entry"
+                      to="/admin"
                       variant="outlined"
                       size="small"
                       startIcon={

@@ -1,6 +1,6 @@
 import React, { Component, Suspense, lazy, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { usePreventRemove } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useNavigation, usePreventRemove } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { TrainingServicesContext, type TrainingGameId } from '@mathvisionkid/training-games';
@@ -46,6 +46,7 @@ function GameEntry({ Game, gameId, trial, onExit }: { Game: React.ComponentType<
   return <Game onExit={onExit} />;
 }
 type GamePlayerProps = { studentId: string; gameId: TrainingGameId; trial?: boolean; grade?: PrimaryGrade; onExit: () => void };
+type ExitAction = Parameters<NonNullable<Parameters<typeof usePreventRemove>[1]>>[0]['data']['action'];
 
 export function GamePlayer({ studentId, gameId, trial = false, grade, onExit }: GamePlayerProps) {
   const session = <TrainingGameSession key={`${studentId}:${gameId}:${trial}:${grade}`} studentId={studentId}
@@ -55,6 +56,8 @@ export function GamePlayer({ studentId, gameId, trial = false, grade, onExit }: 
 }
 export function TrainingGameSession({ studentId, gameId, trial = false, grade, onExit, Game }: GamePlayerProps & { Game: React.ComponentType<{ onExit: () => void }> }) {
   const playback = useContext(GamePlaybackContext);
+  const navigation = useNavigation();
+  const exitAction = useRef<ExitAction | null>(null);
   useTrainingNativeDiagnostics(gameId, trial);
   const [runtime, setRuntime] = useState<ReturnType<typeof createTrainingRuntime> | null>(null);
   const runtimeOwner = useRef<ReturnType<typeof createTrainingRuntime> | null>(null);
@@ -68,8 +71,9 @@ export function TrainingGameSession({ studentId, gameId, trial = false, grade, o
   const [selection, setSelection] = useState<ReturnType<typeof createTrainingRuntime> | null>(null);
   const [choosing, setChoosing] = useState(false);
   const error = useSyncExternalStore(trainingResults.subscribe, () => trial ? null : trainingResults.error(studentId), () => null);
-  const requestExit = useCallback(() => {
+  const saveAndExit = useCallback((action: ExitAction | null) => {
     if (!alive.current || exitRequested.current || (runtime && runtimeOwner.current !== runtime)) return;
+    exitAction.current = action;
     exitRequested.current = true;
     playback?.setSaveError(null);
     const owner = runtimeOwner.current;
@@ -78,12 +82,22 @@ export function TrainingGameSession({ studentId, gameId, trial = false, grade, o
       owner?.dispose(); setLeaving(true);
     }).catch(() => {
       exitRequested.current = false;
-      playback?.setSaveError('Chưa lưu được ván chơi. Em thử chọn Lưu và thoát lại nhé.');
+      playback?.setSaveError('Chưa lưu được ván chơi. Em thử thoát lại để lưu nhé.');
       if (owner && alive.current) setSettingsError({ owner, message: 'Chưa lưu được ván chơi. Em thử thoát lại để lưu nhé.' });
     });
   }, [runtime, playback]);
-  usePreventRemove(gameId !== 'race-to-finish' && !leaving && !failed, () => { if (!activeRuntime?.requestBack()) requestExit(); });
-  useEffect(() => { if (leaving && !exitDelivered.current) { exitDelivered.current = true; onExit(); } }, [leaving, onExit]);
+  const requestExit = useCallback(() => saveAndExit(null), [saveAndExit]);
+  usePreventRemove(gameId !== 'race-to-finish' && !leaving && !failed, ({ data }) => {
+    if (IS_STUDENT_WEB) saveAndExit(data.action);
+    else if (!activeRuntime?.requestBack()) requestExit();
+  });
+  useEffect(() => {
+    if (leaving && !exitDelivered.current) {
+      exitDelivered.current = true;
+      if (IS_STUDENT_WEB && exitAction.current) navigation.dispatch(exitAction.current);
+      else onExit();
+    }
+  }, [leaving, navigation, onExit]);
   useEffect(() => playback?.registerExit(requestExit), [playback, requestExit]);
   useEffect(() => {
     // Each effect setup owns its runtime, including StrictMode's setup/cleanup replay.
@@ -97,18 +111,21 @@ export function TrainingGameSession({ studentId, gameId, trial = false, grade, o
     return () => { active = false; alive.current = false; if (runtimeOwner.current === next) runtimeOwner.current = null; next.dispose(); };
   }, [studentId, gameId, trial, grade, playback]);
   const needsSelection = !!activeRuntime?.getCheckpoint() && selection !== activeRuntime;
+  const recovery = activeRuntime && needsSelection ? <RecoveryNotice dialog title="Em có ván chơi đang dở"
+    message={currentSettingsError ?? 'Chơi tiếp từ chỗ đã lưu, hoặc bắt đầu một ván mới. Thời gian chơi còn lại trong ngày được giữ nguyên.'}
+    actions={[{ label: 'Chơi tiếp', disabled: choosing, onPress: () => setSelection(activeRuntime) },
+      { label: 'Chơi mới', disabled: choosing, onPress: () => { const owner = activeRuntime; setChoosing(true); void owner.discardCheckpoint().then(() => {
+        if (runtimeOwner.current === owner) setSelection(owner);
+      }).catch(() => setSettingsError({ owner, message: 'Chưa mở được ván mới. Bản lưu cũ vẫn được giữ nguyên.' })).finally(() => { if (alive.current) setChoosing(false); }); } },
+      { label: 'Về danh sách trò chơi', disabled: choosing, onPress: requestExit }]} /> : null;
   return <GestureHandlerRootView style={styles.root} testID={`training-player-${gameId}`}>
     {activeRuntime && !leaving && !failed && <StatusBar style="dark" hidden={statusBar?.owner === activeRuntime ? statusBar.hidden : trainingStatusBarHidden(gameId)} />}
     {trial && <Text accessibilityRole="alert" style={styles.errorText}>Chơi thử · Không lưu thành tích</Text>}
     {(error || currentSettingsError) && <View accessibilityRole="alert" style={styles.error}><Text style={styles.errorText}>{error ?? currentSettingsError}</Text>{error && <Pressable accessibilityRole="button" accessibilityLabel="Thử lưu kết quả" onPress={() => { void trainingResults.retry(studentId).catch(() => {}); }}><Text style={styles.errorText}>Thử lưu lại</Text></Pressable>}</View>}
     <GameBoundary onBack={requestExit} onFailure={() => { trainingTrace('game-error', { gameId, mode: trial ? 'trial' : 'student' }); runtime?.dispose(); setFailed(true); }}>
-      {activeRuntime && needsSelection ? <RecoveryNotice dialog title="Em có ván chơi đang dở"
-        message={currentSettingsError ?? 'Chơi tiếp từ chỗ đã lưu, hoặc bắt đầu một ván mới. Thời gian chơi còn lại trong ngày được giữ nguyên.'}
-        actions={[{ label: 'Chơi tiếp', disabled: choosing, onPress: () => setSelection(activeRuntime) },
-          { label: 'Chơi mới', disabled: choosing, onPress: () => { const owner = activeRuntime; setChoosing(true); void owner.discardCheckpoint().then(() => {
-            if (runtimeOwner.current === owner) setSelection(owner);
-          }).catch(() => setSettingsError({ owner, message: 'Chưa mở được ván mới. Bản lưu cũ vẫn được giữ nguyên.' })).finally(() => { if (alive.current) setChoosing(false); }); } },
-          { label: 'Về danh sách trò chơi', disabled: choosing, onPress: requestExit }]} />
+      {recovery ? IS_STUDENT_WEB ? <ScrollView style={styles.recovery} contentContainerStyle={styles.recoveryContent}>
+        <View style={styles.recoveryCard}>{recovery}</View>
+      </ScrollView> : recovery
         : activeRuntime ? <TrainingServicesContext.Provider value={activeRuntime.services}>
         <Suspense fallback={<View style={styles.fallback}><ActivityIndicator color={COLORS.primary} /><Text style={styles.message}>Đang mở trò chơi…</Text><Pressable accessibilityRole="button" onPress={requestExit}><Text style={styles.message}>Quay lại</Text></Pressable></View>}>
           {!leaving && <GameEntry Game={Game} gameId={gameId} trial={trial} onExit={requestExit} />}
@@ -117,4 +134,4 @@ export function TrainingGameSession({ studentId, gameId, trial = false, grade, o
     </GameBoundary>
   </GestureHandlerRootView>;
 }
-const styles = StyleSheet.create({ root: { flex: 1, minHeight: 0 }, fallback: { flex: 1, padding: 24, gap: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.background }, message: { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.textPrimary, textAlign: 'center' }, button: { minHeight: 48, padding: 16, backgroundColor: COLORS.primary, borderRadius: 20 }, buttonText: { fontFamily: FONTS.bold, color: '#FFFFFF' }, error: { padding: 10, backgroundColor: COLORS.warningLight }, errorText: { fontFamily: FONTS.semiBold, color: '#7C4315' } });
+const styles = StyleSheet.create({ root: { flex: 1, minHeight: 0 }, recovery: { flex: 1, minHeight: 0 }, recoveryContent: { flexGrow: 1, padding: 20, justifyContent: 'center', alignItems: 'center' }, recoveryCard: { width: '100%', maxWidth: 500, flexShrink: 0 }, fallback: { flex: 1, padding: 24, gap: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.background }, message: { fontFamily: FONTS.bold, fontSize: 17, color: COLORS.textPrimary, textAlign: 'center' }, button: { minHeight: 48, padding: 16, backgroundColor: COLORS.primary, borderRadius: 20 }, buttonText: { fontFamily: FONTS.bold, color: '#FFFFFF' }, error: { padding: 10, backgroundColor: COLORS.warningLight }, errorText: { fontFamily: FONTS.semiBold, color: '#7C4315' } });

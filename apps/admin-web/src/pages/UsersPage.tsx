@@ -35,6 +35,28 @@ import { UserFormDialog } from '../components/users/UserFormDialog';
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [DEFAULT_PAGE_SIZE, 20, 50];
 
+const AVATAR_TONES = [
+  { bg: '#E9E5FF', fg: '#492BC7' },
+  { bg: '#DFF3FF', fg: '#1D4ED8' },
+  { bg: '#FFE6F0', fg: '#BE185D' },
+  { bg: '#DFF7E9', fg: '#115739' },
+  { bg: '#FEF3C7', fg: '#9A5B13' },
+  { bg: '#EDE9FE', fg: '#5B21B6' },
+];
+
+function getInitials(name?: string | null): string {
+  if (!name?.trim()) return '?';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function getAvatarTone(seed: string) {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+}
+
 export function UsersPage() {
   const [params, setParams] = useSearchParams();
   const { state, search: listParams } = useLocation();
@@ -47,23 +69,45 @@ export function UsersPage() {
   const page = Number.isSafeInteger(rawPage) && rawPage >= 0 ? rawPage : 0;
   const requestedSize = Number(params.get('size'));
   const size = PAGE_SIZE_OPTIONS.includes(requestedSize) ? requestedSize : DEFAULT_PAGE_SIZE;
-  const setPage = useCallback((value: number, replace = false) => setParams(prev => {
-    const next = new URLSearchParams(prev);
-    if (value) next.set('page', String(value)); else next.delete('page');
-    return next;
-  }, { replace, state }), [setParams, state]);
-  const setFilter = (key: 'role' | 'active', value: string) => setParams(prev => {
-    const next = new URLSearchParams(prev);
-    if (value) next.set(key, value); else next.delete(key);
-    next.delete('page');
-    return next;
-  }, { state });
+
+  const setPage = useCallback(
+    (value: number, replace = false) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set('page', String(value));
+          else next.delete('page');
+          return next;
+        },
+        { replace, state }
+      ),
+    [setParams, state]
+  );
+
+  const setFilter = (key: 'role' | 'active', value: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        next.delete('page');
+        return next;
+      },
+      { state }
+    );
+
   const creating = params.get('create') === 'true';
-  const setCreating = (value: boolean) => setParams(prev => {
-    const next = new URLSearchParams(prev);
-    if (value) next.set('create', 'true'); else next.delete('create');
-    return next;
-  }, { replace: !value, state });
+  const setCreating = (value: boolean) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set('create', 'true');
+        else next.delete('create');
+        return next;
+      },
+      { replace: !value, state }
+    );
+
   const [notice, setNotice] = useState('');
   const users = useQuery({
     queryKey: ['admin-users', role, active, search, page, size],
@@ -76,6 +120,7 @@ export function UsersPage() {
         size,
       }),
   });
+
   const lastPage = users.data ? Math.max(0, users.data.totalPages - 1) : page;
   const pageOutOfRange = page > lastPage;
   useEffect(() => {
@@ -86,14 +131,14 @@ export function UsersPage() {
 
   return (
     <Box>
-      <AdminTopbar title="Quản lý người dùng" />
+      <AdminTopbar title="Người dùng" />
       <PageContent>
         <PageHeader
           title="Danh bạ người dùng"
           description={
             users.data
-              ? `${users.data.totalElements.toLocaleString('vi-VN')} tài khoản phù hợp trong hệ thống`
-              : 'Tra cứu và quản lý tài khoản người dùng'
+              ? `Tra cứu và quản lý ${users.data.totalElements.toLocaleString('vi-VN')} tài khoản học sinh, giáo viên và quản trị viên.`
+              : 'Tra cứu và quản lý tài khoản học sinh, giáo viên và quản trị viên.'
           }
           actions={
             <Button
@@ -103,7 +148,6 @@ export function UsersPage() {
                 setNotice('');
                 setCreating(true);
               }}
-              sx={{ borderRadius: 2.5, fontWeight: 700 }}
             >
               Tạo người dùng
             </Button>
@@ -111,7 +155,7 @@ export function UsersPage() {
         />
 
         {notice && (
-          <Alert severity="success" sx={{ mb: 2, borderRadius: 2.5 }} onClose={() => setNotice('')}>
+          <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice('')}>
             {notice}
           </Alert>
         )}
@@ -130,7 +174,6 @@ export function UsersPage() {
             onSubmit={(e) => {
               e.preventDefault();
               setDraft(undefined);
-              // Search can include an email address. Keep it in this browser history entry.
               const next = new URLSearchParams(params);
               next.delete('page');
               setParams(next, { state: { ...state, userSearch: query.trim() } });
@@ -138,11 +181,12 @@ export function UsersPage() {
           >
             <TextField
               size="small"
-              label="Tìm theo tên hoặc email"
+              placeholder="Tìm theo tên hoặc email"
               value={query}
               onChange={(e) => setDraft({ search, value: e.target.value })}
-              sx={{ flex: '1 1 220px', minWidth: 0 }}
+              sx={{ flex: '1 1 240px', minWidth: 0 }}
               slotProps={{
+                htmlInput: { 'aria-label': 'Tìm theo tên hoặc email' },
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">
@@ -155,12 +199,10 @@ export function UsersPage() {
             <TextField
               size="small"
               select
-              label="Vai trò"
               value={role}
-              sx={{ flex: '1 1 145px', minWidth: 0, maxWidth: { md: 205 } }}
-              onChange={(e) => {
-                setFilter('role', e.target.value);
-              }}
+              sx={{ flex: '0 1 180px', minWidth: 160 }}
+              onChange={(e) => setFilter('role', e.target.value)}
+              slotProps={{ select: { displayEmpty: true, SelectDisplayProps: { 'aria-label': 'Lọc theo vai trò' } } }}
             >
               <MenuItem value="">Tất cả vai trò</MenuItem>
               <MenuItem value="STUDENT">Học sinh</MenuItem>
@@ -170,22 +212,20 @@ export function UsersPage() {
             <TextField
               size="small"
               select
-              label="Trạng thái"
               value={active}
-              sx={{ flex: '1 1 155px', minWidth: 0, maxWidth: { md: 220 } }}
-              onChange={(e) => {
-                setFilter('active', e.target.value);
-              }}
+              sx={{ flex: '0 1 190px', minWidth: 170 }}
+              onChange={(e) => setFilter('active', e.target.value)}
+              slotProps={{ select: { displayEmpty: true, SelectDisplayProps: { 'aria-label': 'Lọc theo trạng thái' } } }}
             >
               <MenuItem value="">Tất cả trạng thái</MenuItem>
-              <MenuItem value="true">Đang hoạt động</MenuItem>
-              <MenuItem value="false">Đã bị khóa</MenuItem>
+              <MenuItem value="true">Hoạt động</MenuItem>
+              <MenuItem value="false">Đã khóa</MenuItem>
             </TextField>
             <Button
               type="submit"
-              variant="outlined"
+              variant="contained"
               disabled={users.isFetching}
-              sx={{ justifySelf: 'start', whiteSpace: 'nowrap' }}
+              sx={{ whiteSpace: 'nowrap', px: 2.5 }}
             >
               Tìm kiếm
             </Button>
@@ -194,74 +234,80 @@ export function UsersPage() {
           {!users.error && (
             <>
               <LedgerTable label="Vùng cuộn bảng tài khoản">
-                <Table aria-label="Danh sách người dùng" sx={{ minWidth: 760 }}>
+                <Table aria-label="Danh sách người dùng" sx={{ minWidth: 840 }}>
                   <TableHead>
                     <TableRow>
-                      <TableCell>Người dùng</TableCell>
-                      <TableCell>Vai trò</TableCell>
-                      <TableCell>Khối</TableCell>
-                      <TableCell>Trạng thái</TableCell>
-                      <TableCell>Ngày tạo</TableCell>
-                      <TableCell align="right">Thao tác</TableCell>
+                      <TableCell sx={{ minWidth: 260 }}>Người dùng</TableCell>
+                      <TableCell sx={{ minWidth: 130 }}>Vai trò</TableCell>
+                      <TableCell sx={{ minWidth: 85 }}>Khối</TableCell>
+                      <TableCell sx={{ minWidth: 120 }}>Trạng thái</TableCell>
+                      <TableCell sx={{ minWidth: 110 }}>Ngày tạo</TableCell>
+                      <TableCell align="right" sx={{ minWidth: 100 }}>Thao tác</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {users.isLoading || pageOutOfRange ? (
                       <TableSkeleton rows={5} columns={6} />
                     ) : users.data?.content.length ? (
-                      users.data.content.map((user) => (
-                        <TableRow hover key={user.userId}>
-                          <TableCell>
-                            <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
-                              <Avatar
-                                sx={{
-                                  width: 36,
-                                  height: 36,
-                                  bgcolor: 'var(--admin-tint)',
-                                  color: 'primary.main',
-                                  fontSize: 14,
-                                  fontWeight: 800,
-                                }}
-                              >
-                                {user.displayName?.slice(0, 1)}
-                              </Avatar>
-                              <Box sx={{ minWidth: 0, maxWidth: 300, overflowWrap: 'anywhere' }}>
-                                <Typography variant="body2" sx={{ fontWeight: 800, color: 'text.primary' }}>
-                                  {user.displayName}
-                                </Typography>
-                                <Typography variant="caption" sx={{ color: '#64748B' }}>
-                                  {user.email}
-                                </Typography>
+                      users.data.content.map((user) => {
+                        const tone = getAvatarTone(user.userId);
+                        return (
+                          <TableRow hover key={user.userId}>
+                            <TableCell>
+                              <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
+                                <Avatar
+                                  variant="rounded"
+                                  aria-hidden
+                                  sx={{
+                                    width: 38,
+                                    height: 38,
+                                    borderRadius: '10px',
+                                    bgcolor: tone.bg,
+                                    color: tone.fg,
+                                    fontSize: '0.8125rem',
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  {getInitials(user.displayName)}
+                                </Avatar>
+                                <Box sx={{ minWidth: 0, maxWidth: 300, overflowWrap: 'anywhere' }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 700, color: '#111638' }}>
+                                    {user.displayName}
+                                  </Typography>
+                                  <Typography variant="caption" sx={{ color: '#5A6282' }}>
+                                    {user.email}
+                                  </Typography>
+                                </Box>
                               </Box>
-                            </Box>
-                          </TableCell>
-                          <TableCell>
-                            <RoleChip role={user.role} />
-                          </TableCell>
-                          <TableCell sx={{ color: '#334155' }}>
-                            {user.gradeLevel ? `Khối ${user.gradeLevel}` : '—'}
-                          </TableCell>
-                          <TableCell>
-                            <StatusChip active={user.active} />
-                          </TableCell>
-                          <TableCell sx={{ color: '#334155' }}>
-                            {new Date(user.createdAt).toLocaleDateString('vi-VN')}
-                          </TableCell>
-                          <TableCell align="right">
-                            <Button
-                              component={Link}
-                              to={`/users/${user.userId}`}
-                              state={{ userListParams: listParams, userSearch: search }}
-                              variant="outlined"
-                              size="small"
-                              aria-label={`Xem chi tiết ${user.displayName}`}
-                              sx={{ whiteSpace: 'nowrap' }}
-                            >
-                              Chi tiết
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))
+                            </TableCell>
+                            <TableCell>
+                              <RoleChip role={user.role} />
+                            </TableCell>
+                            <TableCell sx={{ color: '#111638', fontWeight: 500 }}>
+                              {user.gradeLevel ? `Khối ${user.gradeLevel}` : '—'}
+                            </TableCell>
+                            <TableCell>
+                              <StatusChip active={user.active} />
+                            </TableCell>
+                            <TableCell sx={{ color: '#4A5273' }}>
+                              {new Date(user.createdAt).toLocaleDateString('vi-VN')}
+                            </TableCell>
+                            <TableCell align="right">
+                              <Button
+                                component={Link}
+                                to={`/users/${user.userId}`}
+                                state={{ userListParams: listParams, userSearch: search }}
+                                variant="outlined"
+                                size="small"
+                                aria-label={`Xem chi tiết ${user.displayName}`}
+                                sx={{ whiteSpace: 'nowrap' }}
+                              >
+                                Chi tiết
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
                     ) : (
                       <TableRow>
                         <TableCell colSpan={6}>
@@ -275,23 +321,29 @@ export function UsersPage() {
                   </TableBody>
                 </Table>
               </LedgerTable>
-              {users.data && !pageOutOfRange && <TablePagination
-                component="div"
-                count={users.data.totalElements}
-                page={page}
-                onPageChange={(_, p) => setPage(p)}
-                rowsPerPage={size}
-                rowsPerPageOptions={PAGE_SIZE_OPTIONS}
-                onRowsPerPageChange={(e) => {
-                  const nextSize = Number(e.target.value);
-                  setParams(previous => {
-                    const next = new URLSearchParams(previous);
-                    if (nextSize === DEFAULT_PAGE_SIZE) next.delete('size'); else next.set('size', String(nextSize));
-                    next.delete('page');
-                    return next;
-                  }, { state });
-                }}
-              />}
+              {users.data && !pageOutOfRange && (
+                <TablePagination
+                  component="div"
+                  count={users.data.totalElements}
+                  page={page}
+                  onPageChange={(_, p) => setPage(p)}
+                  rowsPerPage={size}
+                  rowsPerPageOptions={PAGE_SIZE_OPTIONS}
+                  onRowsPerPageChange={(e) => {
+                    const nextSize = Number(e.target.value);
+                    setParams(
+                      (previous) => {
+                        const next = new URLSearchParams(previous);
+                        if (nextSize === DEFAULT_PAGE_SIZE) next.delete('size');
+                        else next.set('size', String(nextSize));
+                        next.delete('page');
+                        return next;
+                      },
+                      { state }
+                    );
+                  }}
+                />
+              )}
             </>
           )}
         </Card>

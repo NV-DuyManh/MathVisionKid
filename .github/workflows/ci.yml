@@ -406,6 +406,7 @@ jobs:
           tests/test_notebook_row_panels.py tests/test_notebook_math_layout.py
           tests/test_notebook_views.py tests/test_notebook_edge_fragments.py
           tests/test_notebook_capacity.py tests/test_notebook_provider_reading.py
+          tests/test_notebook_inspect_trace.py tests/test_vertical_arithmetic.py
           tests/test_question_selection.py tests/test_diagram_reading.py
           tests/test_short_math.py tests/test_number_tasks.py tests/test_area_tasks.py
           tests/test_elementary_choices.py tests/test_reported_exam.py
@@ -416,7 +417,8 @@ jobs:
           tests/test_curriculum_audio.py tests/test_voice_content_polish.py
           tests/test_lesson_catalog.py tests/test_published_catalog.py
           tests/test_work_review.py tests/test_math_tutor.py tests/test_initial_lesson_preparation.py
-          tests/test_student_source_integrity.py tests/test_reviewed_transcripts.py
+          tests/test_student_source_integrity.py tests/test_source_understanding.py
+          tests/test_reviewed_transcripts.py tests/test_rice_demo_summary.py
       - run: python ai/runtime/scripts/test_catalog_store.py -v
       - run: python ai/runtime/scripts/test_catalog_bot.py -v
       - run: python -m unittest scripts/test/test_runtime_tutor_auth.py

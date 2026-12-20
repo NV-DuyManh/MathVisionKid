@@ -22,7 +22,7 @@ for (const [seed, comparison] of [[1, false], [2, true]]) test(
   await page.getByText('2 Người chơi', { exact: true }).click();
   await expect(page.getByTestId('race-setup-name-1')).toHaveValue('Cánh Cụt');
   await page.getByTestId('race-setup-name-1').fill('Bạn Cụt');
-  // Observe from mount, before async permission/start work can consume the short opening zoom.
+  // Observe from mount so even a one-frame scale reset at entry is captured.
   await page.evaluate(() => {
     window.raceIntroScales = new Promise(resolve => {
       const values = []; let start;
@@ -41,9 +41,10 @@ for (const [seed, comparison] of [[1, false], [2, true]]) test(
   await page.getByTestId('start-race-button').click();
   await page.getByTestId('camera-world').waitFor();
   const scales = await page.evaluate(() => window.raceIntroScales);
-  // Desktop keeps the whole approved board in view with a gentle opening zoom.
-  expect(Math.max(...scales) / Math.min(...scales)).toBeGreaterThan(1.02);
-  expect(Math.max(...scales) / Math.min(...scales)).toBeLessThan(1.15);
+  // Desktop enters at the final board scale, without a quick zoom-out flash.
+  expect(scales.length).toBeGreaterThan(1);
+  expect(Math.min(...scales)).toBeGreaterThan(0);
+  expect(Math.max(...scales) / Math.min(...scales)).toBeLessThan(1.005);
   await expectRaceCameraFramed(page);
   await info.attach('intro-scale-samples', { body: JSON.stringify(scales), contentType: 'application/json' });
   await page.getByTestId('roll-dice-button').click();

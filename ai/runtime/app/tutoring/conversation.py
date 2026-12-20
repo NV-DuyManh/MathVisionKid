@@ -68,7 +68,7 @@ async def ask_question(request: AskRequest) -> AskResponse:
                'completed': [item.model_dump() for item in public.completed[:request.stepIndex]],
                'previousQuestions': [turn for turn in session.conversation if turn['stepIndex'] == request.stepIndex][-2:],
                'question': request.question}
-    if request.stepIndex == 2 and public.understandingSteps == 3 and public.summary:
+    if public.summary and request.stepIndex == max(0, public.understandingSteps - 1):
         context['summary'] = public.summary.model_dump()
     allowed = set(session.givens) | lesson.numeric_values(session.problem_text)
     for step in public.completed:

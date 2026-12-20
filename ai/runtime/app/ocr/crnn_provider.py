@@ -218,7 +218,9 @@ class CrnnOcrProvider(OcrProvider):
         candidates.sort(key=lambda x: x["logProb"], reverse=True)
         return candidates[:top_k]
 
-    def _decode_logits_with_uncertainty(self, logits: torch.Tensor) -> List[Tuple[str, Dict[str, Any]]]:
+    def _decode_logits_with_uncertainty(
+        self, logits: torch.Tensor, *, include_candidates: bool = True
+    ) -> List[Tuple[str, Dict[str, Any]]]:
         """
         CTC decode with uncalibrated model scores, uncertainty features,
         character-level visual evidence, and beam-search top-k hypotheses:
@@ -346,7 +348,7 @@ class CrnnOcrProvider(OcrProvider):
                 token_anomaly = bool(decoder_anomaly or disagreement_anomaly or replacement_anomaly)
 
             # CTC Beam Search top-K candidates
-            candidates = self._decode_ctc_beam_search(probs[b], beam_width=15, top_k=5)
+            candidates = self._decode_ctc_beam_search(probs[b], beam_width=15, top_k=5) if include_candidates else []
             cand_margin = 0.0
             if len(candidates) >= 2:
                 cand_margin = max(0.0, candidates[0]["normalizedScore"] - candidates[1]["normalizedScore"])
@@ -493,6 +495,8 @@ class CrnnOcrProvider(OcrProvider):
         self,
         images: List[Union[str, Path, Image.Image, np.ndarray]],
         batch_size: int = 4,
+        *,
+        include_candidates: bool = True,
     ) -> List[Tuple[str, Dict[str, Any]]]:
         """
         Recognize text in a batch of line image crops with detailed uncertainty metrics.
@@ -516,7 +520,7 @@ class CrnnOcrProvider(OcrProvider):
 
             chunk_x = torch.stack(tensors, dim=0).to(self.device)
             chunk_logits = self._forward(chunk_x)
-            chunk_results = self._decode_logits_with_uncertainty(chunk_logits)
+            chunk_results = self._decode_logits_with_uncertainty(chunk_logits, include_candidates=include_candidates)
             results.extend(chunk_results)
 
             del chunk_x

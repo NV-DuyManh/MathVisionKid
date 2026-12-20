@@ -87,6 +87,8 @@ async def test_prepend_shifts_checked_fraction_dependencies_without_revealing_fu
         assert '5/12' not in response.model_dump_json(exclude={'sessionId'})
         response = turn(response, answer)
     response = turn(response, '7/12')
+    assert response.step.expression == ''
+    response = turn(turn(response, hint=True), hint=True)
     assert '7/12' in response.step.expression and '5/12' not in response.model_dump_json(exclude={'sessionId'})
     response = turn(response, '5/12')
     assert response.status == 'COMPLETE' and response.completed[-1].answer == '5/12'
@@ -139,7 +141,7 @@ async def test_unsupported_comprehension_retains_standard_reviewed_math(monkeypa
     assert cloud.await_args_list[1].args[0] == lesson.REVIEW_PROMPT
     assert json.loads(cloud.await_args_list[1].args[1])['problemText'] == source
     assert response.understandingSteps == 0 and len(response.outline) == 2 and response.step.kind == 'MATH'
-    assert response.summary is None
+    assert (response.summary is None) == (source in {'Tính 1 : 3.', '12+5'})
     assert turn(turn(response, 'Làm theo đề'), answer).status == 'COMPLETE'
 
 
@@ -207,14 +209,16 @@ def test_source_parser_preserves_decimal_comma_and_rejects_unbounded_outline():
         lesson.Plan(topic='Tính', goal='Tính', steps=[lesson.Step(**step(expression='1+1'))] * 7)
 
 
-def test_nine_steps_keep_six_math_steps_and_exactly_three_opening_choices():
+def test_six_math_steps_allow_zero_to_three_opening_choices():
     source = 'Có 12 bút, thêm 5 bút. Hỏi có tất cả bao nhiêu bút?'
     math = lesson.Plan(topic='Số bút', goal='Tìm số bút.', finalAnswerStep=5,
         steps=[lesson.Step(**step(expression='12+5'))] * 6)
     plan = lesson.prepend_understanding(math, lesson.source_understanding(source))
     assert len(plan.steps) == 9 and plan.finalAnswerStep == 8
+    for count in (1, 2):
+        assert len(lesson.Plan(topic=plan.topic, goal=plan.goal, steps=[*plan.steps[:count], *math.steps]).steps) == count + 6
     with pytest.raises(ValueError):
-        lesson.Plan(topic=plan.topic, goal=plan.goal, steps=plan.steps[1:])
+        lesson.Plan(topic=plan.topic, goal=plan.goal, steps=[math.steps[0], plan.steps[0]])
 
 
 @pytest.mark.parametrize('heading', ['Bài 6', 'Câu 2 (2 điểm)', 'Toán lớp 5', '(2 điểm)'])
@@ -307,7 +311,9 @@ async def test_summary_is_complete_source_only_and_earned_by_two_correct_selecti
 @pytest.mark.asyncio
 @pytest.mark.parametrize('tail', [
     ', '.join(['các bút có cùng màu'] * 12),
-    'bút ' + 'màu ' * 50,
+    ('Các bút được xếp vào một hộp nhựa trong nằm ở ngăn dưới của chiếc tủ gỗ '
+     'đặt cạnh bàn học của Lan và có một nhãn nhỏ ghi tên người dùng để các bạn '
+     'trong lớp nhận ra hộp của mình khi tới giờ thực hành viết chữ'),
 ])
 async def test_summary_never_silently_drops_source_clauses_to_fit_caps(monkeypatch, tail):
     source = f'Lan có 12 bút, thêm 5 bút. {tail}. Hỏi có tất cả bao nhiêu bút?'
@@ -337,21 +343,51 @@ async def test_summary_keeps_decimal_commas_and_classroom_facts_verbatim(monkeyp
 
 
 def test_summary_caps_accept_all_clauses_at_the_boundary_without_shortening():
-    clauses = ['Có 12 bút'] + ['a' * 200] * 11
-    question = 'Hỏi ' + 'a' * 95 + '?'
+    fact = ('Các bút được xếp vào một hộp nhựa trong nằm ở ngăn dưới của chiếc tủ gỗ '
+            'đặt cạnh bàn học của Lan và có một nhãn nhỏ ghi tên người dùng để các bạn '
+            'trong lớp nhận ra hộp của mình khi tới giờ thực hành viết chữ')
+    clauses = ['Có 12 bút'] + [fact[:200]] * 11
+    question = 'Hỏi có bao nhiêu bút ở trong các hộp đựng đồ dùng học tập của cả lớp vào cuối giờ thực hành ngày đó?'
+    assert len(clauses[-1]) == 200 and len(question) == 100
     summary = lesson.source_summary('. '.join(clauses) + '. ' + question)
     assert summary.givens == clauses and summary.question == question
     assert lesson.source_summary('. '.join(clauses + ['cùng màu']) + '. ' + question) is None
-    assert lesson.source_summary('Có 12 bút. ' + 'a' * 201 + '. ' + question) is None
+    assert lesson.source_summary('Có 12 bút. ' + fact[:201] + '. ' + question) is None
     assert lesson.source_summary('Có 12 bút. ' + question + 'a') is None
 
 
 @pytest.mark.asyncio
-async def test_standard_lesson_never_publishes_a_summary_even_for_supported_source(monkeypatch):
+async def test_standard_word_problem_publishes_its_summary_without_comprehension(monkeypatch):
     monkeypatch.setattr(lesson, 'generate_plan', AsyncMock(return_value=lesson.Plan(
         topic='Số bút', goal='Tìm số bút.', steps=[step(expression='12+5'), step(expression='12+5')]
     )))
     response = await lesson.start_lesson(lesson.LessonRequest(owner='student-a',
         problemText='Có 12 bút, thêm 5 bút. Hỏi có tất cả bao nhiêu bút?', problemConfirmed=True))
-    assert response.summary is None
-    assert turn(turn(response, '17'), '17').summary is None
+    assert response.understandingSteps == 0
+    assert response.summary.givens == ['Có 12 bút', 'thêm 5 bút']
+    assert response.summary.question == 'Hỏi có tất cả bao nhiêu bút?'
+    assert turn(turn(response, '17'), '17').summary == response.summary
+@pytest.mark.parametrize(
+    ("stem", "choices", "givens", "question"),
+    [
+        ("Câu 5: Gửi tiết kiệm 10 000 000 đồng với lãi suất 0,6% một tháng thì sau một tháng nhận được bao nhiêu tiền lãi?",
+         "\nA. 600 000 đồng\nB. 60 000 đồng\nC. 6 000 đồng\nD. 600 đồng",
+         ["Gửi tiết kiệm 10 000 000 đồng với lãi suất 0,6% một tháng"],
+         "Sau một tháng nhận được bao nhiêu tiền lãi?"),
+        ("Câu 6: Hình thang có diện tích 60 cm², chiều cao 6 cm. Tổng độ dài hai đáy của hình thang là:",
+         "\nA. 10 cm\nB. 20 cm\nC. 30 cm\nD. 15 cm",
+         ["Hình thang có diện tích 60 cm², chiều cao 6 cm"], "Tổng độ dài hai đáy của hình thang là?"),
+        ("Câu 8: Mua 5 kg đường phải trả 115 000 đồng. Mua 3,5 kg đường cùng loại phải trả số tiền là:",
+         "\nA. 80 500 đồng\nB. 70 500 đồng\nC. 4 500 đồng\nD. 75 500 đồng",
+         ["Mua 5 kg đường phải trả 115 000 đồng"], "Mua 3,5 kg đường cùng loại phải trả số tiền là?"),
+        ("Câu 4: 25% của 160 kg là:", "\nA. 40 kg\nB. 25 kg\nC. 4 kg\nD. 64 kg",
+         ["25%", "160 kg"], "Tính 25% của 160 kg."),
+        ("Bài 2. Tìm x (1,0 điểm):\na) x + 15,8 = 42,35", "",
+         ["x + 15,8 = 42,35"], "Tìm x."),
+    ],
+)
+def test_compact_summary_quotes_source_without_printed_answer_choices(stem, choices, givens, question):
+    summary = lesson.lesson_summary(stem + choices)
+    assert summary is not None
+    assert summary.givens == givens
+    assert summary.question == question

@@ -38,14 +38,11 @@ test('Teacher dashboard and navigation use the robot mascot', async ({ page, app
   await testInfo.attach('Teacher robot mascot', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
-test('Admin dashboard, navigation and access status use the robot mascot', async ({ page, app }, testInfo) => {
+test('Admin uses the console mark in navigation and the robot mascot on the access status page', async ({ page, app }, testInfo) => {
   await login(page, 'ADMIN');
-  await expectRobotBranding(page);
-  await expect(page.locator('.hero-illustration[src="/ui/robot-mascot.webp"]')).toBeVisible();
   await openNavigation(page, 'ADMIN');
-  await expect(page.locator('img[src="/ui/robot-mascot.webp"]')).toHaveCount(2);
-  await expectRobotBranding(page);
-  await testInfo.attach('Admin robot mascot', { body: await page.screenshot(), contentType: 'image/png' });
+  await expect(page.getByRole('link', { name: 'MathVision Kids, Tổng quan quản trị' })).toBeVisible();
+  await testInfo.attach('Admin console branding', { body: await page.screenshot(), contentType: 'image/png' });
   await page.goto(`${sites.admin.origin}/403`);
   await expect(page.getByRole('heading', { name: 'Bạn không có quyền truy cập', exact: true })).toBeVisible();
   await expectRobotBranding(page);

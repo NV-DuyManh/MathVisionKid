@@ -1,9 +1,14 @@
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
+import type { LessonSummary } from './api/TutorService';
+import { isDirectCalculation, summarizeConfirmedProblem } from './problemSummarySource';
+import { unitWorksheetParts } from './unitWorksheet';
 
 export type SavedLesson = {
   id: string; timestamp: number; problemText: string; workText: string;
   reflection: string; reviewedSteps: number;
+  problemSummary?: LessonSummary;
+  worksheet?: boolean;
   example?: { lessonId: string; level: 'easy' | 'advanced' };
 };
 // Save text only; private photos never enter the learning archive.
@@ -22,6 +27,20 @@ function valid(value: any): value is SavedLesson {
       && value.example.lessonId.length > 0 && value.example.lessonId.length <= 100
       && (value.example.level === 'easy' || value.example.level === 'advanced'));
 }
+
+function restoreSummary(lesson: SavedLesson): SavedLesson {
+  const summary = lesson.problemSummary;
+  if (lesson.worksheet || lesson.id.startsWith('part_')
+    || unitWorksheetParts(lesson.problemText).length || isDirectCalculation(lesson.problemText)) {
+    return summary ? { ...lesson, problemSummary: undefined } : lesson;
+  }
+  if (summary && typeof summary.question === 'string' && summary.question.trim() && summary.question.length <= 4000
+    && Array.isArray(summary.givens) && summary.givens.length <= 12
+    && summary.givens.every(text => typeof text === 'string' && text.trim() && text.length <= 4000)) return lesson;
+  const problemSummary = summarizeConfirmedProblem(lesson.problemText);
+  return summary || problemSummary ? { ...lesson, problemSummary } : lesson;
+}
+
 async function load(owner: string | undefined, collection: NotebookCollection): Promise<SavedLesson[]> {
   const key = storageKey(owner, collection);
   if (!key) return [];
@@ -34,7 +53,8 @@ async function load(owner: string | undefined, collection: NotebookCollection): 
   if (!raw) return [];
   try {
     const items = JSON.parse(raw);
-    return Array.isArray(items) ? items.filter(valid).slice(0, 30) : [];
+    const lessons = Array.isArray(items) ? items.filter(valid).slice(0, 30) : [];
+    return collection === 'lesson_notes' ? lessons : lessons.map(restoreSummary);
   } catch { return []; }
 }
 let writes = Promise.resolve();

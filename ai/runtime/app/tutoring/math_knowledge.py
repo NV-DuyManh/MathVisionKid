@@ -129,6 +129,9 @@ def unit_conversions(problem):
         units.add('giờ')
     ordered=sorted(units,key=lambda unit:(_UNITS[unit][0],-_UNITS[unit][1],unit))
     conversions=[]
+    if (re.search(r'\d\s*đồng\b', problem, re.I)
+            and re.search(r'\bbao nhiêu nghìn đồng\b', problem, re.I)):
+        conversions.append(dict(fromUnit='nghìn đồng', toUnit='đồng', factor='1000'))
     for index,large in enumerate(ordered):
         dimension,scale=_UNITS[large]
         for small in ordered[index+1:]:

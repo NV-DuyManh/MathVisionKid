@@ -1,0 +1,31 @@
+diff --git a/src/games/race-to-finish/components/GameCamera.tsx b/src/games/race-to-finish/components/GameCamera.tsx
+index 8fe4ef5e..033b5ddb 100644
+--- a/src/games/race-to-finish/components/GameCamera.tsx
++++ b/src/games/race-to-finish/components/GameCamera.tsx
+@@ -25,7 +25,7 @@ export function GameCamera(props: Props) {
+   const bounds = useMemo(() => fitToBoard(width, boardViewportHeight, overview), [width, boardViewportHeight, overview]);
+   const tracked = useSharedValue({ x: 80, y: 290 });
+   const center = useSharedValue({ x: bounds.worldWidth / 2, y: bounds.worldHeight / 2 });
+-  const scale = useSharedValue(bounds.fit * 1.06);
++  const scale = useSharedValue(bounds.fit * (overview ? 1 : 1.06));
+   const elapsed = useSharedValue(0);
+   const introDone = useSharedValue(false);
+   const frozen = useSharedValue(paused);
+@@ -56,7 +56,7 @@ export function GameCamera(props: Props) {
+     elapsed.set(0); introDone.set(false);
+     mode.set(CAMERA_MODE.intro); focusRequest.set(0);
+     center.set({ x: bounds.worldWidth / 2, y: bounds.worldHeight / 2 });
+-    scale.set(bounds.fit * 1.06);
++    scale.set(bounds.fit * (overview ? 1 : 1.06));
+     // Viewport changes retain intro progress; a new session explicitly resets it.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [sessionId]);
+@@ -91,7 +91,7 @@ export function GameCamera(props: Props) {
+       elapsed.set(elapsed.value + elapsedFrame);
+       const time = elapsed.value;
+       const zoomProgress = smoothStep((time - 2200) / (reduced ? 100 : 900));
+-      scale.set(time < 400 ? bounds.fit * (1.06 - .06 * smoothStep(time / 400))
++      scale.set(!overview && time < 400 ? bounds.fit * (1.06 - .06 * smoothStep(time / 400))
+         : bounds.fit + (bounds.zoom - bounds.fit) * zoomProgress);
+       const target = clampToBounds(focus, scale.value, bounds);
+       center.set(clampToBounds({ x: bounds.worldWidth / 2 + (target.x - bounds.worldWidth / 2) * zoomProgress,

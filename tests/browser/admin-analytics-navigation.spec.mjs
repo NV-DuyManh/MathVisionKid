@@ -26,22 +26,22 @@ test('Admin landing and sidebar group analytics into dedicated routes', async ({
   }));
   await login(page, 'ADMIN');
 
-  const landing = page.getByRole('region', { name: 'Phân tích', exact: true });
-  await expect(landing.getByRole('link')).toHaveCount(4);
-  await landing.getByRole('link', { name: /Phân tích luyện tập/ }).click();
+  await openNavigation(page, 'ADMIN');
+  const menu = page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('list', { name: 'Phân tích' });
+  await expect(menu.getByRole('link')).toHaveCount(3);
+  await menu.getByRole('link', { name: 'Hoạt động học tập' }).click();
   await expect(page).toHaveURL(`${sites.admin.origin}/analytics/learning`);
-  await expect(page.getByRole('heading', { name: 'Tương tác học tập' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Học sinh nộp Quiz' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Kết quả làm Quiz theo khối' })).toBeVisible();
 
   await openNavigation(page, 'ADMIN');
-  const menu = page.getByRole('navigation', { name: 'Điều hướng quản trị' }).getByRole('list', { name: 'Phân tích' });
-  await expect(menu.getByRole('link', { name: 'Phân tích luyện tập' })).toHaveAttribute('aria-current', 'page');
-  await menu.getByRole('link', { name: 'Giới hạn và sử dụng' }).click();
+  await expect(menu.getByRole('link', { name: 'Hoạt động học tập' })).toHaveAttribute('aria-current', 'page');
+  await menu.getByRole('link', { name: 'Sử dụng & phụ huynh' }).click();
   await expect(page).toHaveURL(`${sites.admin.origin}/usage/analytics`);
   await expect(page.getByRole('heading', { name: /Thời gian sử dụng/ }).first()).toBeVisible();
 
   await openNavigation(page, 'ADMIN');
-  await menu.getByRole('link', { name: 'Tài khoản và lớp' }).click();
+  await menu.getByRole('link', { name: 'Tài khoản & lớp học' }).click();
   await expect(page).toHaveURL(`${sites.admin.origin}/analytics/organization`);
   await expect(page.getByRole('heading', { name: 'Phân bố theo khối' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);

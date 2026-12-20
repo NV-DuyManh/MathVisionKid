@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccessibilityInfo } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthContext } from '../context/AuthContext';
@@ -32,8 +33,13 @@ const pressLoginCta = async () => {
   const [btn] = loginCtas();
   await act(async () => btn.props.onPress());
 };
-beforeEach(async () => { jest.clearAllMocks(); await AsyncStorage.removeItem(ONBOARDING_COMPLETED_KEY); });
-afterEach(() => { act(() => view?.unmount()); });
+beforeEach(async () => {
+  jest.clearAllMocks();
+  // This suite checks entry routing; real motion preferences run in browser tests.
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  await AsyncStorage.removeItem(ONBOARDING_COMPLETED_KEY);
+});
+afterEach(() => { act(() => view?.unmount()); jest.restoreAllMocks(); });
 
 it('opens introduction on first launch and bypasses it on a later launch after completion', async () => {
   await mount();

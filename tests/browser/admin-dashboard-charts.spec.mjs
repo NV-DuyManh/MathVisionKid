@@ -1,4 +1,4 @@
-import { test, expect, login } from './fixtures.mjs';
+import { test, expect, login, sites } from './fixtures.mjs';
 
 const populated = {
   totalStudents: 1200, activeStudents: 1080, disabledStudents: 120,
@@ -15,6 +15,7 @@ const empty = {
 test('admin dashboard shows the API account totals and both status segments on desktop and mobile', async ({ page, app }, testInfo) => {
   app.responses.set('GET /admin/dashboard', ({ json }) => json(populated));
   await login(page, 'ADMIN');
+  await page.goto(`${sites.admin.origin}/analytics/organization`);
 
   const composition = page.getByRole('region', { name: 'Cơ cấu tài khoản' });
   const legend = composition.getByRole('list', { name: 'Số tài khoản theo vai trò' });
@@ -43,10 +44,6 @@ test('admin dashboard shows the API account totals and both status segments on d
   expect((await bar.locator('.account-status-bar-locked').boundingBox()).width / barWidth).toBeCloseTo(0.1, 2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 
-  await expect(page.getByRole('link', { name: /Lớp học.*40.*Xem chi tiết/ })).toHaveAttribute('href', '/classes');
-  await expect(page.getByRole('link', { name: /Tài khoản bị khóa.*180.*Xem mọi tài khoản bị khóa/ })).toHaveAttribute('href', '/users?active=false');
-  await expect(page.getByRole('link', { name: 'Toàn bộ nhật ký' })).toHaveAttribute('href', '/audit');
-
   const screenshot = testInfo.outputPath('admin-account-charts.png');
   await composition.locator('..').screenshot({ path: screenshot, animations: 'disabled' });
   await testInfo.attach('Admin account charts (synthetic data)', { path: screenshot, contentType: 'image/png' });
@@ -63,6 +60,7 @@ test('admin dashboard keeps zero totals distinct from missing data and renders o
   let counts = empty;
   app.responses.set('GET /admin/dashboard', ({ json }) => json(counts));
   await login(page, 'ADMIN');
+  await page.goto(`${sites.admin.origin}/analytics/organization`);
   const composition = page.getByRole('region', { name: 'Cơ cấu tài khoản' });
   const legend = composition.getByRole('list', { name: 'Số tài khoản theo vai trò' });
   const status = page.getByRole('region', { name: 'Trạng thái tài khoản' });
@@ -95,6 +93,7 @@ test('admin dashboard recovers from pending, failed and inconsistent counts with
   const retry = page.getByRole('button', { name: 'Thử lại', exact: true });
   try {
     await login(page, 'ADMIN');
+  await page.goto(`${sites.admin.origin}/analytics/organization`);
     await expect(composition.locator('..')).toHaveAttribute('aria-busy', 'true');
     await expect(refresh).toBeDisabled();
     await expect(composition.getByRole('list')).toHaveCount(0);
@@ -107,7 +106,8 @@ test('admin dashboard recovers from pending, failed and inconsistent counts with
     await retry.click();
     await expect(status.getByText('Số liệu trạng thái chưa nhất quán.')).toHaveCount(2);
     await expect(composition.getByRole('list')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /Tài khoản bị khóa.*—.*Xem mọi tài khoản bị khóa/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Tình trạng tài khoản' })
+      .getByText('Chưa có số liệu tình trạng tài khoản.')).toBeVisible();
 
     counts = { ...populated, activeStudents: 1201, disabledStudents: -1 };
     await refresh.click();
@@ -136,6 +136,7 @@ test('admin account composition labels represent the same whole after rounding',
   let counts = { ...empty, totalStudents: 49, activeStudents: 49, totalTeachers: 351, activeTeachers: 351 };
   app.responses.set('GET /admin/dashboard', ({ json }) => json(counts));
   await login(page, 'ADMIN');
+  await page.goto(`${sites.admin.origin}/analytics/organization`);
   const legend = page.getByRole('list', { name: 'Số tài khoản theo vai trò' });
   const students = legend.getByRole('listitem').filter({ hasText: 'Học sinh' });
   const teachers = legend.getByRole('listitem').filter({ hasText: 'Giáo viên' });
@@ -154,6 +155,7 @@ test('admin account chart stays readable with enlarged text and a long total', a
   }));
   await page.setViewportSize({ width: 320, height: 800 });
   await login(page, 'ADMIN');
+  await page.goto(`${sites.admin.origin}/analytics/organization`);
   await page.addStyleTag({ content: 'html { font-size: 200%; }' });
   const composition = page.getByRole('region', { name: 'Cơ cấu tài khoản' });
   const amount = composition.getByText('123.456.789', { exact: true });
@@ -175,22 +177,21 @@ test('admin analytics filters daily counts and exposes exact values by keyboard'
     })) });
   });
   await login(page, 'ADMIN');
+  await page.goto(`${sites.admin.origin}/analytics/organization`);
   const activity = page.getByRole('region', { name: 'Tài khoản và lớp mới' });
-  await expect(activity.getByText('4 học sinh mới trong kỳ')).toBeVisible();
-  await expect(activity.getByText('2 lớp học mới trong kỳ')).toBeVisible();
-  await expect(activity.getByRole('slider')).toHaveAttribute('aria-valuetext', /4 Học sinh, 0 Giáo viên, 0 Lớp học/);
-  await activity.getByRole('button', { name: '30 ngày' }).click();
-  await expect(activity.getByRole('slider')).toHaveAttribute('max', '29');
+  await expect(activity.getByText(/4 học sinh mới/)).toBeVisible();
   await activity.getByRole('button', { name: '7 ngày' }).click();
-  await activity.getByRole('button', { name: 'Học sinh' }).click();
-  const slider = activity.getByRole('slider');
-  await expect(slider).toHaveAttribute('max', '6');
-  await slider.press('ArrowLeft');
-  await expect(slider).toHaveAttribute('aria-valuetext', /0 Học sinh/);
-  await activity.getByRole('button', { name: 'Lớp học' }).click();
-  await expect(slider).toHaveAttribute('aria-valuetext', /2 Lớp học/);
+  const dayBars = activity.getByRole('group', { name: 'Biểu đồ Học sinh mới trong 7 ngày' }).getByRole('button');
+  await expect(dayBars).toHaveCount(7);
+  await dayBars.nth(5).focus();
+  await dayBars.nth(5).press('Enter');
+  await expect(dayBars.nth(5)).toHaveAttribute('aria-pressed', 'true');
+  await expect(dayBars.nth(5)).toHaveAccessibleName(/0 Học sinh/);
+  await activity.getByRole('button', { name: 'Lớp', exact: true }).click();
+  const classBar = activity.getByRole('button', { name: /2 Lớp/ });
+  await expect(classBar).toBeVisible();
   await activity.getByRole('button', { name: 'Giáo viên' }).click();
-  await expect(activity.getByText('Không có bản ghi mới trong khoảng đã chọn.')).toBeVisible();
+  await expect(activity.getByText(/Không có giáo viên mới/)).toBeVisible();
 
   const legend = page.getByRole('list', { name: 'Số tài khoản theo vai trò' });
   const student = legend.getByRole('button', { name: /Học sinh/ });

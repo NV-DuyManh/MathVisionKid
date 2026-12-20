@@ -19,6 +19,7 @@ import { STUDENT_WEB } from '../../constants/studentWebDesign';
 import { getProblemsByGrade } from '../../data/primaryMathCurriculum';
 import { CHALLENGE_COLORS as C, ChallengeWebStyles } from '../../components/ui/ChallengeVisuals';
 import { useWebPageScrollReset } from '../../components/ui/useWebPageScrollReset';
+import { useStudentProfile } from '../../features/student-profile/useStudentProfile';
 
 const GROUPS: { id: QuizGroup; title: string }[] = [{ id: 'PENDING', title: 'Chờ làm' }, { id: 'IN_PROGRESS', title: 'Đang làm' }, { id: 'COMPLETED', title: 'Đã xong' }];
 const EMPTY = {
@@ -34,6 +35,7 @@ export default function QuizLibraryScreen() {
 function Library() {
   const router = useRouter();
   const auth = useContext(AuthContext);
+  const profile = useStudentProfile(auth?.user?.id || auth?.user?.userId);
   const { width } = useWindowDimensions();
   const [pageWidth, setPageWidth] = useState(0);
   const compactWeb = isCompactStudentWeb(width);
@@ -119,7 +121,7 @@ function Library() {
     return quiz.status === 'IN_PROGRESS' ? 'Đang làm dở' : 'Sẵn sàng để thử';
   };
   const empty = EMPTY[group];
-  const grade = Number(auth?.user?.gradeLevel);
+  const grade = Number(profile.value?.gradeLevel);
   const topics = IS_STUDENT_WEB && Number.isInteger(grade) && grade >= 1 && grade <= 5
     ? [...new Set(getProblemsByGrade(grade as 1 | 2 | 3 | 4 | 5).map(problem => problem.section))].slice(0, 3) : [];
   const renderResults = (children: React.ReactNode) => IS_STUDENT_WEB

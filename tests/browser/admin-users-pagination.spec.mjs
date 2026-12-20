@@ -43,14 +43,14 @@ test('admin preserves filters through navigation, page size changes and account 
 
   await login(page, 'ADMIN');
   await page.goto(`${sites.admin.origin}/users`);
-  const roleFilter = page.getByRole('combobox', { name: 'Vai trò', exact: true });
-  const activeFilter = page.getByRole('combobox', { name: 'Trạng thái', exact: true });
+  const roleFilter = page.getByRole('combobox', { name: 'Lọc theo vai trò', exact: true });
+  const activeFilter = page.getByRole('combobox', { name: 'Lọc theo trạng thái', exact: true });
   const search = page.getByLabel('Tìm theo tên hoặc email');
-  const pageSize = page.getByRole('combobox', { name: /^Số dòng:/ });
+  const pageSize = page.getByRole('combobox', { name: /^Số dòng mỗi trang:/ });
   await roleFilter.click();
   await page.getByRole('option', { name: 'Học sinh', exact: true }).click();
   await activeFilter.click();
-  await page.getByRole('option', { name: 'Đã bị khóa', exact: true }).click();
+  await page.getByRole('option', { name: 'Đã khóa', exact: true }).click();
   await search.fill(searchTerm);
   await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
   await pageSize.click();
@@ -61,10 +61,10 @@ test('admin preserves filters through navigation, page size changes and account 
   const detail = page.getByRole('link', { name: 'Xem chi tiết Học sinh 21', exact: true });
   const expectSecondPage = async () => {
     await expect(detail).toBeVisible();
-    await expect(page.getByText('21–21 / 21', { exact: true })).toBeVisible();
+    await expect(page.getByText('21–21 trên 21', { exact: true })).toBeVisible();
     await expect(pageSize).toHaveText('20');
     await expect(roleFilter).toHaveText('Học sinh');
-    await expect(activeFilter).toHaveText('Đã bị khóa');
+    await expect(activeFilter).toHaveText('Đã khóa');
     await expect(search).toHaveValue(searchTerm);
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
       role: 'STUDENT', active: 'false', page: '1', size: '20',
@@ -74,7 +74,7 @@ test('admin preserves filters through navigation, page size changes and account 
   await detail.click();
   await expect(page.getByRole('heading', { name: 'Học sinh 21', exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Danh sách người dùng', exact: true }).click();
+  await page.getByRole('link', { name: 'Danh bạ người dùng', exact: true }).click();
   await expectSecondPage();
 
   await detail.click();
@@ -88,7 +88,7 @@ test('admin preserves filters through navigation, page size changes and account 
     request.method === 'GET' && request.path === '/admin/users',
   ).at(-1)?.query).toEqual({ role: 'STUDENT', active: 'false', query: searchTerm, page: '0', size: '50' });
   await expect(page.getByRole('link', { name: 'Xem chi tiết Học sinh 1', exact: true })).toBeVisible();
-  await expect(page.getByText('1–21 / 21', { exact: true })).toBeVisible();
+  await expect(page.getByText('1–21 trên 21', { exact: true })).toBeVisible();
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
     role: 'STUDENT', active: 'false', size: '50',
   });
@@ -100,9 +100,9 @@ test('admin preserves filters through navigation, page size changes and account 
   await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(page.getByText('Đã lưu thay đổi thành công.', { exact: true })).toBeVisible();
   const beforeReturn = app.requests.length;
-  await page.getByRole('link', { name: 'Danh sách người dùng', exact: true }).click();
+  await page.getByRole('link', { name: 'Danh bạ người dùng', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Xem chi tiết Học sinh 1', exact: true })).toBeVisible();
-  await expect(page.getByText('1–20 / 20', { exact: true })).toBeVisible();
+  await expect(page.getByText('1–20 trên 20', { exact: true })).toBeVisible();
   await expect(detail).toHaveCount(0);
   await expect(search).toHaveValue(searchTerm);
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({

@@ -74,6 +74,7 @@ const hintReply = <T extends object>(lesson: T, ...revealedHints: string[]) => (
 });
 const readText = () => view.root.findAllByType('Text' as any).map(node => String(node.props.children)).join(' ');
 const button = (label: string) => view.root.findAll(node => node.props.accessibilityLabel === label && typeof node.props.onPress === 'function')[0];
+const beginSolving = () => act(() => button('Bắt đầu giải').props.onPress());
 const input = (label: string) => view.root.findAll(node => node.props.accessibilityLabel === label && typeof node.props.onChangeText === 'function')[0];
 const editProblem = () => {
   act(() => button('Chỉnh đề bài').props.onPress());
@@ -129,6 +130,7 @@ it('keeps the More menu focused without the removed fraction visual', async () =
   expect(button('Xem hình phân số')).toBeUndefined(); expect(button('Xem video bài này')).toBeUndefined();
   expect(button('Lưu bài để học tiếp')).toBeDefined();
   act(() => button('Đóng Em cần gì thêm?').props.onPress());
+  beginSolving();
   expect(readText()).toContain(LESSON.step.question); expect(TutorService.answerLesson).not.toHaveBeenCalled();
 });
 
@@ -155,6 +157,53 @@ it('gives the summary its own transition before showing the first math step', as
   expect(TutorService.answerLesson).toHaveBeenCalledTimes(1);
 });
 
+it('shows a summary after a single reading step', async () => {
+  const source = 'Cửa hàng bán 10 kg gạo trong 2 ngày. Hỏi 7 ngày bán bao nhiêu kg gạo? Biết mỗi ngày bán như nhau.';
+  const fact = 'Cửa hàng bán 10 kg gạo trong 2 ngày';
+  (useLocalSearchParams as jest.Mock).mockReturnValue({ problemText: source });
+  const reading = { ...LESSON, understandingSteps: 1, outline: ['Dữ kiện', ...LESSON.outline],
+    step: { ...LESSON.step, kind: 'UNDERSTAND', choices: [fact, '7 ngày'] } };
+  (TutorService.startLesson as jest.Mock).mockResolvedValue(reading);
+  (TutorService.answerLesson as jest.Mock).mockResolvedValue({ ...reading, revision: 1, stepIndex: 1, status: 'CORRECT',
+    completed: [{ ...reading.step, answer: fact }], step: LESSON.step });
+  await render();
+  await act(async () => button('Bắt đầu từng bước').props.onPress());
+  await act(async () => button(fact).props.onPress());
+  act(() => button('Tiếp tục').props.onPress());
+  expect(readText()).toContain('Tóm tắt bài toán');
+  expect(readText()).toContain('Biết mỗi ngày bán như nhau');
+  expect(readText()).toContain('Hỏi 7 ngày bán bao nhiêu kg gạo?');
+  expect(button('Chiều cao')).toBeUndefined();
+  act(() => button('Bắt đầu giải').props.onPress());
+  expect(button('Chiều cao')).toBeDefined();
+});
+
+it('opens the summary first for a word problem without a reading phase', async () => {
+  await render();
+  await act(async () => button('Bắt đầu từng bước').props.onPress());
+  expect(readText()).toContain('Tóm tắt bài toán');
+  expect(readText()).toContain('Tính diện tích hình thang.');
+  expect(button('Chiều cao')).toBeUndefined();
+  act(() => button('Nghe giảng').props.onPress());
+  expect(view.root.findByType(LessonNarration).props.paragraphs).toEqual([
+    'Đề bài đã cho.', 'Cho hình thang ABCD có AB = 8 cm, CD = 15 cm. Diện tích tam giác ACD là 90 cm²',
+    'Điều cần tìm.', 'Tính diện tích hình thang.',
+  ]);
+  act(() => button('Đóng Nghe giảng').props.onPress());
+  act(() => button('Bắt đầu giải').props.onPress());
+  expect(button('Chiều cao')).toBeDefined();
+});
+
+it('goes straight to a direct calculation and omits its summary', async () => {
+  (useLocalSearchParams as jest.Mock).mockReturnValue({ problemText: 'Tính: 12 + 8' });
+  await render();
+  await act(async () => button('Bắt đầu từng bước').props.onPress());
+  expect(button('Bắt đầu giải')).toBeUndefined();
+  expect(button('Chiều cao')).toBeDefined();
+  act(() => button('Xem thêm').props.onPress());
+  expect(button('Xem lại tóm tắt đề')).toBeUndefined();
+});
+
 it.each([{ code: 'ERR_NETWORK' }, { response: { status: 503 } }])('automatically recovers interrupted lesson preparation polling: %j', async failure => {
   jest.useFakeTimers();
   try {
@@ -166,6 +215,7 @@ it.each([{ code: 'ERR_NETWORK' }, { response: { status: 503 } }])('automatically
     expect(button('Thử chuẩn bị lại')).toBeUndefined();
     await act(async () => jest.advanceTimersByTime(1000));
     await act(async () => jest.advanceTimersByTime(2000));
+    beginSolving();
     expect(readText()).toContain(LESSON.step.question);
     expect(TutorService.lessonPreparation).toHaveBeenCalledTimes(3);
     expect((TutorService.lessonPreparation as jest.Mock).mock.calls.every(call => call[1] === false)).toBe(true);
@@ -212,6 +262,7 @@ it('waits for the server cooldown before automatically retrying the same prepara
     await act(async () => jest.advanceTimersByTime(1));
     expect(TutorService.lessonPreparation).toHaveBeenCalledTimes(1);
     expect(TutorService.lessonPreparation).toHaveBeenCalledWith(expect.objectContaining({ sessionId: LESSON.sessionId }), true, expect.any(AbortSignal));
+    beginSolving();
     expect(readText()).toContain(LESSON.step.question);
   } finally { jest.useRealTimers(); }
 });
@@ -289,6 +340,7 @@ it('reviews a completed choice locally and restores the current wrong answer and
     .mockResolvedValueOnce({ ...hintReply(second, 'Xem lại diện tích và độ dài đáy.'), status: 'TRY_AGAIN', feedback: 'Em tính lại nhé.' });
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
   expect(button('Bước trước')).toBeUndefined();
+  beginSolving();
   await act(async () => button('Chiều cao').props.onPress());
   act(() => button('Tiếp tục bước tiếp theo').props.onPress());
   act(() => input('Câu trả lời của em').props.onChangeText('11'));
@@ -327,6 +379,7 @@ it('moves through several completed steps without losing the exact typed answer 
   (TutorService.startLesson as jest.Mock).mockResolvedValue(first);
   (TutorService.answerLesson as jest.Mock).mockResolvedValueOnce(second).mockResolvedValueOnce(third);
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   act(() => input('Câu trả lời của em').props.onChangeText('17.0'));
   await act(async () => button('Kiểm tra bước này').props.onPress());
   act(() => button('Tiếp tục bước tiếp theo').props.onPress());
@@ -474,6 +527,7 @@ it('keeps an older unverified hint response from displaying its worked answer', 
     step: { ...LESSON.step, choices: [], expression: '16 ÷ (4 ÷ 15)', explanation: 'Chia được 60 cây.' } };
   (TutorService.startLesson as jest.Mock).mockResolvedValue(legacy);
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   expect(button('Gợi ý cách làm bước này')).toBeDefined();
   expect(view.root.findAllByType(LessonCalculation)).toHaveLength(0);
   expect(readText()).not.toMatch(/sáu mươi|60 cây/);
@@ -494,6 +548,7 @@ it('clears an expired-session notice after successfully starting a fresh lesson'
   try {
     await render(false);expect(readText()).toContain('Em bắt đầu lại để mở phiên học mới nhé.');
     await act(async()=>button('Bắt đầu từng bước').props.onPress());
+    beginSolving();
     expect(readText()).toContain(LESSON.step.question);
     expect(readText()).not.toContain('Em bắt đầu lại để mở phiên học mới nhé.');
   } finally {load.mockRestore();}
@@ -507,6 +562,7 @@ it('prepares Quiz from the confirmed text without waiting to start Tutor and inv
   expect(quizApi.prepare).toHaveBeenCalledWith(expect.any(String), expect.any(Number), PROBLEM, true);
   await act(async () => button('Bắt đầu từng bước').props.onPress());
   expect(TutorService.startLesson).toHaveBeenCalledTimes(1);
+  beginSolving();
   expect(readText()).toContain(LESSON.step.question);
   await act(async () => completePreparation({ status: 'READY' }));
   act(() => button('Chỉnh đề bài').props.onPress());
@@ -523,6 +579,7 @@ it('keeps unconfirmed source usable when optional background preparation fails',
   expect(readText()).not.toContain('private preparation failure');
   act(() => button('Em đã kiểm tra đề bài và các số').props.onPress());
   await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   expect(readText()).toContain(LESSON.step.question);
 });
 
@@ -554,6 +611,7 @@ it('shows lesson preparation by itself immediately, then replaces it with the re
   expect(TutorService.startLesson).toHaveBeenCalledTimes(1);
   await act(async () => finish(LESSON));
   expect(view.root.findAllByProps({ testID: 'lesson-preparation-screen' })).toHaveLength(0);
+  beginSolving();
   expect(readText()).toContain(LESSON.step.question);
 });
 
@@ -574,6 +632,7 @@ it('returns from preparation to the confirmed photo, ignores a late response, an
   expect(readText()).not.toContain(LESSON.step.question);
   expect(button('Bắt đầu từng bước').props.disabled).toBe(false);
   await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   expect(readText()).toContain(LESSON.step.question);
   expect(TutorService.startLesson).toHaveBeenCalledTimes(2);
 });
@@ -584,6 +643,7 @@ it('narrates only the current opened guidance and keeps the learner answer and h
   (TutorService.startLesson as jest.Mock).mockResolvedValue(current);
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
   expect(view.root.findAllByType(LessonNarration)).toHaveLength(0);
+  beginSolving();
   act(() => button('Nghe giảng').props.onPress());
   const narration = view.root.findByType(LessonNarration);
   expect(narration.props.paragraphs).toEqual([...current.step.guidance, current.step.question]);
@@ -599,6 +659,7 @@ it('asks a small maths response inside a hint without filling the lesson answer'
     .mockResolvedValueOnce(hintReply(calculation, 'Em xác định hai nhóm bút.', 'Gộp hai nhóm bút lại nhé.'));
   await render();
   await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Gợi ý cách làm bước này').props.onPress());
   expect(readText()).not.toContain('Dấu + có nghĩa gì?');
   expect(button('Em muốn hiểu gợi ý rõ hơn')).toBeUndefined();
@@ -988,6 +1049,7 @@ it('starts meaningful reasoning steps without displaying the answer key', async 
   await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
   expect(TutorService.startLesson).toHaveBeenCalledWith(PROBLEM, '', expect.objectContaining({ problemConfirmed: true, workConfirmed: false, guidedUnderstanding: true,
     startWithReading: true, operationId: expect.any(String) }), expect.any(AbortSignal), expect.any(Number), expect.any(String));
+  beginSolving();
   expect(readText()).toContain('Em tìm gì trước?');
   expect(readText()).not.toContain('138');
   expect(button('Xem bước tiếp')).toBeUndefined();
@@ -996,6 +1058,7 @@ it('starts meaningful reasoning steps without displaying the answer key', async 
 it('keeps a wrong response at the same reasoning step', async () => {
   await render();
   await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
+  beginSolving();
   await act(async () => { await button('Chu vi').props.onPress(); });
   expect(TutorService.answerLesson).toHaveBeenCalledWith(LESSON, 'Chu vi', false, expect.anything());
   expect(readText()).toContain('Em thử chọn lại nhé.');
@@ -1015,6 +1078,7 @@ it('opens the confirmed source by default and can collapse without leaving the l
   expect(button('Mở đề bài').props.accessibilityState.expanded).toBe(false);
   act(() => button('Mở đề bài').props.onPress());
   expect(view.root.findAllByProps({ testID: 'lesson-problem-content' }).length).toBeGreaterThan(0);
+  beginSolving();
   expect(readText()).toContain('Em tìm gì trước?');
   expect(TutorService.startLesson).toHaveBeenCalledTimes(1);
   expect(TutorService.answerLesson).not.toHaveBeenCalled();
@@ -1043,6 +1107,7 @@ it('uses a short numeric input and unit only after the server advances', async (
   await render();
   await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
   expect(button('Thu gọn đề bài')).toBeDefined();
+  beginSolving();
   await act(async () => { await button('Chiều cao').props.onPress(); });
   expect(readText()).not.toContain('Em tính chiều cao?');
   act(() => button('Tiếp tục bước tiếp theo').props.onPress());
@@ -1056,6 +1121,7 @@ it('keeps lesson tools responsive and shows checking feedback during a delayed c
   let finish!: (result: unknown) => void;
   (TutorService.answerLesson as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Chiều cao').props.onPress());
   expect(readText()).toContain('Đang kiểm tra câu trả lời');
   expect(readText()).toContain('Đang kiểm tra đáp án này…');
@@ -1110,6 +1176,7 @@ it('changes an ambiguous mixed number only after explicit confirmation and asks 
 it('shows hint activity at the action and releases it on failure without losing the selected answer', async () => {
   let rejectHint!: (error: Error) => void;
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Chu vi').props.onPress());
   (TutorService.answerLesson as jest.Mock).mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectHint = reject; }));
   await act(async () => button('Gợi ý cách làm bước này').props.onPress());
@@ -1126,6 +1193,7 @@ it('releases the answer controls and preserves the choice when checking fails', 
   let fail!: (error: unknown) => void;
   (TutorService.answerLesson as jest.Mock).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Chu vi').props.onPress());
   await act(async () => fail(new Error('Connection interrupted')));
   expect(button('Chu vi').props.disabled).toBe(false);
@@ -1140,6 +1208,7 @@ it('checks every choice on the server and explains a wrong selection before a re
   let finish!: (result: unknown) => void;
   (TutorService.answerLesson as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   act(() => button('Chu vi').props.onPress());
   expect(readText()).toContain('Đang kiểm tra đáp án này');
   expect(readText()).not.toContain('Em đã chọn · Đúng');
@@ -1170,6 +1239,7 @@ it('retains the selected choice after a failed request without claiming an unver
   (TutorService.startLesson as jest.Mock).mockResolvedValue({ ...LESSON, step: { ...LESSON.step, choiceChecks: [true, false] } });
   (TutorService.answerLesson as jest.Mock).mockRejectedValueOnce(new Error('Offline'));
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Chiều cao').props.onPress());
   expect(readText()).not.toContain('Em đã chọn · Đúng');
   expect(readText()).toContain('Em vừa chọn');
@@ -1182,6 +1252,7 @@ it('retains the selected choice after a failed request without claiming an unver
 it('reconciles a preview with an authoritative response instead of retaining a contradicted correct state', async () => {
   (TutorService.startLesson as jest.Mock).mockResolvedValue({ ...LESSON, step: { ...LESSON.step, choiceChecks: [true, false] } });
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Chiều cao').props.onPress());
   expect(readText()).not.toContain('Em đã chọn · Đúng');
   expect(readText()).toContain('Em vừa chọn · Chưa đúng');
@@ -1192,6 +1263,7 @@ it('ignores a second tap before the checking state renders without changing the 
   let finish!: (result: unknown) => void;
   (TutorService.answerLesson as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   const first = button('Chiều cao').props.onPress, second = button('Chu vi').props.onPress;
   await act(async () => { first(); second(); });
   expect(TutorService.answerLesson).toHaveBeenCalledTimes(1);
@@ -1206,6 +1278,7 @@ it('keeps both choices and the pupil selection after wrong and correct answers u
     .mockResolvedValueOnce({ ...LESSON, revision: 2, status: 'CORRECT', stepIndex: 1, feedback: 'Đúng rồi!',
       completed: [{ ...LESSON.step, answer: correctChoice }], step: { ...LESSON.step, question: 'Câu hỏi tiếp theo?' } });
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button(wrongChoice).props.onPress());
   expect(button(wrongChoice).props.accessibilityState.selected).toBe(true);
   expect(button(wrongChoice).props.disabled).toBe(false);
@@ -1230,6 +1303,7 @@ it('keeps the exact typed answer in the checked step instead of replacing it wit
   (TutorService.answerLesson as jest.Mock).mockResolvedValue({ ...first, revision: 1, status: 'CORRECT', stepIndex: 1,
     completed: [{ ...first.step, answer: '17', solutionSentence: 'Số bút là:' }] });
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   act(() => input('Câu trả lời của em').props.onChangeText('17,0'));
   await act(async () => button('Kiểm tra bước này').props.onPress());
   expect(readText()).toContain('17,0 bút');
@@ -1251,6 +1325,7 @@ it('reveals the operation after the second hint and pauses on the checked classr
       step: { ...first.step, title: 'Tìm phần còn lại', question: 'Còn lại mấy phần?', expression: '1 − 11/15' } });
   await render();
   await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   expect(readText()).toContain(first.step.explanation);
   expect(view.root.findAllByType(LessonCalculation)).toHaveLength(0);
   expect(input('Tử số câu trả lời')).toBeDefined();
@@ -1281,6 +1356,7 @@ it('opens the richer explanation on demand without changing the pupil answer', a
   (TutorService.startLesson as jest.Mock).mockResolvedValue(first);
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
   expect(readText()).not.toContain(items[0]);
+  beginSolving();
   act(() => input('Câu trả lời của em').props.onChangeText('22'));
   act(() => button('Nghe giảng').props.onPress());
   act(() => button('Đọc lời giảng chi tiết').props.onPress());
@@ -1297,6 +1373,7 @@ it('assembles checked solution sentences and an answer only after all steps are 
       expression: '16 ÷ (4/15)', answer: '60', unit: 'cây', explanation: 'Tìm một phần rồi gộp cả vườn.', calculationDetails: [] }] });
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
   expect(readText()).not.toContain('Đáp số');
+  beginSolving();
   await act(async () => button('Chiều cao').props.onPress());
   expect(view.root.findAllByProps({ testID: 'correct-answer-feedback' }).length).toBeGreaterThan(0);
   expect(readText()).not.toContain('Đáp số: 60 cây.');
@@ -1350,6 +1427,7 @@ it('offers a working web recovery sheet when no written solution was supplied', 
 it('converts compatible answer modes exactly and recovers a repeating fraction draft', async () => {
   (TutorService.startLesson as jest.Mock).mockResolvedValue({ ...LESSON, step: { ...LESSON.step, choices: [], expression: '12+5' } });
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   act(() => input('Câu trả lời của em').props.onChangeText('2'));
   act(() => button('Nhập kết quả phân số').props.onPress());
   expect(input('Tử số câu trả lời').props.value).toBe('2');
@@ -1371,6 +1449,7 @@ it('pages through already-opened hints without another server request', async ()
     .mockResolvedValueOnce(hintReply(LESSON, 'Gợi ý thứ nhất.'))
     .mockResolvedValueOnce(hintReply(LESSON, 'Gợi ý thứ nhất.', 'Gợi ý thứ hai.'));
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Gợi ý cách làm bước này').props.onPress());
   await act(async () => button('Gợi ý sau').props.onPress());
   expect(readText()).toContain('Gợi ý thứ hai.');
@@ -1395,6 +1474,7 @@ it('offers progressive help for a concept step without clearing the pupil answer
     .mockResolvedValueOnce(hintReply(LESSON, 'Tìm chiều cao trong hình.', 'Kẻ đường vuông góc với đáy.'));
   await render();
   await act(async () => { button('Bắt đầu từng bước').props.onPress(); });
+  beginSolving();
   await act(async () => { button('Gợi ý cách làm bước này').props.onPress(); });
   expect(TutorService.answerLesson).toHaveBeenCalledWith(LESSON, '', true, expect.anything());
   await act(async () => { button('Gợi ý sau').props.onPress(); });
@@ -1408,6 +1488,7 @@ it('allows numerator and denominator input, keeps fraction source, and clears st
   (TutorService.answerLesson as jest.Mock).mockResolvedValue({ ...fraction, status: 'TRY_AGAIN', feedback: 'Em kiểm tra lại nhé.' });
   await render();
   await act(async () => { button('Bắt đầu từng bước').props.onPress(); });
+  beginSolving();
   act(() => input('Tử số câu trả lời').props.onChangeText('4'));
   expect(button('Kiểm tra bước này').props.disabled).toBe(true);
   act(() => input('Mẫu số câu trả lời').props.onChangeText('15'));
@@ -1432,6 +1513,7 @@ it('collapses native hints without losing the expression or a fraction draft and
   }) as any);
   try {
     await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+    beginSolving();
     act(() => input('Tử số câu trả lời').props.onChangeText('8'));
     act(() => input('Mẫu số câu trả lời').props.onChangeText('0'));
     expect(readText()).toContain('Mẫu số phải khác 0');
@@ -1453,6 +1535,7 @@ it('collapses native hints without losing the expression or a fraction draft and
 });
 
 it.each([['1 ÷ 3', '1', '3'], ['1 − 5', '-4', '1']])('accepts an exact signed fraction for an ordinary calculation: %s', async (expression, numerator, denominator) => {
+  (useLocalSearchParams as jest.Mock).mockReturnValue({ problemText: expression });
   const lesson = { ...LESSON, step: { ...LESSON.step, choices: [], expression, unit: '' } };
   (TutorService.startLesson as jest.Mock).mockResolvedValue(lesson);
   await render();
@@ -1607,6 +1690,7 @@ it('preserves a wrong written value and uses work only after explicit source rev
 it('shows the explanation before the pupil answers, rather than a generic extra hint', async () => {
   await render();
   await act(async () => { await button('Bắt đầu từng bước').props.onPress(); });
+  beginSolving();
   expect(readText()).toContain('Cần hai đáy và chiều cao.');
   expect(readText()).toContain(LESSON.step.question);
   expect(readText()).not.toContain('HỌC CÙNG MATHVISIONKID');
@@ -1692,6 +1776,7 @@ it('discards lesson progress and answers when the active pupil changes', async (
   await act(async () => { view = TestRenderer.create(screen('pupil-a')); });
   act(() => button('Em đã kiểm tra đề bài và các số').props.onPress());
   await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   expect(readText()).toContain('Em tìm gì trước?');
   await act(async () => view.update(screen('pupil-b')));
   expect(readText()).not.toContain('Em tìm gì trước?');
@@ -1756,6 +1841,7 @@ it('keeps opened hints visible after a wrong attempt and avoids requesting the s
     .mockResolvedValueOnce({ ...hintReply(calculation, firstHint), status: 'TRY_AGAIN', feedback: 'Em kiểm tra phép cộng nhé.' })
     .mockResolvedValueOnce(hintReply(calculation, firstHint, 'Đếm tiếp từ nhóm đã có.'));
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Gợi ý cách làm bước này').props.onPress());
   act(() => input('Câu trả lời của em').props.onChangeText('18'));
   await act(async () => button('Kiểm tra bước này').props.onPress());
@@ -1790,6 +1876,7 @@ it('stops after two distinct hints and clears old help when the server advances'
     .mockResolvedValueOnce(hintReply(calculation, 'Gộp hai nhóm.', 'Đếm tiếp từng chiếc bút.'))
     .mockResolvedValueOnce({ ...calculation, revision: 1, stepIndex: 1, status: 'CORRECT', completed: [{ ...calculation.step, answer: '17' }] });
   await render(); await act(async () => button('Bắt đầu từng bước').props.onPress());
+  beginSolving();
   await act(async () => button('Gợi ý cách làm bước này').props.onPress());
   await act(async () => button('Gợi ý sau').props.onPress());
   expect(readText()).toContain('Đếm tiếp từng chiếc bút.');
@@ -1852,7 +1939,7 @@ it('keeps a restored source and its lesson ID independent when the confirmed pro
 });
 
 
-it('honors an upstream OCR cooldown across retries and never replaces text after switching modes', async () => {
+it('offers an immediate OCR retry after the wait and preserves manual entry during provider cooldown', async () => {
   const os = jest.replaceProperty(Platform, 'OS', 'web');
   jest.useFakeTimers();
   try {
@@ -1865,14 +1952,35 @@ it('honors an upstream OCR cooldown across retries and never replaces text after
     await act(async () => jest.advanceTimersByTimeAsync(59_999));
     expect(button('Đọc lại ảnh')).toBeUndefined();
     await act(async () => jest.advanceTimersByTimeAsync(1));
-    expect(button('Đọc lại ảnh').props.disabled).toBe(true);
-    expect(readText()).toContain('30');
+    expect(button('Đọc lại ảnh').props.disabled).toBe(false);
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
     act(() => button('Nhập đề bằng chữ').props.onPress());
     act(() => input('Nội dung đề bài').props.onChangeText('Tính 5 + 8.'));
     act(() => button('Dùng nội dung này').props.onPress());
     await act(async () => jest.advanceTimersByTimeAsync(91000));
     expect(TutorService.inspect).toHaveBeenCalledTimes(1);
     expect(readText()).toContain('Tính 5 + 8.');
+  } finally { os.restore(); jest.useRealTimers(); }
+});
+
+it('cancels the queued OCR retry before sending the photo when the user stops waiting', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  jest.useFakeTimers();
+  try {
+    photo();
+    (TutorService.inspect as jest.Mock).mockRejectedValueOnce({
+      response: { status: 503, headers: { 'retry-after': '90' }, data: { error: { code: 'TUTOR_BUSY' } } },
+    });
+    await render(false);
+    await act(async () => jest.advanceTimersByTimeAsync(60_000));
+    await act(async () => button('Đọc lại ảnh').props.onPress());
+    expect(readText()).toContain('Mình đang đọc bài của em');
+    await act(async () => jest.advanceTimersByTimeAsync(29_999));
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
+    act(() => button('Dừng chờ, giữ ảnh').props.onPress());
+    await act(async () => jest.advanceTimersByTimeAsync(2));
+    expect(TutorService.inspect).toHaveBeenCalledTimes(1);
+    expect(recognitionDraftStore.getDraft()?.croppedImageUri).toBe('file:///masked-crop.jpg');
   } finally { os.restore(); jest.useRealTimers(); }
 });
 
@@ -1889,6 +1997,7 @@ it('checks the existing job without launching another one near the 60-second dea
     await act(async () => button('Bắt đầu từng bước').props.onPress());
     await act(async () => jest.advanceTimersByTimeAsync(500));
     await act(async () => jest.advanceTimersByTimeAsync(51000));
+    beginSolving();
     expect(readText()).toContain(LESSON.step.question);
     expect((TutorService.lessonPreparation as jest.Mock).mock.calls.map(call => call[1])).toEqual([false, false]);
     expect(TutorService.startLesson).toHaveBeenCalledTimes(1);
@@ -1911,6 +2020,7 @@ it('shows recovery promptly for a terminal preparation failure and preserves the
     await act(async () => jest.advanceTimersByTimeAsync(5000));
     expect(TutorService.lessonPreparation).toHaveBeenCalledTimes(1);
     await act(async () => button('Thử chuẩn bị lại').props.onPress());
+    beginSolving();
     expect(readText()).toContain(LESSON.step.question);
     expect((TutorService.lessonPreparation as jest.Mock).mock.calls.map(call => call[1])).toEqual([false, true]);
     expect(TutorService.startLesson).toHaveBeenCalledTimes(1);

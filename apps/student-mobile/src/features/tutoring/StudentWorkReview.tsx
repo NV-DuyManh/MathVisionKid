@@ -16,8 +16,19 @@ import { analyzeRowPresentation, checkIncompleteWork, isWorkReviewIssue } from '
 import { CorrectAnswerFeedback } from './CorrectAnswerFeedback';
 import { WorkLineInput } from './WorkLineInput';
 import { WorkReviewReference } from './WorkReviewReference';
+import { LessonNarration } from './LessonNarration';
+import { downloadExampleNarration, type downloadNarration } from './narrationApi';
+import { NarrationPreparation, useNarrationPreparation } from './NarrationPreparation';
+import { DEFAULT_NARRATION_VOICE, type NarrationVoice } from './narrationVoices';
+import { RICE_WORK_REVIEW_EXAMPLE_ID, RICE_WORK_REVIEW_SPEECH } from '../../data/riceWorkReviewSpeech';
+import { riceReviewNarration } from './riceReviewNarration';
 
 const REVIEW_STEPS = ['Bài làm đã xác nhận', 'Kiểm tra phép tính', 'Mở nhận xét'];
+
+function WarmReview({ sourceId, paragraphs }: { sourceId: string; paragraphs: string[] }) {
+  useNarrationPreparation({ sessionId: sourceId, revision: 0 }, paragraphs, { wholeLesson: false, warmBoth: true });
+  return null;
+}
 
 export type WorkReviewCheckpoint = {
   result: WorkReview | null;
@@ -89,6 +100,7 @@ function ReviewSession({
   const [hintCount, setHintCount] = useState(checkpoint?.hintCount ?? 0);
   const [showAlternative, setShowAlternative] = useState(checkpoint?.showAlternative ?? false);
   const [showDetails, setShowDetails] = useState(checkpoint?.showDetails ?? false);
+  const [showReviewSpeech, setShowReviewSpeech] = useState(false);
   const [rewrite, setRewrite] = useState<Record<number, string> | null>(checkpoint?.rewrite ?? null);
   const [focused, setFocused] = useState(false);
   const [sessionFocused, setSessionFocused] = useState(false);
@@ -100,6 +112,13 @@ function ReviewSession({
   const rewriteId = useId();
   const alternativeId = useId();
   const disabledNow = disabled || !enabled || expired;
+  const speechPart = result && !disabledNow ? riceReviewNarration(problemText, workText, result) : null;
+  const loadReviewSpeech = useCallback((voice: NarrationVoice, signal: AbortSignal) => {
+    if (!speechPart) return Promise.reject(new Error('Chưa có lời nhận xét để nghe.'));
+    return downloadExampleNarration(RICE_WORK_REVIEW_EXAMPLE_ID, 'easy', speechPart, voice, signal);
+  }, [speechPart]);
+  const downloadReview = useCallback<typeof downloadNarration>((_source, _parts, signal, voice = DEFAULT_NARRATION_VOICE) =>
+    loadReviewSpeech(voice, signal), [loadReviewSpeech]);
 
   useEffect(() => {
     onCheckpoint?.({ result, selectedLine, hintCount, showAlternative, showDetails, rewrite });
@@ -231,6 +250,18 @@ function ReviewSession({
     if (!disabledNow && !busy && canSave && revisedWork) onReviseWork(revisedWork);
   };
 
+  const renderRewriteRow = (row: (typeof editRows)[number], index: number) => {
+    if (!rewrite) return null;
+    const label = multipleEdits ? `Dòng ${row.lineIndex + 1} em vừa sửa` : 'Dòng em vừa sửa';
+    return <View key={row.lineIndex} nativeID={`${rewriteId}-${row.lineIndex}`} testID={`work-rewrite-row-${row.lineIndex}`}
+      style={web ? styles.hint : styles.resultCopy}>
+      <Text style={styles.label}>{label}</Text>
+      <WorkLineInput key={row.sourceText} inputRef={index === 0 ? rewriteInput : undefined} label={label}
+        value={rewrite[row.lineIndex]} disabled={disabledNow}
+        onChange={value => setRewrite(current => current && { ...current, [row.lineIndex]: value })} />
+    </View>;
+  };
+
   // Analyze whether the work is incomplete (missing subsequent steps)
   const incompleteInfo = result
     ? checkIncompleteWork(result)
@@ -336,15 +367,19 @@ function ReviewSession({
       {(hasCorrections || incompleteInfo?.isIncomplete) && result.status === 'NEEDS_REVIEW' && result.complete !== false ? <AppButton
         title="Thử nhận xét lại" variant="secondary" style={resultButtonStyle} disabled={disabledNow || busy} onPress={() => void review()} /> : null}
 
-      {result.status === 'CORRECT' ? <AppButton title={showDetails ? 'Thu gọn nhận xét' : 'Xem nhận xét chi tiết'} variant="ghost" style={resultButtonStyle} onPress={() => setShowDetails(value => !value)} /> : null}
+      {!web && result.status === 'CORRECT' ? <AppButton title={showDetails ? 'Thu gọn nhận xét' : 'Xem nhận xét chi tiết'} variant="ghost" style={resultButtonStyle} onPress={() => setShowDetails(value => !value)} /> : null}
 
-      {showDetails ? <>
+      {showDetails && (!web || result.status !== 'CORRECT') ? <>
         {result.status === 'CORRECT' ? <Text style={styles.body}>{result.summary}</Text> : null}
         {result.status !== 'CORRECT' && selected ? <>
           {!web ? <Text style={styles.caption}>Chọn dòng cần xem lại để mở gợi ý.</Text> : null}
           <WorkPhotoEvidence issuesOnly showFeedback={inlineFeedback} presentation="lines" imageUri=""
             hasCurrentPhoto={photoCurrent && !!imageUri}
             selectedLineDetails={web ? hintControls : null}
+            renderLineCorrection={web && rewrite ? lineIndex => {
+              const index = editRows.findIndex(row => row.lineIndex === lineIndex);
+              return index < 0 ? null : renderRewriteRow(editRows[index], index);
+            } : undefined}
             lines={lines} rows={result.rows} selectedLine={selectedLine} onSelectLine={choose} problemText={problemText} />
         </> : null}
 
@@ -397,7 +432,7 @@ function ReviewSession({
 
         {hasCorrections || (photoCurrent && result.status !== 'CORRECT' && !arithmeticOnly) ? <View style={styles.resultCopy}>
           {editRows.length ? <Pressable accessibilityRole="button" accessibilityLabel={multipleEdits ? 'Em nhập các dòng vừa sửa' : 'Em nhập dòng vừa sửa'}
-            aria-expanded={editingRewrite} aria-controls={rewriteId}
+            aria-expanded={editingRewrite} aria-controls={web ? editRows.map(row => `${rewriteId}-${row.lineIndex}`).join(' ') : rewriteId}
             accessibilityState={{ expanded: editingRewrite, disabled: disabledNow }} disabled={disabledNow}
             onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
             onPress={() => setRewrite(value => value === null
@@ -407,16 +442,8 @@ function ReviewSession({
           </Pressable> : null}
           <AppButton title="Chụp lại bài em đã sửa" variant="secondary" style={resultButtonStyle} disabled={disabledNow}
             onPress={() => { stop(); onCaptureWork(); }} />
-          {rewrite ? <View style={styles.hint} nativeID={rewriteId}>
-            {editRows.map((row, index) => {
-              const label = multipleEdits ? `Dòng ${row.lineIndex + 1} em vừa sửa` : 'Dòng em vừa sửa';
-              return <View key={row.lineIndex} style={styles.resultCopy}>
-                <Text style={styles.label}>{label}</Text>
-                <WorkLineInput key={row.sourceText} inputRef={index === 0 ? rewriteInput : undefined} label={label}
-                  value={rewrite[row.lineIndex]} disabled={disabledNow}
-                  onChange={value => setRewrite(current => current && { ...current, [row.lineIndex]: value })} />
-              </View>;
-            })}
+          {rewrite ? <View style={styles.hint} nativeID={web ? undefined : rewriteId}>
+            {!web ? editRows.map(renderRewriteRow) : null}
             {unreadRevision.length ? <Text accessibilityRole="alert" style={styles.notice}>{`Dòng bài làm cần chỉnh: ${unreadRevision.join(', ')}. Em kiểm tra ký hiệu hoặc ô trống nhé.`}</Text> : null}
             <AppButton title="Nhận xét lại bài" disabled={disabledNow || !canSave}
               onPress={applyRewrite} />
@@ -432,6 +459,17 @@ function ReviewSession({
         </> : null}
       </> : null}
   </> : null;
+
+  const reviewSpeech = speechPart && sessionFocused && !busy && result ? <View testID="work-review-narration">
+    <AppButton title={showReviewSpeech ? 'Thu gọn lời nhận xét' : 'Nghe nhận xét bài làm'}
+      variant="secondary" style={resultButtonStyle} onPress={() => setShowReviewSpeech(value => !value)} />
+    <NarrationPreparation key={result.sourceId} download={downloadReview}>
+      {web ? <WarmReview sourceId={result.sourceId} paragraphs={RICE_WORK_REVIEW_SPEECH[speechPart]} /> : null}
+      {showReviewSpeech ? <LessonNarration compact scope={RICE_WORK_REVIEW_EXAMPLE_ID}
+        source={{ sessionId: result.sourceId, revision: 0 }} paragraphs={RICE_WORK_REVIEW_SPEECH[speechPart]}
+        audioLoader={loadReviewSpeech} audioLoaderOverridesCache={!web} /> : null}
+    </NarrationPreparation>
+  </View> : null;
 
   const completionActions = result?.status === 'CORRECT' && enabled && !disabled && !expired ? <>
       <AppButton title="Hoàn tất nhận xét" style={resultButtonStyle} onPress={() => router.replace('/(tabs)')} />
@@ -467,10 +505,10 @@ function ReviewSession({
       <View testID="work-review-result-column" style={styles.desktopResult}>
         {resultStatus}
         <View style={styles.desktopActions}>
-          {resultDetails}{completionActions}
+          {reviewSpeech}{resultDetails}{completionActions}
         </View>
       </View>
-    </View> : <>{resultStatus}{resultDetails}{completionActions}</>}
+    </View> : <>{resultStatus}{reviewSpeech}{resultDetails}{completionActions}</>}
 
   </View>;
 }

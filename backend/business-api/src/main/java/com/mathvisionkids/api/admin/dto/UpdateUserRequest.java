@@ -10,4 +10,7 @@ import lombok.Setter;
 public class UpdateUserRequest {
     private String displayName;
     private Integer gradeLevel; // applicable only if role is STUDENT
+    private java.util.UUID gradeRevision;
+    private java.util.UUID gradeOperationId;
+    private String gradeCorrectionReason;
 }

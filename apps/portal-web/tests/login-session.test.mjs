@@ -83,6 +83,7 @@ test('Google can be reopened before Firebase reports that the previous popup clo
       },
     } },
     '../services/socialAuth': { getGoogleCredential: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) },
+    '../services/androidGoogleAuth': { hasAndroidGoogleAuthBridge: () => false },
     '../services/apiClient': { tokenStore: { hasTokens: () => false } },
     '../config/runtime': { appConfig: {}, googleConfigured: true, showDevTools: false },
     './studentAuth.css': {},
