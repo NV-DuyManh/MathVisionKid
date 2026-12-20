@@ -45,9 +45,11 @@ test('teacher assignment shows activity at submit and creates only one assignmen
     const pending = page.getByRole('button', { name: /Đang tạo bài tập/ });
     await expect(pending).toBeVisible();
     await expect(pending).toBeDisabled();
-    expect(calls).toBe(1);
+    await expect.poll(() => calls).toBe(1);
+    await page.keyboard.press('Enter');
     release();
     await expect(page).toHaveURL(`${sites.teacher.origin}/batches/create?assignmentId=assignment-1`);
+    expect(calls).toBe(1);
     expect(app.assignments).toHaveLength(1);
   } finally { release(); }
 });
@@ -76,12 +78,13 @@ test('admin confirmation shows activity and recovers in place after failure', as
     await expect(pending).toBeDisabled();
     await expect(pending).toHaveAttribute('aria-busy', 'true');
     await expect(dialog.locator('[role="progressbar"]')).toBeVisible();
-    expect(calls).toBe(1);
+    await expect.poll(() => calls).toBe(1);
     release();
     await expect(dialog.getByRole('alert')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Xác nhận', exact: true })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Hủy bỏ', exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Học sinh kiểm thử', exact: true })).toBeVisible();
+    expect(calls).toBe(1);
   } finally { release(); }
 });
