@@ -24,6 +24,12 @@ Playwright build và chạy Portal, Teacher, Admin thật ở chế độ produc
 
 `npx playwright test --config=playwright.student.config.mjs` export Expo Web thật và kiểm tra đăng nhập, tải lại deep link, máy tính bỏ túi và đổi đơn vị toán học bằng hợp đồng API giả lập. Nghiệm thu ảnh, xử lý bài và âm thanh thật dùng các lệnh opt-in bên dưới.
 
+Để chạy riêng các ca trò chơi theo lớp, bố cục danh mục và khung làm việc:
+
+```sh
+npx playwright test --config=playwright.student.config.mjs game-grades.spec.mjs game-catalog-layout.spec.mjs consolidated-workspace.spec.mjs
+```
+
 ## Cách ly và bằng chứng
 
 Build cấu hình các origin HTTPS `.test`; Playwright chuyển nội dung tĩnh tới ba preview server loopback cổng 43170–43172. Không dùng lại server đã chạy sẵn: nếu cổng bị chiếm, test dừng và không tắt tiến trình đó. Build nằm ngoài thư mục dist của app, không ghi đè web đang phục vụ local.
