@@ -123,11 +123,15 @@ test('Portal uses wide layouts and keeps example controls within narrow screens'
   void app;
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(sites.portal.origin);
+  const gradeFive = page.getByRole('tab', { name: 'Lớp 5', exact: true });
+  await gradeFive.press('Enter');
+  await expect(gradeFive).toHaveAttribute('aria-selected', 'true');
+  const resultEnd = page.getByTestId('demo-result-col-4');
 
   for (const width of [320, 390, 768, 1024, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.getByRole('tab', { name: 'Lớp 5', exact: true }).click();
-    const lastDigit = await page.getByTestId('demo-result-col-4').boundingBox();
+    await expect(resultEnd).toBeVisible();
+    const lastDigit = await resultEnd.boundingBox();
     const notebook = await page.locator('[aria-label^="Minh họa quy trình"]').boundingBox();
     expect(lastDigit.x + lastDigit.width).toBeLessThanOrEqual(notebook.x + notebook.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
