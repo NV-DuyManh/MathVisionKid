@@ -15,7 +15,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   description,
   actionText,
   onAction,
-  icon = <InboxOutlinedIcon sx={{ fontSize: 42, color: '#94A3B8' }} />,
+  icon = <InboxOutlinedIcon sx={{ fontSize: 28, color: '#5B6078' }} aria-hidden="true" />,
 }) => {
   return (
     <Box
@@ -24,33 +24,32 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        py: { xs: 6, sm: 8 },
-        px: 3,
+        py: { xs: 4, sm: 5 },
+        px: 2.5,
         textAlign: 'center',
       }}
     >
       <Box
         sx={{
-          width: 72,
-          height: 72,
-          borderRadius: '50%',
-          bgcolor: '#F8FAFC',
-          border: '1px solid #E2E8F0',
+          width: 52,
+          height: 52,
+          borderRadius: '14px',
+          bgcolor: '#F6F7FB',
+          border: '1px solid #E6E8F0',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          mb: 2.5,
+          mb: 1.75,
         }}
       >
         {icon}
       </Box>
       <Typography
-        variant="h6"
+        variant="subtitle1"
         sx={{
-          color: '#0F172A',
-          fontWeight: 800,
-          fontSize: '1.1rem',
-          mb: 0.75,
+          color: '#171A2E',
+          fontWeight: 700,
+          mb: 0.5,
         }}
       >
         {title}
@@ -59,9 +58,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         <Typography
           variant="body2"
           sx={{
-            color: '#64748B',
+            color: '#5B6078',
             maxWidth: 420,
-            mb: actionText ? 3 : 0,
+            mb: actionText ? 2.5 : 0,
             lineHeight: 1.55,
           }}
         >
@@ -69,17 +68,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         </Typography>
       )}
       {actionText && onAction && (
-        <Button
-          variant="contained"
-          color="primary"
-          onClick={onAction}
-          sx={{
-            borderRadius: 2.5,
-            px: 3,
-            py: 1,
-            fontWeight: 800,
-          }}
-        >
+        <Button variant="contained" color="primary" onClick={onAction}>
           {actionText}
         </Button>
       )}

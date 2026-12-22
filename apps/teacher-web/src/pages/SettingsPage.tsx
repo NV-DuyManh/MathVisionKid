@@ -12,9 +12,7 @@ const privacyPractices = [
 
 export default function SettingsPage() {
   const { user } = useAuth();
-  const displayName = user?.firstName
-    ? `${user.lastName || ''} ${user.firstName}`.trim()
-    : (user?.displayName || user?.name || 'Giáo viên');
+  const displayName = user?.displayName || user?.email || 'Giáo viên';
   const profile = [
     ['Họ và tên', displayName],
     ['Email công vụ', user?.email || '—'],

@@ -2,7 +2,6 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Box, Alert, CircularProgress } from '@mui/material';
 import apiClient from '../../services/api/apiClient';
-import { useMocks } from '../../config/runtime';
 
 export interface ImageStatus {
   ready: boolean;
@@ -12,7 +11,6 @@ export interface ImageStatus {
 export interface SubmissionImageProps {
   id: string;
   version?: string;
-  mockUrl?: string;
   studentName?: string;
   onStatusChange?: (status: ImageStatus) => void;
 }
@@ -82,7 +80,7 @@ function RefreshIcon() {
   );
 }
 
-export function SubmissionImage({ id, version, mockUrl, studentName, onStatusChange }: SubmissionImageProps) {
+export function SubmissionImage({ id, version, studentName, onStatusChange }: SubmissionImageProps) {
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [rotation, setRotation] = useState<number>(0);
   const [fullscreenOpen, setFullscreenOpen] = useState<boolean>(false);
@@ -98,7 +96,7 @@ export function SubmissionImage({ id, version, mockUrl, studentName, onStatusCha
 
   const image = useQuery({
     queryKey: version ? ['submissionImage', id, version] : ['submissionImage', id],
-    enabled: !!id && !useMocks,
+    enabled: !!id,
     queryFn: async ({ signal }) => {
       const response = await apiClient.get<Blob>(`/teacher/submissions/${encodeURIComponent(id)}/image`, {
         responseType: 'blob',
@@ -119,9 +117,6 @@ export function SubmissionImage({ id, version, mockUrl, studentName, onStatusCha
   }, [id]);
 
   useEffect(() => {
-    if (useMocks && mockUrl) {
-      return;
-    }
     if (image.isFetching) return;
     if (!image.data) return;
 
@@ -136,19 +131,15 @@ export function SubmissionImage({ id, version, mockUrl, studentName, onStatusCha
     return () => {
       URL.revokeObjectURL(url);
     };
-  }, [image.data, image.isFetching, mockUrl, retryCount, onStatusChange]);
+  }, [image.data, image.isFetching, retryCount, onStatusChange]);
 
   useEffect(() => {
-    if (useMocks) {
-      if (mockUrl) onStatusChange?.({ ready: true });
-      return;
-    }
     if (image.isLoading || image.isFetching) {
       onStatusChange?.({ ready: false, reason: 'Đang tải ảnh bài làm...' });
     } else if (image.isError) {
       onStatusChange?.({ ready: false, reason: 'Không thể tải ảnh bài làm từ máy chủ' });
     }
-  }, [image.isLoading, image.isFetching, image.isError, useMocks, mockUrl, onStatusChange]);
+  }, [image.isLoading, image.isFetching, image.isError, onStatusChange]);
 
   const handleRetry = async () => {
     setDecodeError(null);
@@ -260,9 +251,7 @@ export function SubmissionImage({ id, version, mockUrl, studentName, onStatusCha
     };
   }, [fullscreenOpen, handleCloseFullscreen]);
 
-  const src = useMocks
-    ? mockUrl
-    : loaded && loaded.retryCount === retryCount && loaded.blob === image.data
+  const src = loaded && loaded.retryCount === retryCount && loaded.blob === image.data
     ? loaded.url
     : undefined;
 
@@ -289,7 +278,7 @@ export function SubmissionImage({ id, version, mockUrl, studentName, onStatusCha
   const boxWidth = isRotated ? renderedHeight : renderedWidth;
   const boxHeight = isRotated ? renderedWidth : renderedHeight;
 
-  if (image.isLoading && !useMocks) {
+  if (image.isLoading) {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, minHeight: 320 }}>
         <CircularProgress aria-label="Đang tải ảnh bài làm" size={44} sx={{ color: '#A78BFA' }} />
@@ -300,7 +289,7 @@ export function SubmissionImage({ id, version, mockUrl, studentName, onStatusCha
     );
   }
 
-  if (image.isError && !useMocks) {
+  if (image.isError) {
     return (
       <Box sx={{ p: 3, maxWidth: 480, mx: 'auto', textAlign: 'center' }}>
         <Alert severity="error" sx={{ mb: 2, textAlign: 'left' }} role="alert">

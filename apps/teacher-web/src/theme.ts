@@ -1,92 +1,118 @@
 import { createTheme } from '@mui/material/styles';
-import { WEB_DESIGN } from '../../../packages/ui-brand/src/web-design';
 
-const { colors, focus, motion, roles, typography, components } = WEB_DESIGN;
-const teacher = roles.teacher;
-const workspaceBackground = '#F6F8F6';
-const focusRing = `${focus.width}px solid ${focus.color}`;
+export const TEACHER_TOKENS = {
+  brand: '#4A2BD0',
+  brandHover: '#3B24B8',
+  brandTint: '#EEEBFD',
+  bg: '#F6F7FB',
+  surface: '#FFFFFF',
+  line: '#E6E8F0',
+  ink: '#171A2E',
+  inkMuted: '#5B6078',
+  accent: '#FFC94A',
+  success: '#0B7A55',
+  successBg: '#E7F6EF',
+  warning: '#8A5A00',
+  warningBg: '#FFF1C7',
+  danger: '#B42318',
+  dangerBg: '#FDE7E4',
+  info: '#1971C2',
+  infoBg: '#E7F1FB',
+} as const;
+
+const focusRing = `2.5px solid ${TEACHER_TOKENS.accent}`;
 
 export const theme = createTheme({
   palette: {
     primary: {
-      main: teacher.action,
-      dark: '#065F46',
-      light: teacher.tint,
-      contrastText: colors.white,
+      main: TEACHER_TOKENS.brand,
+      dark: TEACHER_TOKENS.brandHover,
+      light: TEACHER_TOKENS.brandTint,
+      contrastText: '#FFFFFF',
     },
     secondary: {
-      main: '#0F172A', // Slate Navy
-      dark: '#020617',
-      light: '#F1F5F9',
+      main: TEACHER_TOKENS.ink,
+      dark: '#0E101E',
+      light: TEACHER_TOKENS.bg,
       contrastText: '#FFFFFF',
     },
     background: {
-      default: workspaceBackground,
-      paper: colors.white,
+      default: TEACHER_TOKENS.bg,
+      paper: TEACHER_TOKENS.surface,
     },
     text: {
-      primary: colors.ink,
-      secondary: colors.mutedInk,
+      primary: TEACHER_TOKENS.ink,
+      secondary: TEACHER_TOKENS.inkMuted,
     },
-    divider: colors.line,
+    divider: TEACHER_TOKENS.line,
     error: {
-      main: '#DC2626',
-      dark: '#B91C1C',
-      light: '#FEF2F2',
+      main: TEACHER_TOKENS.danger,
+      dark: '#911B12',
+      light: TEACHER_TOKENS.dangerBg,
       contrastText: '#FFFFFF',
     },
     warning: {
-      main: '#A64F08',
-      dark: '#B45309',
-      light: '#FFFBEB',
+      main: TEACHER_TOKENS.warning,
+      dark: '#6D4700',
+      light: TEACHER_TOKENS.warningBg,
       contrastText: '#FFFFFF',
     },
     success: {
-      main: teacher.action,
-      dark: '#065F46',
-      light: teacher.tint,
+      main: TEACHER_TOKENS.success,
+      dark: '#075E41',
+      light: TEACHER_TOKENS.successBg,
       contrastText: '#FFFFFF',
     },
     info: {
-      main: '#2563EB',
-      dark: '#1D4ED8',
-      light: '#EFF6FF',
+      main: TEACHER_TOKENS.info,
+      dark: '#145896',
+      light: TEACHER_TOKENS.infoBg,
       contrastText: '#FFFFFF',
     },
   },
   typography: {
-    fontFamily: typography.body,
-    h1: { fontSize: '2.5rem', fontWeight: 800, lineHeight: 1.18, letterSpacing: '-0.035em' },
-    h2: { fontSize: '1.875rem', fontWeight: 800, lineHeight: 1.24, letterSpacing: '-0.03em' },
-    h3: { fontSize: '1.5rem', fontWeight: 800, lineHeight: 1.28, letterSpacing: '-0.025em' },
-    h4: { fontSize: '1.25rem', fontWeight: 800, lineHeight: 1.34, letterSpacing: '-0.02em' },
-    h5: { fontSize: '1.1rem', fontWeight: 800, lineHeight: 1.38, letterSpacing: '-0.015em' },
-    h6: { fontSize: '0.975rem', fontWeight: 700, lineHeight: 1.4 },
-    subtitle1: { fontSize: '0.9375rem', fontWeight: 700, lineHeight: 1.5 },
-    subtitle2: { fontSize: '0.8125rem', fontWeight: 700, lineHeight: 1.5 },
-    body1: { fontSize: '0.9375rem', lineHeight: 1.62, color: '#334155' },
-    body2: { fontSize: '0.84375rem', lineHeight: 1.55, color: '#475569' },
-    caption: { fontSize: '0.75rem', lineHeight: 1.5, color: '#64748B' },
-    button: { textTransform: 'none', fontWeight: 700, letterSpacing: 0 },
+    fontFamily: '"Be Vietnam Pro", "Inter", "Segoe UI", system-ui, sans-serif',
+    fontSize: 14,
+    h1: { fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.3, letterSpacing: '-0.02em' },
+    h2: { fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.3, letterSpacing: '-0.02em' },
+    h3: { fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.35, letterSpacing: '-0.015em' },
+    h4: { fontSize: '1.125rem', fontWeight: 700, lineHeight: 1.4 },
+    h5: { fontSize: '1rem', fontWeight: 700, lineHeight: 1.4 },
+    h6: { fontSize: '0.9375rem', fontWeight: 700, lineHeight: 1.45 },
+    subtitle1: { fontSize: '0.875rem', fontWeight: 700, lineHeight: 1.45 },
+    subtitle2: { fontSize: '0.8125rem', fontWeight: 600, lineHeight: 1.45 },
+    body1: { fontSize: '0.875rem', lineHeight: 1.55, color: TEACHER_TOKENS.ink },
+    body2: { fontSize: '0.8125rem', lineHeight: 1.5, color: TEACHER_TOKENS.inkMuted },
+    caption: { fontSize: '0.75rem', lineHeight: 1.45, color: TEACHER_TOKENS.inkMuted },
+    button: { textTransform: 'none', fontWeight: 600, letterSpacing: 0, fontSize: '0.875rem' },
   },
-  shape: { borderRadius: components.workspacePanel.radius },
+  shape: { borderRadius: 14 },
   components: {
     MuiCssBaseline: {
       styleOverrides: {
         body: {
-          backgroundColor: workspaceBackground,
-          color: colors.ink,
+          backgroundColor: TEACHER_TOKENS.bg,
+          color: TEACHER_TOKENS.ink,
+          fontSize: '14px',
         },
         ':root': {
-          '--teacher-divider': colors.line,
-          '--teacher-paper': colors.paper,
-          '--teacher-paper-line': colors.paperLine,
-          '--teacher-accent': teacher.action,
-          '--teacher-tint': teacher.tint,
+          '--teacher-divider': TEACHER_TOKENS.line,
+          '--teacher-brand': TEACHER_TOKENS.brand,
+          '--teacher-brand-hover': TEACHER_TOKENS.brandHover,
+          '--teacher-brand-tint': TEACHER_TOKENS.brandTint,
+          '--teacher-bg': TEACHER_TOKENS.bg,
+          '--teacher-surface': TEACHER_TOKENS.surface,
+          '--teacher-ink': TEACHER_TOKENS.ink,
+          '--teacher-muted': TEACHER_TOKENS.inkMuted,
+          '--teacher-accent': TEACHER_TOKENS.accent,
         },
         '*, *::before, *::after': { boxSizing: 'border-box' },
-        '::selection': { backgroundColor: '#ECFDF5', color: '#047857' },
-        ':focus-visible, .MuiButtonBase-root.Mui-focusVisible': { outline: focusRing, outlineOffset: focus.offset },
+        '::selection': { backgroundColor: TEACHER_TOKENS.brandTint, color: TEACHER_TOKENS.brandHover },
+        ':focus-visible, .MuiButtonBase-root.Mui-focusVisible': {
+          outline: focusRing,
+          outlineOffset: '2px',
+          boxShadow: `0 0 0 2px ${TEACHER_TOKENS.brand}`,
+        },
         '@media (prefers-reduced-motion: reduce)': {
           '*, *::before, *::after': {
             animationDuration: '0.01ms !important',
@@ -100,39 +126,41 @@ export const theme = createTheme({
       defaultProps: { disableElevation: true },
       styleOverrides: {
         root: {
-          borderRadius: components.action.radius,
-          minHeight: components.action.minHeight,
-          padding: '8px 18px',
-          fontWeight: 700,
+          borderRadius: 10,
+          minHeight: 40,
+          padding: '8px 16px',
+          fontWeight: 600,
           boxShadow: 'none',
-          transition: `background-color ${motion.press}ms ease, color ${motion.press}ms ease, border-color ${motion.press}ms ease`,
+          transition: 'background-color 140ms ease, color 140ms ease, border-color 140ms ease',
         },
         contained: {
           boxShadow: 'none',
+          '&.MuiButton-containedPrimary': {
+            backgroundColor: TEACHER_TOKENS.brand,
+            '&:hover': { backgroundColor: TEACHER_TOKENS.brandHover },
+          },
         },
         outlined: {
-          '&.MuiButton-colorPrimary': {
-            borderColor: '#CBD5E1',
-            color: colors.ink,
-            backgroundColor: colors.white,
-          },
-          '&.MuiButton-colorPrimary:hover': {
-            borderColor: teacher.action,
-            color: teacher.action,
-            backgroundColor: teacher.tint,
+          borderColor: TEACHER_TOKENS.line,
+          color: TEACHER_TOKENS.ink,
+          backgroundColor: TEACHER_TOKENS.surface,
+          '&:hover': {
+            borderColor: TEACHER_TOKENS.brand,
+            color: TEACHER_TOKENS.brandHover,
+            backgroundColor: TEACHER_TOKENS.brandTint,
           },
         },
         sizeSmall: {
-          minHeight: 34,
-          padding: '5px 12px',
+          minHeight: 40,
+          padding: '6px 12px',
           fontSize: '0.8125rem',
-          borderRadius: 8,
+          borderRadius: 10,
         },
         sizeLarge: {
-          minHeight: 48,
-          padding: '12px 24px',
-          fontSize: '0.975rem',
-          borderRadius: 12,
+          minHeight: 44,
+          padding: '10px 20px',
+          fontSize: '0.9375rem',
+          borderRadius: 10,
         },
       },
     },
@@ -142,9 +170,7 @@ export const theme = createTheme({
           minWidth: 40,
           minHeight: 40,
           borderRadius: 10,
-          transition: 'all 160ms ease',
-          '&:focus-visible': { outline: focusRing, outlineOffset: focus.offset },
-          '&:hover': { backgroundColor: '#F1F5F9' },
+          '&:hover': { backgroundColor: TEACHER_TOKENS.brandTint, color: TEACHER_TOKENS.brandHover },
         },
       },
     },
@@ -152,19 +178,18 @@ export const theme = createTheme({
       defaultProps: { elevation: 0 },
       styleOverrides: {
         root: {
-          borderRadius: components.workspacePanel.radius,
-          border: `1px solid ${colors.line}`,
+          borderRadius: 14,
+          border: `1px solid ${TEACHER_TOKENS.line}`,
           backgroundImage: 'none',
-          backgroundColor: '#FFFFFF',
-          transition: 'box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+          backgroundColor: TEACHER_TOKENS.surface,
         },
       },
     },
     MuiCardContent: {
       styleOverrides: {
         root: {
-          padding: 22,
-          '&:last-child': { paddingBottom: 22 },
+          padding: 20,
+          '&:last-child': { paddingBottom: 20 },
         },
       },
     },
@@ -173,16 +198,16 @@ export const theme = createTheme({
       styleOverrides: {
         root: { backgroundImage: 'none' },
         outlined: {
-          borderColor: colors.line,
-          borderRadius: components.workspacePanel.radius,
+          borderColor: TEACHER_TOKENS.line,
+          borderRadius: 14,
         },
       },
     },
     MuiChip: {
       styleOverrides: {
         root: {
-          borderRadius: 7,
-          fontWeight: 700,
+          borderRadius: 8,
+          fontWeight: 600,
           fontSize: '0.75rem',
           height: 26,
         },
@@ -193,23 +218,24 @@ export const theme = createTheme({
         root: {
           maxWidth: '100%',
           overflowX: 'auto',
-          borderRadius: components.workspacePanel.radius,
-          border: `1px solid ${colors.line}`,
-          '&:focus-visible': { outline: focusRing, outlineOffset: -focus.width },
+          borderRadius: 14,
+          border: `1px solid ${TEACHER_TOKENS.line}`,
+          backgroundColor: TEACHER_TOKENS.surface,
         },
       },
     },
     MuiTableHead: {
       styleOverrides: {
         root: {
-          backgroundColor: '#F2F6F3',
+          backgroundColor: TEACHER_TOKENS.bg,
           '& .MuiTableCell-head': {
-            color: '#475569',
+            color: TEACHER_TOKENS.inkMuted,
             fontWeight: 700,
-            fontSize: '0.8125rem',
-            letterSpacing: '0.02em',
+            fontSize: '0.75rem',
+            textTransform: 'uppercase',
+            letterSpacing: '0.03em',
             whiteSpace: 'nowrap',
-            borderBottom: '1px solid #E2E8F0',
+            borderBottom: `1px solid ${TEACHER_TOKENS.line}`,
           },
         },
       },
@@ -217,7 +243,7 @@ export const theme = createTheme({
     MuiTableCell: {
       styleOverrides: {
         root: {
-          borderColor: '#F1F5F9',
+          borderColor: TEACHER_TOKENS.line,
           padding: '12px 16px',
           fontSize: '0.875rem',
         },
@@ -231,7 +257,7 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           '&:last-child .MuiTableCell-root': { borderBottom: 0 },
-          '&.MuiTableRow-hover:hover': { backgroundColor: '#F8FAFC' },
+          '&.MuiTableRow-hover:hover': { backgroundColor: '#FAFBFD' },
         },
       },
     },
@@ -245,20 +271,19 @@ export const theme = createTheme({
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          backgroundColor: '#FFFFFF',
+          backgroundColor: TEACHER_TOKENS.surface,
           borderRadius: 10,
-          transition: 'border-color 160ms ease, box-shadow 160ms ease',
           '& .MuiOutlinedInput-notchedOutline': {
-            borderColor: '#CBD5E1',
+            borderColor: TEACHER_TOKENS.line,
           },
           '&:hover .MuiOutlinedInput-notchedOutline': {
-            borderColor: '#94A3B8',
+            borderColor: '#C9CEE0',
           },
           '&.Mui-focused': {
-            boxShadow: '0 0 0 3px rgba(5, 150, 105, 0.12)',
+            boxShadow: `0 0 0 3px ${TEACHER_TOKENS.brandTint}`,
           },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-            borderColor: teacher.action,
+            borderColor: TEACHER_TOKENS.brand,
             borderWidth: 1.5,
           },
         },
@@ -267,17 +292,8 @@ export const theme = createTheme({
     MuiInputLabel: {
       styleOverrides: {
         root: {
-          color: '#64748B',
+          color: TEACHER_TOKENS.inkMuted,
           fontSize: '0.875rem',
-        },
-      },
-    },
-    MuiFormHelperText: {
-      styleOverrides: {
-        root: {
-          marginLeft: 2,
-          marginTop: 6,
-          fontSize: '0.75rem',
         },
       },
     },
@@ -287,65 +303,32 @@ export const theme = createTheme({
           borderRadius: 10,
           alignItems: 'flex-start',
         },
-        standard: {
-          '&.MuiAlert-colorInfo': {
-            backgroundColor: '#ECFDF5',
-            color: '#047857',
-          },
-        },
       },
     },
     MuiTabs: {
       styleOverrides: {
-        root: { minHeight: 44 },
-        indicator: { height: 2.5, borderRadius: '2px 2px 0 0', backgroundColor: teacher.action },
+        root: { minHeight: 42 },
+        indicator: { height: 2.5, borderRadius: '2px 2px 0 0', backgroundColor: TEACHER_TOKENS.brand },
       },
     },
     MuiTab: {
       styleOverrides: {
         root: {
           textTransform: 'none',
-          fontWeight: 700,
-          minHeight: 44,
+          fontWeight: 600,
+          minHeight: 42,
           fontSize: '0.875rem',
-          color: '#64748B',
-          transition: 'color 140ms ease',
-          '&.Mui-selected': { color: teacher.action },
+          color: TEACHER_TOKENS.inkMuted,
+          '&.Mui-selected': { color: TEACHER_TOKENS.brandHover },
         },
       },
     },
     MuiDialog: {
       styleOverrides: {
         paper: {
-          borderRadius: 18,
-          border: '1px solid #E2E8F0',
-          boxShadow: '0 24px 48px -12px rgba(15, 23, 42, 0.18)',
-        },
-      },
-    },
-    MuiDialogTitle: {
-      styleOverrides: {
-        root: {
-          fontWeight: 800,
-          padding: '22px 26px 14px',
-          color: '#0F172A',
-        },
-      },
-    },
-    MuiDialogContent: {
-      styleOverrides: {
-        root: {
-          padding: '14px 26px 22px',
-        },
-      },
-    },
-    MuiDialogActions: {
-      styleOverrides: {
-        root: {
-          padding: '14px 26px 22px',
-          gap: 10,
-          flexWrap: 'wrap',
-          borderTop: '1px solid #F1F5F9',
+          borderRadius: 14,
+          border: `1px solid ${TEACHER_TOKENS.line}`,
+          boxShadow: '0 20px 44px -12px rgba(23, 26, 46, 0.18)',
         },
       },
     },
@@ -353,33 +336,21 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           borderRadius: 10,
-          transition: 'all 140ms ease',
+          minHeight: 40,
           '&.Mui-selected': {
-            backgroundColor: 'rgba(5, 150, 105, 0.08)',
-            color: teacher.action,
-            fontWeight: 800,
+            backgroundColor: TEACHER_TOKENS.brandTint,
+            color: TEACHER_TOKENS.brandHover,
+            fontWeight: 700,
           },
           '&.Mui-selected:hover': {
-            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            backgroundColor: '#E3DEFC',
           },
         },
       },
     },
     MuiSkeleton: {
       styleOverrides: {
-        root: { backgroundColor: '#F1F5F9' },
-      },
-    },
-    MuiTooltip: {
-      styleOverrides: {
-        tooltip: {
-          fontSize: '0.75rem',
-          borderRadius: 8,
-          backgroundColor: '#0F172A',
-          color: '#FFFFFF',
-          padding: '6px 12px',
-          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-        },
+        root: { backgroundColor: '#ECEEF5' },
       },
     },
   },

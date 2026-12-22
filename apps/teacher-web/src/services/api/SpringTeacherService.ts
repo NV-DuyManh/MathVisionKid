@@ -1,7 +1,20 @@
 import type { TeacherService } from './TeacherService';
 import apiClient from './apiClient';
 import { establishTeacherSession } from './AuthTokenStore';
-import type { Assignment, Batch, Class, ClassDetail, DashboardStats, Evidence, EvidenceItem, MathType, ReviewQueueItem, Submission } from '../../types';
+import type {
+  Assignment,
+  Batch,
+  Class,
+  ClassDetail,
+  DashboardRange,
+  DashboardStats,
+  Evidence,
+  EvidenceItem,
+  MathType,
+  ReviewQueueItem,
+  Submission,
+  TeacherProfile,
+} from '../../types';
 
 type RawReviewMetrics = Pick<Submission, 'maxScore' | 'confidenceBundle' | 'validation'> & {
   gradeProposal?: { suggestedScore?: number; maxScore?: number };
@@ -15,14 +28,16 @@ function evidenceText(value: unknown): string | undefined {
 function normalizeEvidence(value: unknown): Evidence | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const evidence = value as Record<string, unknown>;
-  const items = Array.isArray(evidence.items) ? evidence.items.flatMap((entry: unknown): EvidenceItem[] => {
-    if (!entry || typeof entry !== 'object') return [];
-    const item = entry as Record<string, unknown>;
-    const description = evidenceText(item.description);
-    const placeValue = evidenceText(item.placeValue);
-    const observedText = evidenceText(item.observedText);
-    return description || placeValue || observedText ? [{ description, placeValue, observedText }] : [];
-  }) : [];
+  const items = Array.isArray(evidence.items)
+    ? evidence.items.flatMap((entry: unknown): EvidenceItem[] => {
+        if (!entry || typeof entry !== 'object') return [];
+        const item = entry as Record<string, unknown>;
+        const description = evidenceText(item.description);
+        const placeValue = evidenceText(item.placeValue);
+        const observedText = evidenceText(item.observedText);
+        return description || placeValue || observedText ? [{ description, placeValue, observedText }] : [];
+      })
+    : [];
   const [first] = items;
   if (first) return { items, rule: first.description, position: first.placeValue };
 
@@ -35,20 +50,31 @@ function normalizeReviewMetrics(detail: RawReviewMetrics) {
   const score = detail.gradeProposal?.suggestedScore;
   const scale = detail.gradeProposal?.maxScore;
   const maxScore = detail.maxScore;
-  // Use the same assignment scale and rounding as backend approval.
-  const suggestedScore = typeof score === 'number' && typeof scale === 'number' && Number.isFinite(scale) && scale > 0
-    && score >= 0 && score <= scale && typeof maxScore === 'number' && Number.isFinite(maxScore) && maxScore > 0
-    ? Math.round(score / scale * maxScore) : undefined;
-  const percent = (value: unknown) => typeof value === 'number' && value >= 0 && value <= 1 ? value * 100 : undefined;
+  const suggestedScore =
+    typeof score === 'number' &&
+    typeof scale === 'number' &&
+    Number.isFinite(scale) &&
+    scale > 0 &&
+    score >= 0 &&
+    score <= scale &&
+    typeof maxScore === 'number' &&
+    Number.isFinite(maxScore) &&
+    maxScore > 0
+      ? Math.round((score / scale) * maxScore)
+      : undefined;
+  const percent = (value: unknown) => (typeof value === 'number' && value >= 0 && value <= 1 ? value * 100 : undefined);
   const validation = detail.validation;
   return {
     evidence: normalizeEvidence(detail.evidence),
     suggestedScore,
     recognitionConfidence: percent(detail.confidenceBundle?.recognition),
     diagnosisConfidence: percent(detail.confidenceBundle?.diagnosis),
-    decision: validation?.diagnosisState === 'VALID' && validation?.isValid === true ? 'VALID'
-      : validation?.diagnosisState === 'INVALID' && validation?.isValid === false ? 'INVALID'
-      : 'UNCERTAIN',
+    decision:
+      validation?.diagnosisState === 'VALID' && validation?.isValid === true
+        ? 'VALID'
+        : validation?.diagnosisState === 'INVALID' && validation?.isValid === false
+          ? 'INVALID'
+          : 'UNCERTAIN',
   };
 }
 
@@ -58,19 +84,61 @@ class SpringTeacherServiceImpl implements TeacherService {
     return { token: sessionId };
   }
 
-  async getDashboard(): Promise<DashboardStats> {
-    const res = await apiClient.get('/teacher/dashboard');
-    const { todayTotal, processedCount, reviewRequiredCount, nextReviewBatchId, recentBatches } = res.data ?? {};
-    if (![todayTotal, processedCount, reviewRequiredCount].every(value => Number.isSafeInteger(value) && value >= 0)
-      || !Array.isArray(recentBatches)) {
+  async getMe(): Promise<TeacherProfile> {
+    const res = await apiClient.get('/teacher/me');
+    return res.data;
+  }
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await apiClient.post('/teacher/me/change-password', { currentPassword, newPassword });
+  }
+
+  async requestPasswordReset(email: string): Promise<void> {
+    await apiClient.post('/auth/password-reset/request', { email });
+  }
+
+  async confirmPasswordReset(email: string, code: string, newPassword: string): Promise<void> {
+    await apiClient.post('/auth/password-reset/confirm', { email, code, newPassword });
+  }
+
+  async getDashboard(options?: { classId?: string; range?: DashboardRange }): Promise<DashboardStats> {
+    const parts: string[] = [];
+    if (options?.classId) parts.push(`classId=${encodeURIComponent(options.classId)}`);
+    if (options?.range) parts.push(`range=${encodeURIComponent(options.range)}`);
+    const url = parts.length > 0 ? `/teacher/dashboard?${parts.join('&')}` : '/teacher/dashboard';
+
+    const res = await apiClient.get(url);
+    const data = res.data ?? {};
+    const { todayTotal, processedCount, reviewRequiredCount, nextReviewBatchId, recentBatches } = data;
+    if (
+      ![todayTotal, processedCount, reviewRequiredCount].every((value) => Number.isSafeInteger(value) && value >= 0) ||
+      !Array.isArray(recentBatches)
+    ) {
       throw new Error('Dữ liệu tổng quan chưa hợp lệ. Vui lòng thử lại.');
     }
+
     return {
       totalToday: todayTotal,
       completed: processedCount,
       reviewRequired: reviewRequiredCount,
       nextReviewBatchId: typeof nextReviewBatchId === 'string' ? nextReviewBatchId : undefined,
       recentBatches,
+      range: data.range,
+      classId: data.classId ?? null,
+      totalClasses: typeof data.totalClasses === 'number' ? data.totalClasses : undefined,
+      totalStudents: typeof data.totalStudents === 'number' ? data.totalStudents : undefined,
+      activeStudents: typeof data.activeStudents === 'number' ? data.activeStudents : undefined,
+      pendingReview: typeof data.pendingReview === 'number' ? data.pendingReview : undefined,
+      openAssignments: typeof data.openAssignments === 'number' ? data.openAssignments : undefined,
+      needsAttentionCount: typeof data.needsAttentionCount === 'number' ? data.needsAttentionCount : undefined,
+      hasAnyData: typeof data.hasAnyData === 'boolean' ? data.hasAnyData : undefined,
+      dailyActivity: Array.isArray(data.dailyActivity) ? data.dailyActivity : undefined,
+      commonErrors: Array.isArray(data.commonErrors) ? data.commonErrors : undefined,
+      attentionStudents: Array.isArray(data.attentionStudents) ? data.attentionStudents : undefined,
+      pendingReviewItems: Array.isArray(data.pendingReviewItems) ? data.pendingReviewItems : undefined,
+      openAssignmentList: Array.isArray(data.openAssignmentList) ? data.openAssignmentList : undefined,
+      openQuizList: Array.isArray(data.openQuizList) ? data.openQuizList : undefined,
+      supportedScope: data.supportedScope && typeof data.supportedScope === 'object' ? data.supportedScope : undefined,
     };
   }
 
@@ -85,7 +153,8 @@ class SpringTeacherServiceImpl implements TeacherService {
       ...data,
       id: data.classId,
       students: data.students.map((student: { userId: string; displayName: string }) => ({
-        id: student.userId, name: student.displayName,
+        id: student.userId,
+        name: student.displayName,
       })),
     };
   }
@@ -93,8 +162,13 @@ class SpringTeacherServiceImpl implements TeacherService {
   async getAssignments(): Promise<Assignment[]> {
     const res = await apiClient.get('/teacher/assignments');
     return res.data.map((item: Assignment & { operationType: string }) => ({
-      ...item, mathType: item.operationType === 'ADDITION' ? 'VERTICAL_ADDITION'
-        : item.operationType === 'SUBTRACTION' ? 'VERTICAL_SUBTRACTION' : item.operationType,
+      ...item,
+      mathType:
+        item.operationType === 'ADDITION'
+          ? 'VERTICAL_ADDITION'
+          : item.operationType === 'SUBTRACTION'
+            ? 'VERTICAL_SUBTRACTION'
+            : item.operationType,
     }));
   }
 
@@ -104,7 +178,13 @@ class SpringTeacherServiceImpl implements TeacherService {
     return classroom.students;
   }
 
-  async createAssignment(classId: string, title: string, mathType: MathType, maxScore = 10, creationRequestId?: string): Promise<Assignment> {
+  async createAssignment(
+    classId: string,
+    title: string,
+    mathType: MathType,
+    maxScore = 10,
+    creationRequestId?: string,
+  ): Promise<Assignment> {
     const res = await apiClient.post('/teacher/assignments', {
       classId,
       title,
@@ -117,7 +197,7 @@ class SpringTeacherServiceImpl implements TeacherService {
 
   async getBatches(): Promise<Batch[]> {
     const res = await apiClient.get('/teacher/batches');
-    return res.data;
+    return Array.isArray(res.data) ? res.data : [];
   }
 
   async createBatch(assignmentId: string, imagesCount: number, creationRequestId?: string): Promise<Batch> {
@@ -128,11 +208,11 @@ class SpringTeacherServiceImpl implements TeacherService {
   async uploadImages(
     batchId: string,
     files: File[],
-    mappings?: { fileIndex: number, studentId: string }[],
-    onProgress?: (percentage: number) => void
+    mappings?: { fileIndex: number; studentId: string }[],
+    onProgress?: (percentage: number) => void,
   ): Promise<void> {
     const formData = new FormData();
-    files.forEach(file => {
+    files.forEach((file) => {
       formData.append('images', file);
     });
     if (mappings) {
@@ -140,15 +220,20 @@ class SpringTeacherServiceImpl implements TeacherService {
     }
     await apiClient.post(`/teacher/batches/${batchId}/submissions`, formData, {
       headers: {
-        'Content-Type': 'multipart/form-data'
+        'Content-Type': 'multipart/form-data',
       },
       onUploadProgress: (progressEvent) => {
-        if (onProgress && typeof progressEvent.total === 'number' && Number.isFinite(progressEvent.total)
-            && progressEvent.total > 0 && Number.isFinite(progressEvent.loaded)) {
+        if (
+          onProgress &&
+          typeof progressEvent.total === 'number' &&
+          Number.isFinite(progressEvent.total) &&
+          progressEvent.total > 0 &&
+          Number.isFinite(progressEvent.loaded)
+        ) {
           const percent = Math.min(100, Math.max(0, Math.round((progressEvent.loaded * 100) / progressEvent.total)));
           onProgress(percent);
         }
-      }
+      },
     });
   }
 
@@ -158,8 +243,10 @@ class SpringTeacherServiceImpl implements TeacherService {
   }
 
   async getReviewQueue(batchId: string): Promise<ReviewQueueItem[]> {
-    const res = await apiClient.get<(ReviewQueueItem & RawReviewMetrics)[]>(`/teacher/batches/${encodeURIComponent(batchId)}/review-summary`);
-    return res.data.map(detail => ({ ...detail, ...normalizeReviewMetrics(detail) }));
+    const res = await apiClient.get<(ReviewQueueItem & RawReviewMetrics)[]>(
+      `/teacher/batches/${encodeURIComponent(batchId)}/review-summary`,
+    );
+    return res.data.map((detail) => ({ ...detail, ...normalizeReviewMetrics(detail) }));
   }
 
   async getSubmissionDetail(submissionId: string): Promise<Submission> {
@@ -187,11 +274,6 @@ class SpringTeacherServiceImpl implements TeacherService {
       reason,
       ...(imageLegible === true ? { imageLegible: true } : {}),
     });
-  }
-
-  async getMe(): Promise<any> {
-    const res = await apiClient.get('/me');
-    return res.data;
   }
 }
 

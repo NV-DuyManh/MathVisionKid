@@ -365,7 +365,6 @@ function SubmissionReview({ id }: { id?: string }) {
                 key={imageVersion}
                 id={id!}
                 version={imageVersion}
-                mockUrl={sub.imageUrl}
                 studentName={sub.studentName}
                 onStatusChange={handleImageStatus}
               />

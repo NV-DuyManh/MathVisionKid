@@ -24,10 +24,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   const acts = actions || action;
 
   return (
-    <Box
-      component="header"
-      className="teacher-page-header"
-    >
+    <Box component="header" className="teacher-page-header">
       <Box sx={{ minWidth: 0 }}>
         {back && <Box sx={{ mb: 1 }}>{back}</Box>}
         {badge && (
@@ -38,20 +35,19 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
               mb: 1,
               height: 22,
               fontSize: '0.72rem',
-              fontWeight: 800,
-              bgcolor: 'primary.light',
-              color: 'primary.dark',
-              borderRadius: '6px',
+              fontWeight: 700,
+              bgcolor: '#EEEBFD',
+              color: '#3B24B8',
+              borderRadius: '8px',
             }}
           />
         )}
         <Typography
           component="h1"
-          variant="h3"
           sx={{
-            fontWeight: 800,
-            color: 'text.primary',
-            fontSize: { xs: '1.55rem', md: '2rem' },
+            fontWeight: 700,
+            color: '#171A2E',
+            fontSize: '24px',
             overflowWrap: 'anywhere',
             letterSpacing: '-0.02em',
             lineHeight: 1.25,
@@ -63,21 +59,17 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           <Typography
             variant="body2"
             sx={{
-              color: 'text.secondary',
-              mt: 0.75,
-              maxWidth: 680,
-              lineHeight: 1.55,
+              color: '#5B6078',
+              mt: 0.5,
+              maxWidth: 720,
+              lineHeight: 1.5,
             }}
           >
             {desc}
           </Typography>
         )}
       </Box>
-      {acts && (
-        <Box className="teacher-page-actions">
-          {acts}
-        </Box>
-      )}
+      {acts && <Box className="teacher-page-actions">{acts}</Box>}
     </Box>
   );
 };

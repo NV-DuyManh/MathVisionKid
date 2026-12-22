@@ -1,353 +1,490 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import {
   Box,
-  Typography,
-  Grid,
-  Card,
   Button,
+  Card,
+  CardContent,
+  Chip,
+  Grid,
   List,
   ListItem,
   ListItemButton,
-  Paper,
-  Skeleton,
-  Chip,
-  Alert,
+  ListItemText,
+  Typography,
 } from '@mui/material';
-import {
-  AssignmentTurnedIn,
-  PendingActions,
-  FactCheck,
-  ChevronRight,
-  AddCircleOutlined,
-  School,
-  ArrowForward,
-} from '@mui/icons-material';
-import { Link, useNavigate } from 'react-router-dom';
+import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
+import PendingActionsOutlined from '@mui/icons-material/PendingActionsOutlined';
+import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
+import SupportOutlined from '@mui/icons-material/SupportOutlined';
+import AddCircleOutlined from '@mui/icons-material/AddCircleOutlined';
+import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { AppTeacherService } from '../services/api/ServiceLocator';
-import { useAuth } from '../components/layout/AuthContext';
-import { StatusChip } from '../components/common/StatusChip';
-import { StatCard } from '../components/common/StatCard';
-import { EmptyState } from '../components/common/EmptyState';
+import type {
+  Batch,
+  Class,
+  DailyActivityPoint,
+  DashboardRange,
+  PendingReviewSummary,
+} from '../types';
+import PageHeader from '../components/common/PageHeader';
+import DateRangeSegment from '../components/common/DateRangeSegment';
+import StatCard from '../components/common/StatCard';
+import DataTable, { type DataTableColumn } from '../components/common/DataTable';
+import EmptyState from '../components/common/EmptyState';
+import ErrorState from '../components/common/ErrorState';
+import PageSkeleton from '../components/common/PageSkeleton';
+import StatusChip from '../components/common/StatusChip';
+import ClassSwitcher from '../components/common/ClassSwitcher';
+
+interface LayoutOutletContext {
+  selectedClassId?: string;
+  setSelectedClassId?: (id: string) => void;
+}
+
+function ActivityBarChart({ points }: { points: DailyActivityPoint[] }) {
+  const maxVal = Math.max(1, ...points.map((p) => p.submissions));
+  return (
+    <Box aria-label="Biểu đồ hoạt động học tập theo ngày">
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1.5 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Box sx={{ width: 10, height: 10, borderRadius: '3px', bgcolor: '#4A2BD0' }} />
+          <Typography variant="caption">Bài nộp</Typography>
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Box sx={{ width: 10, height: 10, borderRadius: '3px', bgcolor: '#0B7A55' }} />
+          <Typography variant="caption">Đã duyệt</Typography>
+        </Box>
+      </Box>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))`,
+          gap: 1,
+          alignItems: 'end',
+          height: 156,
+          pt: 1,
+          px: 0.5,
+          borderBottom: '1px solid #E6E8F0',
+        }}
+      >
+        {points.map((point) => {
+          const subHeight = Math.round((point.submissions / maxVal) * 110);
+          const revHeight = Math.round((point.reviewed / maxVal) * 110);
+          return (
+            <Box
+              key={point.date}
+              sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, height: '100%', justifyContent: 'flex-end' }}
+            >
+              <Typography variant="caption" sx={{ fontSize: '0.7rem', color: '#5B6078', fontVariantNumeric: 'tabular-nums' }}>
+                {point.submissions}
+              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: 112 }}>
+                <Box
+                  title={`${point.label}: ${point.submissions} bài nộp`}
+                  sx={{ width: 10, height: Math.max(2, subHeight), bgcolor: '#4A2BD0', borderRadius: '4px 4px 0 0' }}
+                />
+                <Box
+                  title={`${point.label}: ${point.reviewed} bài đã duyệt`}
+                  sx={{ width: 10, height: Math.max(2, revHeight), bgcolor: '#0B7A55', borderRadius: '4px 4px 0 0' }}
+                />
+              </Box>
+              <Typography variant="caption" sx={{ fontSize: '0.7rem', color: '#5B6078', pb: 0.5 }}>
+                {point.label}
+              </Typography>
+            </Box>
+          );
+        })}
+      </Box>
+    </Box>
+  );
+}
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const { data: stats, isLoading: statsLoading, refetch } = useQuery({
-    queryKey: ['teacher-dashboard'], queryFn: () => AppTeacherService.getDashboard(),
-  });
-  const { data: classes = [], isLoading: classesLoading, isError: classesError, refetch: refetchClasses } = useQuery({
-    queryKey: ['teacher-classes'], queryFn: () => AppTeacherService.getClasses(),
-  });
-  const loading = statsLoading || classesLoading;
+  const outlet = useOutletContext<LayoutOutletContext | undefined>();
+  const selectedClassId = outlet?.selectedClassId || '';
+  const setSelectedClassId = outlet?.setSelectedClassId;
+  const [range, setRange] = useState<DashboardRange>('today');
 
-  const displayName = user?.firstName
-    ? `${user.lastName || ''} ${user.firstName}`.trim()
-    : (user?.displayName || user?.name || 'Giáo viên');
+  const { data: classes = [] } = useQuery<Class[]>({
+    queryKey: ['teacher-classes'],
+    queryFn: () => AppTeacherService.getClasses(),
+    staleTime: 60_000,
+  });
 
-  if (loading) {
+  const {
+    data: stats,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['teacher-dashboard', selectedClassId, range],
+    queryFn: () => AppTeacherService.getDashboard({ classId: selectedClassId || undefined, range }),
+    refetchInterval: 45_000,
+    refetchOnWindowFocus: true,
+  });
+
+  if (isLoading) {
+    return <PageSkeleton />;
+  }
+
+  if (isError || !stats) {
     return (
-      <Box role="status" aria-label="Đang tải tổng quan" aria-busy="true">
-        <Skeleton variant="text" width={280} height={36} sx={{ mb: 1, maxWidth: '100%' }} />
-        <Skeleton variant="text" width={380} height={20} sx={{ mb: 3.5, maxWidth: '100%' }} />
-        <Grid container spacing={2} sx={{ mb: 3.5 }}>
-          {[1, 2, 3, 4].map((i) => (
-            <Grid size={{ xs: 6, lg: 3 }} key={i}>
-              <Skeleton variant="rectangular" height={130} sx={{ borderRadius: 3.5 }} />
-            </Grid>
-          ))}
-        </Grid>
-        <Skeleton variant="rectangular" height={240} sx={{ borderRadius: 3.5 }} />
+      <Box>
+        <PageHeader
+          title="Tổng quan giảng dạy"
+          description="Theo dõi lớp học, bài chờ duyệt và hoạt động học tập thực tế."
+          actions={<DateRangeSegment value={range} onChange={setRange} />}
+        />
+        <ErrorState
+          message={
+            (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ||
+            'Không tải được dữ liệu tổng quan từ máy chủ.'
+          }
+          onRetry={() => void refetch()}
+        />
       </Box>
     );
   }
 
-  const reviewCount = stats?.reviewRequired || 0;
-  const recentReviewBatch = stats?.recentBatches.find(batch => (batch.pendingReviewCount ?? batch.reviewRequiredCount) > 0);
-  const reviewBatchId = stats?.nextReviewBatchId || recentReviewBatch?.batchId || recentReviewBatch?.id;
-  const totalCount = stats?.totalToday || 0;
-  const completedCount = stats?.completed || 0;
+  const pendingItems = stats.pendingReviewItems ?? [];
+  const recentBatches = stats.recentBatches ?? [];
+  const hasAnyData = Boolean(
+    stats.hasAnyData ||
+      recentBatches.length > 0 ||
+      (stats.totalToday ?? 0) > 0 ||
+      (stats.completed ?? 0) > 0 ||
+      (stats.reviewRequired ?? 0) > 0,
+  );
+  const dailyActivity = stats.dailyActivity ?? [];
+  const commonErrors = stats.commonErrors ?? [];
+  const attentionStudents = stats.attentionStudents ?? [];
+  const openAssignments = stats.openAssignmentList ?? [];
+  const openQuizzes = stats.openQuizList ?? [];
+
+  const reviewColumns: DataTableColumn<PendingReviewSummary>[] = [
+    { key: 'student', label: 'Học sinh', render: (row) => <Typography variant="body2" sx={{ fontWeight: 600, color: '#171A2E' }}>{row.studentName}</Typography> },
+    { key: 'class', label: 'Lớp', render: (row) => row.className || '–' },
+    { key: 'assignment', label: 'Bài tập', render: (row) => row.assignmentTitle || '–' },
+    { key: 'reason', label: 'Lý do', render: (row) => row.reason },
+    { key: 'status', label: 'Trạng thái', render: (row) => <StatusChip status={row.status} /> },
+  ];
+
+  const batchColumns: DataTableColumn<Batch>[] = [
+    { key: 'title', label: 'Bài tập', render: (row) => <Typography variant="body2" sx={{ fontWeight: 600, color: '#171A2E' }}>{row.assignmentTitle || 'Đợt bài'}</Typography> },
+    { key: 'total', label: 'Tổng ảnh', align: 'right', render: (row) => row.totalCount ?? row.totalImages ?? 0 },
+    { key: 'pending', label: 'Chờ duyệt', align: 'right', render: (row) => row.pendingReviewCount ?? row.reviewRequiredCount ?? 0 },
+    { key: 'status', label: 'Trạng thái', render: (row) => <StatusChip status={row.status} /> },
+  ];
 
   return (
     <Box>
-      <Box component="header" className="teacher-dashboard-welcome">
-        <Box component="img" src="/ui/robot-mascot.webp" alt="" width={72} height={72} className="teacher-dashboard-star" />
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h2" component="h1" sx={{ fontSize: { xs: '1.5rem', sm: '2rem' }, overflowWrap: 'anywhere' }}>
-            Xin chào, {displayName}
-          </Typography>
-          <Typography variant="body2" sx={{ mt: 0.75 }}>
-            Theo dõi lớp học, giao bài tập ô ly và duyệt kết quả chấm bài.
-          </Typography>
-          <Box className="teacher-page-actions" sx={{ mt: 2 }}>
-            <Button
-              component={Link}
-              to="/batches/create"
-              variant={reviewCount > 0 ? 'outlined' : 'contained'}
-              startIcon={<AddCircleOutlined />}
-            >
-              Tạo đợt chấm mới
+      <PageHeader
+        title="Tổng quan giảng dạy"
+        description="Số liệu cập nhật trực tiếp từ bài nộp và hoạt động học tập thật của học sinh."
+        actions={
+          <>
+            {setSelectedClassId && (
+              <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
+                <ClassSwitcher classes={classes} value={selectedClassId} onChange={setSelectedClassId} />
+              </Box>
+            )}
+            <DateRangeSegment value={range} onChange={setRange} />
+            <Button component={Link} to="/assignments/create" variant="outlined" startIcon={<AddCircleOutlined />}>
+              Giao bài
             </Button>
-            <Button component={Link} to="/assignments/create" variant="text">
-              Tạo bài tập
+            <Button component={Link} to="/batches" variant="contained" startIcon={<FactCheckOutlined />}>
+              Duyệt bài
             </Button>
-          </Box>
-        </Box>
-      </Box>
+          </>
+        }
+      />
 
-      {!stats && (
-        <Alert severity="warning" sx={{ mb: 3 }}
-          action={<Button size="small" onClick={() => void refetch()}>Thử lại</Button>}>
-          Chưa tải được thống kê tổng quan. Bạn vẫn có thể mở Lớp học, Bài tập và Đợt chấm từ thanh điều hướng.
-        </Alert>
-      )}
-
-      {reviewCount > 0 && (
-        <Paper component="section" aria-labelledby="dashboard-review-title" variant="outlined" className="teacher-dashboard-review">
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-            <Box sx={{ p: 1, borderRadius: '8px', bgcolor: 'warning.light', color: 'warning.dark', display: 'flex' }}>
-              <PendingActions fontSize="small" />
-            </Box>
-            <Box>
-              <Typography component="h2" id="dashboard-review-title" variant="subtitle1">
-                Có {reviewCount} bài làm chờ giáo viên duyệt
-              </Typography>
-              <Typography variant="body2">Xem bài làm và chốt điểm khi đã kiểm tra.</Typography>
-            </Box>
-          </Box>
-          <Button
-            component={Link}
-            to={reviewBatchId ? `/batches/${encodeURIComponent(reviewBatchId)}/review` : '/batches'}
-            variant="contained"
-            endIcon={<ArrowForward />}
-          >
-            {reviewBatchId ? 'Xử lý ngay' : 'Xem các đợt chấm'}
-          </Button>
-        </Paper>
-      )}
-
-      {/* Top 4 Operational Metrics using Unified StatCard */}
-      <Grid container spacing={2} className="dashboard-metrics" sx={{ mb: 3.5 }}>
-        <Grid size={{ xs: 6, lg: 3 }}>
+      {/* 4 Primary Stat Cards */}
+      <Grid container spacing={2} className="dashboard-metrics" sx={{ mb: 3 }}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatCard
-            title="Lớp học phụ trách"
-            value={!classesError ? classes.length : null}
-            description={
-              !classesError
-                ? `Tổng sĩ số: ${classes.reduce((sum, c) => sum + (c.studentCount || 0), 0)} học sinh`
-                : 'Chưa tải được dữ liệu'
-            }
-            icon={<School fontSize="small" />}
-            tone="#ECFDF5"
-            color="#059669"
+            title="Học sinh hoạt động"
+            value={hasAnyData ? (stats.activeStudents ?? 0) : null}
+            noData={!hasAnyData}
+            description={`Trên tổng ${stats.totalStudents ?? 0} học sinh được phân công`}
+            icon={<GroupsOutlined fontSize="small" />}
+            tone="#EEEBFD"
+            color="#3B24B8"
             path="/classes"
+            linkText="Xem lớp học"
           />
         </Grid>
-
-        <Grid size={{ xs: 6, lg: 3 }}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatCard
-            title="Tổng bài hôm nay"
-            value={stats ? totalCount : null}
-            description={stats ? 'Đã nộp trong ngày' : 'Chưa tải được dữ liệu'}
-            icon={<AssignmentTurnedIn fontSize="small" />}
-            tone="#EFF6FF"
-            color="#2563EB"
-            path="/batches"
+            title="Bài chờ xem lại"
+            value={hasAnyData ? (stats.pendingReview ?? stats.reviewRequired) : null}
+            noData={!hasAnyData}
+            description="Cần giáo viên xác nhận hoặc duyệt kết quả"
+            icon={<PendingActionsOutlined fontSize="small" />}
+            tone="#FFF1C7"
+            color="#8A5A00"
+            path={stats.nextReviewBatchId ? `/batches/${encodeURIComponent(stats.nextReviewBatchId)}/review` : '/batches'}
+            linkText="Mở hàng đợi duyệt"
           />
         </Grid>
-
-        <Grid size={{ xs: 6, lg: 3 }}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatCard
-            title="Đã chốt điểm"
-            value={stats ? completedCount : null}
-            description={stats ? 'Giáo viên đã xác nhận điểm' : 'Chưa tải được dữ liệu'}
-            icon={<FactCheck fontSize="small" />}
-            tone="#ECFDF5"
-            color="#059669"
-            path="/batches"
+            title="Bài giao đang mở"
+            value={hasAnyData ? (stats.openAssignments ?? 0) : null}
+            noData={!hasAnyData}
+            description="Bài tập đang mở nhận bài trong lớp"
+            icon={<AssignmentOutlined fontSize="small" />}
+            tone="#E7F1FB"
+            color="#1971C2"
+            path="/assignments"
+            linkText="Quản lý bài giao"
           />
         </Grid>
-
-        <Grid size={{ xs: 6, lg: 3 }}>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatCard
-            title="Cần giáo viên xem"
-            value={stats ? reviewCount : null}
-            description={
-              !stats
-                ? 'Chưa tải được dữ liệu'
-                : reviewCount > 0
-                ? 'Đang chờ giáo viên quyết định'
-                : 'Không có bài cần xem lại'
-            }
-            icon={<PendingActions fontSize="small" />}
-            tone={reviewCount > 0 ? '#FEF2F2' : '#F1F5F9'}
-            color={reviewCount > 0 ? '#DC2626' : '#64748B'}
-            path="/batches"
+            title="Em cần hỗ trợ"
+            value={hasAnyData ? (stats.needsAttentionCount ?? 0) : null}
+            noData={!hasAnyData}
+            description="Có lỗi tính toán hoặc ảnh cần chụp lại"
+            icon={<SupportOutlined fontSize="small" />}
+            tone="#FDE7E4"
+            color="#B42318"
           />
         </Grid>
       </Grid>
 
-      {/* 2-Column Operational Grid matching Admin Dashboard */}
-      <Box className="dashboard-columns">
-        {/* Left Column: Recent Batches List */}
-        <Box>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 1, flexWrap: 'wrap' }}>
-            <Typography component="h2" variant="h5" sx={{ fontWeight: 800, color: '#0F172A', letterSpacing: '-0.01em' }}>
-              Đợt chấm bài gần đây
-            </Typography>
-            <Button
-              variant="text"
-              size="small"
-              endIcon={<ChevronRight />}
-              onClick={() => navigate('/batches')}
-              sx={{ fontWeight: 700, color: '#059669', '&:hover': { bgcolor: '#ECFDF5' } }}
-            >
-              Xem tất cả đợt chấm
-            </Button>
-          </Box>
-
-          <Card sx={{ borderRadius: 3.5, overflow: 'hidden', border: '1px solid #E2E8F0' }}>
-            {!stats?.recentBatches || stats.recentBatches.length === 0 ? (
-              <EmptyState
-                title={stats ? 'Chưa có đợt chấm bài nào gần đây' : 'Chưa tải được danh sách đợt chấm'}
-                description={
-                  stats
-                    ? 'Bắt đầu bằng việc tạo đợt chấm bài mới hoặc tải ảnh bài làm của học sinh để hệ thống AI hỗ trợ phân tích.'
-                    : 'Vui lòng kiểm tra lại kết nối mạng hoặc làm mới trang.'
-                }
-                actionText={stats ? 'Tạo đợt chấm mới' : undefined}
-                onAction={stats ? () => navigate('/batches/create') : undefined}
-                icon={<AssignmentTurnedIn sx={{ fontSize: 36, color: '#94A3B8' }} />}
-              />
-            ) : (
-              <List sx={{ p: 0 }}>
-                {stats.recentBatches.map((batch, index) => (
-                  <ListItem
-                    key={batch.id || batch.batchId || index}
-                    divider={index !== stats.recentBatches.length - 1}
-                    disablePadding
-                  >
-                    <ListItemButton
-                      component={Link}
-                      to={`/batches/${encodeURIComponent(batch.id || batch.batchId || '')}`}
-                      sx={{ py: 1.75, px: 2.5, gap: 1, flexWrap: 'wrap', minWidth: 0,
-                        '&:hover': { bgcolor: '#F8FAFC' },
-                        '&.Mui-focusVisible': { outline: '2px solid #047857', outlineOffset: -2 } }}
-                    >
-                      <Box sx={{ flex: '1 1 180px', minWidth: 0 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.25, mb: 0.25 }}>
-                          <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#0F172A', fontSize: '0.9375rem', overflowWrap: 'anywhere' }}>
-                            {batch.className ? `Lớp ${batch.className}` : 'Lớp học'} — {batch.assignmentTitle || 'Bài tập Toán'}
-                          </Typography>
-                          <StatusChip status={batch.status} />
-                        </Box>
-                        <Typography variant="caption" sx={{ color: '#64748B' }}>
-                          {batch.createdAt
-                            ? new Date(batch.createdAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
-                            : 'Hôm nay'}
-                        </Typography>
-                      </Box>
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', minWidth: 0 }}>
-                        <Chip
-                          label={`${batch.totalImages ?? batch.totalCount ?? 0} bài`}
-                          size="small"
-                          variant="outlined"
-                          sx={{ borderColor: '#CBD5E1', color: '#475569', fontWeight: 700 }}
-                        />
-                        <Chip
-                          label={`${batch.processedCount ?? 0} đã xử lý`}
-                          size="small"
-                          sx={{ bgcolor: '#ECFDF5', color: '#059669', fontWeight: 800, border: '1px solid #A7F3D0' }}
-                        />
-                        {(batch.pendingReviewCount ?? batch.reviewRequiredCount) > 0 && (
-                          <Chip
-                            label={`${batch.pendingReviewCount ?? batch.reviewRequiredCount} cần xem`}
-                            size="small"
-                            sx={{ bgcolor: '#FEF2F2', color: '#DC2626', fontWeight: 800, border: '1px solid #FECACA' }}
-                          />
-                        )}
-                        <ChevronRight sx={{ color: '#94A3B8', ml: 0.5 }} />
-                      </Box>
-                    </ListItemButton>
-                  </ListItem>
-                ))}
-              </List>
-            )}
-          </Card>
-        </Box>
-
-        {/* Right Column: Assigned Classes Overview */}
-        <Box>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, gap: 1, flexWrap: 'wrap' }}>
-            <Typography component="h2" variant="h5" sx={{ fontWeight: 800, color: '#0F172A', letterSpacing: '-0.01em' }}>
-              Lớp học phụ trách
-            </Typography>
-            <Button
-              variant="text"
-              size="small"
-              endIcon={<ChevronRight />}
-              onClick={() => navigate('/classes')}
-              sx={{ fontWeight: 700, color: '#059669', '&:hover': { bgcolor: '#ECFDF5' } }}
-            >
-              Xem tất cả
-            </Button>
-          </Box>
-
-          <Card sx={{ borderRadius: 3.5, border: '1px solid #E2E8F0', p: 2 }}>
-            {classesError ? (
-              <Alert severity="error" action={<Button onClick={() => void refetchClasses()}>Thử lại</Button>}>Chưa tải được lớp học phụ trách.</Alert>
-            ) : classes.length === 0 ? (
-              <EmptyState
-                title="Chưa có lớp học phụ trách"
-                description="Bạn chưa được phân công lớp học nào hoặc dữ liệu đang được đồng bộ."
-                icon={<School sx={{ fontSize: 36, color: '#94A3B8' }} />}
-              />
-            ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                {classes.map((cls) => (
-                  <Box
-                    key={cls.id || cls.classId}
-                    sx={{
-                      p: 2,
-                      borderRadius: 2.5,
-                      bgcolor: '#F8FAFC',
-                      border: '1px solid #E2E8F0',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      flexWrap: 'wrap', gap: 1,
-                      '&:hover': { bgcolor: '#F1F5F9', borderColor: '#CBD5E1' },
-                    }}
-                  >
-                    <Box>
-                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#0F172A' }}>
-                        {cls.name}
-                      </Typography>
-                      <Typography variant="caption" sx={{ color: '#64748B' }}>
-                        Lớp phụ trách giảng dạy
-                      </Typography>
-                    </Box>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <Chip
-                        label={`${cls.studentCount || 0} học sinh`}
-                        size="small"
-                        sx={{ bgcolor: '#ECFDF5', color: '#059669', fontWeight: 800, border: '1px solid #A7F3D0' }}
-                      />
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => navigate(`/assignments/create?classId=${encodeURIComponent(cls.id || cls.classId || '')}`)}
-                        sx={{ borderRadius: 2, fontWeight: 700, fontSize: '0.75rem', py: 0.25, px: 1.25 }}
-                      >
-                        Giao bài
-                      </Button>
-                    </Box>
-                  </Box>
-                ))}
+      <Grid container spacing={2.5}>
+        {/* Left Main Column */}
+        <Grid size={{ xs: 12, lg: 8 }} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          {/* Hàng đợi duyệt bài */}
+          <Card>
+            <CardContent>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: { xs: 'wrap', sm: 'nowrap' }, gap: 1.5, mb: 1.5 }}>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="h4" component="h2">
+                    Hàng đợi duyệt bài
+                  </Typography>
+                  <Typography variant="caption">
+                    {stats.supportedScope?.feedbackNotice || 'Kết quả hệ thống là phản hồi học tập, không phải điểm chính thức.'}
+                  </Typography>
+                </Box>
+                <Button component={Link} to="/batches" size="small" variant="text" sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+                  Xem tất cả
+                </Button>
               </Box>
-            )}
+              {pendingItems.length > 0 ? (
+                <DataTable
+                  columns={reviewColumns}
+                  rows={pendingItems}
+                  rowKey={(r) => r.submissionId}
+                  onRowClick={(r) => navigate(`/submissions/${encodeURIComponent(r.submissionId)}`)}
+                />
+              ) : recentBatches.length > 0 ? (
+                <DataTable
+                  columns={batchColumns}
+                  rows={recentBatches}
+                  rowKey={(b) => String(b.batchId || b.id)}
+                  onRowClick={(b) => {
+                    const bid = b.batchId || b.id;
+                    if (bid) navigate(`/batches/${encodeURIComponent(bid)}`);
+                  }}
+                />
+              ) : (
+                <EmptyState
+                  title="Chưa có bài chờ duyệt"
+                  description="Khi học sinh nộp bài hoặc bạn tải ảnh bài làm lên, các bài cần kiểm tra sẽ hiển thị tại đây."
+                  actionText="Đi tới Lớp học"
+                  onAction={() => navigate('/classes')}
+                />
+              )}
+            </CardContent>
           </Card>
-        </Box>
-      </Box>
+
+          {/* Biểu đồ Hoạt động học tập */}
+          <Card>
+            <CardContent>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+                <Typography variant="h4" component="h2">
+                  Hoạt động học tập
+                </Typography>
+                <Chip
+                  size="small"
+                  label={range === 'today' ? 'Hôm nay' : range === '7d' ? '7 ngày qua' : '30 ngày qua'}
+                  sx={{ bgcolor: '#EEEBFD', color: '#3B24B8', fontWeight: 600 }}
+                />
+              </Box>
+              {dailyActivity.length > 0 ? (
+                <ActivityBarChart points={dailyActivity} />
+              ) : (
+                <EmptyState
+                  title="Chưa có hoạt động trong khoảng thời gian này"
+                  description="Biểu đồ sẽ cập nhật tự động theo số bài nộp và bài giáo viên đã duyệt theo từng ngày."
+                />
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Lỗi thường gặp */}
+          <Card>
+            <CardContent>
+              <Typography variant="h4" component="h2" sx={{ mb: 1.5 }}>
+                Lỗi thường gặp
+              </Typography>
+              {commonErrors.length > 0 ? (
+                <List disablePadding>
+                  {commonErrors.map((errItem) => (
+                    <ListItem
+                      key={errItem.code}
+                      divider
+                      sx={{ px: 0, py: 1, display: 'flex', justifyContent: 'space-between', gap: 2 }}
+                    >
+                      <ListItemText primary={errItem.label} />
+                      <Chip
+                        size="small"
+                        label={`${errItem.count} lượt`}
+                        sx={{ bgcolor: '#FDE7E4', color: '#B42318', fontWeight: 700 }}
+                      />
+                    </ListItem>
+                  ))}
+                </List>
+              ) : (
+                <EmptyState
+                  title="Chưa ghi nhận lỗi thường gặp"
+                  description="Thống kê lỗi bước đầu tiên sẽ được tổng hợp từ bài làm của học sinh trong lớp."
+                />
+              )}
+            </CardContent>
+          </Card>
+        </Grid>
+
+        {/* Right Column */}
+        <Grid size={{ xs: 12, lg: 4 }} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          {/* Em cần hỗ trợ */}
+          <Card>
+            <CardContent>
+              <Typography variant="h4" component="h2" sx={{ mb: 1 }}>
+                Em cần hỗ trợ
+              </Typography>
+              {attentionStudents.length > 0 ? (
+                <List disablePadding>
+                  {attentionStudents.map((st) => (
+                    <ListItemButton
+                      key={st.studentId}
+                      sx={{ borderRadius: '10px', px: 1 }}
+                      onClick={() => {
+                        if (st.latestSubmissionId) {
+                          navigate(`/submissions/${encodeURIComponent(st.latestSubmissionId)}`);
+                        }
+                      }}
+                    >
+                      <ListItemText
+                        primary={st.studentName}
+                        secondary={`${st.className || 'Lớp'} · ${st.reason}`}
+                      />
+                      <Chip
+                        size="small"
+                        label={`${st.flaggedCount} bài`}
+                        sx={{ bgcolor: '#FFF1C7', color: '#8A5A00', fontWeight: 700 }}
+                      />
+                    </ListItemButton>
+                  ))}
+                </List>
+              ) : (
+                <EmptyState
+                  title="Chưa có học sinh cần hỗ trợ"
+                  description="Các em gặp lỗi lặp lại hoặc cần chụp lại bài sẽ xuất hiện ở đây."
+                />
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Bài giao đang mở */}
+          <Card>
+            <CardContent>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                <Typography variant="h4" component="h2">
+                  Bài giao đang mở
+                </Typography>
+                <Button component={Link} to="/assignments" size="small" variant="text">
+                  Tất cả
+                </Button>
+              </Box>
+              {openAssignments.length > 0 ? (
+                <List disablePadding>
+                  {openAssignments.map((a) => (
+                    <ListItemButton
+                      key={a.assignmentId}
+                      sx={{ borderRadius: '10px', px: 1 }}
+                      onClick={() => navigate('/assignments')}
+                    >
+                      <ListItemText
+                        primary={a.title}
+                        secondary={`${a.className || 'Lớp'} · ${a.submissionCount} bài nộp`}
+                      />
+                    </ListItemButton>
+                  ))}
+                </List>
+              ) : (
+                <EmptyState
+                  title="Chưa có bài giao đang mở"
+                  description="Tạo bài tập mới để giao cho học sinh trong lớp."
+                  actionText="Giao bài mới"
+                  onAction={() => navigate('/assignments/create')}
+                />
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Quiz đang mở */}
+          <Card>
+            <CardContent>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                <Typography variant="h4" component="h2">
+                  Quiz đang mở
+                </Typography>
+                <Button component={Link} to="/quizzes" size="small" variant="text">
+                  Mục Quiz
+                </Button>
+              </Box>
+              {openQuizzes.length > 0 ? (
+                <List disablePadding>
+                  {openQuizzes.map((q) => (
+                    <ListItem key={q.quizId} divider sx={{ px: 0 }}>
+                      <ListItemText primary={q.title} secondary={q.className} />
+                    </ListItem>
+                  ))}
+                </List>
+              ) : (
+                <EmptyState
+                  title="Chưa có Quiz đang mở"
+                  description="Tính năng tạo và giao Quiz theo lớp sẽ được kích hoạt ở giai đoạn tiếp theo."
+                />
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Scope notice from server config */}
+          {stats.supportedScope && (
+            <Card sx={{ bgcolor: '#FFFFFF' }}>
+              <CardContent>
+                <Typography variant="subtitle1" sx={{ mb: 0.75 }}>
+                  Phạm vi chấm tự động hiện tại
+                </Typography>
+                <Typography variant="body2" sx={{ mb: 0.75 }}>
+                  {stats.supportedScope.autoGradableSummary}
+                </Typography>
+                <Typography variant="caption" sx={{ display: 'block', color: '#5B6078' }}>
+                  {stats.supportedScope.outOfScopeSummary}
+                </Typography>
+              </CardContent>
+            </Card>
+          )}
+        </Grid>
+      </Grid>
     </Box>
   );
 }
