@@ -85,6 +85,7 @@ public class AdminService {
                 .role(user.getRole())
                 .gradeLevel(grade)
                 .active(user.getActive())
+                .mustChangePassword(user.isMustChangePassword())
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
                 .classes(classes != null ? classes : Collections.emptyList())
@@ -175,6 +176,7 @@ public class AdminService {
             teacher.setPasswordHash(passwordHash);
             teacher.setRole("TEACHER");
             teacher.setActive(true);
+            teacher.setMustChangePassword(true);
             created = teacherRepository.save(teacher);
         }
 
@@ -318,6 +320,8 @@ public class AdminService {
             studentProfiles.changeRankingEligibility(userId, true);
         } else {
             target.setActive(true);
+            target.setFailedLoginAttempts(0);
+            target.setLockedUntil(null);
             userRepository.save(target);
         }
 
@@ -351,6 +355,9 @@ public class AdminService {
         }
 
         target.setPasswordHash(passwordEncoder.encode(tempPass));
+        target.setMustChangePassword(true);
+        target.setFailedLoginAttempts(0);
+        target.setLockedUntil(null);
         userRepository.save(target);
 
         // Revoke all existing refresh tokens

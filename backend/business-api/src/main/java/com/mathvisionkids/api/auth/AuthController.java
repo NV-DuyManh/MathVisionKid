@@ -13,10 +13,15 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 @RestController
 @RequestMapping("/api/v1")
 public class AuthController {
+
+    private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+    private static final long LOCK_MINUTES = 15;
 
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
@@ -37,12 +42,47 @@ public class AuthController {
     @PostMapping("/auth/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         String email = request.getEmail().trim().toLowerCase(java.util.Locale.ROOT);
-        authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(email, request.getPassword())
-        );
+        Instant now = Instant.now();
+        User existing = userRepository.findByEmail(email).orElse(null);
+        if (existing != null && existing.getLockedUntil() != null && existing.getLockedUntil().isAfter(now)) {
+            throw new ApiException(
+                    "ACCOUNT_LOCKED",
+                    "Tài khoản đang tạm khóa do đăng nhập sai nhiều lần. Vui lòng thử lại sau ít phút.",
+                    HttpStatus.TOO_MANY_REQUESTS
+            );
+        }
+
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(email, request.getPassword())
+            );
+        } catch (org.springframework.security.core.AuthenticationException ex) {
+            if (existing != null && Boolean.TRUE.equals(existing.getActive())) {
+                int attempts = (existing.getLockedUntil() != null && !existing.getLockedUntil().isAfter(now))
+                        ? 1
+                        : existing.getFailedLoginAttempts() + 1;
+                existing.setFailedLoginAttempts(attempts);
+                if (attempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+                    existing.setLockedUntil(now.plus(LOCK_MINUTES, ChronoUnit.MINUTES));
+                    userRepository.save(existing);
+                    throw new ApiException(
+                            "ACCOUNT_LOCKED",
+                            "Tài khoản đã tạm khóa 15 phút do nhập sai nhiều lần. Vui lòng thử lại sau.",
+                            HttpStatus.TOO_MANY_REQUESTS
+                    );
+                }
+                userRepository.save(existing);
+            }
+            throw ex;
+        }
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
+        if (user.getFailedLoginAttempts() > 0 || user.getLockedUntil() != null) {
+            user.setFailedLoginAttempts(0);
+            user.setLockedUntil(null);
+            userRepository.save(user);
+        }
 
         return ResponseEntity.ok(refreshTokenService.createSession(user.getId()));
     }
@@ -58,6 +98,7 @@ public class AuthController {
         response.setRole(user.getRole());
         response.setDisplayName(user.getDisplayName());
         response.setActive(user.getActive());
+        response.setMustChangePassword(user.isMustChangePassword());
         response.setCreatedAt(user.getCreatedAt());
         response.setUpdatedAt(user.getUpdatedAt());
 

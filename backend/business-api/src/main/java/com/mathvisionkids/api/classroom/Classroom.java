@@ -32,6 +32,9 @@ public class Classroom {
 
     private String academicYear;
 
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean archived = false;
+
     @Column(updatable = false)
     private Instant createdAt = Instant.now();
 

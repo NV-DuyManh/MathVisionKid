@@ -72,4 +72,45 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
         UUID getJobId();
         String getJobStatus();
     }
+
+    @Query("""
+            select s.submissionId as submissionId, s.status as status, s.createdAt as createdAt,
+                   st.id as studentId, st.displayName as studentName,
+                   c.classId as classId, c.name as className,
+                   a.title as assignmentTitle,
+                   b.batchId as batchId,
+                   ar.validation as validation, ar.evidence as evidence, ar.reviewReasons as reviewReasons
+            from Submission s
+            join s.assignment a
+            join a.classroom c
+            left join s.student st
+            left join s.batch b
+            left join AnalysisResult ar on ar.submission = s
+            where c.teacher.id = :teacherId
+              and c.archived = false
+              and (:classId is null or c.classId = :classId)
+              and s.createdAt >= :rangeStart
+              and s.createdAt < :rangeEnd
+            order by s.createdAt desc
+            """)
+    List<TeacherActivityRow> findTeacherDashboardActivity(
+            @Param("teacherId") UUID teacherId,
+            @Param("classId") UUID classId,
+            @Param("rangeStart") java.time.Instant rangeStart,
+            @Param("rangeEnd") java.time.Instant rangeEnd);
+
+    interface TeacherActivityRow {
+        UUID getSubmissionId();
+        String getStatus();
+        java.time.Instant getCreatedAt();
+        UUID getStudentId();
+        String getStudentName();
+        UUID getClassId();
+        String getClassName();
+        String getAssignmentTitle();
+        UUID getBatchId();
+        Map<String, Object> getValidation();
+        Map<String, Object> getEvidence();
+        Map<String, Object> getReviewReasons();
+    }
 }
