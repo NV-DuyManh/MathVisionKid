@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS classroom_join_requests (
     student_id UUID NOT NULL REFERENCES students(student_id) ON DELETE CASCADE,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
     note TEXT NULL,
-    reviewed_by UUID NULL REFERENCES users(user_id),
+    reviewed_by UUID NULL REFERENCES users(id),
     reviewed_at TIMESTAMP WITH TIME ZONE NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
