@@ -1,32 +1,28 @@
-# React + TypeScript + Vite
+# MathVision Kids — Teacher Web (`apps/teacher-web`)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Cổng Giáo viên web dành cho giáo viên tiểu học (Lớp 1–5) vận hành cùng `business-api` (Spring Boot) trên dữ liệu PostgreSQL thật.
 
-Currently, two official plugins are available:
+## Kiến trúc & Tính năng chính
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Ngày 1 — Foundation & Dashboard**: Xác thực HttpOnly cookie + `X-MathVision-Session`, buộc đổi mật khẩu lần đầu, khôi phục mật khẩu, Dashboard KPI thật, bộ lọc phạm vi `today / 7d / 30d` & `ClassSwitcher`, khung làm việc phản ứng (`xs/sm/md/lg`).
+- **Ngày 2 — Lớp học & Học sinh**: Tạo/sửa/lưu trữ lớp (`/classes`), mã tham gia lớp & bật/tắt/đổi mã, duyệt hoặc từ chối yêu cầu xin vào lớp (`/classes/:id`), nhập danh sách học sinh bằng CSV có xem trước lỗi từng dòng, chuyển lớp/gỡ học sinh, danh sách học sinh (`/students`) & hồ sơ học sinh (`/students/:id`) kèm ghi chú riêng của giáo viên.
+- **Ngày 3 — Duyệt bài & Bàn làm việc sư phạm**: Hàng đợi duyệt toàn cục (`/review`) lọc theo lý do, sắp xếp theo thời gian chờ, duyệt/chụp lại hàng loạt; bàn thẩm định (`/submissions/:id`) hỗ trợ xem ảnh có khung nhận diện theo độ tin cậy, chỉnh từng chữ số và chạy lại bộ kiểm chứng toán cột dọc (`recompute-tokens`), yêu cầu chụp lại có lý do, đánh dấu ngoài phạm vi, hoàn tác quyết định trong cửa sổ an toàn và phím tắt (`E`, `R`, `?`).
+- **Ngày 4 — Giao bài, Quiz & Thư viện bài**: Giao bài đầy đủ vòng đời (`DRAFT`, `ACTIVE`, `OVERDUE`, `CLOSED`), theo dõi tiến độ từng học sinh (`/assignments/:id`), nhắc học sinh chưa nộp, gia hạn, nhân bản; trình tạo Quiz (`/quizzes`, `/quizzes/:id`) kèm bộ sinh phép cộng/trừ chính xác trên máy chủ & phân tích từng câu; thư viện bài học (`/library`) đọc trực tiếp bài giảng đã phát hành lớp 1–5.
+- **Ngày 5 — Báo cáo, Thông báo & Cài đặt**: Báo cáo tiến độ, nhóm lỗi, ma trận học sinh × chủ đề, so sánh lớp & cảnh báo sớm (`/reports`), xuất CSV & bản in học sinh không kèm ảnh gốc; trung tâm thông báo & gửi thông báo một chiều tới lớp (`/notifications`); quản lý tùy chọn thông báo và thu hồi phiên đăng nhập (`/settings`).
 
-## React Compiler
+## Lệnh phát triển & kiểm thử
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm run dev              # Chạy Vite dev server (cổng 5173)
+npm run build            # Kiểm tra TypeScript + đóng gói production
+npm run lint             # Kiểm tra ESLint
+npm run test:config      # Kiểm tra cấu hình runtime & hợp đồng dịch vụ API
+npm run test:production  # Kiểm tra quy tắc hồi quy màn hình & xử lý lỗi thật
+npm run test:browser     # Kiểm tra trình duyệt bằng Playwright
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Ràng buộc bảo mật & dữ liệu
+
+- Spring Boot chịu trách nhiệm kiểm tra RBAC (`TEACHER`), quyền sở hữu lớp/học sinh/bài làm và khóa lạc quan `@Version`.
+- Tuyệt đối không dùng dữ liệu giả/mock trong runtime; mọi trạng thái rỗng đều hiển thị `EmptyState` rõ ràng.
+- Báo cáo CSV và bản in PDF cho phụ huynh không bao giờ đính kèm ảnh chụp gốc hay mã PIN phụ huynh.
