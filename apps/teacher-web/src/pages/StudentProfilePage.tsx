@@ -90,9 +90,12 @@ export default function StudentProfilePage() {
   const handleDeleteNote = async (noteId: string) => {
     if (!id) return;
     setBusy(true);
+    setError(null);
     try {
       await AppTeacherService.deleteStudentNote(id, noteId);
       await loadProfile();
+    } catch (err: any) {
+      setError(err?.response?.data?.error?.message || 'Không thể xóa ghi chú.');
     } finally {
       setBusy(false);
     }

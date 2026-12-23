@@ -419,7 +419,7 @@ export default function DashboardPage() {
                     <ListItemButton
                       key={a.assignmentId}
                       sx={{ borderRadius: '10px', px: 1 }}
-                      onClick={() => navigate('/assignments')}
+                      onClick={() => navigate(`/assignments/${encodeURIComponent(a.assignmentId)}`)}
                     >
                       <ListItemText
                         primary={a.title}
@@ -453,15 +453,21 @@ export default function DashboardPage() {
               {openQuizzes.length > 0 ? (
                 <List disablePadding>
                   {openQuizzes.map((q) => (
-                    <ListItem key={q.quizId} divider sx={{ px: 0 }}>
+                    <ListItemButton
+                      key={q.quizId}
+                      sx={{ borderRadius: '10px', px: 1 }}
+                      onClick={() => navigate(`/quizzes/${encodeURIComponent(q.quizId)}`)}
+                    >
                       <ListItemText primary={q.title} secondary={q.className} />
-                    </ListItem>
+                    </ListItemButton>
                   ))}
                 </List>
               ) : (
                 <EmptyState
                   title="Chưa có Quiz đang mở"
-                  description="Tính năng tạo và giao Quiz theo lớp sẽ được kích hoạt ở giai đoạn tiếp theo."
+                  description="Tạo bộ câu hỏi trắc nghiệm hoặc tự luận đặt dọc và mở cho lớp học luyện tập."
+                  actionText="Tạo quiz mới"
+                  onAction={() => navigate('/quizzes/create')}
                 />
               )}
             </CardContent>

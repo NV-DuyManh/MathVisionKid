@@ -121,7 +121,13 @@ function SubmissionReview({ id }: { id?: string }) {
   const origin = params.get('from');
   const fromReview = origin === 'review';
   const returnSuffix = fromReview ? '/review' : origin === 'failed' ? '?status=failed' : '';
-  const returnPath = sub?.batchId ? '/batches/' + encodeURIComponent(sub.batchId) + returnSuffix : '/batches';
+  const returnPath = sub?.batchId
+    ? '/batches/' + encodeURIComponent(sub.batchId) + returnSuffix
+    : fromReview
+      ? '/review'
+      : sub?.assignmentId
+        ? '/assignments/' + encodeURIComponent(sub.assignmentId)
+        : '/review';
   const returnState = sub?.batchId ? location.state : undefined;
   const queueState = returnState?.reviewQueue;
   const sessionId = AuthTokenStore.getSessionId();
@@ -384,6 +390,7 @@ function SubmissionReview({ id }: { id?: string }) {
     setRecomputeBusy(true);
     try {
       await AppTeacherService.undoSubmissionDecision(id);
+      setRecomputePreview(null);
       refreshGradeCounts();
       await refetch();
     } catch (err: any) {

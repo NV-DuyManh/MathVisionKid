@@ -40,20 +40,22 @@ export default function SettingsPage() {
   }, [user?.displayName]);
 
   const loadPreferences = useCallback(async () => {
+    setError(null);
     try {
       const prefData = await AppTeacherService.getNotificationPreferences();
       setPrefs(prefData);
-    } catch {
-      // Keep UI resilient
+    } catch (err: any) {
+      setError(err?.response?.data?.error?.message || 'Chưa tải được tùy chọn thông báo.');
     }
   }, []);
 
   const loadSessions = useCallback(async () => {
+    setError(null);
     try {
       const sessionData = await AppTeacherService.getSessions();
       setSessions(sessionData);
-    } catch {
-      // Keep UI resilient
+    } catch (err: any) {
+      setError(err?.response?.data?.error?.message || 'Chưa tải được danh sách phiên đăng nhập.');
     }
   }, []);
 
@@ -119,10 +121,13 @@ export default function SettingsPage() {
 
   const handleRevokeSession = async (tokenId: string) => {
     setBusy(true);
+    setError(null);
     try {
       await AppTeacherService.revokeSession(tokenId);
       setMessage('Đã thu hồi phiên đăng nhập.');
       await loadSessions();
+    } catch (err: any) {
+      setError(err?.response?.data?.error?.message || 'Không thể thu hồi phiên đăng nhập.');
     } finally {
       setBusy(false);
     }
@@ -130,10 +135,13 @@ export default function SettingsPage() {
 
   const handleRevokeOthers = async () => {
     setBusy(true);
+    setError(null);
     try {
       const res = await AppTeacherService.revokeOtherSessions();
       setMessage(`Đã thu hồi ${res.revokedCount} phiên trên thiết bị khác.`);
       await loadSessions();
+    } catch (err: any) {
+      setError(err?.response?.data?.error?.message || 'Không thể thu hồi các phiên khác.');
     } finally {
       setBusy(false);
     }

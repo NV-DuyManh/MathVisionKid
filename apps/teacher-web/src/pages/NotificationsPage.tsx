@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
   Box,
@@ -29,6 +30,7 @@ import PageHeader from '../components/common/PageHeader';
 import { PageSkeleton } from '../components/common/PageSkeleton';
 
 export default function NotificationsPage() {
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<'inbox' | 'announcements'>('inbox');
   const [feed, setFeed] = useState<NotificationsFeed | null>(null);
   const [announcements, setAnnouncements] = useState<TeacherAnnouncementItem[]>([]);
@@ -70,8 +72,14 @@ export default function NotificationsPage() {
   }, [loadData]);
 
   const handleMarkAllRead = async () => {
-    await AppTeacherService.markAllNotificationsRead();
-    await loadData();
+    setError(null);
+    try {
+      await AppTeacherService.markAllNotificationsRead();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-notifications-badge'] });
+      await loadData();
+    } catch (err: any) {
+      setError(err?.response?.data?.error?.message || 'Không thể đánh dấu tất cả là đã đọc.');
+    }
   };
 
   const handleSendAnnouncement = async (e: React.FormEvent) => {
@@ -137,8 +145,14 @@ export default function NotificationsPage() {
                           <Button
                             size="small"
                             onClick={async () => {
-                              await AppTeacherService.markNotificationRead(n.notificationId);
-                              await loadData();
+                              setError(null);
+                              try {
+                                await AppTeacherService.markNotificationRead(n.notificationId);
+                                void queryClient.invalidateQueries({ queryKey: ['teacher-notifications-badge'] });
+                                await loadData();
+                              } catch (err: any) {
+                                setError(err?.response?.data?.error?.message || 'Không thể cập nhật trạng thái đã đọc.');
+                              }
                             }}
                           >
                             Đã đọc
