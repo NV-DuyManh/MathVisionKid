@@ -407,6 +407,8 @@ public class AdminService {
         classroom.setGradeLevel(request.getGradeLevel());
         classroom.setAcademicYear(request.getAcademicYear() != null ? request.getAcademicYear().trim() : null);
         classroom.setTeacher(teacher);
+        classroom.setJoinCode(UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT));
+        classroom.setJoinCodeEnabled(true);
 
         Classroom saved = classroomRepository.save(classroom);
 

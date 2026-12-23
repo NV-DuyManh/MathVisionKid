@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "MATHVISION_POSTGRES_UPGRADE", matches = "true")
 class PostgresUpgradeTest {
     private static final UUID V45_PRIVACY_REVISION = UUID.fromString("73f1b538-5208-4bb7-a227-f4e96f3c8c15");
-    private static final int LATEST_VERSION = 56;
+    private static final int LATEST_VERSION = 57;
 
     @Test void upgradeFrom54PreservesPublishedLessonPlacement() throws Exception {
         verifyUpgrade("54");

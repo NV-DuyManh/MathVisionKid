@@ -32,6 +32,34 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     @Query("select s from Submission s where s.submissionId = :id")
     Optional<Submission> findForUpdate(@Param("id") UUID submissionId);
     List<Submission> findByStudent_Id(UUID studentId);
+    List<Submission> findByAssignment_AssignmentIdOrderByCreatedAtDesc(UUID assignmentId);
+    List<Submission> findByStudent_IdAndAssignment_Classroom_Teacher_IdOrderByCreatedAtDesc(UUID studentId, UUID teacherId);
+
+    @Query("""
+            select s from Submission s
+            left join s.batch b
+            left join s.assignment a
+            left join a.classroom ac
+            where (b.teacher.id = :teacherId or ac.teacher.id = :teacherId)
+            order by s.createdAt asc
+            """)
+    List<Submission> findAllOwnedByTeacherOrderByCreatedAtAsc(@Param("teacherId") UUID teacherId);
+
+    @Query("""
+            select s from Submission s
+            left join s.batch b
+            left join s.assignment a
+            left join a.classroom ac
+            where (b.teacher.id = :teacherId or ac.teacher.id = :teacherId)
+              and s.createdAt >= :rangeStart
+              and s.createdAt < :rangeEnd
+            order by s.createdAt desc
+            """)
+    List<Submission> findOwnedByTeacherInRange(
+            @Param("teacherId") UUID teacherId,
+            @Param("rangeStart") java.time.Instant rangeStart,
+            @Param("rangeEnd") java.time.Instant rangeEnd);
+
     List<Submission> findByBatch_BatchId(UUID batchId);
     List<Submission> findByBatch_BatchIdAndStatus(UUID batchId, String status);
 

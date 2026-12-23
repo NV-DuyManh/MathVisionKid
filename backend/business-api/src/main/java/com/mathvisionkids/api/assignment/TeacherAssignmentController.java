@@ -1,110 +1,97 @@
 package com.mathvisionkids.api.assignment;
 
-import com.mathvisionkids.api.user.Teacher;
-import com.mathvisionkids.api.user.TeacherRepository;
-import org.springframework.http.ResponseEntity;
-import com.mathvisionkids.api.classroom.Classroom;
-import com.mathvisionkids.api.classroom.ClassroomRepository;
-import com.mathvisionkids.api.common.ApiException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/teacher/assignments")
+@Tag(name = "Teacher Assignments", description = "Giao bài tập, theo dõi tiến độ từng học sinh, gia hạn, đóng và nhắc nộp bài")
 public class TeacherAssignmentController {
-    
-    private final AssignmentRepository assignmentRepository;
-    private final TeacherRepository teacherRepository;
-    private final ClassroomRepository classroomRepository;
 
-    public TeacherAssignmentController(AssignmentRepository assignmentRepository, TeacherRepository teacherRepository, ClassroomRepository classroomRepository) {
-        this.assignmentRepository = assignmentRepository;
-        this.teacherRepository = teacherRepository;
-        this.classroomRepository = classroomRepository;
-    }
+    private final TeacherAssignmentService assignmentService;
 
-    private AssignmentResponse toResponse(Assignment assignment) {
-        AssignmentResponse response = new AssignmentResponse();
-        response.setAssignmentId(assignment.getAssignmentId());
-        response.setClassId(assignment.getClassroom().getClassId());
-        response.setTitle(assignment.getTitle());
-        response.setOperationType(assignment.getOperationType());
-        response.setMaxScore(assignment.getMaxScore());
-        response.setStatus(assignment.getStatus());
-        response.setCreatedAt(assignment.getCreatedAt());
-        return response;
-    }
-
-    @GetMapping
-    public ResponseEntity<List<AssignmentResponse>> getAssignments(Principal principal) {
-        Teacher teacher = teacherRepository.findByEmail(principal.getName()).orElseThrow();
-        List<AssignmentResponse> responses = assignmentRepository.findByAssignedTeacher(teacher.getId())
-                .stream()
-                .map(this::toResponse)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(responses);
-    }
-
-    @GetMapping("/{assignmentId}")
-    @Transactional(readOnly = true)
-    public ResponseEntity<AssignmentResponse> getAssignment(@PathVariable UUID assignmentId, Principal principal) {
-        Teacher teacher = teacherRepository.findByEmail(principal.getName()).orElseThrow();
-        Assignment assignment = assignmentRepository.findById(assignmentId)
-                .orElseThrow(() -> new ApiException("NOT_FOUND", "Assignment not found", HttpStatus.NOT_FOUND));
-
-        if (!assignment.isAssignedToTeacher(teacher.getId())) {
-            throw new ApiException("FORBIDDEN", "Not authorized", HttpStatus.FORBIDDEN);
-        }
-
-        return ResponseEntity.ok(toResponse(assignment));
+    public TeacherAssignmentController(TeacherAssignmentService assignmentService) {
+        this.assignmentService = assignmentService;
     }
 
     @PostMapping
-    @Transactional
-    public ResponseEntity<AssignmentResponse> createAssignment(@Valid @RequestBody AssignmentRequest request, Principal principal) {
-        Teacher teacher = teacherRepository.findByEmail(principal.getName()).orElseThrow();
-        UUID requestId = request.getCreationRequestId();
-        if (requestId != null) {
-            teacherRepository.lockForAssignmentCreation(teacher.getId()).orElseThrow();
-        }
-        Classroom classroom = classroomRepository.findById(request.getClassId())
-                .orElseThrow(() -> new ApiException("NOT_FOUND", "Classroom not found", HttpStatus.NOT_FOUND));
+    @Operation(summary = "Tạo bài giao mới (idempotent qua creationRequestId)")
+    public ResponseEntity<AssignmentResponse> createAssignment(
+            Principal principal,
+            @Valid @RequestBody AssignmentRequest request) {
+        var outcome = assignmentService.createAssignment(principal.getName(), request);
+        return ResponseEntity.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(outcome.response());
+    }
 
-        if (!classroom.getTeacher().getId().equals(teacher.getId())) {
-            throw new ApiException("FORBIDDEN", "Not authorized for this classroom", HttpStatus.FORBIDDEN);
-        }
+    @GetMapping
+    @Operation(summary = "Danh sách bài giao của giáo viên")
+    public ResponseEntity<List<AssignmentResponse>> getAssignments(
+            Principal principal,
+            @RequestParam(required = false) UUID classId,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(assignmentService.listAssignments(principal.getName(), classId, status));
+    }
 
-        if (requestId != null) {
-            var previous = assignmentRepository.findByTeacher_IdAndCreationRequestId(teacher.getId(), requestId);
-            if (previous.isPresent()) {
-                Assignment saved = previous.get();
-                if (!request.getClassId().equals(saved.getClassroom().getClassId())
-                        || !request.getTitle().equals(saved.getTitle())
-                        || !request.getOperationType().equals(saved.getOperationType())
-                        || !request.getMaxScore().equals(saved.getMaxScore())) {
-                    throw new ApiException("ASSIGNMENT_REQUEST_CONFLICT", "Yêu cầu này đã được dùng để tạo bài tập khác.", HttpStatus.CONFLICT);
-                }
-                return ResponseEntity.ok(toResponse(saved));
-            }
-        }
+    @GetMapping("/{assignmentId}")
+    @Operation(summary = "Chi tiết bài giao và bảng theo dõi từng học sinh")
+    public ResponseEntity<TeacherAssignmentService.AssignmentDetailDto> getAssignmentDetail(
+            Principal principal,
+            @PathVariable UUID assignmentId) {
+        return ResponseEntity.ok(assignmentService.getAssignmentDetail(principal.getName(), assignmentId));
+    }
 
-        Assignment assignment = new Assignment();
-        assignment.setCreationRequestId(requestId);
-        assignment.setTeacher(teacher);
-        assignment.setClassroom(classroom);
-        assignment.setTitle(request.getTitle());
-        assignment.setOperationType(request.getOperationType());
-        assignment.setMaxScore(request.getMaxScore());
-        assignment.setStatus("ACTIVE");
+    @PatchMapping("/{assignmentId}")
+    @Operation(summary = "Cập nhật nội dung, cấu hình hoặc trạng thái bài giao")
+    public ResponseEntity<AssignmentResponse> updateAssignment(
+            Principal principal,
+            @PathVariable UUID assignmentId,
+            @Valid @RequestBody TeacherAssignmentService.UpdateAssignmentRequest request) {
+        return ResponseEntity.ok(assignmentService.updateAssignment(principal.getName(), assignmentId, request));
+    }
 
-        assignment = assignmentRepository.save(assignment);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(assignment));
+    @PostMapping("/{assignmentId}/clone")
+    @Operation(summary = "Nhân bản bài giao (có thể sang lớp khác)")
+    public ResponseEntity<AssignmentResponse> cloneAssignment(
+            Principal principal,
+            @PathVariable UUID assignmentId,
+            @RequestBody(required = false) Map<String, UUID> body) {
+        UUID targetClassId = body != null ? body.get("targetClassId") : null;
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(assignmentService.cloneAssignment(principal.getName(), assignmentId, targetClassId));
+    }
+
+    @PostMapping("/{assignmentId}/close")
+    @Operation(summary = "Đóng bài giao")
+    public ResponseEntity<AssignmentResponse> closeAssignment(
+            Principal principal,
+            @PathVariable UUID assignmentId) {
+        return ResponseEntity.ok(assignmentService.closeAssignment(principal.getName(), assignmentId));
+    }
+
+    @PostMapping("/{assignmentId}/extend")
+    @Operation(summary = "Gia hạn hạn nộp bài giao")
+    public ResponseEntity<AssignmentResponse> extendAssignment(
+            Principal principal,
+            @PathVariable UUID assignmentId,
+            @Valid @RequestBody TeacherAssignmentService.ExtendAssignmentRequest request) {
+        return ResponseEntity.ok(assignmentService.extendAssignment(principal.getName(), assignmentId, request.getDueAt()));
+    }
+
+    @PostMapping("/{assignmentId}/remind")
+    @Operation(summary = "Gửi thông báo nhắc nhở học sinh chưa nộp bài")
+    public ResponseEntity<Map<String, Object>> remindUnsubmitted(
+            Principal principal,
+            @PathVariable UUID assignmentId) {
+        return ResponseEntity.ok(assignmentService.remindUnsubmitted(principal.getName(), assignmentId));
     }
 }

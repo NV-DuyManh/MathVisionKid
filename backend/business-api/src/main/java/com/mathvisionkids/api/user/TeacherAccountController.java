@@ -2,8 +2,11 @@ package com.mathvisionkids.api.user;
 
 import com.mathvisionkids.api.audit.AuditEvent;
 import com.mathvisionkids.api.audit.AuditEventRepository;
+import com.mathvisionkids.api.auth.RefreshToken;
+import com.mathvisionkids.api.auth.RefreshTokenRepository;
 import com.mathvisionkids.api.classroom.ClassroomRepository;
 import com.mathvisionkids.api.common.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -26,15 +30,18 @@ public class TeacherAccountController {
     private final TeacherRepository teacherRepository;
     private final ClassroomRepository classroomRepository;
     private final AuditEventRepository auditEventRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
 
     public TeacherAccountController(TeacherRepository teacherRepository,
                                     ClassroomRepository classroomRepository,
                                     AuditEventRepository auditEventRepository,
+                                    RefreshTokenRepository refreshTokenRepository,
                                     PasswordEncoder passwordEncoder) {
         this.teacherRepository = teacherRepository;
         this.classroomRepository = classroomRepository;
         this.auditEventRepository = auditEventRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -86,6 +93,86 @@ public class TeacherAccountController {
         auditEventRepository.save(event);
 
         return ResponseEntity.ok(Map.of("message", "Đã cập nhật mật khẩu thành công."));
+    }
+
+    @PutMapping
+    @Transactional
+    public ResponseEntity<TeacherMeResponse> updateProfile(
+            Principal principal,
+            @Valid @RequestBody UpdateProfileRequest request) {
+        Teacher teacher = teacherRepository.findByEmail(principal.getName())
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy hồ sơ giáo viên.", HttpStatus.NOT_FOUND));
+        teacher.setDisplayName(request.getDisplayName().trim());
+        teacherRepository.save(teacher);
+        return getProfile(principal);
+    }
+
+    @GetMapping("/sessions")
+    @Transactional(readOnly = true)
+    public ResponseEntity<List<TeacherSessionDto>> listSessions(Principal principal, HttpServletRequest request) {
+        Teacher teacher = teacherRepository.findByEmail(principal.getName())
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy hồ sơ giáo viên.", HttpStatus.NOT_FOUND));
+        String currentSessionId = request.getHeader("X-MathVision-Session");
+        List<RefreshToken> active = refreshTokenRepository
+                .findByUser_IdAndTokenHashStartingWithAndRevokedFalseAndExpiryDateAfterOrderByCreatedAtDesc(
+                        teacher.getId(), "web:", Instant.now());
+        List<TeacherSessionDto> dtos = active.stream().map(t -> {
+            var dto = new TeacherSessionDto();
+            dto.setTokenId(t.getTokenId());
+            dto.setCreatedAt(t.getCreatedAt());
+            dto.setExpiryDate(t.getExpiryDate());
+            dto.setCurrent(currentSessionId != null && currentSessionId.equals(t.getTokenId().toString()));
+            return dto;
+        }).toList();
+        return ResponseEntity.ok(dtos);
+    }
+
+    @PostMapping("/sessions/{tokenId}/revoke")
+    @Transactional
+    public ResponseEntity<Void> revokeSession(Principal principal, @PathVariable UUID tokenId) {
+        Teacher teacher = teacherRepository.findByEmail(principal.getName())
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy hồ sơ giáo viên.", HttpStatus.NOT_FOUND));
+        RefreshToken token = refreshTokenRepository.findByTokenIdAndUser_Id(tokenId, teacher.getId())
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy phiên đăng nhập.", HttpStatus.NOT_FOUND));
+        token.setRevoked(true);
+        refreshTokenRepository.save(token);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/sessions/revoke-others")
+    @Transactional
+    public ResponseEntity<Map<String, Integer>> revokeOtherSessions(Principal principal, HttpServletRequest request) {
+        Teacher teacher = teacherRepository.findByEmail(principal.getName())
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy hồ sơ giáo viên.", HttpStatus.NOT_FOUND));
+        String currentSessionId = request.getHeader("X-MathVision-Session");
+        List<RefreshToken> active = refreshTokenRepository
+                .findByUser_IdAndTokenHashStartingWithAndRevokedFalseAndExpiryDateAfterOrderByCreatedAtDesc(
+                        teacher.getId(), "web:", Instant.now());
+        int revoked = 0;
+        for (RefreshToken token : active) {
+            if (currentSessionId != null && currentSessionId.equals(token.getTokenId().toString())) {
+                continue;
+            }
+            token.setRevoked(true);
+            refreshTokenRepository.save(token);
+            revoked++;
+        }
+        return ResponseEntity.ok(Map.of("revokedCount", revoked));
+    }
+
+    @Data
+    public static class UpdateProfileRequest {
+        @NotBlank(message = "Tên hiển thị không được để trống.")
+        @Size(max = 100)
+        private String displayName;
+    }
+
+    @Data
+    public static class TeacherSessionDto {
+        private UUID tokenId;
+        private Instant createdAt;
+        private Instant expiryDate;
+        private boolean current;
     }
 
     @Data

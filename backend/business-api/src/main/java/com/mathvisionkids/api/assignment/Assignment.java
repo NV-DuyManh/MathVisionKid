@@ -7,7 +7,11 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "assignments")
@@ -44,6 +48,34 @@ public class Assignment {
 
     @Column(updatable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "due_at")
+    private Instant dueAt;
+
+    @Column(name = "scheduled_at")
+    private Instant scheduledAt;
+
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
+    @Column(name = "max_attempts", nullable = false, columnDefinition = "integer default 3")
+    private Integer maxAttempts = 3;
+
+    @Column(name = "hints_enabled", nullable = false, columnDefinition = "boolean default true")
+    private boolean hintsEnabled = true;
+
+    @Column(length = 20)
+    private String difficulty;
+
+    @Column(name = "target_mode", nullable = false, length = 20, columnDefinition = "varchar(20) default 'ALL_CLASS'")
+    private String targetMode = "ALL_CLASS";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "lesson_ids_json", columnDefinition = "jsonb", nullable = false)
+    private List<String> lessonIds = new ArrayList<>();
 
     public boolean isAssignedToTeacher(UUID teacherId) {
         return teacherId.equals(classroom.getTeacher().getId());

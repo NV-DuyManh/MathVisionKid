@@ -5,10 +5,15 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface ClassroomRepository extends JpaRepository<Classroom, UUID>, JpaSpecificationExecutor<Classroom> {
     List<Classroom> findByTeacher_Id(UUID teacherId);
+    List<Classroom> findByTeacher_IdOrderByCreatedAtDesc(UUID teacherId);
+    List<Classroom> findByTeacher_IdAndArchivedOrderByCreatedAtDesc(UUID teacherId, boolean archived);
+    Optional<Classroom> findByJoinCodeIgnoreCase(String joinCode);
+    boolean existsByJoinCodeIgnoreCase(String joinCode);
     List<Classroom> findByStudents_Id(UUID studentId);
     long countByTeacher_IdAndArchivedFalse(UUID teacherId);
 

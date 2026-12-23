@@ -103,6 +103,14 @@ public class GlobalExceptionHandler {
                 .body(buildError("NOT_FOUND", "Không tìm thấy nội dung này.", getRequestId(request), null));
     }
 
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiErrorResponse> handleOptimisticLock(
+            org.springframework.orm.ObjectOptimisticLockingFailureException ex,
+            HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(buildError("CONFLICT", "Bài làm vừa được cập nhật bởi phiên khác. Vui lòng tải lại trang.", getRequestId(request), null));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleGeneralException(Exception ex, HttpServletRequest request) {
         String requestId = getRequestId(request);

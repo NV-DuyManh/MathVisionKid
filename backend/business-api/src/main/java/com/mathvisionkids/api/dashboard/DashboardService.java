@@ -7,6 +7,7 @@ import com.mathvisionkids.api.classroom.Classroom;
 import com.mathvisionkids.api.classroom.ClassroomRepository;
 import com.mathvisionkids.api.common.ApiException;
 import com.mathvisionkids.api.submission.SubmissionRepository;
+import com.mathvisionkids.api.teacherquiz.TeacherQuizRepository;
 import com.mathvisionkids.api.user.Teacher;
 import com.mathvisionkids.api.user.TeacherRepository;
 import org.springframework.http.HttpStatus;
@@ -34,17 +35,20 @@ public class DashboardService {
     private final ClassroomRepository classroomRepository;
     private final AssignmentRepository assignmentRepository;
     private final SubmissionRepository submissionRepository;
+    private final TeacherQuizRepository teacherQuizRepository;
 
     public DashboardService(TeacherRepository teacherRepository,
                             BatchRepository batchRepository,
                             ClassroomRepository classroomRepository,
                             AssignmentRepository assignmentRepository,
-                            SubmissionRepository submissionRepository) {
+                            SubmissionRepository submissionRepository,
+                            TeacherQuizRepository teacherQuizRepository) {
         this.teacherRepository = teacherRepository;
         this.batchRepository = batchRepository;
         this.classroomRepository = classroomRepository;
         this.assignmentRepository = assignmentRepository;
         this.submissionRepository = submissionRepository;
+        this.teacherQuizRepository = teacherQuizRepository;
     }
 
     @Transactional(readOnly = true)
@@ -209,9 +213,24 @@ public class DashboardService {
                 })
                 .toList();
 
+        List<DashboardResponse.OpenQuizSummary> openQuizDtos = teacherQuizRepository
+                .findByTeacher_IdAndStatusAndDeletedAtIsNullOrderByUpdatedAtDesc(teacher.getId(), "OPEN")
+                .stream()
+                .filter(q -> classId == null || (q.getClassroom() != null && q.getClassroom().getClassId().equals(classId)))
+                .limit(6)
+                .map(q -> {
+                    var dto = new DashboardResponse.OpenQuizSummary();
+                    dto.setQuizId(q.getQuizId());
+                    dto.setTitle(q.getTitle());
+                    dto.setClassName(q.getClassroom() != null ? q.getClassroom().getName() : null);
+                    dto.setStatus(q.getStatus());
+                    return dto;
+                })
+                .toList();
+
         int pendingReviewTotal = response.getReviewRequiredCount();
         boolean hasAnyData = totalClasses > 0 || totalStudents > 0 || !openAssignments.isEmpty()
-                || !activityRows.isEmpty() || !response.getRecentBatches().isEmpty();
+                || !openQuizDtos.isEmpty() || !activityRows.isEmpty() || !response.getRecentBatches().isEmpty();
 
         response.setTotalClasses(Math.toIntExact(totalClasses));
         response.setTotalStudents(Math.toIntExact(totalStudents));
@@ -225,7 +244,7 @@ public class DashboardService {
         response.setAttentionStudents(attentionStudents);
         response.setPendingReviewItems(pendingReviewItems);
         response.setOpenAssignmentList(openAssignmentDtos);
-        response.setOpenQuizList(List.of());
+        response.setOpenQuizList(openQuizDtos);
         response.setSupportedScope(buildSupportedScope());
         return response;
     }

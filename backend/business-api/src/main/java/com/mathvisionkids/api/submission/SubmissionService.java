@@ -1,9 +1,14 @@
 package com.mathvisionkids.api.submission;
 
+import com.mathvisionkids.api.assignment.Assignment;
+import com.mathvisionkids.api.assignment.AssignmentRepository;
+import com.mathvisionkids.api.assignment.AssignmentTargetRepository;
 import com.mathvisionkids.api.analysis.AiAnalysisGateway;
 import com.mathvisionkids.api.audit.AuditEvent;
 import com.mathvisionkids.api.audit.AuditEventRepository;
 import com.mathvisionkids.api.common.ApiException;
+import com.mathvisionkids.api.notification.TeacherNotification;
+import com.mathvisionkids.api.notification.TeacherNotificationRepository;
 import com.mathvisionkids.api.storage.ImageContentType;
 import com.mathvisionkids.api.storage.ObjectStorageService;
 import com.mathvisionkids.api.user.Student;
@@ -48,6 +53,9 @@ public class SubmissionService {
     private final TeacherDecisionRepository teacherDecisionRepository;
     private final AnalysisResultRepository analysisResultRepository;
     private final AiJobRepository aiJobRepository;
+    private final AssignmentRepository assignmentRepository;
+    private final AssignmentTargetRepository assignmentTargetRepository;
+    private final TeacherNotificationRepository teacherNotificationRepository;
     private final TransactionTemplate transactions;
 
     public SubmissionService(SubmissionRepository submissionRepository,
@@ -60,6 +68,9 @@ public class SubmissionService {
                              TeacherDecisionRepository teacherDecisionRepository,
                              AnalysisResultRepository analysisResultRepository,
                              AiJobRepository aiJobRepository,
+                             AssignmentRepository assignmentRepository,
+                             AssignmentTargetRepository assignmentTargetRepository,
+                             TeacherNotificationRepository teacherNotificationRepository,
                              PlatformTransactionManager transactionManager) {
         this.submissionRepository = submissionRepository;
         this.submissionImageRepository = submissionImageRepository;
@@ -71,7 +82,93 @@ public class SubmissionService {
         this.teacherDecisionRepository = teacherDecisionRepository;
         this.analysisResultRepository = analysisResultRepository;
         this.aiJobRepository = aiJobRepository;
+        this.assignmentRepository = assignmentRepository;
+        this.assignmentTargetRepository = assignmentTargetRepository;
+        this.teacherNotificationRepository = teacherNotificationRepository;
         this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    @Transactional
+    public SubmissionResponse createStudentSubmissionForAssignment(String email, UUID assignmentId, MultipartFile file, String source) {
+        Student student = studentRepository.findByEmail(email)
+                .map(u -> studentRepository.findById(u.getId()).orElse(null))
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Student not found", HttpStatus.NOT_FOUND));
+        Assignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy bài giao.", HttpStatus.NOT_FOUND));
+        boolean inClass = assignment.getClassroom().getStudents().stream()
+                .anyMatch(s -> s.getId().equals(student.getId()));
+        if (!inClass) {
+            throw new ApiException("FORBIDDEN", "Bạn chưa thuộc lớp được giao bài này.", HttpStatus.FORBIDDEN);
+        }
+        if ("SELECTED_STUDENTS".equals(assignment.getTargetMode())
+                && !assignmentTargetRepository.existsByAssignment_AssignmentIdAndStudent_Id(assignmentId, student.getId())) {
+            throw new ApiException("FORBIDDEN", "Bài giao này không áp dụng cho tài khoản của bạn.", HttpStatus.FORBIDDEN);
+        }
+        if (!"ACTIVE".equals(assignment.getStatus())) {
+            throw new ApiException("ASSIGNMENT_CLOSED", "Bài giao hiện không mở nhận bài.", HttpStatus.CONFLICT);
+        }
+        long existingAttempts = submissionRepository.findByAssignment_AssignmentIdOrderByCreatedAtDesc(assignmentId).stream()
+                .filter(s -> s.getStudent() != null && s.getStudent().getId().equals(student.getId()))
+                .count();
+        int maxAttempts = assignment.getMaxAttempts() != null ? assignment.getMaxAttempts() : 3;
+        if (existingAttempts >= maxAttempts) {
+            throw new ApiException("MAX_ATTEMPTS_REACHED", "Bạn đã sử dụng hết số lượt nộp của bài này.", HttpStatus.CONFLICT);
+        }
+        if (file == null || file.isEmpty()) {
+            throw new ApiException("VALIDATION_ERROR", "Image is missing", HttpStatus.BAD_REQUEST);
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || (!contentType.equals("image/jpeg") && !contentType.equals("image/png") && !contentType.equals("image/webp"))) {
+            throw new ApiException("UNSUPPORTED_MEDIA_TYPE", "Only JPEG, PNG, and WebP are supported", HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        }
+        try {
+            String filePath = objectStorageService.store(file, "submissions");
+            Submission submission = new Submission();
+            submission.setStudent(student);
+            submission.setAssignment(assignment);
+            submission.setStatus("IMAGE_UPLOADED");
+            submissionRepository.save(submission);
+
+            SubmissionImage image = new SubmissionImage();
+            image.setSubmission(submission);
+            image.setFilePath(filePath);
+            image.setContentType(contentType);
+            image.setFileSize(file.getSize());
+            image.setSource(source);
+            submissionImageRepository.save(image);
+
+            submission.setStatus("PROCESSING");
+            submissionRepository.save(submission);
+
+            AuditEvent auditEvent = new AuditEvent();
+            auditEvent.setSubmission(submission);
+            auditEvent.setUser(student);
+            auditEvent.setEventType("STUDENT_ASSIGNMENT_SUBMISSION_CREATED");
+            auditEvent.setMetadata(Map.of("assignmentId", assignmentId.toString()));
+            auditEventRepository.save(auditEvent);
+
+            if (assignment.getDueAt() != null && java.time.Instant.now().isAfter(assignment.getDueAt())) {
+                TeacherNotification lateNotif = new TeacherNotification();
+                lateNotif.setTeacherId(assignment.getClassroom().getTeacher().getId());
+                lateNotif.setType("LATE_SUBMISSION");
+                lateNotif.setTitle("Học sinh nộp bài trễ hạn");
+                lateNotif.setBody((student.getDisplayName() != null ? student.getDisplayName() : student.getEmail())
+                        + " đã nộp bài \"" + assignment.getTitle() + "\" sau hạn nộp.");
+                lateNotif.setLinkPath("/assignments/" + assignmentId);
+                lateNotif.setReferenceId(submission.getSubmissionId());
+                teacherNotificationRepository.save(lateNotif);
+            }
+
+            dispatchAfterCommit(submission.getSubmissionId());
+
+            SubmissionResponse response = new SubmissionResponse();
+            response.setSubmissionId(submission.getSubmissionId());
+            response.setStatus(submission.getStatus());
+            response.setCreatedAt(submission.getCreatedAt());
+            return response;
+        } catch (IOException e) {
+            throw new ApiException("INTERNAL_ERROR", "Failed to store image", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     @Transactional
@@ -384,7 +481,9 @@ public class SubmissionService {
     private Teacher requireTeacherSubmissionAccess(String email, Submission submission) {
         Teacher teacher = teacherRepository.findByEmail(email)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Teacher not found", HttpStatus.NOT_FOUND));
-        if (submission.getBatch() == null || !submission.getBatch().isAssignedToTeacher(teacher.getId())) {
+        boolean authorizedByBatch = submission.getBatch() != null && submission.getBatch().isAssignedToTeacher(teacher.getId());
+        boolean authorizedByAssignment = submission.getAssignment() != null && submission.getAssignment().isAssignedToTeacher(teacher.getId());
+        if (!authorizedByBatch && !authorizedByAssignment) {
             throw new ApiException("FORBIDDEN", "Not authorized", HttpStatus.FORBIDDEN);
         }
         return teacher;
@@ -396,11 +495,31 @@ public class SubmissionService {
         Map<String, Object> detail = new java.util.LinkedHashMap<>();
         detail.put("submissionId", submission.getSubmissionId());
         detail.put("status", submission.getStatus());
+        detail.put("version", submission.getVersion());
         detail.put("createdAt", submission.getCreatedAt());
         detail.put("studentId", submission.getStudentId());
         detail.put("assignmentId", submission.getAssignmentId());
         detail.put("batchId", submission.getBatchId());
         detail.put("maxScore", getGradingScale(submission));
+        detail.put("teacherComment", submission.getTeacherComment());
+        detail.put("retakeReason", submission.getRetakeReason());
+        detail.put("undoExpiresAt", submission.getUndoExpiresAt());
+        detail.put("canUndo", submission.getUndoExpiresAt() != null
+                && submission.getUndoExpiresAt().isAfter(java.time.Instant.now())
+                && submission.getPreviousStatus() != null);
+        if (submission.getAssignment() != null) {
+            detail.put("assignmentTitle", submission.getAssignment().getTitle());
+            if (submission.getAssignment().getClassroom() != null) {
+                detail.put("classId", submission.getAssignment().getClassroom().getClassId());
+                detail.put("className", submission.getAssignment().getClassroom().getName());
+            }
+        } else if (submission.getBatch() != null && submission.getBatch().getAssignment() != null) {
+            detail.put("assignmentTitle", submission.getBatch().getAssignment().getTitle());
+            if (submission.getBatch().getAssignment().getClassroom() != null) {
+                detail.put("classId", submission.getBatch().getAssignment().getClassroom().getClassId());
+                detail.put("className", submission.getBatch().getAssignment().getClassroom().getName());
+            }
+        }
         if (submission.getStudent() != null) detail.put("studentName", submission.getStudent().getDisplayName());
         if ("TEACHER_APPROVED".equals(submission.getStatus()) || "TEACHER_OVERRIDDEN".equals(submission.getStatus())) {
             teacherDecisionRepository.findBySubmission_SubmissionId(submissionId).ifPresent(decision -> {
@@ -436,12 +555,29 @@ public class SubmissionService {
                 if (!confidence.isEmpty()) detail.put("confidenceBundle", confidence);
                 if (reasons.get("reasonCode") instanceof String reasonCode) detail.put("reasonCode", reasonCode);
             }
-            if (result.getRecognizedExercise() != null && result.getRecognizedExercise().get("expression") instanceof String expression) {
-                detail.put("recognizedText", expression);
+            if (result.getRecognizedExercise() != null) {
+                detail.put("recognizedExercise", result.getRecognizedExercise());
+                if (result.getRecognizedExercise().get("expression") instanceof String expression) {
+                    detail.put("recognizedText", expression);
+                }
             }
             if (result.getValidation() != null) detail.put("validation", result.getValidation());
             if (result.getEvidence() != null) detail.put("evidence", result.getEvidence());
+            if (result.getStudentFeedback() != null) detail.put("studentFeedback", result.getStudentFeedback());
         });
+        var auditEvents = auditEventRepository.findBySubmission_SubmissionIdOrderByCreatedAtDesc(submissionId).stream()
+                .limit(12)
+                .map(ev -> {
+                    Map<String, Object> entry = new java.util.LinkedHashMap<>();
+                    entry.put("eventId", ev.getAuditEventId());
+                    entry.put("eventType", ev.getEventType());
+                    entry.put("createdAt", ev.getCreatedAt());
+                    entry.put("actorName", ev.getUser() != null ? (ev.getUser().getDisplayName() != null ? ev.getUser().getDisplayName() : ev.getUser().getEmail()) : "Hệ thống");
+                    entry.put("metadata", ev.getMetadata());
+                    return entry;
+                })
+                .toList();
+        detail.put("auditTrail", auditEvents);
         return detail;
     }
 
@@ -621,14 +757,18 @@ public class SubmissionService {
         }
         int maxScore = getGradingScale(submission);
         int finalScore = (int) Math.round(score.doubleValue() / scale.doubleValue() * maxScore);
+        submission.setPreviousStatus(submission.getStatus());
+        submission.setUndoExpiresAt(java.time.Instant.now().plusSeconds(180));
         submission.setStatus("TEACHER_APPROVED");
         submissionRepository.save(submission);
         
-        TeacherDecision decision = new TeacherDecision();
+        TeacherDecision decision = teacherDecisionRepository.findBySubmission_SubmissionId(submissionId)
+                .orElseGet(TeacherDecision::new);
         decision.setSubmission(submission);
         decision.setTeacher(teacher);
         decision.setType("APPROVED");
         decision.setFinalScore(finalScore);
+        decision.setReason(null);
         teacherDecisionRepository.save(decision);
         
         AuditEvent auditEvent = new AuditEvent();
@@ -692,10 +832,14 @@ public class SubmissionService {
 
         int finalScore = (int) Math.round(scoreVal);
 
+        submission.setPreviousStatus(submission.getStatus());
+        submission.setUndoExpiresAt(java.time.Instant.now().plusSeconds(180));
+        submission.setTeacherComment(reason);
         submission.setStatus("TEACHER_OVERRIDDEN");
         submissionRepository.save(submission);
 
-        TeacherDecision decision = new TeacherDecision();
+        TeacherDecision decision = teacherDecisionRepository.findBySubmission_SubmissionId(submissionId)
+                .orElseGet(TeacherDecision::new);
         decision.setSubmission(submission);
         decision.setTeacher(teacher);
         decision.setType("OVERRIDDEN");

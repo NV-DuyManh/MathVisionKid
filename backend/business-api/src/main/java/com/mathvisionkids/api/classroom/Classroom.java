@@ -38,6 +38,18 @@ public class Classroom {
     @Column(updatable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "join_code", length = 16, unique = true)
+    private String joinCode;
+
+    @Column(name = "join_code_enabled", nullable = false, columnDefinition = "boolean default true")
+    private boolean joinCodeEnabled = true;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
         name = "classroom_students",
