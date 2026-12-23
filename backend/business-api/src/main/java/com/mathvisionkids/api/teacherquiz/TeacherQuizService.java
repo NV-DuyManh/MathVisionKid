@@ -106,6 +106,9 @@ public class TeacherQuizService {
         if ("OPEN".equals(nextStatus) && classroom == null) {
             throw new ApiException("VALIDATION_ERROR", "Cần gắn quiz vào một lớp học trước khi mở.", HttpStatus.BAD_REQUEST);
         }
+        if ("OPEN".equals(nextStatus) && (req.getQuestions() == null || req.getQuestions().isEmpty())) {
+            throw new ApiException("VALIDATION_ERROR", "Quiz phải có ít nhất 1 câu hỏi trước khi mở.", HttpStatus.BAD_REQUEST);
+        }
         quiz.setStatus(nextStatus);
         if ("OPEN".equals(nextStatus)) {
             quiz.setOpenedAt(Instant.now());
@@ -133,6 +136,12 @@ public class TeacherQuizService {
             String next = req.getStatus().toUpperCase(Locale.ROOT);
             if ("OPEN".equals(next) && quiz.getClassroom() == null) {
                 throw new ApiException("VALIDATION_ERROR", "Cần chọn lớp học trước khi mở quiz.", HttpStatus.BAD_REQUEST);
+            }
+            boolean hasQuestions = req.getQuestions() != null
+                    ? !req.getQuestions().isEmpty()
+                    : !questionRepository.findByQuiz_QuizIdOrderBySortOrderAsc(quizId).isEmpty();
+            if ("OPEN".equals(next) && !hasQuestions) {
+                throw new ApiException("VALIDATION_ERROR", "Quiz phải có ít nhất 1 câu hỏi trước khi mở.", HttpStatus.BAD_REQUEST);
             }
             quiz.setStatus(next);
             if ("OPEN".equals(next) && quiz.getOpenedAt() == null) quiz.setOpenedAt(Instant.now());
@@ -164,6 +173,14 @@ public class TeacherQuizService {
             quiz.setClosedAt(null);
         } else if ("CLOSED".equals(status)) {
             quiz.setClosedAt(Instant.now());
+            TeacherNotification notif = new TeacherNotification();
+            notif.setTeacherId(teacher.getId());
+            notif.setType("QUIZ_ENDED");
+            notif.setTitle("Đã đóng quiz: " + quiz.getTitle());
+            notif.setBody("Quiz đã ngừng nhận lượt làm bài mới.");
+            notif.setLinkPath("/quizzes/" + quiz.getQuizId());
+            notif.setReferenceId(quiz.getQuizId());
+            notificationRepository.save(notif);
         }
         return toSummary(quizRepository.save(quiz));
     }
@@ -391,6 +408,9 @@ public class TeacherQuizService {
         if (!"OPEN".equals(quiz.getStatus())) {
             throw new ApiException("QUIZ_CLOSED", "Quiz hiện không mở nộp bài.", HttpStatus.CONFLICT);
         }
+        if (quiz.getDueAt() != null && quiz.getDueAt().isBefore(Instant.now())) {
+            throw new ApiException("QUIZ_EXPIRED", "Đã quá hạn nộp bài quiz này.", HttpStatus.CONFLICT);
+        }
         List<TeacherQuizQuestion> questions = questionRepository.findByQuiz_QuizIdOrderBySortOrderAsc(quizId);
         Map<String, String> submitted = req.getAnswers() != null ? req.getAnswers() : Map.of();
 
@@ -400,7 +420,8 @@ public class TeacherQuizService {
         List<StudentQuestionFeedbackDto> feedback = new ArrayList<>();
         for (TeacherQuizQuestion q : questions) {
             maxScore += q.getPoints();
-            String given = submitted.getOrDefault(q.getQuestionId().toString(), "").trim();
+            String rawGiven = submitted.get(q.getQuestionId().toString());
+            String given = rawGiven != null ? rawGiven.trim() : "";
             boolean isCorrect = !given.isBlank() && q.getCorrectAnswer().trim().equalsIgnoreCase(given);
             if (isCorrect) {
                 correctCount++;
@@ -454,9 +475,13 @@ public class TeacherQuizService {
             throw new ApiException("NOT_FOUND", "Quiz không tồn tại.", HttpStatus.NOT_FOUND);
         }
         boolean enrolled = quiz.getClassroom() != null
+                && !quiz.getClassroom().isArchived()
                 && quiz.getClassroom().getStudents().stream().anyMatch(s -> s.getId().equals(student.getId()));
         if (!enrolled) {
             throw new ApiException("FORBIDDEN", "Em không thuộc lớp được giao quiz này.", HttpStatus.FORBIDDEN);
+        }
+        if (!"OPEN".equals(quiz.getStatus())) {
+            throw new ApiException("QUIZ_CLOSED", "Quiz hiện chưa mở hoặc đã đóng.", HttpStatus.CONFLICT);
         }
         return quiz;
     }

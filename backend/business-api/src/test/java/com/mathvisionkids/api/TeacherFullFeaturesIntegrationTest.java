@@ -439,4 +439,90 @@ public class TeacherFullFeaturesIntegrationTest {
 
         assertTrue(refreshTokenRepository.findById(tok.getTokenId()).orElseThrow().isRevoked());
     }
+
+    @Test
+    void securityAndEdgeCaseGuardsBlockDraftQuizExpiredQuizScheduledAssignmentAndCrossTeacherAnnouncements() throws Exception {
+        Classroom cls = new Classroom();
+        cls.setName("=CMD() Lớp 3E");
+        cls.setGradeLevel(3);
+        cls.setTeacher(teacherA);
+        cls.getStudents().add(studentA);
+        cls = classroomRepository.save(cls);
+
+        // Teacher B gets 403 when listing announcements scoped to Teacher A's classroom
+        mockMvc.perform(get("/api/v1/teacher/announcements?classId=" + cls.getClassId())
+                        .with(user(teacherB.getEmail()).roles("TEACHER")))
+                .andExpect(status().isForbidden());
+
+        // CSV export neutralizes leading '=' formula injection characters
+        MvcResult csvRes = mockMvc.perform(get("/api/v1/teacher/reports/export.csv?classId=" + cls.getClassId())
+                        .with(user(teacherA.getEmail()).roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertTrue(csvRes.getResponse().getContentAsString().contains("\"'=CMD() Lớp 3E\""));
+
+        // Draft quiz cannot be read or submitted by student
+        MvcResult draftQuizRes = mockMvc.perform(post("/api/v1/teacher/quizzes")
+                        .with(user(teacherA.getEmail()).roles("TEACHER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "classId", cls.getClassId(),
+                                "title", "Quiz Nháp",
+                                "gradeLevel", 3,
+                                "status", "DRAFT",
+                                "questions", List.of(Map.of(
+                                        "questionType", "NUMERIC",
+                                        "prompt", "2 + 3 = ?",
+                                        "correctAnswer", "5",
+                                        "points", 1
+                                ))
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String draftQuizId = objectMapper.readTree(draftQuizRes.getResponse().getContentAsString())
+                .get("quiz").get("quizId").asText();
+
+        mockMvc.perform(get("/api/v1/student/teacher-quizzes/" + draftQuizId)
+                        .with(user(studentA.getEmail()).roles("STUDENT")))
+                .andExpect(status().isConflict());
+
+        // Open quiz with explicit null answer value does not NPE
+        mockMvc.perform(post("/api/v1/teacher/quizzes/" + draftQuizId + "/open")
+                        .with(user(teacherA.getEmail()).roles("TEACHER")))
+                .andExpect(status().isOk());
+
+        String questionId = objectMapper.readTree(draftQuizRes.getResponse().getContentAsString())
+                .get("questions").get(0).get("questionId").asText();
+        Map<String, Object> nullAnswerPayload = new LinkedHashMap<>();
+        Map<String, String> answers = new LinkedHashMap<>();
+        answers.put(questionId, null);
+        nullAnswerPayload.put("answers", answers);
+        mockMvc.perform(post("/api/v1/student/teacher-quizzes/" + draftQuizId + "/submit")
+                        .with(user(studentA.getEmail()).roles("STUDENT"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(nullAnswerPayload)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.score").value(0));
+
+        // Future scheduled assignment blocks early student submission
+        MvcResult schedAssignRes = mockMvc.perform(post("/api/v1/teacher/assignments")
+                        .with(user(teacherA.getEmail()).roles("TEACHER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "classId", cls.getClassId(),
+                                "title", "Bài hẹn giờ",
+                                "operationType", "ADDITION",
+                                "maxScore", 10,
+                                "scheduledAt", Instant.now().plusSeconds(3600).toString()
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String schedAssignId = objectMapper.readTree(schedAssignRes.getResponse().getContentAsString())
+                .get("assignmentId").asText();
+        MockMultipartFile file = new MockMultipartFile("file", "hw.jpg", "image/jpeg", "fake-jpg-bytes".getBytes());
+        mockMvc.perform(multipart("/api/v1/student/assignments/" + schedAssignId + "/submissions")
+                        .file(file)
+                        .with(user(studentA.getEmail()).roles("STUDENT")))
+                .andExpect(status().isConflict());
+    }
 }

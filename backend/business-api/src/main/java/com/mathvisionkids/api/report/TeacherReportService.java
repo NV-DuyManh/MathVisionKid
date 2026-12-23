@@ -438,7 +438,11 @@ public class TeacherReportService {
 
     private static String csvEscape(String val) {
         if (val == null) return "";
-        String clean = val.replace("\"", "\"\"");
+        String sanitized = val;
+        if (!sanitized.isEmpty() && "=+-@\t\r".indexOf(sanitized.charAt(0)) >= 0) {
+            sanitized = "'" + sanitized;
+        }
+        String clean = sanitized.replace("\"", "\"\"");
         return "\"" + clean + "\"";
     }
 

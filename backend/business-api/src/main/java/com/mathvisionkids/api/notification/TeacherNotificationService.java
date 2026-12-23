@@ -121,6 +121,13 @@ public class TeacherNotificationService {
     @Transactional(readOnly = true)
     public List<AnnouncementDto> listAnnouncements(String email, UUID classId) {
         Teacher teacher = requireTeacher(email);
+        if (classId != null) {
+            Classroom classroom = classroomRepository.findById(classId)
+                    .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy lớp học.", HttpStatus.NOT_FOUND));
+            if (!classroom.getTeacher().getId().equals(teacher.getId())) {
+                throw new ApiException("FORBIDDEN", "Bạn không có quyền truy cập lớp học này.", HttpStatus.FORBIDDEN);
+            }
+        }
         List<TeacherAnnouncement> raw = classId != null
                 ? announcementRepository.findByClassroom_ClassIdOrderByCreatedAtDesc(classId)
                 : announcementRepository.findByTeacher_IdOrderByCreatedAtDesc(teacher.getId());

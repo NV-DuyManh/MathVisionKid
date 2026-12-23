@@ -104,8 +104,11 @@ public class SubmissionService {
                 && !assignmentTargetRepository.existsByAssignment_AssignmentIdAndStudent_Id(assignmentId, student.getId())) {
             throw new ApiException("FORBIDDEN", "Bài giao này không áp dụng cho tài khoản của bạn.", HttpStatus.FORBIDDEN);
         }
-        if (!"ACTIVE".equals(assignment.getStatus())) {
+        if (assignment.getClassroom().isArchived() || !"ACTIVE".equals(assignment.getStatus())) {
             throw new ApiException("ASSIGNMENT_CLOSED", "Bài giao hiện không mở nhận bài.", HttpStatus.CONFLICT);
+        }
+        if (assignment.getScheduledAt() != null && assignment.getScheduledAt().isAfter(java.time.Instant.now())) {
+            throw new ApiException("ASSIGNMENT_NOT_OPEN", "Bài giao chưa đến giờ mở nộp bài.", HttpStatus.CONFLICT);
         }
         long existingAttempts = submissionRepository.findByAssignment_AssignmentIdOrderByCreatedAtDesc(assignmentId).stream()
                 .filter(s -> s.getStudent() != null && s.getStudent().getId().equals(student.getId()))

@@ -240,7 +240,8 @@ public class TeacherReviewService {
             if (req.getTeacherComment() != null) {
                 submission.setTeacherComment(req.getTeacherComment().trim());
             }
-            submission.setPreviousStatus(submission.getStatus());
+            submission.setPreviousStatus(null);
+            submission.setUndoExpiresAt(null);
             submission.setStatus(checked.status());
             submission = submissionRepository.saveAndFlush(submission);
 

@@ -290,13 +290,7 @@ public class TeacherClassService {
         }
         classroom.getStudents().add(student);
         Classroom saved = classroomRepository.save(classroom);
-        joinRequestRepository.findFirstByClassroom_ClassIdAndStudent_IdAndStatus(classId, student.getId(), "PENDING")
-                .ifPresent(pending -> {
-                    pending.setStatus("APPROVED");
-                    pending.setReviewedBy(teacher.getId());
-                    pending.setReviewedAt(Instant.now());
-                    joinRequestRepository.save(pending);
-                });
+        approvePendingJoinRequests(classId, student, teacher.getId());
         recordAudit(teacher, "TEACHER_CLASS_STUDENT_ADDED", Map.of(
                 "classId", classId.toString(),
                 "studentId", student.getId().toString()
@@ -399,6 +393,9 @@ public class TeacherClassService {
         if (!req.isDryRun() && !toEnroll.isEmpty()) {
             classroom.getStudents().addAll(toEnroll);
             classroomRepository.save(classroom);
+            for (Student enrolledStudent : toEnroll) {
+                approvePendingJoinRequests(classId, enrolledStudent, teacher.getId());
+            }
             recordAudit(teacher, "TEACHER_CLASS_STUDENTS_IMPORTED", Map.of(
                     "classId", classId.toString(),
                     "importedCount", toEnroll.size()
@@ -448,12 +445,23 @@ public class TeacherClassService {
         target.getStudents().add(student);
         classroomRepository.save(source);
         classroomRepository.save(target);
+        approvePendingJoinRequests(targetClassId, student, teacher.getId());
         recordAudit(teacher, "TEACHER_CLASS_STUDENT_TRANSFERRED", Map.of(
                 "sourceClassId", sourceClassId.toString(),
                 "targetClassId", targetClassId.toString(),
                 "studentId", studentId.toString()
         ));
         return toClassroomResponse(source);
+    }
+
+    private void approvePendingJoinRequests(UUID classId, Student student, UUID reviewerId) {
+        joinRequestRepository.findFirstByClassroom_ClassIdAndStudent_IdAndStatus(classId, student.getId(), "PENDING")
+                .ifPresent(pending -> {
+                    pending.setStatus("APPROVED");
+                    pending.setReviewedBy(reviewerId);
+                    pending.setReviewedAt(Instant.now());
+                    joinRequestRepository.save(pending);
+                });
     }
 
     @Transactional(readOnly = true)
