@@ -13,7 +13,7 @@
   --mvk-demo-width: 420px;
   --mvk-page-gutter: clamp(14px, 3.2vw, 64px);
   --mvk-page-width: min(1728px, calc(100% - 2 * var(--mvk-page-gutter)));
-  --mvk-anchor-offset: calc(94px + env(safe-area-inset-top, 0px));
+  --mvk-anchor-offset: calc(128px + env(safe-area-inset-top, 0px));
 }
 
 .mvk-landing {
@@ -39,7 +39,7 @@
 
 @media (width < 600px) {
   .mvk-landing :is(#phuong-phap, #so-sanh, #an-toan) {
-    scroll-margin-top: calc(84px + env(safe-area-inset-top, 0px) - var(--mvk-section-top));
+    scroll-margin-top: calc(116px + env(safe-area-inset-top, 0px) - var(--mvk-section-top));
   }
 }
 

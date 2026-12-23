@@ -44,9 +44,12 @@ function readUrl(env: WebEnv, key: string, fallback: string, production: boolean
 }
 
 export function resolveAppConfig(env: WebEnv, production: boolean): AppConfig {
+  const teacherEnv = !env.VITE_TEACHER_URL?.trim() && env.VITE_TEACHER_WEB_URL?.trim()
+    ? { ...env, VITE_TEACHER_URL: env.VITE_TEACHER_WEB_URL }
+    : env;
   return {
     apiBaseUrl: readUrl(env, 'VITE_API_BASE_URL', 'http://localhost:8080/api/v1', production),
-    teacherOrigin: readUrl(env, 'VITE_TEACHER_URL', 'http://localhost:5173', production, true),
+    teacherOrigin: readUrl(teacherEnv, 'VITE_TEACHER_URL', 'http://localhost:5173', production, true),
     adminOrigin: readUrl(env, 'VITE_ADMIN_URL', 'http://localhost:5174', production, true),
   };
 }

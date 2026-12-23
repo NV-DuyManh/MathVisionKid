@@ -13,6 +13,7 @@ export interface StatCardProps {
   color?: string;
   path?: string;
   linkText?: string;
+  noData?: boolean;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -21,11 +22,15 @@ export const StatCard: React.FC<StatCardProps> = ({
   loading = false,
   description,
   icon,
-  tone = '#ECFDF5',
-  color = '#047857',
+  tone = '#EEEBFD',
+  color = '#3B24B8',
   path,
   linkText = 'Xem chi tiết',
+  noData = false,
 }) => {
+  const showEmptyDash = noData || value === undefined || value === null;
+  const displayDesc = showEmptyDash ? 'Chưa có dữ liệu' : description;
+
   const content = (
     <Card
       sx={{
@@ -33,35 +38,43 @@ export const StatCard: React.FC<StatCardProps> = ({
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        borderRadius: '12px',
-        bgcolor: 'background.paper',
+        borderRadius: '14px',
+        border: '1px solid #E6E8F0',
+        bgcolor: '#FFFFFF',
         '&:hover': path
           ? {
-              borderColor: 'primary.main',
+              borderColor: '#4A2BD0',
             }
           : undefined,
       }}
     >
-      <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: 1.5 } }}>
-        <Box sx={{ display: 'flex', flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1,
-          justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' }, mb: 0.75 }}>
+      <CardContent sx={{ p: { xs: 1.75, sm: 2.25 }, '&:last-child': { pb: 2 } }}>
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 1,
+            mb: 1,
+          }}
+        >
           <Typography
             variant="caption"
             sx={{
-              fontWeight: 800,
-              color: 'text.secondary',
-              fontSize: '0.8rem',
+              fontWeight: 600,
+              color: '#5B6078',
+              fontSize: '0.8125rem',
             }}
           >
             {title}
           </Typography>
           <Box
             sx={{
-              width: 32,
-              height: 32,
-              borderRadius: '8px',
+              width: 34,
+              height: 34,
+              borderRadius: '10px',
               bgcolor: tone,
-              color: color,
+              color,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -76,52 +89,51 @@ export const StatCard: React.FC<StatCardProps> = ({
           variant="h3"
           component="div"
           sx={{
-            fontWeight: 900,
-            color: 'text.primary',
-            fontSize: { xs: '1.85rem', sm: '2.1rem' },
-            letterSpacing: '-0.03em',
-            lineHeight: 1.15,
-            my: 0.75,
+            fontWeight: 700,
+            color: showEmptyDash ? '#5B6078' : '#171A2E',
+            fontSize: { xs: '1.5rem', sm: '1.75rem' },
+            letterSpacing: '-0.02em',
+            lineHeight: 1.2,
+            my: 0.5,
             fontVariantNumeric: 'tabular-nums',
           }}
         >
           {loading ? (
-            <Skeleton width={70} />
-          ) : value !== undefined && value !== null ? (
+            <Skeleton width={64} />
+          ) : !showEmptyDash ? (
             typeof value === 'number' ? value.toLocaleString('vi-VN') : value
           ) : (
-            '—'
+            '–'
           )}
         </Typography>
 
-        <Typography variant="caption" sx={{ color: '#64748B', fontSize: '0.78rem', display: 'block', lineHeight: 1.4 }}>
-          {description}
+        <Typography variant="caption" sx={{ color: '#5B6078', fontSize: '0.75rem', display: 'block', lineHeight: 1.4 }}>
+          {displayDesc}
         </Typography>
 
-        {path && (
+        {path && !showEmptyDash && (
           <Box
             sx={{
-              mt: 1,
+              mt: 1.25,
               pt: 1,
-              borderTop: 1,
-              borderColor: 'divider',
+              borderTop: '1px solid #E6E8F0',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              color: color,
+              color: '#3B24B8',
             }}
           >
-            <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.78rem', color: 'primary.dark' }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, fontSize: '0.75rem', color: '#3B24B8' }}>
               {linkText}
             </Typography>
-            <ArrowForward sx={{ fontSize: 16 }} />
+            <ArrowForward sx={{ fontSize: 15 }} aria-hidden="true" />
           </Box>
         )}
       </CardContent>
     </Card>
   );
 
-  if (path) {
+  if (path && !showEmptyDash) {
     return (
       <Box
         component={Link}
@@ -130,7 +142,7 @@ export const StatCard: React.FC<StatCardProps> = ({
           textDecoration: 'none',
           display: 'block',
           height: '100%',
-          borderRadius: '12px',
+          borderRadius: '14px',
           '&:hover': { textDecoration: 'none' },
         }}
       >

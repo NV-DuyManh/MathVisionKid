@@ -22,6 +22,7 @@ public class AdminUserResponse {
     private String role;
     private Integer gradeLevel;
     private Boolean active;
+    private Boolean mustChangePassword;
     private Instant createdAt;
     private Instant updatedAt;
     private List<AdminClassSummary> classes;

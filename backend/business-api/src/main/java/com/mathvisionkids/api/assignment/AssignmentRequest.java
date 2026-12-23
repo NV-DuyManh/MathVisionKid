@@ -12,6 +12,8 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -32,6 +34,19 @@ public class AssignmentRequest {
     @Max(value = 100, message = "Thang điểm tối đa không được vượt quá 100")
     @JsonDeserialize(using = MaxScoreDeserializer.class)
     private Integer maxScore;
+
+    private String description;
+    private Instant dueAt;
+    private Instant scheduledAt;
+    @Min(value = 1, message = "Số lượt nộp tối thiểu là 1")
+    @Max(value = 20, message = "Số lượt nộp tối đa là 20")
+    private Integer maxAttempts;
+    private Boolean hintsEnabled;
+    private String difficulty;
+    private String targetMode;
+    private List<UUID> targetStudentIds;
+    private List<String> lessonIds;
+    private String status;
 
     static class MaxScoreDeserializer extends JsonDeserializer<Integer> {
         @Override
