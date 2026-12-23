@@ -1,27 +1,63 @@
-import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom';
-import Layout from './components/layout/Layout';
+import { useEffect, useState } from 'react';
+import { createBrowserRouter, createRoutesFromElements, Link, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom';
+import { Alert, Box, Button, Card, CardContent, Typography } from '@mui/material';
 import { AuthProvider } from './components/layout/AuthContext';
+import Layout from './components/layout/Layout';
+import AppErrorBoundary from './components/common/ErrorBoundary';
 import LoginPage from './pages/LoginPage';
 import ForbiddenPage from './pages/ForbiddenPage';
 import DashboardPage from './pages/DashboardPage';
 import ClassesPage from './pages/ClassesPage';
 import ClassDetailPage from './pages/ClassDetailPage';
+import StudentsPage from './pages/StudentsPage';
+import StudentProfilePage from './pages/StudentProfilePage';
+import LibraryPage from './pages/LibraryPage';
 import AssignmentsPage from './pages/AssignmentsPage';
 import AssignmentCreatePage from './pages/AssignmentCreatePage';
+import AssignmentDetailPage from './pages/AssignmentDetailPage';
+import QuizzesPage from './pages/QuizzesPage';
+import QuizBuilderPage from './pages/QuizBuilderPage';
 import BatchesPage from './pages/BatchesPage';
 import BatchCreatePage from './pages/BatchCreatePage';
 import BatchDetailPage from './pages/BatchDetailPage';
 import ReviewQueuePage from './pages/ReviewQueuePage';
+import GlobalReviewQueuePage from './pages/GlobalReviewQueuePage';
 import SubmissionReviewPage from './pages/SubmissionReviewPage';
+import ReportsPage from './pages/ReportsPage';
+import NotificationsPage from './pages/NotificationsPage';
 import SettingsPage from './pages/SettingsPage';
-import WorkspacePlaceholderPage from './pages/WorkspacePlaceholderPage';
+
+function NotFoundPage() {
+  return (
+    <Box sx={{ py: 6, display: 'flex', justifyContent: 'center' }}>
+      <Card sx={{ maxWidth: 440, width: '100%' }}>
+        <CardContent sx={{ textAlign: 'center', p: 3 }}>
+          <Typography variant="h4" sx={{ fontWeight: 800, color: '#3B24B8', mb: 1 }}>
+            404
+          </Typography>
+          <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
+            Không tìm thấy trang
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+            Đường dẫn bạn vừa truy cập không tồn tại trong Cổng Giáo viên.
+          </Typography>
+          <Button component={Link} to="/dashboard" variant="contained">
+            Về trang tổng quan
+          </Button>
+        </CardContent>
+      </Card>
+    </Box>
+  );
+}
 
 const router = createBrowserRouter(
   createRoutesFromElements(
     <Route
       element={
         <AuthProvider>
-          <Outlet />
+          <AppErrorBoundary>
+            <LayoutRoot />
+          </AppErrorBoundary>
         </AuthProvider>
       }
     >
@@ -34,76 +70,57 @@ const router = createBrowserRouter(
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="classes" element={<ClassesPage />} />
         <Route path="classes/:id" element={<ClassDetailPage />} />
-        <Route
-          path="students"
-          element={
-            <WorkspacePlaceholderPage
-              title="Học sinh"
-              description="Quản lý danh sách học sinh, hồ sơ tiến độ và lỗi thường gặp theo lớp."
-              emptyTitle="Danh sách học sinh theo lớp sẽ mở ở Ngày 2"
-              emptyDescription="Hiện tại bạn có thể xem danh sách học sinh trong từng lớp tại mục Lớp học."
-            />
-          }
-        />
-        <Route
-          path="library"
-          element={
-            <WorkspacePlaceholderPage
-              title="Thư viện bài"
-              description="Kho bài học và bài luyện Khối 1–5 để đưa vào bài giao hoặc Quiz."
-              emptyTitle="Thư viện bài dành cho giáo viên sẽ mở ở Ngày 4"
-              emptyDescription="Khung điều hướng và phân quyền đã sẵn sàng cho kho bài học từ backend."
-            />
-          }
-        />
+        <Route path="students" element={<StudentsPage />} />
+        <Route path="students/:id" element={<StudentProfilePage />} />
+        <Route path="library" element={<LibraryPage />} />
         <Route path="assignments" element={<AssignmentsPage />} />
         <Route path="assignments/create" element={<AssignmentCreatePage />} />
-        <Route
-          path="quizzes"
-          element={
-            <WorkspacePlaceholderPage
-              title="Quiz"
-              description="Soạn câu hỏi trắc nghiệm và điền số theo Khối 1–5."
-              emptyTitle="Trình tạo Quiz giáo viên sẽ mở ở Ngày 4"
-              emptyDescription="Sau khi hoàn thiện ở Ngày 4, danh sách Quiz thật của lớp sẽ hiển thị tại đây."
-            />
-          }
-        />
+        <Route path="assignments/:id" element={<AssignmentDetailPage />} />
+        <Route path="quizzes" element={<QuizzesPage />} />
+        <Route path="quizzes/create" element={<QuizBuilderPage />} />
+        <Route path="quizzes/:id" element={<QuizBuilderPage />} />
+        <Route path="review" element={<GlobalReviewQueuePage />} />
         <Route path="batches" element={<BatchesPage />} />
         <Route path="batches/create" element={<BatchCreatePage />} />
         <Route path="batches/:id" element={<BatchDetailPage />} />
         <Route path="batches/:id/review" element={<ReviewQueuePage />} />
         <Route path="submissions/:id" element={<SubmissionReviewPage />} />
-        <Route
-          path="reports"
-          element={
-            <WorkspacePlaceholderPage
-              title="Kết quả học tập"
-              description="Phân tích tiến bộ, bản đồ nhiệt theo chủ đề và cảnh báo sớm."
-              emptyTitle="Báo cáo chi tiết sẽ mở ở Ngày 5"
-              emptyDescription="Số liệu tổng hợp hằng ngày hiện có sẵn trên Trang chủ Tổng quan."
-            />
-          }
-        />
-        <Route
-          path="notifications"
-          element={
-            <WorkspacePlaceholderPage
-              title="Thông báo"
-              description="Cảnh báo bài chờ duyệt, khiếu nại và tiến độ học tập."
-              emptyTitle="Trung tâm thông báo sẽ hoàn thiện ở Ngày 5"
-              emptyDescription="Các bài đang chờ duyệt hiện được gắn huy hiệu trực tiếp trên thanh bên và chuông thông báo."
-            />
-          }
-        />
+        <Route path="reports" element={<ReportsPage />} />
+        <Route path="notifications" element={<NotificationsPage />} />
         <Route path="settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Route>,
   ),
 );
 
-function App() {
+function LayoutRoot() {
+  const [offline, setOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
+
+  useEffect(() => {
+    const onOffline = () => setOffline(true);
+    const onOnline = () => setOffline(false);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
+  return (
+    <>
+      {offline && (
+        <Alert severity="warning" sx={{ borderRadius: 0 }}>
+          Kết nối mạng đang bị gián đoạn. Vui lòng kiểm tra Internet trước khi lưu dữ liệu.
+        </Alert>
+      )}
+      <Outlet />
+    </>
+  );
+}
+
+export function App() {
   return <RouterProvider router={router} />;
 }
 

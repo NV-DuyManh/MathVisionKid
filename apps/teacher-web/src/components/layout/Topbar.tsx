@@ -24,7 +24,7 @@ import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { appConfig } from '../../config/runtime';
 import { AppTeacherService } from '../../services/api/ServiceLocator';
-import type { Batch, Class } from '../../types';
+import type { Batch, Class, NotificationsFeed } from '../../types';
 import { useAuth } from './AuthContext';
 import ClassSwitcher from '../common/ClassSwitcher';
 import GlobalSearch from '../common/GlobalSearch';
@@ -64,13 +64,19 @@ export default function Topbar({
     staleTime: 45_000,
   });
 
+  const { data: notifFeed } = useQuery<NotificationsFeed>({
+    queryKey: ['teacher-notifications-badge'],
+    queryFn: () => AppTeacherService.getNotifications(),
+    enabled: Boolean(user && !user.mustChangePassword && notifAnchor),
+    staleTime: 30_000,
+  });
+
   const safeClasses = Array.isArray(classes) ? classes : [];
   const safeBatches = Array.isArray(batches) ? batches : [];
   const pendingBatches = safeBatches.filter((b) => (b.pendingReviewCount ?? b.reviewRequiredCount ?? 0) > 0);
-  const totalPending = pendingBatches.reduce(
-    (sum, b) => sum + (b.pendingReviewCount ?? b.reviewRequiredCount ?? 0),
-    0,
-  );
+  const totalPending =
+    pendingBatches.reduce((sum, b) => sum + (b.pendingReviewCount ?? b.reviewRequiredCount ?? 0), 0) +
+    (notifFeed?.unreadCount ?? 0);
 
   const displayName = user?.displayName || user?.email || 'Giáo viên';
 
@@ -137,9 +143,24 @@ export default function Topbar({
             Thông báo
           </Typography>
           <Divider />
-          {pendingBatches.length > 0 ? (
+          {(notifFeed?.items?.length ?? 0) > 0 || pendingBatches.length > 0 ? (
             <List disablePadding sx={{ pt: 0.5 }}>
-              {pendingBatches.slice(0, 5).map((batch) => {
+              {(notifFeed?.items || []).slice(0, 4).map((n) => (
+                <ListItemButton
+                  key={n.notificationId}
+                  onClick={() => {
+                    setNotifAnchor(null);
+                    navigate(n.linkPath || '/notifications');
+                  }}
+                >
+                  <ListItemText
+                    primary={n.title}
+                    secondary={n.body}
+                    slotProps={{ secondary: { noWrap: true } }}
+                  />
+                </ListItemButton>
+              ))}
+              {pendingBatches.slice(0, 3).map((batch) => {
                 const bid = batch.batchId || batch.id || '';
                 const count = batch.pendingReviewCount ?? batch.reviewRequiredCount ?? 0;
                 return (
@@ -157,11 +178,30 @@ export default function Topbar({
                   </ListItemButton>
                 );
               })}
+              <Divider sx={{ my: 0.5 }} />
+              <ListItemButton
+                onClick={() => {
+                  setNotifAnchor(null);
+                  navigate('/notifications');
+                }}
+              >
+                <ListItemText primary="Xem tất cả thông báo" slotProps={{ primary: { sx: { color: '#3B24B8', fontWeight: 700, textAlign: 'center' } } }} />
+              </ListItemButton>
             </List>
           ) : (
-            <Typography variant="body2" sx={{ py: 3, px: 1, textAlign: 'center', color: '#5B6078' }}>
-              Chưa có thông báo mới.
-            </Typography>
+            <Box sx={{ py: 2, px: 1, textAlign: 'center' }}>
+              <Typography variant="body2" sx={{ color: '#5B6078', mb: 1 }}>
+                Chưa có thông báo mới.
+              </Typography>
+              <ListItemButton
+                onClick={() => {
+                  setNotifAnchor(null);
+                  navigate('/notifications');
+                }}
+              >
+                <ListItemText primary="Mở trung tâm thông báo" slotProps={{ primary: { sx: { color: '#3B24B8', fontWeight: 700, textAlign: 'center' } } }} />
+              </ListItemButton>
+            </Box>
           )}
         </Popover>
 

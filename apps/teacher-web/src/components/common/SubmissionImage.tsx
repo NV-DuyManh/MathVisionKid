@@ -8,10 +8,19 @@ export interface ImageStatus {
   reason?: string;
 }
 
+export interface BboxToken {
+  tokenId: string;
+  value?: string;
+  ambiguity?: boolean;
+  confidence?: number;
+  bbox?: number[] | { x: number; y: number; width: number; height: number };
+}
+
 export interface SubmissionImageProps {
   id: string;
   version?: string;
   studentName?: string;
+  tokens?: BboxToken[];
   onStatusChange?: (status: ImageStatus) => void;
 }
 
@@ -80,9 +89,10 @@ function RefreshIcon() {
   );
 }
 
-export function SubmissionImage({ id, version, studentName, onStatusChange }: SubmissionImageProps) {
+export function SubmissionImage({ id, version, studentName, tokens, onStatusChange }: SubmissionImageProps) {
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [rotation, setRotation] = useState<number>(0);
+  const [showOverlay, setShowOverlay] = useState<boolean>(false);
   const [fullscreenOpen, setFullscreenOpen] = useState<boolean>(false);
   const [decodeError, setDecodeError] = useState<string | null>(null);
   const [naturalDimensions, setNaturalDimensions] = useState<{ width: number; height: number } | null>(null);
@@ -411,6 +421,27 @@ export function SubmissionImage({ id, version, studentName, onStatusChange }: Su
               {Math.round(zoomLevel * 100)}%
             </Box>
           )}
+          {Array.isArray(tokens) && tokens.some((t) => Boolean(t.bbox)) && (
+            <Box
+              component="button"
+              type="button"
+              aria-label="Bật tắt khung nhận dạng chữ số"
+              onClick={() => setShowOverlay((prev) => !prev)}
+              sx={{
+                px: 1,
+                py: 0.25,
+                bgcolor: showOverlay ? '#4A2BD0' : 'rgba(255,255,255,0.12)',
+                color: '#FFFFFF',
+                border: '1px solid rgba(255,255,255,0.2)',
+                borderRadius: 1,
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              {showOverlay ? 'Ẩn khung AI' : 'Hiện khung AI'}
+            </Box>
+          )}
         </Box>
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -600,6 +631,58 @@ export function SubmissionImage({ id, version, studentName, onStatusChange }: Su
                 transform: rotation !== 0 ? `rotate(${rotation}deg)` : undefined,
               }}
             />
+            {showOverlay && Array.isArray(tokens) && tokens.some((t) => Boolean(t.bbox)) && (
+              <Box
+                component="svg"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                sx={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  pointerEvents: 'none',
+                  transform: rotation !== 0 ? `rotate(${rotation}deg)` : undefined,
+                }}
+              >
+                {tokens.map((tok) => {
+                  const box = tok.bbox;
+                  if (!box) return null;
+                  let x = 0;
+                  let y = 0;
+                  let w = 0;
+                  let h = 0;
+                  if (Array.isArray(box) && box.length >= 4) {
+                    const [bx, by, bw, bh] = box;
+                    const norm = bx <= 1 && by <= 1 && bw <= 1 && bh <= 1;
+                    x = norm ? bx * 100 : (naturalDimensions?.width ? (bx / naturalDimensions.width) * 100 : bx);
+                    y = norm ? by * 100 : (naturalDimensions?.height ? (by / naturalDimensions.height) * 100 : by);
+                    w = norm ? bw * 100 : (naturalDimensions?.width ? (bw / naturalDimensions.width) * 100 : bw);
+                    h = norm ? bh * 100 : (naturalDimensions?.height ? (bh / naturalDimensions.height) * 100 : bh);
+                  } else if (!Array.isArray(box)) {
+                    const norm = box.x <= 1 && box.y <= 1 && box.width <= 1 && box.height <= 1;
+                    x = norm ? box.x * 100 : (naturalDimensions?.width ? (box.x / naturalDimensions.width) * 100 : box.x);
+                    y = norm ? box.y * 100 : (naturalDimensions?.height ? (box.y / naturalDimensions.height) * 100 : box.y);
+                    w = norm ? box.width * 100 : (naturalDimensions?.width ? (box.width / naturalDimensions.width) * 100 : box.width);
+                    h = norm ? box.height * 100 : (naturalDimensions?.height ? (box.height / naturalDimensions.height) * 100 : box.height);
+                  }
+                  const stroke = tok.ambiguity || (typeof tok.confidence === 'number' && tok.confidence < 0.8) ? '#F59E0B' : '#10B981';
+                  return (
+                    <rect
+                      key={tok.tokenId}
+                      x={x}
+                      y={y}
+                      width={Math.max(1, w)}
+                      height={Math.max(1, h)}
+                      fill="none"
+                      stroke={stroke}
+                      strokeWidth="0.6"
+                    />
+                  );
+                })}
+              </Box>
+            )}
           </Box>
         </Box>
       </Box>

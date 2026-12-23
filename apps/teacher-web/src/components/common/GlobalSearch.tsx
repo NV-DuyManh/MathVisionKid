@@ -14,7 +14,9 @@ import {
 import SearchIcon from '@mui/icons-material/Search';
 import CloseIcon from '@mui/icons-material/Close';
 import { useNavigate } from 'react-router-dom';
-import type { Batch, Class } from '../../types';
+import { useQuery } from '@tanstack/react-query';
+import { AppTeacherService } from '../../services/api/ServiceLocator';
+import type { Assignment, Batch, Class, TeacherQuizSummary, TeacherStudentSummary } from '../../types';
 
 export interface GlobalSearchProps {
   classes: Class[];
@@ -26,6 +28,27 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ classes, batches }) 
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
+
+  const { data: students = [] } = useQuery<TeacherStudentSummary[]>({
+    queryKey: ['teacher-search-students'],
+    queryFn: () => AppTeacherService.getStudents(),
+    enabled: open,
+    staleTime: 90_000,
+  });
+
+  const { data: assignments = [] } = useQuery<Assignment[]>({
+    queryKey: ['teacher-search-assignments'],
+    queryFn: () => AppTeacherService.getAssignments(),
+    enabled: open,
+    staleTime: 90_000,
+  });
+
+  const { data: quizzes = [] } = useQuery<TeacherQuizSummary[]>({
+    queryKey: ['teacher-search-quizzes'],
+    queryFn: () => AppTeacherService.getQuizzes(),
+    enabled: open,
+    staleTime: 90_000,
+  });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -47,7 +70,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ classes, batches }) 
       .slice(0, 5)
       .map((c) => ({
         id: `cls-${c.id}`,
-        label: `Lớp ${c.name}`,
+        label: c.name.startsWith('Lớp ') ? c.name : `Lớp ${c.name}`,
         sub: `${c.studentCount} học sinh`,
         path: `/classes/${encodeURIComponent(c.id)}`,
       }));
@@ -65,8 +88,45 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({ classes, batches }) 
         };
       });
 
-    return [...classHits, ...batchHits];
-  }, [batches, classes, query]);
+    const safeStudents = Array.isArray(students) ? students : [];
+    const safeAssignments = Array.isArray(assignments) ? assignments : [];
+    const safeQuizzes = Array.isArray(quizzes) ? quizzes : [];
+
+    const studentHits = safeStudents
+      .filter((s) => !q || (s.displayName || '').toLowerCase().includes(q) || (s.email || '').toLowerCase().includes(q))
+      .slice(0, 4)
+      .map((s) => ({
+        id: `stu-${s.studentId}`,
+        label: s.displayName || s.email,
+        sub: `Học sinh · ${s.classes.map((c) => c.className).join(', ')}`,
+        path: `/students/${encodeURIComponent(s.studentId)}`,
+      }));
+
+    const assignmentHits = safeAssignments
+      .filter((a) => !q || a.title.toLowerCase().includes(q))
+      .slice(0, 4)
+      .map((a) => {
+        const aid = a.assignmentId || a.id || '';
+        return {
+          id: `assign-${aid}`,
+          label: a.title,
+          sub: `Bài giao${a.className ? ` · ${a.className}` : ''}`,
+          path: aid ? `/assignments/${encodeURIComponent(aid)}` : '/assignments',
+        };
+      });
+
+    const quizHits = safeQuizzes
+      .filter((qz) => !q || qz.title.toLowerCase().includes(q))
+      .slice(0, 4)
+      .map((qz) => ({
+        id: `quiz-${qz.quizId}`,
+        label: qz.title,
+        sub: `Quiz · ${qz.questionCount} câu`,
+        path: `/quizzes/${encodeURIComponent(qz.quizId)}`,
+      }));
+
+    return [...classHits, ...studentHits, ...assignmentHits, ...quizHits, ...batchHits];
+  }, [assignments, batches, classes, query, quizzes, students]);
 
   return (
     <>
