@@ -13,6 +13,10 @@ import {
   Alert,
   Chip,
   Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   FormControlLabel,
 } from '@mui/material';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -64,6 +68,17 @@ function SubmissionReview({ id }: { id?: string }) {
   }, []);
   const decisionNoticeRef = useRef<HTMLDivElement>(null);
   const [imageReadiness, setImageReadiness] = useState<{ version?: string; status: ImageStatus } | null>(null);
+  const [tokenEdits, setTokenEdits] = useState<Record<string, string>>({});
+  const [recomputePreview, setRecomputePreview] = useState<any>(null);
+  const [recomputeBusy, setRecomputeBusy] = useState(false);
+  const [feedbackTitle, setFeedbackTitle] = useState('');
+  const [feedbackHint, setFeedbackHint] = useState('');
+  const [teacherCommentDraft, setTeacherCommentDraft] = useState('');
+  const [retakeModalOpen, setRetakeModalOpen] = useState(false);
+  const [retakeReasonText, setRetakeReasonText] = useState('Ảnh mờ hoặc thiếu nét chữ số, vui lòng chụp lại rõ hơn.');
+  const [outOfScopeModalOpen, setOutOfScopeModalOpen] = useState(false);
+  const [outOfScopeReasonText, setOutOfScopeReasonText] = useState('Bài làm ngoài phạm vi chấm tự động hiện tại.');
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
 
   const { data: sub, isLoading, isError, fetchStatus, refetch } = useQuery({
     queryKey: ['submission', id],
@@ -71,6 +86,33 @@ function SubmissionReview({ id }: { id?: string }) {
     enabled: !!id,
     refetchInterval: ({ state }) => state.status === 'success' && state.data?.status === 'PROCESSING' ? 3000 : false,
   });
+
+  useEffect(() => {
+    const isFin = sub?.status === 'TEACHER_APPROVED' || sub?.status === 'TEACHER_OVERRIDDEN';
+    const ready = imageReadiness?.version === sub?.imageVersion && imageReadiness?.status.ready === true;
+    const allows = sub?.status === 'PROPOSED_GRADE' || sub?.status === 'REVIEW_REQUIRED' || sub?.status === 'FEEDBACK_READY';
+    const adjustable = Boolean(allows || sub?.status === 'NEEDS_CONFIRMATION');
+    const approvable = Boolean(allows && sub?.suggestedScore !== undefined);
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+      if (event.key === '?') {
+        event.preventDefault();
+        setShortcutHelpOpen((prev) => !prev);
+      } else if (event.key.toLowerCase() === 'e' && sub && ready && adjustable && !isFin) {
+        event.preventDefault();
+        setEditScore(approvable && sub.suggestedScore !== undefined ? String(sub.suggestedScore) : '');
+        setIsEditing(true);
+      } else if (event.key.toLowerCase() === 'r' && sub && !isFin) {
+        event.preventDefault();
+        setRetakeModalOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [imageReadiness, sub]);
   const imageVersion = sub?.imageVersion;
   const handleImageStatus = useCallback((status: ImageStatus) => setImageReadiness({ version: imageVersion, status }), [imageVersion]);
   const imageStatus = imageReadiness && imageReadiness.version === imageVersion
@@ -79,7 +121,13 @@ function SubmissionReview({ id }: { id?: string }) {
   const origin = params.get('from');
   const fromReview = origin === 'review';
   const returnSuffix = fromReview ? '/review' : origin === 'failed' ? '?status=failed' : '';
-  const returnPath = sub?.batchId ? '/batches/' + encodeURIComponent(sub.batchId) + returnSuffix : '/batches';
+  const returnPath = sub?.batchId
+    ? '/batches/' + encodeURIComponent(sub.batchId) + returnSuffix
+    : fromReview
+      ? '/review'
+      : sub?.assignmentId
+        ? '/assignments/' + encodeURIComponent(sub.assignmentId)
+        : '/review';
   const returnState = sub?.batchId ? location.state : undefined;
   const queueState = returnState?.reviewQueue;
   const sessionId = AuthTokenStore.getSessionId();
@@ -276,6 +324,82 @@ function SubmissionReview({ id }: { id?: string }) {
   const actionsDisabled = isPending || isRefreshing || retryProcessing.isPending || needsRetryCheck;
   const canSaveOverride = canAdjust && validScore && !!editReason.trim() && (!isManualGrade || isImageLegible);
 
+  const tokens = sub.recognizedExercise?.tokens ?? [];
+  const tokenCorrections = tokens
+    .filter((t) => tokenEdits[t.tokenId] !== undefined && tokenEdits[t.tokenId] !== t.value)
+    .map((t) => ({ tokenId: t.tokenId, value: tokenEdits[t.tokenId] }));
+
+  const handleRunRecompute = async (commit: boolean) => {
+    if (!id || !AppTeacherService.recomputeTokens) return;
+    setRecomputeBusy(true);
+    setActionError(null);
+    try {
+      const res = await AppTeacherService.recomputeTokens(id, {
+        version: sub.version,
+        corrections: tokenCorrections,
+        teacherComment: teacherCommentDraft || undefined,
+        aiFeedbackTitle: feedbackTitle || undefined,
+        aiFeedbackHint: feedbackHint || undefined,
+        commit,
+      });
+      setRecomputePreview(res);
+      if (commit) {
+        setTokenEdits({});
+        refreshGradeCounts();
+        await refetch();
+      }
+    } catch (err: any) {
+      setActionError(err?.response?.data?.error?.message || 'Chưa chạy lại được bộ kiểm chứng.');
+    } finally {
+      setRecomputeBusy(false);
+    }
+  };
+
+  const handleSendRetake = async () => {
+    if (!id || !AppTeacherService.requestRetake) return;
+    setRecomputeBusy(true);
+    try {
+      await AppTeacherService.requestRetake(id, retakeReasonText.trim(), sub.version);
+      setRetakeModalOpen(false);
+      refreshGradeCounts();
+      await refetch();
+    } catch (err: any) {
+      setActionError(err?.response?.data?.error?.message || 'Chưa gửi được yêu cầu chụp lại.');
+    } finally {
+      setRecomputeBusy(false);
+    }
+  };
+
+  const handleMarkOutOfScope = async () => {
+    if (!id || !AppTeacherService.markOutOfScope) return;
+    setRecomputeBusy(true);
+    try {
+      await AppTeacherService.markOutOfScope(id, outOfScopeReasonText.trim(), sub.version);
+      setOutOfScopeModalOpen(false);
+      refreshGradeCounts();
+      await refetch();
+    } catch (err: any) {
+      setActionError(err?.response?.data?.error?.message || 'Không thể đánh dấu ngoài phạm vi.');
+    } finally {
+      setRecomputeBusy(false);
+    }
+  };
+
+  const handleUndo = async () => {
+    if (!id || !AppTeacherService.undoSubmissionDecision) return;
+    setRecomputeBusy(true);
+    try {
+      await AppTeacherService.undoSubmissionDecision(id);
+      setRecomputePreview(null);
+      refreshGradeCounts();
+      await refetch();
+    } catch (err: any) {
+      setActionError(err?.response?.data?.error?.message || 'Không thể hoàn tác quyết định.');
+    } finally {
+      setRecomputeBusy(false);
+    }
+  };
+
   const saveDecision = (decision: GradeDecision) => {
     if (!id || !imageStatus.ready || writeInFlight.current || actionsDisabled || needsOutcomeCheck || decisionMutation.isSuccess) return;
     if (decision.kind === 'approve' ? !canApprove : !canSaveOverride) return;
@@ -305,12 +429,29 @@ function SubmissionReview({ id }: { id?: string }) {
               Thẩm định bài làm: {sub.studentName || 'Học sinh'}
             </Typography>
             {(isFinalized || !decisionMutation.isSuccess) && <StatusChip status={sub.status} />}
+            <Button size="small" variant="text" onClick={() => setShortcutHelpOpen(true)}>
+              Phím tắt (?)
+            </Button>
           </Box>
           <Typography variant="body2" color="text.secondary">
             AI đưa ra đánh giá tham vấn. Giáo viên là người có thẩm quyền quyết định điểm số chính thức.
           </Typography>
         </Box>
       </Box>
+
+      {sub.canUndo && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button size="small" variant="outlined" disabled={recomputeBusy} onClick={handleUndo}>
+              Hoàn tác quyết định
+            </Button>
+          }
+        >
+          Quyết định gần nhất đang trong cửa sổ hoàn tác an toàn.
+        </Alert>
+      )}
 
       {decisionNotice}
 
@@ -365,8 +506,8 @@ function SubmissionReview({ id }: { id?: string }) {
                 key={imageVersion}
                 id={id!}
                 version={imageVersion}
-                mockUrl={sub.imageUrl}
                 studentName={sub.studentName}
+                tokens={sub.recognizedExercise?.tokens}
                 onStatusChange={handleImageStatus}
               />
             </Box>
@@ -462,6 +603,79 @@ function SubmissionReview({ id }: { id?: string }) {
                     >
                       {sub.recognizedText}
                     </Typography>
+                  </Box>
+                )}
+
+                {tokens.length > 0 && (
+                  <Box sx={{ mt: 2, p: 1.5, borderRadius: 2, bgcolor: '#F8FAFC', border: '1px solid #E2E8F0' }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: 'block', mb: 1 }}>
+                      Chỉnh sửa từng chữ số & tính lại theo quy tắc cột dọc:
+                    </Typography>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 1.5 }}>
+                      {tokens.map((tok) => {
+                        const val = tokenEdits[tok.tokenId] ?? tok.value ?? '';
+                        return (
+                          <TextField
+                            key={tok.tokenId}
+                            size="small"
+                            label={`${tok.tokenClass === 'operator' ? 'Dấu' : 'Số'}`}
+                            value={val}
+                            onChange={(e) => {
+                              setTokenEdits((prev) => ({ ...prev, [tok.tokenId]: e.target.value.slice(-1) }));
+                              setRecomputePreview(null);
+                            }}
+                            sx={{ width: 64 }}
+                          />
+                        );
+                      })}
+                    </Box>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label="Nhận xét giáo viên (tùy chọn)"
+                      value={teacherCommentDraft}
+                      onChange={(e) => setTeacherCommentDraft(e.target.value)}
+                      sx={{ mb: 1 }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label="Tiêu đề phản hồi cho học sinh (tùy chọn)"
+                      value={feedbackTitle}
+                      onChange={(e) => setFeedbackTitle(e.target.value)}
+                      sx={{ mb: 1 }}
+                    />
+                    <TextField
+                      size="small"
+                      fullWidth
+                      label="Gợi ý sửa bài cho học sinh (tùy chọn)"
+                      value={feedbackHint}
+                      onChange={(e) => setFeedbackHint(e.target.value)}
+                      sx={{ mb: 1 }}
+                    />
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={recomputeBusy || tokenCorrections.length === 0}
+                        onClick={() => handleRunRecompute(false)}
+                      >
+                        Kiểm chứng thử ({tokenCorrections.length})
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        disabled={recomputeBusy || tokenCorrections.length === 0}
+                        onClick={() => handleRunRecompute(true)}
+                      >
+                        Lưu chữ số & tính lại
+                      </Button>
+                    </Box>
+                    {recomputePreview && (
+                      <Alert severity={recomputePreview.committed ? 'success' : 'info'} sx={{ mt: 1 }}>
+                        {recomputePreview.beforeExpression || '–'} → {recomputePreview.afterExpression || '–'} ({recomputePreview.status})
+                      </Alert>
+                    )}
                   </Box>
                 )}
               </CardContent>
@@ -585,6 +799,18 @@ function SubmissionReview({ id }: { id?: string }) {
                         {isManualGrade ? 'Chấm thủ công' : 'Điều chỉnh'}
                       </Button>
                     </Box>
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
+                      {typeof AppTeacherService.requestRetake === 'function' && (
+                        <Button size="small" color="warning" variant="outlined" disabled={recomputeBusy} onClick={() => setRetakeModalOpen(true)}>
+                          Yêu cầu chụp lại (R)
+                        </Button>
+                      )}
+                      {typeof AppTeacherService.markOutOfScope === 'function' && (
+                        <Button size="small" color="inherit" variant="outlined" disabled={recomputeBusy} onClick={() => setOutOfScopeModalOpen(true)}>
+                          Ngoài phạm vi tự động
+                        </Button>
+                      )}
+                    </Box>
                   </Box>
                 ) : (
                   <Box component="form" onSubmit={(event) => {
@@ -673,9 +899,80 @@ function SubmissionReview({ id }: { id?: string }) {
                 )}
               </CardContent>
             </Card>}
+
+            {Array.isArray(sub.auditTrail) && sub.auditTrail.length > 0 && (
+              <Card variant="outlined" sx={{ borderRadius: 2.5, borderColor: '#E2E8F0' }}>
+                <CardContent sx={{ p: 2 }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
+                    Nhật ký xử lý ({sub.auditTrail.length})
+                  </Typography>
+                  <Box component="ul" sx={{ m: 0, pl: 2, display: 'grid', gap: 0.5 }}>
+                    {sub.auditTrail.map((ev) => (
+                      <li key={ev.eventId}>
+                        <Typography variant="caption" color="text.secondary">
+                          {ev.eventType} · {ev.actorName || 'Hệ thống'} · {new Date(ev.createdAt).toLocaleString('vi-VN')}
+                        </Typography>
+                      </li>
+                    ))}
+                  </Box>
+                </CardContent>
+              </Card>
+            )}
           </Box>
         </Grid>
       </Grid>
+
+      <Dialog open={retakeModalOpen} onClose={() => !recomputeBusy && setRetakeModalOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Yêu cầu học sinh chụp lại</DialogTitle>
+        <DialogContent sx={{ pt: '12px !important' }}>
+          <TextField
+            label="Lý do chụp lại"
+            fullWidth
+            multiline
+            minRows={2}
+            value={retakeReasonText}
+            onChange={(e) => setRetakeReasonText(e.target.value)}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRetakeModalOpen(false)} disabled={recomputeBusy}>Hủy</Button>
+          <Button variant="contained" color="warning" disabled={recomputeBusy || !retakeReasonText.trim()} onClick={handleSendRetake}>
+            Gửi yêu cầu chụp lại
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={outOfScopeModalOpen} onClose={() => !recomputeBusy && setOutOfScopeModalOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Đánh dấu ngoài phạm vi tự động</DialogTitle>
+        <DialogContent sx={{ pt: '12px !important' }}>
+          <TextField
+            label="Ghi chú lý do"
+            fullWidth
+            multiline
+            minRows={2}
+            value={outOfScopeReasonText}
+            onChange={(e) => setOutOfScopeReasonText(e.target.value)}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOutOfScopeModalOpen(false)} disabled={recomputeBusy}>Hủy</Button>
+          <Button variant="contained" disabled={recomputeBusy || !outOfScopeReasonText.trim()} onClick={handleMarkOutOfScope}>
+            Xác nhận
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Phím tắt duyệt bài nhanh</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1 }}>• <strong>E</strong>: Mở khung điều chỉnh điểm</Typography>
+          <Typography variant="body2" sx={{ mb: 1 }}>• <strong>R</strong>: Mở hộp thoại yêu cầu chụp lại</Typography>
+          <Typography variant="body2">• <strong>?</strong>: Bật/tắt bảng hướng dẫn phím tắt</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShortcutHelpOpen(false)}>Đóng</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

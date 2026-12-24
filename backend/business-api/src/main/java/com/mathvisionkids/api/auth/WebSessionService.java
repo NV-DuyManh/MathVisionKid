@@ -89,7 +89,12 @@ public class WebSessionService {
                 .orElseThrow(WebSessionService::unauthorized);
         if (!client.acceptsRole(issued.getUser().getRole())) {
             tokens.delete(issued);
-            throw new ApiException("FORBIDDEN", "Access Denied", HttpStatus.FORBIDDEN);
+            throw new ApiException(
+                    "FORBIDDEN",
+                    "Tài khoản không thuộc cổng này.",
+                    HttpStatus.FORBIDDEN,
+                    java.util.Map.of("actualRole", issued.getUser().getRole())
+            );
         }
         // Change the namespace of the newly issued credential before it can be returned to the browser.
         String previous = cookie(request, client);

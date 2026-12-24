@@ -11,6 +11,7 @@ public class UserResponse {
     private String role;
     private String displayName;
     private Boolean active;
+    private Boolean mustChangePassword;
     private Instant createdAt;
     private Instant updatedAt;
     

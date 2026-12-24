@@ -39,6 +39,30 @@ export default function AssignmentCreatePage() {
     && !classes.some(c => (c.id || c.classId) === requestedClass);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState('');
+  const [dueAtDraft, setDueAtDraft] = useState('');
+  const [maxAttemptsDraft, setMaxAttemptsDraft] = useState<number>(3);
+  const [hintsEnabledDraft, setHintsEnabledDraft] = useState(true);
+  const [targetModeDraft, setTargetModeDraft] = useState<'ALL_CLASS' | 'SELECTED_STUDENTS'>('ALL_CLASS');
+  const [classRoster, setClassRoster] = useState<{ id: string; name: string }[]>([]);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!selectedClass || targetModeDraft !== 'SELECTED_STUDENTS' || !AppTeacherService.getClassDetail) {
+      return;
+    }
+    let mounted = true;
+    AppTeacherService.getClassDetail(selectedClass)
+      .then((detail) => {
+        if (mounted) setClassRoster(detail.students || []);
+      })
+      .catch(() => {
+        if (mounted) setClassRoster([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [selectedClass, targetModeDraft]);
 
   useEffect(() => {
     let isMounted = true;
@@ -101,7 +125,26 @@ export default function AssignmentCreatePage() {
       if (storageKey) {
         try { window.sessionStorage.setItem(key, id); } catch { /* in-memory retry */ }
       }
-      const assignment = await AppTeacherService.createAssignment(selectedClass, title.trim(), mathType, parsedScore, id);
+      const lessonIdParam = params.get('lessonId');
+      const extraPayload = descriptionDraft.trim() || dueAtDraft || maxAttemptsDraft !== 3 || !hintsEnabledDraft || targetModeDraft === 'SELECTED_STUDENTS' || lessonIdParam
+        ? {
+            description: descriptionDraft.trim() || undefined,
+            dueAt: dueAtDraft ? new Date(dueAtDraft).toISOString() : undefined,
+            maxAttempts: maxAttemptsDraft,
+            hintsEnabled: hintsEnabledDraft,
+            targetMode: targetModeDraft,
+            targetStudentIds: targetModeDraft === 'SELECTED_STUDENTS' ? selectedStudentIds : undefined,
+            lessonIds: lessonIdParam ? [lessonIdParam] : undefined,
+          }
+        : undefined;
+      const assignment = await AppTeacherService.createAssignment(
+        selectedClass,
+        title.trim(),
+        mathType,
+        parsedScore,
+        id,
+        extraPayload,
+      );
       pending.current.delete(key);
       if (storageKey) {
         try { window.sessionStorage.removeItem(key); } catch { /* storage unavailable */ }
@@ -218,6 +261,90 @@ export default function AssignmentCreatePage() {
                   Phép trừ đặt tính dọc
                 </MenuItem>
               </TextField>
+
+              <TextField
+                fullWidth
+                multiline
+                minRows={2}
+                label="Hướng dẫn thêm (tùy chọn)"
+                value={descriptionDraft}
+                onChange={(e) => setDescriptionDraft(e.target.value)}
+                disabled={submitting}
+                sx={{ mb: 2 }}
+              />
+
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, mb: 2 }}>
+                <TextField
+                  fullWidth
+                  type="datetime-local"
+                  label="Hạn nộp (tùy chọn)"
+                  value={dueAtDraft}
+                  onChange={(e) => setDueAtDraft(e.target.value)}
+                  disabled={submitting}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                />
+                <TextField
+                  fullWidth
+                  type="number"
+                  label="Số lượt nộp tối đa"
+                  value={maxAttemptsDraft}
+                  onChange={(e) => setMaxAttemptsDraft(Math.max(1, Math.min(20, Number(e.target.value) || 3)))}
+                  disabled={submitting}
+                  slotProps={{ htmlInput: { min: 1, max: 20 } }}
+                />
+              </Box>
+
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, mb: 2, alignItems: 'center' }}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Đối tượng giao bài"
+                  value={targetModeDraft}
+                  onChange={(e) => setTargetModeDraft(e.target.value as 'ALL_CLASS' | 'SELECTED_STUDENTS')}
+                  disabled={submitting}
+                >
+                  <MenuItem value="ALL_CLASS">Toàn bộ lớp học</MenuItem>
+                  <MenuItem value="SELECTED_STUDENTS">Chọn học sinh cụ thể</MenuItem>
+                </TextField>
+                <TextField
+                  select
+                  fullWidth
+                  label="Gợi ý phương pháp AI"
+                  value={hintsEnabledDraft ? 'ON' : 'OFF'}
+                  onChange={(e) => setHintsEnabledDraft(e.target.value === 'ON')}
+                  disabled={submitting}
+                >
+                  <MenuItem value="ON">Cho phép gợi ý từng bước</MenuItem>
+                  <MenuItem value="OFF">Tắt gợi ý (chế độ kiểm tra)</MenuItem>
+                </TextField>
+              </Box>
+
+              {targetModeDraft === 'SELECTED_STUDENTS' && classRoster.length > 0 && (
+                <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, border: '1px solid #E2E8F0' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, display: 'block', mb: 1 }}>
+                    Chọn học sinh được giao ({selectedStudentIds.length} đã chọn):
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                    {classRoster.map((st) => {
+                      const picked = selectedStudentIds.includes(st.id);
+                      return (
+                        <Button
+                          key={st.id}
+                          size="small"
+                          variant={picked ? 'contained' : 'outlined'}
+                          onClick={() =>
+                            setSelectedStudentIds((prev) =>
+                              picked ? prev.filter((x) => x !== st.id) : [...prev, st.id],
+                            )
+                          }
+                        >
+                          {st.name}
+                        </Button>
+                      );
+                    })}
+                  </Box>
+                </Box>
+              )}
 
               <Divider sx={{ mb: 2 }} />
 

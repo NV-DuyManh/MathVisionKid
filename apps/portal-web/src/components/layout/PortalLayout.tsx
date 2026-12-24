@@ -20,7 +20,7 @@ import DeveloperModeIcon from '@mui/icons-material/DeveloperMode';
 import { RoleBadge } from '../common/RoleBadge';
 import { authService, type UserProfile } from '../../services/authService';
 import { tokenStore } from '../../services/apiClient';
-import { showDevTools } from '../../config/runtime';
+import { appConfig, showDevTools } from '../../config/runtime';
 
 const LANDING_SECTIONS = [
   { id: 'phuong-phap', label: 'Cách bé học' },
@@ -163,6 +163,156 @@ export const PortalLayout: React.FC = () => {
         Đến nội dung chính
       </a>
 
+      {/* Role Portal Entry Switcher */}
+      <Box
+        component="nav"
+        aria-label="Chọn cổng vai trò"
+        sx={{
+          bgcolor: '#FFFFFF',
+          borderBottom: '1px solid #E6E8F0',
+          position: 'sticky',
+          top: 0,
+          zIndex: 1150,
+          width: '100%',
+        }}
+      >
+        <Container
+          maxWidth="xl"
+          sx={{
+            px: { xs: 1.5, sm: 3, md: 4 },
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 1.5,
+            minHeight: 44,
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            '&::-webkit-scrollbar': { display: 'none' },
+          }}
+        >
+          <Typography
+            variant="caption"
+            sx={{
+              color: '#5B6078',
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+              display: { xs: 'none', sm: 'inline' },
+            }}
+          >
+            Cổng hệ thống:
+          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
+            <Button
+              component={RouterLink}
+              to={isStudent ? '/student' : '/login?role=STUDENT'}
+              size="small"
+              aria-current={!location?.pathname.startsWith('/teacher') && !location?.pathname.startsWith('/admin') ? 'page' : undefined}
+              sx={{
+                minHeight: 40,
+                px: 1.5,
+                borderRadius: '10px',
+                fontWeight: 700,
+                fontSize: '0.8125rem',
+                whiteSpace: 'nowrap',
+                textTransform: 'none',
+                color: !location?.pathname.startsWith('/teacher') && !location?.pathname.startsWith('/admin') ? '#3B24B8' : '#171A2E',
+                bgcolor: !location?.pathname.startsWith('/teacher') && !location?.pathname.startsWith('/admin') ? '#EEEBFD' : 'transparent',
+                '&:hover': { bgcolor: '#EEEBFD', color: '#3B24B8' },
+                '&:focus-visible': { outline: '2px solid #4A2BD0', outlineOffset: '2px' },
+              }}
+            >
+              Học sinh
+            </Button>
+            {isTeacher ? (
+              <Button
+                component={RouterLink}
+                to="/teacher-entry"
+                size="small"
+                aria-current={location?.pathname.startsWith('/teacher') ? 'page' : undefined}
+                sx={{
+                  minHeight: 40,
+                  px: 1.5,
+                  borderRadius: '10px',
+                  fontWeight: 700,
+                  fontSize: '0.8125rem',
+                  whiteSpace: 'nowrap',
+                  textTransform: 'none',
+                  color: location?.pathname.startsWith('/teacher') ? '#3B24B8' : '#171A2E',
+                  bgcolor: location?.pathname.startsWith('/teacher') ? '#EEEBFD' : 'transparent',
+                  '&:hover': { bgcolor: '#EEEBFD', color: '#3B24B8' },
+                  '&:focus-visible': { outline: '2px solid #4A2BD0', outlineOffset: '2px' },
+                }}
+              >
+                Giáo viên
+              </Button>
+            ) : (
+              <Button
+                component="a"
+                href={appConfig?.teacherOrigin ? `${appConfig.teacherOrigin}/login` : '/teacher-entry'}
+                size="small"
+                sx={{
+                  minHeight: 40,
+                  px: 1.5,
+                  borderRadius: '10px',
+                  fontWeight: 700,
+                  fontSize: '0.8125rem',
+                  whiteSpace: 'nowrap',
+                  textTransform: 'none',
+                  color: '#171A2E',
+                  '&:hover': { bgcolor: '#EEEBFD', color: '#3B24B8' },
+                  '&:focus-visible': { outline: '2px solid #4A2BD0', outlineOffset: '2px' },
+                }}
+              >
+                Giáo viên
+              </Button>
+            )}
+            {isAdmin ? (
+              <Button
+                component={RouterLink}
+                to="/admin-entry"
+                size="small"
+                aria-current={location?.pathname.startsWith('/admin') ? 'page' : undefined}
+                sx={{
+                  minHeight: 40,
+                  px: 1.5,
+                  borderRadius: '10px',
+                  fontWeight: 700,
+                  fontSize: '0.8125rem',
+                  whiteSpace: 'nowrap',
+                  textTransform: 'none',
+                  color: location?.pathname.startsWith('/admin') ? '#3B24B8' : '#171A2E',
+                  bgcolor: location?.pathname.startsWith('/admin') ? '#EEEBFD' : 'transparent',
+                  '&:hover': { bgcolor: '#EEEBFD', color: '#3B24B8' },
+                  '&:focus-visible': { outline: '2px solid #4A2BD0', outlineOffset: '2px' },
+                }}
+              >
+                Quản trị
+              </Button>
+            ) : (
+              <Button
+                component="a"
+                href={appConfig?.adminOrigin ? `${appConfig.adminOrigin}/login` : '/admin-entry'}
+                size="small"
+                sx={{
+                  minHeight: 40,
+                  px: 1.5,
+                  borderRadius: '10px',
+                  fontWeight: 700,
+                  fontSize: '0.8125rem',
+                  whiteSpace: 'nowrap',
+                  textTransform: 'none',
+                  color: '#171A2E',
+                  '&:hover': { bgcolor: '#EEEBFD', color: '#3B24B8' },
+                  '&:focus-visible': { outline: '2px solid #4A2BD0', outlineOffset: '2px' },
+                }}
+              >
+                Quản trị
+              </Button>
+            )}
+          </Box>
+        </Container>
+      </Box>
+
       {/* Top Banner / Announcement — Kid Safety & Pedagogical Standard (hidden to match video 100%) */}
       <Box
         sx={{
@@ -224,7 +374,7 @@ export const PortalLayout: React.FC = () => {
           ref={landingHeaderRef}
           sx={{
             position: 'fixed',
-            top: 'calc(12px + env(safe-area-inset-top, 0px))',
+            top: 'calc(48px + env(safe-area-inset-top, 0px))',
             left: 0,
             right: 0,
             zIndex: 1100,
@@ -236,7 +386,7 @@ export const PortalLayout: React.FC = () => {
               pointerEvents: 'auto',
               width: 'var(--mvk-page-width)',
               mx: 'auto',
-              minHeight: { xs: 60, sm: 72 },
+              minHeight: { xs: 56, sm: 68 },
               borderRadius: '999px',
               background: 'rgba(255, 255, 255, 0.78)',
               backdropFilter: 'blur(20px) saturate(1.8)',

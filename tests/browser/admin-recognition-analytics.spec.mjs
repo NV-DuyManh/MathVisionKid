@@ -25,7 +25,7 @@ test('recognition analytics requires an Admin session', async ({ page, app }) =>
   await page.goto(`${sites.admin.origin}/recognition/analytics`);
 
   await expect(page).toHaveURL(`${sites.teacher.origin}/dashboard`);
-  await expect(page.getByRole('heading', { name: 'Xin chào, Kiểm thử TEACHER', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tổng quan giảng dạy', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'OCR & xử lý bài làm' })).toHaveCount(0);
   expect(app.requests.filter(({ path }) => /^\/(admin|ocr)\//.test(path))).toEqual([]);
 });

@@ -52,14 +52,23 @@ export default function BatchesPage() {
         title="Quản lý Đợt chấm bài"
         description="Theo dõi tiến độ chấm hàng loạt và các bài làm cần giáo viên thẩm định lại."
         actions={
-          <Button
-            variant="contained"
-            startIcon={<AddCircleOutlined />}
-            onClick={() => navigate('/batches/create')}
-            sx={{ borderRadius: 2.5, fontWeight: 700 }}
-          >
-            Tạo đợt chấm mới
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Button
+              variant="outlined"
+              onClick={() => navigate('/review')}
+              sx={{ borderRadius: 2.5, fontWeight: 700 }}
+            >
+              Hàng đợi duyệt tổng hợp
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddCircleOutlined />}
+              onClick={() => navigate('/batches/create')}
+              sx={{ borderRadius: 2.5, fontWeight: 700 }}
+            >
+              Tạo đợt chấm mới
+            </Button>
+          </Box>
         }
       />
 

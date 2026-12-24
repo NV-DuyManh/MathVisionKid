@@ -55,4 +55,20 @@ public class Submission {
     public UUID getBatchId() {
         return batch != null ? batch.getBatchId() : null;
     }
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    @Column(name = "teacher_comment", columnDefinition = "TEXT")
+    private String teacherComment;
+
+    @Column(name = "retake_reason", columnDefinition = "TEXT")
+    private String retakeReason;
+
+    @Column(name = "previous_status", length = 50)
+    private String previousStatus;
+
+    @Column(name = "undo_expires_at")
+    private java.time.Instant undoExpiresAt;
 }

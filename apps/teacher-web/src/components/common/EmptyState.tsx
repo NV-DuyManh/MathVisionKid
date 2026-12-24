@@ -8,6 +8,8 @@ export interface EmptyStateProps {
   actionText?: string;
   onAction?: () => void;
   icon?: React.ReactNode;
+  dashed?: boolean;
+  compact?: boolean;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
@@ -15,7 +17,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   description,
   actionText,
   onAction,
-  icon = <InboxOutlinedIcon sx={{ fontSize: 42, color: '#94A3B8' }} />,
+  icon = <InboxOutlinedIcon sx={{ fontSize: 28, color: '#4A2BD0' }} aria-hidden="true" />,
+  dashed = true,
+  compact = false,
 }) => {
   return (
     <Box
@@ -24,33 +28,39 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        py: { xs: 6, sm: 8 },
-        px: 3,
+        py: compact ? { xs: 2.75, sm: 3.25 } : { xs: 3.5, sm: 4.5 },
+        px: 2.5,
         textAlign: 'center',
+        ...(dashed
+          ? {
+              border: '1.5px dashed #CFD5E4',
+              borderRadius: '14px',
+              bgcolor: '#FAFBFD',
+            }
+          : {}),
       }}
     >
       <Box
         sx={{
-          width: 72,
-          height: 72,
-          borderRadius: '50%',
-          bgcolor: '#F8FAFC',
-          border: '1px solid #E2E8F0',
+          width: compact ? 48 : 56,
+          height: compact ? 48 : 56,
+          borderRadius: '14px',
+          bgcolor: '#EEEBFD',
+          border: '1px solid #DFD9FA',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          mb: 2.5,
+          mb: 1.5,
         }}
       >
         {icon}
       </Box>
       <Typography
-        variant="h6"
+        variant="subtitle1"
         sx={{
-          color: '#0F172A',
-          fontWeight: 800,
-          fontSize: '1.1rem',
-          mb: 0.75,
+          color: '#171A2E',
+          fontWeight: 700,
+          mb: 0.5,
         }}
       >
         {title}
@@ -59,9 +69,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         <Typography
           variant="body2"
           sx={{
-            color: '#64748B',
+            color: '#5B6078',
             maxWidth: 420,
-            mb: actionText ? 3 : 0,
+            mb: actionText ? 2 : 0,
             lineHeight: 1.55,
           }}
         >
@@ -69,17 +79,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         </Typography>
       )}
       {actionText && onAction && (
-        <Button
-          variant="contained"
-          color="primary"
-          onClick={onAction}
-          sx={{
-            borderRadius: 2.5,
-            px: 3,
-            py: 1,
-            fontWeight: 800,
-          }}
-        >
+        <Button variant="outlined" color="primary" size="small" onClick={onAction} sx={{ minHeight: 40, px: 2 }}>
           {actionText}
         </Button>
       )}
