@@ -214,7 +214,13 @@ export default function Layout() {
       >
         Đến nội dung chính
       </a>
-      <Sidebar open={navigationOpen} onClose={() => setNavigationOpen(false)} collapsed={collapsed} onToggle={toggle} />
+      <Sidebar
+        open={navigationOpen}
+        onClose={() => setNavigationOpen(false)}
+        collapsed={collapsed}
+        onToggle={toggle}
+        confirmLogout={confirmLogout}
+      />
       <Box sx={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Topbar
           onMenuClick={() => setNavigationOpen(true)}

@@ -17,11 +17,11 @@ export const ClassSwitcher: React.FC<ClassSwitcherProps> = ({
 }) => {
   return (
     <FormControl size="small" sx={{ minWidth: { xs: 190, sm: 185 } }}>
-      <InputLabel id="teacher-class-switcher-label">Lớp đang làm việc</InputLabel>
+      <InputLabel id="teacher-class-switcher-label">Chọn lớp</InputLabel>
       <Select
         labelId="teacher-class-switcher-label"
         id="teacher-class-switcher"
-        label="Lớp đang làm việc"
+        label="Chọn lớp"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(String(e.target.value))}

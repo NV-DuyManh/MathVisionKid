@@ -3,6 +3,11 @@ import {
   AppBar,
   Badge,
   Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   IconButton,
   List,
@@ -17,6 +22,7 @@ import {
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import NotificationsNoneOutlined from '@mui/icons-material/NotificationsNoneOutlined';
+import HelpOutlineOutlined from '@mui/icons-material/HelpOutlineOutlined';
 import HomeOutlined from '@mui/icons-material/HomeOutlined';
 import Logout from '@mui/icons-material/Logout';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
@@ -49,6 +55,7 @@ export default function Topbar({
   const navigate = useNavigate();
   const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null);
   const [accountAnchor, setAccountAnchor] = useState<HTMLElement | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const { data: classes = [] } = useQuery<Class[]>({
     queryKey: ['teacher-classes'],
@@ -91,7 +98,7 @@ export default function Topbar({
         zIndex: (theme) => theme.zIndex.drawer + 1,
       }}
     >
-      <Toolbar sx={{ gap: { xs: 1, sm: 1.5 }, px: { xs: 1.5, sm: 3 }, minHeight: '60px !important' }}>
+      <Toolbar sx={{ gap: { xs: 1, sm: 1.5 }, px: { xs: 1.5, sm: 3 }, minHeight: '64px !important' }}>
         <IconButton
           aria-label="Mở điều hướng giáo viên"
           aria-controls={navigationOpen ? 'workspace-navigation' : undefined}
@@ -131,13 +138,23 @@ export default function Topbar({
           </IconButton>
         </Tooltip>
 
+        <Tooltip title="Trợ giúp nhanh">
+          <IconButton
+            aria-label="Trợ giúp và phím tắt"
+            onClick={() => setHelpOpen(true)}
+            sx={{ color: '#5B6078' }}
+          >
+            <HelpOutlineOutlined fontSize="small" />
+          </IconButton>
+        </Tooltip>
+
         <Popover
           open={Boolean(notifAnchor)}
           anchorEl={notifAnchor}
           onClose={() => setNotifAnchor(null)}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-          slotProps={{ paper: { sx: { width: 320, borderRadius: '14px', border: '1px solid #E6E8F0', p: 1.5 } } }}
+          slotProps={{ paper: { sx: { width: 320, borderRadius: '16px', border: '1px solid #E6E8F0', p: 1.5 } } }}
         >
           <Typography variant="subtitle1" sx={{ fontWeight: 700, px: 1, pb: 1 }}>
             Thông báo
@@ -185,7 +202,10 @@ export default function Topbar({
                   navigate('/notifications');
                 }}
               >
-                <ListItemText primary="Xem tất cả thông báo" slotProps={{ primary: { sx: { color: '#3B24B8', fontWeight: 700, textAlign: 'center' } } }} />
+                <ListItemText
+                  primary="Xem tất cả thông báo"
+                  slotProps={{ primary: { sx: { color: '#3B24B8', fontWeight: 700, textAlign: 'center' } } }}
+                />
               </ListItemButton>
             </List>
           ) : (
@@ -199,7 +219,10 @@ export default function Topbar({
                   navigate('/notifications');
                 }}
               >
-                <ListItemText primary="Mở trung tâm thông báo" slotProps={{ primary: { sx: { color: '#3B24B8', fontWeight: 700, textAlign: 'center' } } }} />
+                <ListItemText
+                  primary="Mở trung tâm thông báo"
+                  slotProps={{ primary: { sx: { color: '#3B24B8', fontWeight: 700, textAlign: 'center' } } }}
+                />
               </ListItemButton>
             </Box>
           )}
@@ -224,7 +247,8 @@ export default function Topbar({
               bgcolor: '#FFFFFF',
               cursor: 'pointer',
               fontFamily: 'inherit',
-              '&:hover': { bgcolor: '#F6F7FB' },
+              transition: 'border-color 150ms ease, background-color 150ms ease',
+              '&:hover': { bgcolor: '#F6F7FB', borderColor: '#C9CEE0' },
             }}
           >
             <InitialsAvatar name={displayName} size={28} />
@@ -249,7 +273,7 @@ export default function Topbar({
           onClose={() => setAccountAnchor(null)}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-          slotProps={{ paper: { sx: { minWidth: 220, borderRadius: '14px', border: '1px solid #E6E8F0', mt: 0.5 } } }}
+          slotProps={{ paper: { sx: { minWidth: 220, borderRadius: '16px', border: '1px solid #E6E8F0', mt: 0.5 } } }}
         >
           <Box sx={{ px: 2, py: 1.25 }}>
             <Typography variant="subtitle2" noWrap sx={{ color: '#171A2E', fontWeight: 700 }}>
@@ -290,6 +314,32 @@ export default function Topbar({
             Đăng xuất
           </MenuItem>
         </Menu>
+
+        <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} maxWidth="sm" fullWidth>
+          <DialogTitle sx={{ fontWeight: 700 }}>Hướng dẫn & Phím tắt Giáo viên</DialogTitle>
+          <DialogContent dividers sx={{ display: 'grid', gap: 1.5 }}>
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Phím tắt nhanh</Typography>
+              <Typography variant="body2">
+                <strong>Ctrl + K</strong>: Tìm nhanh học sinh, lớp học, bài làm, quiz ở mọi trang.<br />
+                <strong>E</strong> (trong màn Duyệt bài): Chỉnh điểm hoặc xác nhận chữ số.<br />
+                <strong>R</strong> (trong màn Duyệt bài): Yêu cầu học sinh chụp lại ảnh.<br />
+                <strong>?</strong> (trong màn Duyệt bài): Mở bảng phím tắt chấm bài.
+              </Typography>
+            </Box>
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Quy tắc phản hồi & dữ liệu học sinh</Typography>
+              <Typography variant="body2">
+                Mọi kết quả phân tích tự động chỉ mang tính tham vấn phản hồi học tập — thầy cô luôn giữ quyết định cuối cùng. Báo cáo xuất CSV/PDF không bao gồm ảnh gốc học sinh hoặc mã PIN phụ huynh.
+              </Typography>
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setHelpOpen(false)} variant="contained">
+              Đã hiểu
+            </Button>
+          </DialogActions>
+        </Dialog>
       </Toolbar>
     </AppBar>
   );
