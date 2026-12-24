@@ -98,7 +98,7 @@ export default function Topbar({
         zIndex: (theme) => theme.zIndex.drawer + 1,
       }}
     >
-      <Toolbar sx={{ gap: { xs: 1, sm: 1.5 }, px: { xs: 1.5, sm: 3 }, minHeight: '64px !important' }}>
+      <Toolbar sx={{ gap: { xs: 0.75, sm: 1, md: 1.5 }, px: { xs: 1, sm: 2, md: 3 }, minHeight: '64px !important' }}>
         <IconButton
           aria-label="Mở điều hướng giáo viên"
           aria-controls={navigationOpen ? 'workspace-navigation' : undefined}
@@ -256,10 +256,10 @@ export default function Topbar({
               variant="body2"
               noWrap
               sx={{
-                display: { xs: 'none', sm: 'block' },
+                display: { xs: 'none', md: 'block' },
                 fontWeight: 600,
                 color: '#171A2E',
-                maxWidth: { sm: 130, lg: 180 },
+                maxWidth: { md: 150, lg: 180 },
               }}
             >
               {displayName}
