@@ -76,9 +76,9 @@ export const theme = createTheme({
     h1: { fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.3, letterSpacing: '-0.02em' },
     h2: { fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.3, letterSpacing: '-0.02em' },
     h3: { fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.35, letterSpacing: '-0.015em' },
-    h4: { fontSize: '1.125rem', fontWeight: 700, lineHeight: 1.4 },
-    h5: { fontSize: '1rem', fontWeight: 700, lineHeight: 1.4 },
-    h6: { fontSize: '0.9375rem', fontWeight: 700, lineHeight: 1.45 },
+    h4: { fontSize: '1.0625rem', fontWeight: 700, lineHeight: 1.4, letterSpacing: '-0.01em' },
+    h5: { fontSize: '1.0625rem', fontWeight: 700, lineHeight: 1.4, letterSpacing: '-0.01em' },
+    h6: { fontSize: '1.0625rem', fontWeight: 700, lineHeight: 1.4, letterSpacing: '-0.01em' },
     subtitle1: { fontSize: '0.875rem', fontWeight: 700, lineHeight: 1.45 },
     subtitle2: { fontSize: '0.8125rem', fontWeight: 600, lineHeight: 1.45 },
     body1: { fontSize: '0.875rem', lineHeight: 1.55, color: TEACHER_TOKENS.ink },
@@ -86,7 +86,7 @@ export const theme = createTheme({
     caption: { fontSize: '0.75rem', lineHeight: 1.45, color: TEACHER_TOKENS.inkMuted },
     button: { textTransform: 'none', fontWeight: 600, letterSpacing: 0, fontSize: '0.875rem' },
   },
-  shape: { borderRadius: 14 },
+  shape: { borderRadius: 16 },
   components: {
     MuiCssBaseline: {
       styleOverrides: {
@@ -131,7 +131,8 @@ export const theme = createTheme({
           padding: '8px 16px',
           fontWeight: 600,
           boxShadow: 'none',
-          transition: 'background-color 140ms ease, color 140ms ease, border-color 140ms ease',
+          transition: 'background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 140ms ease',
+          '&:active:not(:disabled)': { transform: 'translateY(1px)' },
         },
         contained: {
           boxShadow: 'none',
@@ -178,10 +179,12 @@ export const theme = createTheme({
       defaultProps: { elevation: 0 },
       styleOverrides: {
         root: {
-          borderRadius: 14,
+          borderRadius: 16,
           border: `1px solid ${TEACHER_TOKENS.line}`,
+          boxShadow: '0 1px 3px rgba(23, 26, 46, 0.04), 0 8px 20px -12px rgba(23, 26, 46, 0.07)',
           backgroundImage: 'none',
           backgroundColor: TEACHER_TOKENS.surface,
+          transition: 'border-color 160ms ease, box-shadow 160ms ease',
         },
       },
     },
@@ -199,7 +202,7 @@ export const theme = createTheme({
         root: { backgroundImage: 'none' },
         outlined: {
           borderColor: TEACHER_TOKENS.line,
-          borderRadius: 14,
+          borderRadius: 16,
         },
       },
     },
@@ -218,7 +221,7 @@ export const theme = createTheme({
         root: {
           maxWidth: '100%',
           overflowX: 'auto',
-          borderRadius: 14,
+          borderRadius: 16,
           border: `1px solid ${TEACHER_TOKENS.line}`,
           backgroundColor: TEACHER_TOKENS.surface,
         },
@@ -326,7 +329,7 @@ export const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
-          borderRadius: 14,
+          borderRadius: 16,
           border: `1px solid ${TEACHER_TOKENS.line}`,
           boxShadow: '0 20px 44px -12px rgba(23, 26, 46, 0.18)',
         },

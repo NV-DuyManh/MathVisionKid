@@ -54,7 +54,7 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   if (loading) {
     return (
-      <Box sx={{ p: 2, borderRadius: '14px', border: '1px solid #E6E8F0', bgcolor: '#FFFFFF' }}>
+      <Box sx={{ p: 2, borderRadius: '16px', border: '1px solid #E6E8F0', bgcolor: '#FFFFFF' }}>
         {[1, 2, 3].map((row) => (
           <Skeleton key={row} height={42} sx={{ my: 0.75 }} />
         ))}
@@ -64,8 +64,8 @@ export function DataTable<T>({
 
   if (rows.length === 0) {
     return (
-      <Box sx={{ borderRadius: '14px', border: '1px solid #E6E8F0', bgcolor: '#FFFFFF' }}>
-        <EmptyState title={emptyTitle} description={emptyDescription} />
+      <Box sx={{ p: 2, borderRadius: '16px', border: '1px solid #E6E8F0', bgcolor: '#FFFFFF' }}>
+        <EmptyState dashed title={emptyTitle} description={emptyDescription} />
       </Box>
     );
   }

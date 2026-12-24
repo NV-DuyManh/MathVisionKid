@@ -8,6 +8,8 @@ export interface EmptyStateProps {
   actionText?: string;
   onAction?: () => void;
   icon?: React.ReactNode;
+  dashed?: boolean;
+  compact?: boolean;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
@@ -15,7 +17,9 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   description,
   actionText,
   onAction,
-  icon = <InboxOutlinedIcon sx={{ fontSize: 28, color: '#5B6078' }} aria-hidden="true" />,
+  icon = <InboxOutlinedIcon sx={{ fontSize: 28, color: '#4A2BD0' }} aria-hidden="true" />,
+  dashed = false,
+  compact = false,
 }) => {
   return (
     <Box
@@ -24,22 +28,29 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        py: { xs: 4, sm: 5 },
+        py: compact ? { xs: 2.75, sm: 3.25 } : { xs: 3.5, sm: 4.5 },
         px: 2.5,
         textAlign: 'center',
+        ...(dashed
+          ? {
+              border: '1.5px dashed #CFD5E4',
+              borderRadius: '14px',
+              bgcolor: '#FAFBFD',
+            }
+          : {}),
       }}
     >
       <Box
         sx={{
-          width: 52,
-          height: 52,
+          width: compact ? 48 : 56,
+          height: compact ? 48 : 56,
           borderRadius: '14px',
-          bgcolor: '#F6F7FB',
-          border: '1px solid #E6E8F0',
+          bgcolor: '#EEEBFD',
+          border: '1px solid #DFD9FA',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          mb: 1.75,
+          mb: 1.5,
         }}
       >
         {icon}
@@ -60,7 +71,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           sx={{
             color: '#5B6078',
             maxWidth: 420,
-            mb: actionText ? 2.5 : 0,
+            mb: actionText ? 2 : 0,
             lineHeight: 1.55,
           }}
         >
@@ -68,7 +79,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         </Typography>
       )}
       {actionText && onAction && (
-        <Button variant="contained" color="primary" onClick={onAction}>
+        <Button variant="outlined" color="primary" size="small" onClick={onAction}>
           {actionText}
         </Button>
       )}

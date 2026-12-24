@@ -25,9 +25,10 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
         justifyContent: 'center',
         p: { xs: 3, sm: 4 },
         textAlign: 'center',
-        borderRadius: '14px',
+        borderRadius: '16px',
         border: '1px solid #F3C4BF',
         bgcolor: '#FDE7E4',
+        boxShadow: '0 1px 3px rgba(180, 35, 24, 0.06)',
       }}
     >
       <ErrorOutlined sx={{ fontSize: 32, color: '#B42318', mb: 1 }} aria-hidden="true" />
