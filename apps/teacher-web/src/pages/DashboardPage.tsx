@@ -468,11 +468,11 @@ export default function DashboardPage() {
                     display: { xs: 'block', sm: 'none' },
                     width: '100%',
                     bgcolor: 'rgba(255,255,255,0.96)',
-                    borderRadius: '10px',
-                    p: 0.5,
+                    borderRadius: '12px',
+                    p: 0.75,
                   }}
                 >
-                  <ClassSwitcher classes={classes} value={selectedClassId} onChange={setSelectedClassId} />
+                  <ClassSwitcher fullWidth classes={classes} value={selectedClassId} onChange={setSelectedClassId} />
                 </Box>
               )}
               <Button
@@ -580,6 +580,8 @@ export default function DashboardPage() {
             tone="#FDE7E4"
             color="#B42318"
             accentColor="#B42318"
+            path="/reports"
+            linkText="Xem cảnh báo sớm"
           />
         </Grid>
       </Grid>
@@ -725,12 +727,58 @@ export default function DashboardPage() {
                 </Button>
               </Box>
               {pendingItems.length > 0 ? (
-                <DataTable
-                  columns={reviewColumns}
-                  rows={pendingItems}
-                  rowKey={(r) => r.submissionId}
-                  onRowClick={(r) => navigate(`/submissions/${encodeURIComponent(r.submissionId)}`)}
-                />
+                <>
+                  <Box sx={{ display: { xs: 'grid', sm: 'none' }, gap: 1.25 }}>
+                    {pendingItems.map((row) => (
+                      <Box
+                        key={row.submissionId}
+                        component="button"
+                        type="button"
+                        onClick={() => navigate(`/submissions/${encodeURIComponent(row.submissionId)}`)}
+                        sx={{
+                          width: '100%',
+                          textAlign: 'left',
+                          p: 1.5,
+                          borderRadius: '12px',
+                          border: '1px solid #E6E8F0',
+                          bgcolor: '#FAFBFD',
+                          display: 'grid',
+                          gap: 0.75,
+                          cursor: 'pointer',
+                          font: 'inherit',
+                          '&:hover': { bgcolor: '#F3F0FD', borderColor: '#4A2BD0' },
+                        }}
+                      >
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700, color: '#171A2E' }}>
+                            {row.studentName}
+                            {row.className ? ` · ${row.className}` : ''}
+                          </Typography>
+                          <Typography variant="caption" sx={{ color: '#5B6078', whiteSpace: 'nowrap' }}>
+                            {formatWaitTime(row.createdAt)}
+                          </Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 0.75 }}>
+                          <Typography variant="caption" sx={{ color: '#171A2E', fontWeight: 600 }}>
+                            {row.assignmentTitle || 'Bài nộp viết tay'}
+                          </Typography>
+                          <StatusChip status={row.status} />
+                        </Box>
+                        <Typography variant="caption" sx={{ color: '#5B6078' }}>
+                          {row.reason}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                  <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
+                    <DataTable
+                      columns={reviewColumns}
+                      rows={pendingItems}
+                      rowKey={(r) => r.submissionId}
+                      onRowClick={(r) => navigate(`/submissions/${encodeURIComponent(r.submissionId)}`)}
+                    />
+                  </Box>
+                </>
               ) : recentBatches.length > 0 ? (
                 <DataTable
                   columns={batchColumns}

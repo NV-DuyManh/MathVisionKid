@@ -18,7 +18,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   actionText,
   onAction,
   icon = <InboxOutlinedIcon sx={{ fontSize: 28, color: '#4A2BD0' }} aria-hidden="true" />,
-  dashed = false,
+  dashed = true,
   compact = false,
 }) => {
   return (
@@ -79,7 +79,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         </Typography>
       )}
       {actionText && onAction && (
-        <Button variant="outlined" color="primary" size="small" onClick={onAction}>
+        <Button variant="outlined" color="primary" size="small" onClick={onAction} sx={{ minHeight: 40, px: 2 }}>
           {actionText}
         </Button>
       )}

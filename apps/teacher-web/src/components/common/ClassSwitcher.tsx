@@ -7,6 +7,7 @@ export interface ClassSwitcherProps {
   value: string;
   onChange: (classId: string) => void;
   disabled?: boolean;
+  fullWidth?: boolean;
 }
 
 export const ClassSwitcher: React.FC<ClassSwitcherProps> = ({
@@ -14,9 +15,10 @@ export const ClassSwitcher: React.FC<ClassSwitcherProps> = ({
   value,
   onChange,
   disabled = false,
+  fullWidth = false,
 }) => {
   return (
-    <FormControl size="small" sx={{ minWidth: { xs: 190, sm: 185 } }}>
+    <FormControl size="small" fullWidth={fullWidth} sx={{ minWidth: fullWidth ? 0 : { xs: 190, sm: 185 } }}>
       <InputLabel id="teacher-class-switcher-label">Chọn lớp</InputLabel>
       <Select
         labelId="teacher-class-switcher-label"

@@ -32,7 +32,7 @@ export const DateRangeSegment: React.FC<DateRangeSegmentProps> = ({ value, onCha
         '& .MuiToggleButtonGroup-grouped': {
           border: 0,
           borderRadius: '8px !important',
-          minHeight: 34,
+          minHeight: 40,
           px: 1.5,
           fontSize: '0.8125rem',
           fontWeight: 600,
