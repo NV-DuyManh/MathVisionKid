@@ -728,7 +728,10 @@ public class ExamGradingService {
         }
 
         ExamGradeVersion publishedBefore = gradeVersionRepo.findById(sub.getCurrentPublishedVersionId()).orElseThrow();
-        if (req.getExpectedLockVersion() != null && !req.getExpectedLockVersion().equals(publishedBefore.getLockVersion())) {
+        ExamGradeVersion latestBefore = gradeVersionRepo
+                .findFirstByExamSubmission_ExamSubmissionIdOrderByVersionNumberDesc(sub.getExamSubmissionId())
+                .orElse(publishedBefore);
+        if (req.getExpectedLockVersion() != null && !req.getExpectedLockVersion().equals(latestBefore.getLockVersion())) {
             throw new ApiException("VERSION_CONFLICT", "Bản điểm đã thay đổi từ tab khác. Vui lòng tải lại.", HttpStatus.CONFLICT);
         }
 

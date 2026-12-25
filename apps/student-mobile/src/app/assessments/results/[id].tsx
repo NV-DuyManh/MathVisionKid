@@ -14,12 +14,17 @@ import {
   type PublishedResultDetail,
 } from '../../../services/api/studentExamApi';
 
-function recheckStatusLabel(status: string): string {
+function recheckStatusLabel(status: string, beforeScore?: number | null, afterScore?: number | null): string {
   switch (status) {
     case 'SUBMITTED':
       return 'Đã gửi';
     case 'REVIEWING':
       return 'Đang xem';
+    case 'RESOLVED':
+      if (beforeScore !== null && beforeScore !== undefined && afterScore !== null && afterScore !== undefined && beforeScore !== afterScore) {
+        return 'Đã trả lời · Đổi điểm';
+      }
+      return 'Đã trả lời · Giữ nguyên';
     case 'RESOLVED_REVISED':
       return 'Đã trả lời · Đổi điểm';
     case 'RESOLVED_CONFIRMED':
@@ -276,7 +281,9 @@ export default function StudentResultDetailScreen() {
                 <View style={styles.recheckList}>
                   {detail.rechecks.map(rec => (
                     <View key={rec.recheckId} style={styles.recheckItem}>
-                      <Text style={styles.recheckStatus}>{recheckStatusLabel(rec.status)}</Text>
+                      <Text style={styles.recheckStatus}>
+                        {recheckStatusLabel(rec.status, rec.beforeScore, rec.afterScore)}
+                      </Text>
                       <Text style={styles.questionComment}>Nội dung: {rec.reason}</Text>
                       {rec.teacherResponse ? (
                         <Text style={styles.tooltipBody}>Phản hồi giáo viên: {rec.teacherResponse}</Text>

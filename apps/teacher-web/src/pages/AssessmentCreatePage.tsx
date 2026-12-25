@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -57,25 +57,35 @@ export default function AssessmentCreatePage() {
   const [hasVariants, setHasVariants] = useState(false);
   const [questions, setQuestions] = useState<ExamQuestionSpec[]>([]);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const fetchedIdsRef = useRef<Set<string>>(new Set());
+  const createdBlobUrlsRef = useRef<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const pages = period?.sourcePages || [];
+    const periodId = period?.examPeriodId;
+    if (!periodId) return;
     let cancelled = false;
     (async () => {
       for (const pg of pages) {
-        if (!previewUrls[pg.sourcePageId] && period?.examPeriodId) {
+        if (!fetchedIdsRef.current.has(pg.sourcePageId)) {
+          fetchedIdsRef.current.add(pg.sourcePageId);
           try {
             const url = await examApi.fetchProtectedBlobUrl(
-              `/teacher/assessments/${encodeURIComponent(period.examPeriodId)}/source-pages/${encodeURIComponent(pg.sourcePageId)}/file`,
+              `/teacher/assessments/${encodeURIComponent(periodId)}/source-pages/${encodeURIComponent(pg.sourcePageId)}/file`,
             );
-            if (!cancelled) {
-              setPreviewUrls((prev) => ({ ...prev, [pg.sourcePageId]: url }));
+            if (cancelled) {
+              if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+              continue;
             }
+            if (url.startsWith('blob:')) {
+              createdBlobUrlsRef.current.push(url);
+            }
+            setPreviewUrls((prev) => ({ ...prev, [pg.sourcePageId]: url }));
           } catch {
-            // keep placeholder text if preview load fails
+            fetchedIdsRef.current.delete(pg.sourcePageId);
           }
         }
       }
@@ -83,7 +93,16 @@ export default function AssessmentCreatePage() {
     return () => {
       cancelled = true;
     };
-  }, [period, previewUrls]);
+  }, [period]);
+
+  useEffect(() => {
+    return () => {
+      createdBlobUrlsRef.current.forEach((url) => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      });
+      createdBlobUrlsRef.current = [];
+    };
+  }, []);
 
   const handleCreateDraft = async () => {
     setError(null);

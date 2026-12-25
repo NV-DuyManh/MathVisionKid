@@ -5,12 +5,14 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControl,
+  FormControlLabel,
   Grid,
   InputLabel,
   MenuItem,
@@ -74,6 +76,8 @@ export default function AssessmentDetailPage() {
   const [rubricQCode, setRubricQCode] = useState('Q1');
   const [rubricScore, setRubricScore] = useState('1.00');
   const [rubricPreviewCount, setRubricPreviewCount] = useState<number | null>(null);
+  const [rubricCandidates, setRubricCandidates] = useState<{ examSubmissionId: string; studentName: string; status: string }[]>([]);
+  const [selectedRubricSubIds, setSelectedRubricSubIds] = useState<string[]>([]);
 
   if (isLoading) return <Skeleton variant="rounded" height={320} />;
   if (isError || !period) {
@@ -166,11 +170,18 @@ export default function AssessmentDetailPage() {
   const handlePreviewRubric = async () => {
     const preview = await examApi.previewRubricImpact(period.examPeriodId, rubricQCode);
     setRubricPreviewCount(preview.eligibleCount);
+    setRubricCandidates(preview.candidates || []);
+    setSelectedRubricSubIds((preview.candidates || []).map((c) => c.examSubmissionId));
   };
 
   const handleApplyRubric = async () => {
+    if (rubricPreviewCount !== null && rubricCandidates.length > 0 && selectedRubricSubIds.length === 0) {
+      setError('Vui lòng chọn ít nhất 1 bài làm để áp dụng quy tắc.');
+      return;
+    }
     setBusy(true);
     setError(null);
+    const useSelected = rubricPreviewCount !== null && selectedRubricSubIds.length > 0 && selectedRubricSubIds.length < rubricCandidates.length;
     try {
       const res = await examApi.createRubricRule({
         operationId: newCreationRequestId(),
@@ -178,7 +189,8 @@ export default function AssessmentDetailPage() {
         questionCode: rubricQCode,
         title: rubricTitle,
         targetScore: Number(rubricScore),
-        scopeType: 'FUTURE_MATCHING',
+        scopeType: useSelected ? 'SELECTED_SUBMISSIONS' : 'FUTURE_MATCHING',
+        selectedSubmissionIds: useSelected ? selectedRubricSubIds : undefined,
         applyImmediately: true,
       });
       setRubricOpen(false);
@@ -405,9 +417,37 @@ export default function AssessmentDetailPage() {
             Xem trước số bài chưa chốt bị ảnh hưởng
           </Button>
           {rubricPreviewCount !== null && (
-            <Alert severity="info">
-              Sẽ áp dụng cho {rubricPreviewCount} bài chưa chốt (các bài đã chốt/đã trả giữ nguyên điểm cũ).
-            </Alert>
+            <Box sx={{ display: 'grid', gap: 1 }}>
+              <Alert severity="info">
+                Có {rubricPreviewCount} bài chưa chốt (các bài đã chốt/đã trả giữ nguyên điểm cũ). Đang chọn áp dụng: {selectedRubricSubIds.length} bài.
+              </Alert>
+              {rubricCandidates.length > 0 && (
+                <Box sx={{ maxHeight: 180, overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: 1.5, p: 1, display: 'grid' }}>
+                  {rubricCandidates.map((cand) => {
+                    const checked = selectedRubricSubIds.includes(cand.examSubmissionId);
+                    return (
+                      <FormControlLabel
+                        key={cand.examSubmissionId}
+                        control={
+                          <Checkbox
+                            size="small"
+                            checked={checked}
+                            onChange={(e) => {
+                              setSelectedRubricSubIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, cand.examSubmissionId]
+                                  : prev.filter((sid) => sid !== cand.examSubmissionId),
+                              );
+                            }}
+                          />
+                        }
+                        label={`${cand.studentName} (${STATUS_LABELS[cand.status] || cand.status})`}
+                      />
+                    );
+                  })}
+                </Box>
+              )}
+            </Box>
           )}
         </DialogContent>
         <DialogActions>
