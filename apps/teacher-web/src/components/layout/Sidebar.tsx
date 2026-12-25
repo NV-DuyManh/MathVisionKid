@@ -16,6 +16,7 @@ import DashboardOutlined from '@mui/icons-material/DashboardOutlined';
 import SchoolOutlined from '@mui/icons-material/SchoolOutlined';
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
+import QuizOutlined from '@mui/icons-material/QuizOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
@@ -29,6 +30,7 @@ const items = [
   { path: '/dashboard', label: 'Tổng quan', icon: DashboardOutlined, group: 'VẬN HÀNH GIẢNG DẠY' },
   { path: '/classes', label: 'Lớp học', icon: SchoolOutlined },
   { path: '/assignments', label: 'Bài tập', icon: AssignmentOutlined },
+  { path: '/assessments', label: 'Bài kiểm tra & giao có giờ', icon: QuizOutlined },
   { path: '/batches', label: 'Đợt chấm bài', icon: FactCheckOutlined },
   { path: '/settings', label: 'Cài đặt tài khoản', icon: SettingsOutlined, group: 'HỆ THỐNG' },
 ];

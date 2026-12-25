@@ -88,6 +88,9 @@ function StudentNavigator() {
     <Stack.Protected guard={auth?.isAuthenticated === true && auth.user?.role === 'STUDENT' && auth.user?.active === true}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="account" />
+      <Stack.Screen name="assessments/index" />
+      <Stack.Screen name="assessments/timed/[id]" />
+      <Stack.Screen name="assessments/results/[id]" />
       <Stack.Screen name="parent-mode" />
       <Stack.Screen name="learning" />
       <Stack.Screen name="quiz" />

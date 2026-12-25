@@ -6,6 +6,10 @@ import ClassesPage from './pages/ClassesPage';
 import ClassDetailPage from './pages/ClassDetailPage';
 import AssignmentsPage from './pages/AssignmentsPage';
 import AssignmentCreatePage from './pages/AssignmentCreatePage';
+import AssessmentsHubPage from './pages/AssessmentsHubPage';
+import AssessmentCreatePage from './pages/AssessmentCreatePage';
+import AssessmentDetailPage from './pages/AssessmentDetailPage';
+import AssessmentSubmissionPage from './pages/AssessmentSubmissionPage';
 import BatchesPage from './pages/BatchesPage';
 import BatchCreatePage from './pages/BatchCreatePage';
 import BatchDetailPage from './pages/BatchDetailPage';
@@ -26,6 +30,10 @@ const router = createBrowserRouter(createRoutesFromElements(
             <Route path="classes/:id" element={<ClassDetailPage />} />
             <Route path="assignments" element={<AssignmentsPage />} />
             <Route path="assignments/create" element={<AssignmentCreatePage />} />
+            <Route path="assessments" element={<AssessmentsHubPage />} />
+            <Route path="assessments/create" element={<AssessmentCreatePage />} />
+            <Route path="assessments/:id" element={<AssessmentDetailPage />} />
+            <Route path="assessments/:id/submissions/:subId" element={<AssessmentSubmissionPage />} />
             <Route path="batches" element={<BatchesPage />} />
             <Route path="batches/create" element={<BatchCreatePage />} />
             <Route path="batches/:id" element={<BatchDetailPage />} />

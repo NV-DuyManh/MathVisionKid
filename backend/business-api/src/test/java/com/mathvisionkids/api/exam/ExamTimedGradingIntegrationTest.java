@@ -1,0 +1,438 @@
+package com.mathvisionkids.api.exam;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mathvisionkids.api.classroom.Classroom;
+import com.mathvisionkids.api.classroom.ClassroomRepository;
+import com.mathvisionkids.api.common.ApiException;
+import com.mathvisionkids.api.storage.ObjectStorageService;
+import com.mathvisionkids.api.user.Student;
+import com.mathvisionkids.api.user.StudentRepository;
+import com.mathvisionkids.api.user.Teacher;
+import com.mathvisionkids.api.user.TeacherRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+
+import static com.mathvisionkids.api.exam.ExamDtos.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Transactional
+class ExamTimedGradingIntegrationTest {
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private TeacherRepository teacherRepo;
+    @Autowired private StudentRepository studentRepo;
+    @Autowired private ClassroomRepository classroomRepo;
+    @Autowired private ExamPeriodService periodService;
+    @Autowired private ExamGradingService gradingService;
+    @Autowired private ExamSubmissionRepository submissionRepo;
+    @Autowired private ExamAiJobRepository aiJobRepo;
+    @Autowired private TimedAttemptRepository attemptRepo;
+    @MockBean private ObjectStorageService storage;
+
+    private final Map<String, byte[]> inMemoryBlobStore = new HashMap<>();
+
+    @Value("${ai.callback.api-key:test-internal-key}")
+    private String internalKey;
+
+    private Teacher coLan;
+    private Teacher coMai;
+    private Student minh;
+    private Student an;
+    private Student dup1;
+    private Student dup2;
+    private List<Student> extraRoster = new ArrayList<>();
+    private Classroom class3A;
+    private byte[] validPngBytes;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        coLan = new Teacher();
+        coLan.setEmail("colan+" + UUID.randomUUID() + "@school.vn");
+        coLan.setPasswordHash("unused");
+        coLan.setRole("TEACHER");
+        coLan.setDisplayName("Cô Lan");
+        coLan = teacherRepo.save(coLan);
+
+        coMai = new Teacher();
+        coMai.setEmail("comai+" + UUID.randomUUID() + "@school.vn");
+        coMai.setPasswordHash("unused");
+        coMai.setRole("TEACHER");
+        coMai.setDisplayName("Cô Mai");
+        coMai = teacherRepo.save(coMai);
+
+        minh = saveStudent("minh+" + UUID.randomUUID() + "@student.vn", "Nguyễn Văn Minh", 3);
+        an = saveStudent("an+" + UUID.randomUUID() + "@student.vn", "Trần Bình An", 3);
+        dup1 = saveStudent("nam1+" + UUID.randomUUID() + "@student.vn", "Nguyễn Bảo Nam", 3);
+        dup2 = saveStudent("nam2+" + UUID.randomUUID() + "@student.vn", "Nguyễn Bảo Nam", 3);
+
+        extraRoster.clear();
+        for (int i = 1; i <= 30; i++) {
+            extraRoster.add(saveStudent("hs" + i + "+" + UUID.randomUUID() + "@student.vn", "Học sinh Số " + i, 3));
+        }
+
+        class3A = new Classroom();
+        class3A.setName("Lớp 3A");
+        class3A.setGradeLevel(3);
+        class3A.setTeacher(coLan);
+        Set<Student> students = new HashSet<>(extraRoster);
+        students.addAll(List.of(minh, an, dup1, dup2));
+        class3A.setStudents(students);
+        class3A = classroomRepo.save(class3A);
+
+        BufferedImage img = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
+        var g = img.createGraphics();
+        g.drawLine(10, 10, 280, 200);
+        g.drawRect(40, 40, 120, 120);
+        g.dispose();
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", baos);
+        validPngBytes = baos.toByteArray();
+
+        inMemoryBlobStore.clear();
+        org.mockito.Mockito.when(storage.store(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(inv -> {
+                    org.springframework.web.multipart.MultipartFile f = inv.getArgument(0);
+                    String dir = inv.getArgument(1);
+                    String key = dir + "/" + UUID.randomUUID() + "_" + f.getOriginalFilename();
+                    inMemoryBlobStore.put(key, f.getBytes());
+                    return key;
+                });
+        org.mockito.Mockito.when(storage.loadBytes(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(inv -> {
+                    String key = inv.getArgument(0);
+                    byte[] data = inMemoryBlobStore.get(key);
+                    if (data == null) throw new java.io.IOException("Missing " + key);
+                    return data;
+                });
+    }
+
+    private Student saveStudent(String email, String name, int grade) {
+        Student s = new Student();
+        s.setEmail(email);
+        s.setPasswordHash("unused");
+        s.setRole("STUDENT");
+        s.setDisplayName(name);
+        s.setGradeLevel(grade);
+        return studentRepo.save(s);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void endToEndPaperExamLargeClassGradingRecheckAndRubricReuse() throws Exception {
+        // 1. Create PAPER_EXAM period with 34 students (> 30 limit in old batch flow)
+        var createReq = new CreateExamPeriodRequest();
+        createReq.setCreationRequestId(UUID.randomUUID());
+        createReq.setClassId(class3A.getClassId());
+        createReq.setTitle("Kiểm tra giữa kỳ Toán 3");
+        createReq.setSourceMode("PAPER_EXAM");
+
+        var created = periodService.createPeriod(coLan.getEmail(), createReq);
+        UUID periodId = (UUID) created.get("examPeriodId");
+        assertEquals(34L, ((Map<String, Object>) created.get("counts")).get("missing"));
+
+        // Outside teacher Co Mai is strictly forbidden
+        assertThrows(ApiException.class, () -> periodService.getTeacherPeriodDetail(coMai.getEmail(), periodId));
+
+        // 2. Upload PDF prompt and answer key with intentional discrepancy (47+28 vs 65)
+        byte[] promptPdf = ("%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT (Ma de A) Tj (Cau 1: 47 + 28 2 diem) Tj (Cau 2: 52 - 27 2 diem) Tj ET\nendstream\n%%EOF")
+                .getBytes(StandardCharsets.ISO_8859_1);
+        byte[] keyPdf = ("%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT (Ma de A) Tj (Cau 1: 65) Tj (Cau 2: 25) Tj ET\nendstream\n%%EOF")
+                .getBytes(StandardCharsets.ISO_8859_1);
+
+        var promptResult = periodService.uploadSpecAssets(coLan.getEmail(), periodId, "PROMPT_DOC", "A",
+                List.of(new MockMultipartFile("files", "de-A.pdf", "application/pdf", promptPdf)));
+        assertEquals(1, ((List<?>) promptResult.get("acceptedFiles")).size());
+
+        var afterKey = periodService.uploadSpecAssets(coLan.getEmail(), periodId, "ANSWER_KEY_DOC", "A",
+                List.of(new MockMultipartFile("files", "dap-an-A.pdf", "application/pdf", keyPdf)));
+        List<Map<String, Object>> questions = (List<Map<String, Object>>) afterKey.get("questions");
+        assertTrue(questions.size() >= 2);
+        Map<String, Object> q1 = questions.get(0);
+        Map<String, Object> q2 = questions.get(1);
+        assertEquals(false, q1.get("discrepancyResolved"));
+
+        // Locking while discrepancy unresolved must fail with 409 CONFLICT
+        var unresolvedSpec = new SaveSpecRequest();
+        unresolvedSpec.setHasVariants(true);
+        unresolvedSpec.setConfirmAndLock(true);
+        unresolvedSpec.setQuestions(List.of(
+                specInput("Q1", 1, "A", "47 + 28", "47 + 28", "65", "2.00", false, (String) q1.get("discrepancyNote")),
+                specInput("Q2", 2, "A", "52 - 27", "52 - 27", "25", "2.00", true, null)
+        ));
+        assertThrows(ApiException.class, () -> periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, unresolvedSpec));
+
+        // Teacher fixes answer to 75 and locks spec
+        unresolvedSpec.setQuestions(List.of(
+                specInput("Q1", 1, "A", "47 + 28", "47 + 28", "75", "2.00", true, null),
+                specInput("Q2", 2, "A", "52 - 27", "52 - 27", "25", "2.00", true, null)
+        ));
+        var locked = periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, unresolvedSpec);
+        assertEquals(1, locked.get("publishedSpecVersion"));
+
+        List<Map<String, Object>> lockedQs = (List<Map<String, Object>>) locked.get("questions");
+        UUID q1Id = (UUID) lockedQs.get(0).get("questionId");
+        UUID q2Id = (UUID) lockedQs.get(1).get("questionId");
+
+        // 3. Multi-chunk upload for > 30 students (32 pages in 2 chunks) + duplicate name + duplicate hash exception
+        List<org.springframework.web.multipart.MultipartFile> chunk1 = new ArrayList<>();
+        List<PaperUploadMappingItem> map1 = new ArrayList<>();
+        chunk1.add(new MockMultipartFile("files", "minh-deA.png", "image/png", drawUniquePng(1)));
+        map1.add(mapping(0, minh.getId(), "A", 1));
+        chunk1.add(new MockMultipartFile("files", "an-deA.png", "image/png", drawUniquePng(2)));
+        map1.add(mapping(1, an.getId(), "A", 1));
+        for (int i = 0; i < 29; i++) {
+            chunk1.add(new MockMultipartFile("files", "hs-" + i + ".png", "image/png", drawUniquePng(10 + i)));
+            map1.add(mapping(2 + i, extraRoster.get(i).getId(), "A", 1));
+        }
+        var up1 = periodService.uploadPaperPages(coLan.getEmail(), periodId, chunk1, map1);
+        assertEquals(31, ((List<?>) up1.get("uploadedPages")).size());
+
+        // Chunk 2: duplicate name file without explicit studentId goes to exceptionPages; hs 30 missing remains ABSENT_NO_PAPER
+        var up2 = periodService.uploadPaperPages(coLan.getEmail(), periodId,
+                List.of(new MockMultipartFile("files", "Nguyen_Bao_Nam_deA.png", "image/png", drawUniquePng(99))),
+                List.of());
+        List<Map<String, Object>> exPages = (List<Map<String, Object>>) up2.get("exceptionPages");
+        assertFalse(exPages.isEmpty());
+        UUID dupPageId = (UUID) exPages.get(0).get("pageId");
+        var assignReq = new AssignPageRequest();
+        assignReq.setStudentId(dup1.getId());
+        assignReq.setVariantCode("A");
+        assignReq.setPageOrder(1);
+        periodService.assignExceptionPage(coLan.getEmail(), periodId, dupPageId, assignReq);
+
+        ExamSubmission minhSub = submissionRepo.findByExamPeriod_ExamPeriodIdAndStudent_Id(periodId, minh.getId()).orElseThrow();
+        ExamSubmission anSub = submissionRepo.findByExamPeriod_ExamPeriodIdAndStudent_Id(periodId, an.getId()).orElseThrow();
+        ExamSubmission absentSub = submissionRepo.findByExamPeriod_ExamPeriodIdAndStudent_Id(periodId, extraRoster.get(29).getId()).orElseThrow();
+        assertEquals("ABSENT_NO_PAPER", absentSub.getStatus());
+
+        // 4. Analyze Minh's submission -> AI callback marks Q1 = 1.00/2.00 + error box, Q2 = 2.00/2.00
+        var analyzedMinh = gradingService.dispatchSubmissionAnalysis(coLan.getEmail(), minhSub.getExamSubmissionId());
+        List<Map<String, Object>> minhPages = (List<Map<String, Object>>) analyzedMinh.get("pages");
+        UUID minhPageId = (UUID) minhPages.get(0).get("pageId");
+
+        List<ExamAiJob> jobs = aiJobRepo.findByExamSubmissionIdOrderByCreatedAtDesc(minhSub.getExamSubmissionId());
+        assertEquals(2, jobs.size());
+        ExamAiJob q1Job = jobs.stream().filter(j -> j.getQuestionId().equals(q1Id)).findFirst().orElseThrow();
+        ExamAiJob q2Job = jobs.stream().filter(j -> j.getQuestionId().equals(q2Id)).findFirst().orElseThrow();
+
+        var cb1 = new ExamAiCallbackRequest();
+        cb1.setPageVersion(1);
+        cb1.setStatus("MATCHED");
+        cb1.setOcrTranscript("47 + 28 = 65");
+        cb1.setAiProposedScore(new BigDecimal("1.00"));
+        cb1.setAiReason("Quên nhớ 1 ở hàng chục");
+        var box = new AiBoxDto();
+        box.setX(0.3); box.setY(0.4); box.setW(0.2); box.setH(0.15);
+        box.setCommentText("Quên cộng 1 chục");
+        cb1.setBoxes(List.of(box));
+        gradingService.handleAiQuestionCallback(q1Job.getJobId(), internalKey, cb1);
+
+        var cb2 = new ExamAiCallbackRequest();
+        cb2.setPageVersion(1);
+        cb2.setStatus("MATCHED");
+        cb2.setOcrTranscript("52 - 27 = 25");
+        cb2.setAiProposedScore(new BigDecimal("2.00"));
+        gradingService.handleAiQuestionCallback(q2Job.getJobId(), internalKey, cb2);
+
+        // 5. Teacher finalizes Minh (3.0/4.0) and An (4.0/4.0) -> publishes only finalized, absent stays pending
+        var gradeMinh = new SaveGradingRequest();
+        gradeMinh.setExpectedLockVersion(0);
+        gradeMinh.setFinalizeSubmission(true);
+        gradeMinh.setGeneralComment("Em xem lại phép nhớ hàng chục nhé.");
+        var qg1 = new QuestionGradeInput(); qg1.setQuestionId(q1Id); qg1.setTeacherScore(new BigDecimal("1.00"));
+        var qg2 = new QuestionGradeInput(); qg2.setQuestionId(q2Id); qg2.setTeacherScore(new BigDecimal("2.00"));
+        gradeMinh.setQuestionGrades(List.of(qg1, qg2));
+        gradingService.saveGrading(coLan.getEmail(), minhSub.getExamSubmissionId(), gradeMinh);
+
+        // Concurrent tab with stale expectedLockVersion=0 MUST receive 409 VERSION_CONFLICT
+        assertThrows(ApiException.class, () -> gradingService.saveGrading(coLan.getEmail(), minhSub.getExamSubmissionId(), gradeMinh));
+
+        var gradeAn = new SaveGradingRequest();
+        gradeAn.setFinalizeSubmission(true);
+        var ag1 = new QuestionGradeInput(); ag1.setQuestionId(q1Id); ag1.setTeacherScore(new BigDecimal("2.00"));
+        var ag2 = new QuestionGradeInput(); ag2.setQuestionId(q2Id); ag2.setTeacherScore(new BigDecimal("2.00"));
+        gradeAn.setQuestionGrades(List.of(ag1, ag2));
+        gradingService.saveGrading(coLan.getEmail(), anSub.getExamSubmissionId(), gradeAn);
+
+        var pubReq = new PublishSubmissionsRequest();
+        pubReq.setOperationId(UUID.randomUUID());
+        pubReq.setPublishAllFinalized(true);
+        var pubRes = gradingService.publishSubmissions(coLan.getEmail(), periodId, pubReq);
+        assertEquals(2, pubRes.get("publishedNowCount"));
+        assertEquals("ABSENT_NO_PAPER", submissionRepo.findById(absentSub.getExamSubmissionId()).orElseThrow().getStatus());
+
+        // 6. RBAC: Minh sees his 3.00/4.00 result; An cannot read Minh's result or image!
+        var minhResults = gradingService.listStudentPublishedResults(minh.getEmail());
+        assertEquals(1, minhResults.size());
+        assertEquals(0, new BigDecimal("3.00").compareTo((BigDecimal) minhResults.get(0).get("totalScore")));
+
+        assertThrows(ApiException.class, () -> gradingService.getStudentPublishedDetail(an.getEmail(), minhSub.getExamSubmissionId()));
+        assertThrows(ApiException.class, () -> periodService.loadSubmissionPageBytesForStudent(an.getEmail(), minhSub.getExamSubmissionId(), minhPageId));
+
+        // 7. Recheck workflow + Rubric rule reuse
+        var recheckReq = new StudentRecheckRequest();
+        recheckReq.setRequestId(UUID.randomUUID());
+        recheckReq.setQuestionId(q1Id);
+        recheckReq.setReason("Câu 1 em có đặt tính đúng, cô xem lại giúp em.");
+        var recheckCreated = gradingService.submitRecheckRequest(minh.getEmail(), minhSub.getExamSubmissionId(), recheckReq);
+        UUID recheckId = (UUID) recheckCreated.get("recheckId");
+
+        // Second open recheck for same target blocked
+        var dupRecheck = new StudentRecheckRequest();
+        dupRecheck.setQuestionId(q1Id);
+        dupRecheck.setReason("Gửi lần 2");
+        assertThrows(ApiException.class, () -> gradingService.submitRecheckRequest(minh.getEmail(), minhSub.getExamSubmissionId(), dupRecheck));
+
+        // Teacher updates Minh to 4.00/4.00 cleanly keeping beforeScore=3.00, afterScore=4.00
+        var replyReq = new TeacherRecheckReplyRequest();
+        replyReq.setExpectedLockVersion(1);
+        replyReq.setOperationId(UUID.randomUUID());
+        replyReq.setReviseGrades(true);
+        replyReq.setTeacherResponse("Cô đã kiểm tra lại và cộng thêm 1 điểm.");
+        var newQ1 = new QuestionGradeInput(); newQ1.setQuestionId(q1Id); newQ1.setTeacherScore(new BigDecimal("2.00"));
+        replyReq.setQuestionGrades(List.of(newQ1));
+        var replied = gradingService.replyToRecheckRequest(coLan.getEmail(), recheckId, replyReq);
+        Map<String, Object> resolvedRecheck = (Map<String, Object>) replied.get("resolvedRecheck");
+        assertEquals(0, new BigDecimal("3.00").compareTo((BigDecimal) resolvedRecheck.get("beforeScore")));
+        assertEquals(0, new BigDecimal("4.00").compareTo((BigDecimal) resolvedRecheck.get("afterScore")));
+
+        // Teacher creates rubric rule & applies only to selected/unfinalized submissions (never overrides finalized/published Minh & An)
+        ExamSubmission dupSub = submissionRepo.findByExamPeriod_ExamPeriodIdAndStudent_Id(periodId, dup1.getId()).orElseThrow();
+        var ruleReq = new CreateRubricRuleRequest();
+        ruleReq.setExamPeriodId(periodId);
+        ruleReq.setQuestionCode("Q1");
+        ruleReq.setTitle("Đặt đúng cột được 1/2 điểm");
+        ruleReq.setTargetScore(new BigDecimal("1.00"));
+        ruleReq.setScopeType("SELECTED_SUBMISSIONS");
+        ruleReq.setSelectedSubmissionIds(List.of(dupSub.getExamSubmissionId(), minhSub.getExamSubmissionId()));
+        ruleReq.setApplyImmediately(true);
+        var ruleRes = gradingService.createAndApplyRubricRule(coLan.getEmail(), ruleReq);
+        assertEquals(1, ruleRes.get("appliedSubmissionCount")); // Only dup1 (unfinalized); Minh stays PUBLISHED 4.00!
+
+        // Replacing page increments pageVersion cleanly so old annotations don't show on new page
+        var afterReplace = gradingService.replaceSubmissionPage(coLan.getEmail(), minhSub.getExamSubmissionId(), minhPageId,
+                new MockMultipartFile("file", "new-page.png", "image/png", drawUniquePng(200)));
+        assertTrue(((List<?>) afterReplace.get("annotations")).isEmpty());
+        assertEquals(2, ((List<Map<String, Object>>) afterReplace.get("pages")).get(0).get("pageVersion"));
+    }
+
+    @Test
+    @WithMockUser(username = "minh-timed@student.vn", roles = {"STUDENT"})
+    @SuppressWarnings("unchecked")
+    void timedHomeworkServerTimingTutorLockAndIdempotentSubmit() throws Exception {
+        Student timedMinh = saveStudent("minh-timed@student.vn", "Minh Timed", 3);
+        class3A.getStudents().add(timedMinh);
+        classroomRepo.save(class3A);
+
+        var createReq = new CreateExamPeriodRequest();
+        createReq.setClassId(class3A.getClassId());
+        createReq.setTitle("Bài tập về nhà có giờ 15 phút");
+        createReq.setSourceMode("TIMED_HOMEWORK");
+        createReq.setLockTutorDuringWork(true);
+        createReq.setWorkOpensAt(Instant.now().minus(5, ChronoUnit.MINUTES));
+        createReq.setWorkClosesAt(Instant.now().plus(30, ChronoUnit.MINUTES));
+        createReq.setDurationMinutes(15);
+        createReq.setUploadGraceMinutes(2);
+        var created = periodService.createPeriod(coLan.getEmail(), createReq);
+        UUID periodId = (UUID) created.get("examPeriodId");
+
+        byte[] keyPdf = ("%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT (Cau 1: 75) ET\nendstream\n%%EOF")
+                .getBytes(StandardCharsets.ISO_8859_1);
+        byte[] promptPdf = ("%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT (Cau 1: 47 + 28) ET\nendstream\n%%EOF")
+                .getBytes(StandardCharsets.ISO_8859_1);
+        periodService.uploadSpecAssets(coLan.getEmail(), periodId, "PROMPT_DOC", "DEFAULT",
+                List.of(new MockMultipartFile("files", "de.pdf", "application/pdf", promptPdf)));
+        periodService.uploadSpecAssets(coLan.getEmail(), periodId, "ANSWER_KEY_DOC", "DEFAULT",
+                List.of(new MockMultipartFile("files", "dapan.pdf", "application/pdf", keyPdf)));
+
+        var lockSpec = new SaveSpecRequest();
+        lockSpec.setConfirmAndLock(true);
+        lockSpec.setQuestions(List.of(specInput("Q1", 1, "DEFAULT", "47 + 28", "47 + 28", "75", "2.00", true, null)));
+        periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, lockSpec);
+
+        // Start attempt twice -> idempotent same attemptId
+        var firstStart = periodService.startOrResumeTimedAttempt(timedMinh.getEmail(), periodId);
+        var secondStart = periodService.startOrResumeTimedAttempt(timedMinh.getEmail(), periodId);
+        assertEquals(firstStart.get("attemptId"), secondStart.get("attemptId"));
+        UUID attemptId = (UUID) firstStart.get("attemptId");
+
+        // Tutor endpoints MUST be locked (423) while attempt is IN_PROGRESS with lockTutorDuringWork=true
+        mockMvc.perform(post("/api/v1/student/tutor/division/check")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"dividend\":12,\"divisor\":3,\"quotient\":4,\"remainder\":0}"))
+                .andExpect(status().is(423))
+                .andExpect(jsonPath("$.error.code").value("TUTOR_LOCKED_DURING_EXAM"));
+
+        // Uploading exam photo to dedicated assessment endpoint stays open and strips metadata
+        periodService.uploadAttemptPage(timedMinh.getEmail(), attemptId,
+                new MockMultipartFile("file", "bai-vo.png", "image/png", validPngBytes), 1);
+
+        // Submit with requestId -> receipt returned -> replay returns same receipt & unlocks tutor
+        var subReq = new StudentSubmitRequest();
+        subReq.setSubmitRequestId(UUID.randomUUID());
+        var receipt1 = periodService.submitTimedAttempt(timedMinh.getEmail(), attemptId, subReq);
+        var receipt2 = periodService.submitTimedAttempt(timedMinh.getEmail(), attemptId, subReq);
+        assertEquals(receipt1.get("receiptCode"), receipt2.get("receiptCode"));
+        assertFalse(attemptRepo.hasActiveTutorLock(timedMinh.getId(), Instant.now()));
+    }
+
+    private QuestionSpecInput specInput(String code, int order, String variant, String prompt, String expr, String ans, String max, boolean resolved, String note) {
+        var q = new QuestionSpecInput();
+        q.setQuestionCode(code);
+        q.setDisplayOrder(order);
+        q.setVariantCode(variant);
+        q.setPromptText(prompt);
+        q.setNormalizedExpression(expr);
+        q.setReferenceAnswer(ans);
+        q.setMaxScore(new BigDecimal(max));
+        q.setDiscrepancyResolved(resolved);
+        q.setDiscrepancyNote(note);
+        return q;
+    }
+
+    private PaperUploadMappingItem mapping(int idx, UUID studentId, String variant, int order) {
+        var m = new PaperUploadMappingItem();
+        m.setFileIndex(idx);
+        m.setStudentId(studentId);
+        m.setVariantCode(variant);
+        m.setPageOrder(order);
+        return m;
+    }
+
+    private byte[] drawUniquePng(int seed) throws Exception {
+        BufferedImage img = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
+        var g = img.createGraphics();
+        g.drawRect(10 + seed, 20, 80, 80);
+        g.drawLine(0, seed, 300, 200);
+        g.dispose();
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", baos);
+        return baos.toByteArray();
+    }
+}
