@@ -178,6 +178,22 @@ export function HomeDashboard({ userName, userKey, heroVisible = true, onAcquire
         <Text style={[styles.quickTitle, wide && styles.quickTitleWide, desktop && styles.desktopQuickTitle]}>{item.title}</Text>
       </Pressable>)}
     </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Bài kiểm tra và bài giao có giờ"
+      testID="student-assessments-entry"
+      onPress={() => router.push('/assessments' as never)}
+      style={({ pressed }) => [styles.assessmentsEntry, pressed && styles.pressed]}
+    >
+      <View style={styles.assessmentsIconWrap}>
+        <Ionicons name="clipboard-outline" size={22} color={COLORS.primaryDark} accessible={false} />
+      </View>
+      <View style={styles.headerCopy}>
+        <Text style={styles.assessmentsTitle}>Kiểm tra & Bài giao có giờ</Text>
+        <Text style={styles.assessmentsSub}>Làm bài theo giờ quy định hoặc xem điểm và khung sửa lỗi</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={COLORS.primaryDark} accessible={false} />
+    </Pressable>
     <LearningJourney desktop={wide} webMap={desktopWeb} showTrees={isDesktopStudentWeb(width)}
       onReview={() => setReviewOwner(userKey)} onPractice={() => onPractice()} onAcquire={onAcquire}
       onCheck={() => router.push('/quiz')} />
@@ -278,4 +294,8 @@ const styles = StyleSheet.create({
   dayRewardStar: { width: 40, height: 40 },
   daySparkles: { position: 'absolute', right: -5, top: -5 },
   footer: { marginTop: 16, flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 12 }, textButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center' }, link: { fontFamily: FONTS.bold, fontSize: 12, color: COLORS.primaryDark }, pressed: { opacity: .75 },
+  assessmentsEntry: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: '#E3DDF2', backgroundColor: '#FAF8FF', marginBottom: 18, minHeight: 68 },
+  assessmentsIconWrap: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#EDE9FF', alignItems: 'center', justifyContent: 'center' },
+  assessmentsTitle: { fontFamily: FONTS.extraBold, fontSize: 15, color: COLORS.textPrimary },
+  assessmentsSub: { fontFamily: FONTS.regular, fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
 });

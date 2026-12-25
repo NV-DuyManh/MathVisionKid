@@ -25,7 +25,7 @@ const destinations = [
   { path: '/profile', href: '/(tabs)/profile', title: 'Của em', icon: 'person-outline' },
 ] as const;
 const primaryTabs = new Set(['/', '/lessons', '/achievements', '/profile']);
-const workspace = /^\/(?:$|(?:lessons|achievements|profile|account|progress|saved|camera|privacy|crop|preview|processing|learning|recognition|results|quiz)(?:\/|$)|games\/?$)/;
+const workspace = /^\/(?:$|(?:lessons|achievements|profile|account|progress|saved|camera|privacy|crop|preview|processing|learning|recognition|results|quiz)(?:\/|$)|assessments(?:\/results\/[^/]+)?\/?$|games\/?$)/;
 
 export function StudentWebWorkspace({ children }: React.PropsWithChildren) {
   const pathname = usePathname().replace(/^\/(?:study|learn)(?=\/|$)/, '') || '/';

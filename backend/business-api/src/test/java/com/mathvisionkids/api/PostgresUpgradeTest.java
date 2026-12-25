@@ -11,7 +11,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "MATHVISION_POSTGRES_UPGRADE", matches = "true")
 class PostgresUpgradeTest {
     private static final UUID V45_PRIVACY_REVISION = UUID.fromString("73f1b538-5208-4bb7-a227-f4e96f3c8c15");
-    private static final int LATEST_VERSION = 55;
+    private static final int LATEST_VERSION = 56;
+
+    @Test void upgradeFrom55AddsExamTimedGradingTablesAndPreservesExistingData() throws Exception {
+        verifyUpgrade("55");
+    }
 
     @Test void upgradeFrom54PreservesPublishedLessonPlacement() throws Exception {
         verifyUpgrade("54");
@@ -237,6 +241,19 @@ class PostgresUpgradeTest {
                     }
                 }
                 assertTrue(latest.validateWithResult().validationSuccessful);
+                if ("55".equals(startingVersion)) {
+                    try (var rows = sql.executeQuery("""
+                            SELECT count(*) FROM information_schema.tables
+                            WHERE table_schema = CURRENT_SCHEMA()
+                              AND table_name IN ('exam_periods', 'exam_spec_versions', 'exam_questions',
+                                  'timed_attempts', 'exam_submissions', 'exam_question_grades',
+                                  'exam_error_annotations', 'exam_grade_versions', 'grade_recheck_requests',
+                                  'rubric_rules')
+                            """)) {
+                        assertTrue(rows.next());
+                        assertEquals(10, rows.getInt(1));
+                    }
+                }
                 if ("42".equals(startingVersion)) {
                     try (var row = sql.executeQuery("SELECT display_name FROM users WHERE id='" + id + "'")) {
                         assertTrue(row.next());
@@ -328,6 +345,19 @@ class PostgresUpgradeTest {
                     assertCompleted(restore, "restore");
                     sql.execute("SET search_path TO " + schema + ", public");
                     assertTrue(latest.validateWithResult().validationSuccessful);
+                if ("55".equals(startingVersion)) {
+                    try (var rows = sql.executeQuery("""
+                            SELECT count(*) FROM information_schema.tables
+                            WHERE table_schema = CURRENT_SCHEMA()
+                              AND table_name IN ('exam_periods', 'exam_spec_versions', 'exam_questions',
+                                  'timed_attempts', 'exam_submissions', 'exam_question_grades',
+                                  'exam_error_annotations', 'exam_grade_versions', 'grade_recheck_requests',
+                                  'rubric_rules')
+                            """)) {
+                        assertTrue(rows.next());
+                        assertEquals(10, rows.getInt(1));
+                    }
+                }
                 } finally {
                     java.nio.file.Files.deleteIfExists(dump); java.nio.file.Files.deleteIfExists(diagnostics);
                 }
