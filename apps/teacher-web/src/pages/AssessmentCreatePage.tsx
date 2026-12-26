@@ -22,8 +22,8 @@ import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined';
-import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import PageHeader from '../components/common/PageHeader';
 import { AppTeacherService } from '../services/api/ServiceLocator';
 import { newCreationRequestId } from '../services/api/newCreationRequestId';
@@ -37,6 +37,9 @@ function toLocalDateTimeInput(d: Date) {
 
 export default function AssessmentCreatePage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlPeriodId = searchParams.get('periodId') || '';
   const { data: classes = [] } = useQuery<Class[]>({
     queryKey: ['teacher-classes'],
     queryFn: () => AppTeacherService.getClasses(),
@@ -62,6 +65,36 @@ export default function AssessmentCreatePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!urlPeriodId) return;
+    if (period?.examPeriodId === urlPeriodId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const detail = await examApi.getPeriod(urlPeriodId);
+        if (cancelled) return;
+        setPeriod(detail);
+        setClassId(detail.classId);
+        setTitle(detail.title);
+        setSourceMode(detail.sourceMode);
+        setLockTutor(Boolean(detail.lockTutorDuringWork));
+        if (detail.workOpensAt) setWorkOpensAt(toLocalDateTimeInput(new Date(detail.workOpensAt)));
+        if (detail.workClosesAt) setWorkClosesAt(toLocalDateTimeInput(new Date(detail.workClosesAt)));
+        if (detail.durationMinutes) setDurationMinutes(detail.durationMinutes);
+        if (detail.uploadGraceMinutes !== null && detail.uploadGraceMinutes !== undefined) {
+          setUploadGraceMinutes(detail.uploadGraceMinutes);
+        }
+        setHasVariants(Boolean(detail.activeSpecVersion?.hasVariants));
+        setQuestions(detail.questions || []);
+      } catch {
+        if (!cancelled) setError('Không tải lại được kỳ nháp đã tạo.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [urlPeriodId, period?.examPeriodId]);
 
   useEffect(() => {
     const pages = period?.sourcePages || [];
@@ -127,6 +160,8 @@ export default function AssessmentCreatePage() {
       const detail = await examApi.getPeriod(created.examPeriodId);
       setPeriod(detail);
       setQuestions(detail.questions || []);
+      setSearchParams({ periodId: created.examPeriodId }, { replace: true });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
       setNotice('Đã khởi tạo kỳ nháp. Bây giờ cô có thể tải Đề và Đáp án/Hướng dẫn chấm.');
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa khởi tạo được kỳ kiểm tra.');
@@ -145,6 +180,8 @@ export default function AssessmentCreatePage() {
       setPeriod(updated);
       setQuestions(updated.questions || []);
       setHasVariants(Boolean(updated.activeSpecVersion?.hasVariants));
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessment-detail', period.examPeriodId] });
       const rejectedCount = updated.rejectedFiles?.length ?? 0;
       const acceptedCount = updated.acceptedFiles?.length ?? 0;
       setNotice(
@@ -184,6 +221,15 @@ export default function AssessmentCreatePage() {
     setError(null);
     setBusy(true);
     try {
+      if (sourceMode === 'TIMED_HOMEWORK') {
+        await examApi.updateSchedule(period.examPeriodId, {
+          lockTutorDuringWork: lockTutor,
+          workOpensAt: new Date(workOpensAt).toISOString(),
+          workClosesAt: new Date(workClosesAt).toISOString(),
+          durationMinutes: Number(durationMinutes),
+          uploadGraceMinutes: Number(uploadGraceMinutes),
+        });
+      }
       const saved = await examApi.saveSpec(period.examPeriodId, {
         hasVariants,
         confirmAndLock,
@@ -204,6 +250,8 @@ export default function AssessmentCreatePage() {
         })),
       });
       setPeriod(saved);
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessment-detail', period.examPeriodId] });
       if (confirmAndLock) {
         navigate(`/assessments/${encodeURIComponent(period.examPeriodId)}`);
       } else {

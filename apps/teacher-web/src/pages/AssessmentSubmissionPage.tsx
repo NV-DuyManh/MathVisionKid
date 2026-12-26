@@ -21,7 +21,7 @@ import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
 import SendOutlined from '@mui/icons-material/SendOutlined';
 import DeleteOutlineOutlined from '@mui/icons-material/DeleteOutlineOutlined';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import PageHeader from '../components/common/PageHeader';
 import { examApi, type ExamErrorAnnotationDto } from '../services/api/examApi';
@@ -29,6 +29,7 @@ import { newCreationRequestId } from '../services/api/newCreationRequestId';
 
 export default function AssessmentSubmissionPage() {
   const { id: periodId = '', subId = '' } = useParams();
+  const queryClient = useQueryClient();
   const { data: detail, isLoading, isError, refetch } = useQuery({
     queryKey: ['teacher-exam-submission', subId],
     queryFn: () => examApi.getSubmissionDetail(subId),
@@ -182,6 +183,8 @@ export default function AssessmentSubmissionPage() {
       });
       setNotice(finalizeSubmission ? 'Đã chốt điểm bài làm.' : 'Đã lưu nháp điểm và khung lỗi.');
       await refetch();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessment-detail', periodId] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa lưu được điểm.');
     } finally {
@@ -199,6 +202,8 @@ export default function AssessmentSubmissionPage() {
       });
       setNotice('Đã trả kết quả riêng cho học sinh.');
       await refetch();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessment-detail', periodId] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Cần Chốt điểm trước khi Trả bài.');
     } finally {
@@ -231,6 +236,8 @@ export default function AssessmentSubmissionPage() {
       setRecheckReplyText('');
       setNotice('Đã trả lời yêu cầu xem lại điểm và cập nhật lịch sử.');
       await refetch();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessment-detail', periodId] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa xử lý được yêu cầu xem lại.');
     } finally {

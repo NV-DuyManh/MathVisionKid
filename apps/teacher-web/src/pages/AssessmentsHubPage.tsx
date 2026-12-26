@@ -90,8 +90,25 @@ export default function AssessmentsHubPage() {
             const isTimed = p.sourceMode === 'TIMED_HOMEWORK';
             return (
               <Grid key={p.examPeriodId} size={{ xs: 12, md: 6 }}>
-                <Card sx={{ height: '100%' }}>
-                  <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+                <Card
+                  sx={{
+                    height: '100%',
+                    borderRadius: '16px',
+                    border: '1px solid #E5E7EB',
+                    borderTop: `3px solid ${isTimed ? '#432ED5' : '#0284C7'}`,
+                    transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, border-color 180ms ease',
+                    '&:hover': {
+                      transform: 'translateY(-2px)',
+                      borderColor: isTimed ? '#432ED5' : '#0284C7',
+                      boxShadow: '0 10px 24px -8px rgba(67, 46, 213, 0.14)',
+                    },
+                    '@media (prefers-reduced-motion: reduce)': {
+                      transition: 'none',
+                      '&:hover': { transform: 'none' },
+                    },
+                  }}
+                >
+                  <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, p: 2.5 }}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
                       <Box>
                         <Typography variant="h6" sx={{ fontWeight: 700, color: '#171A2E' }}>

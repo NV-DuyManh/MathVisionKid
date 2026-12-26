@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Box,
   Typography,
@@ -21,6 +22,7 @@ import { MathType } from '../types';
 
 export default function AssignmentCreatePage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const requestedClass = params.get('classId');
   const { user } = useAuth();
@@ -106,6 +108,7 @@ export default function AssignmentCreatePage() {
       if (storageKey) {
         try { window.sessionStorage.removeItem(key); } catch { /* storage unavailable */ }
       }
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assignments'] });
       navigate(`/batches/create?assignmentId=${encodeURIComponent(assignment.assignmentId || assignment.id || '')}`);
     } catch (err: any) {
       setError(err.response?.data?.error?.message || 'Không thể tạo bài tập. Vui lòng thử lại.');

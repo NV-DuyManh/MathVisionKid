@@ -33,33 +33,38 @@ export const StatCard: React.FC<StatCardProps> = ({
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        borderRadius: '12px',
+        borderRadius: '14px',
+        border: '1px solid #E5E7EB',
+        borderBottom: `3px solid ${color}`,
         bgcolor: 'background.paper',
+        transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease',
+        '& .stat-card-arrow': {
+          transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+        },
         '&:hover': path
           ? {
+              transform: 'translateY(-2px)',
               borderColor: 'primary.main',
+              borderBottomColor: color,
+              boxShadow: '0 8px 20px -6px rgba(67, 46, 213, 0.14)',
+              '& .stat-card-arrow': { transform: 'translateX(3px)' },
             }
           : undefined,
+        '@media (prefers-reduced-motion: reduce)': {
+          transition: 'none',
+          '& .stat-card-arrow': { transition: 'none' },
+          '&:hover': path ? { transform: 'none' } : undefined,
+        },
       }}
     >
-      <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: 1.5 } }}>
-        <Box sx={{ display: 'flex', flexDirection: { xs: 'column-reverse', sm: 'row' }, gap: 1,
-          justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' }, mb: 0.75 }}>
-          <Typography
-            variant="caption"
-            sx={{
-              fontWeight: 800,
-              color: 'text.secondary',
-              fontSize: '0.8rem',
-            }}
-          >
-            {title}
-          </Typography>
+      <CardContent sx={{ p: { xs: 1.75, sm: 2.25 }, '&:last-child': { pb: 1.75 } }}>
+        <Box sx={{ display: 'flex', flexDirection: 'row', gap: 1.25,
+          justifyContent: 'flex-start', alignItems: 'center', mb: 1.25 }}>
           <Box
             sx={{
-              width: 32,
-              height: 32,
-              borderRadius: '8px',
+              width: 34,
+              height: 34,
+              borderRadius: '10px',
               bgcolor: tone,
               color: color,
               display: 'flex',
@@ -70,6 +75,16 @@ export const StatCard: React.FC<StatCardProps> = ({
           >
             {icon}
           </Box>
+          <Typography
+            variant="caption"
+            sx={{
+              fontWeight: 700,
+              color: 'text.secondary',
+              fontSize: '0.82rem',
+            }}
+          >
+            {title}
+          </Typography>
         </Box>
 
         <Typography
@@ -114,7 +129,7 @@ export const StatCard: React.FC<StatCardProps> = ({
             <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.78rem', color: 'primary.dark' }}>
               {linkText}
             </Typography>
-            <ArrowForward sx={{ fontSize: 16 }} />
+            <ArrowForward className="stat-card-arrow" sx={{ fontSize: 16 }} />
           </Box>
         )}
       </CardContent>

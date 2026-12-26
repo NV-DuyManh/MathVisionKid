@@ -27,6 +27,15 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     <Box
       component="header"
       className="teacher-page-header"
+      sx={{
+        bgcolor: '#FFFFFF',
+        border: '1px solid #E5E7EB',
+        borderLeft: '4px solid #432ED5',
+        borderRadius: '16px',
+        px: { xs: 2, sm: 3 },
+        py: { xs: 2, sm: 2.5 },
+        mb: 3,
+      }}
     >
       <Box sx={{ minWidth: 0 }}>
         {back && <Box sx={{ mb: 1 }}>{back}</Box>}

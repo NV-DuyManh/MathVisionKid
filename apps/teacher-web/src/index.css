@@ -24,8 +24,8 @@
 
 :root {
   font-family: 'Plus Jakarta Sans', Inter, "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
-  color: #172554;
-  background-color: #F6F8F6;
+  color: #17163B;
+  background-color: #F5F6FB;
   color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -35,7 +35,7 @@
 body {
   margin: 0;
   min-width: 320px;
-  background-color: #F6F8F6;
+  background-color: #F5F6FB;
 }
 
 #root {
@@ -44,7 +44,7 @@ body {
 }
 
 a {
-  color: #047857;
+  color: #432ED5;
   text-decoration: none;
 }
 
@@ -61,7 +61,7 @@ a:hover {
   padding: 10px 18px;
   border-radius: 8px;
   border: 1px solid #E2E8F0;
-  color: #059669;
+  color: #432ED5;
   font-weight: 700;
   box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.1);
 }
@@ -81,21 +81,131 @@ a:hover {
 }
 
 .teacher-dashboard-welcome {
+  position: relative;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 24px;
   align-items: center;
-  background: var(--teacher-paper);
-  border: 1px solid var(--teacher-paper-line);
-  border-radius: 12px;
-  padding: clamp(16px, 3vw, 28px);
-  margin-bottom: 16px;
+  background-color: #3B26B6;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(135deg, #2D1F8E 0%, #442DD4 54%, #6445EE 100%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  color: #FFFFFF;
+  padding: clamp(20px, 3vw, 30px);
+  margin-bottom: 20px;
+  box-shadow: 0 12px 28px -8px rgba(45, 31, 142, 0.35);
 }
 
+@keyframes mvkFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mvkMascotFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes mvkBarGrow {
+  from {
+    opacity: 0.35;
+    transform: scaleY(0.18);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes mvkPulseDot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.35);
+  }
+}
+
+.teacher-route-enter {
+  animation: mvkFadeSlideUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dashboard-metrics > div {
+  animation: mvkFadeSlideUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.dashboard-metrics > div:nth-child(2) { animation-delay: 40ms; }
+.dashboard-metrics > div:nth-child(3) { animation-delay: 80ms; }
+.dashboard-metrics > div:nth-child(4) { animation-delay: 120ms; }
+
 .teacher-dashboard-star {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  height: 68px;
   object-fit: contain;
+  animation: mvkMascotFloat 3.6s ease-in-out infinite;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.teacher-dashboard-welcome:hover .teacher-dashboard-star {
+  transform: scale(1.06) rotate(-3deg);
+}
+
+.teacher-activity-bar {
+  transform-origin: bottom center;
+  animation: mvkBarGrow 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.teacher-live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #D97706;
+  animation: mvkPulseDot 2s ease-in-out infinite;
+}
+
+.teacher-shortcut-btn {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, border-color 180ms ease !important;
+}
+.teacher-shortcut-btn:hover {
+  transform: translateY(-1px);
+}
+.teacher-shortcut-btn .teacher-chevron {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.teacher-shortcut-btn:hover .teacher-chevron {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teacher-route-enter,
+  .dashboard-metrics > div,
+  .teacher-dashboard-star,
+  .teacher-activity-bar,
+  .teacher-live-dot {
+    animation: none !important;
+  }
+  .teacher-dashboard-star,
+  .teacher-shortcut-btn,
+  .teacher-shortcut-btn .teacher-chevron {
+    transition: none !important;
+  }
 }
 
 .teacher-dashboard-review {
@@ -110,7 +220,7 @@ a:hover {
 
 .dashboard-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
   gap: 20px;
 }
 

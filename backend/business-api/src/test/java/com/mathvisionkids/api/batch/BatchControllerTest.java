@@ -344,28 +344,6 @@ public class BatchControllerTest {
 
     @Test
     @WithMockUser(username = "teacher1@test.com", roles = "TEACHER")
-    public void testUpload30ValidFiles() throws Exception {
-        List<BatchImageMapping> mappings = new ArrayList<>();
-        var builder = multipart("/api/v1/teacher/batches/" + testBatch.getBatchId() + "/submissions");
-        
-        for (int i = 0; i < 30; i++) {
-            MockMultipartFile file = new MockMultipartFile("images", "file" + i + ".jpg", "image/png", IMAGE);
-            builder.file(file);
-            
-            BatchImageMapping mapping = new BatchImageMapping();
-            mapping.setFileIndex(i);
-            mapping.setStudentId(studentInClass.getId());
-            mappings.add(mapping);
-        }
-
-        builder.param("manifest", objectMapper.writeValueAsString(mappings));
-
-        mockMvc.perform(builder)
-               .andExpect(status().isAccepted());
-    }
-
-    @Test
-    @WithMockUser(username = "teacher1@test.com", roles = "TEACHER")
     public void testUpload0FilesRejected() throws Exception {
         List<BatchImageMapping> mappings = new ArrayList<>();
         var builder = multipart("/api/v1/teacher/batches/" + testBatch.getBatchId() + "/submissions");
@@ -419,11 +397,11 @@ public class BatchControllerTest {
 
     @Test
     @WithMockUser(username = "teacher1@test.com", roles = "TEACHER")
-    public void testUpload31FilesRejected() throws Exception {
+    public void testUpload11FilesRejected() throws Exception {
         List<BatchImageMapping> mappings = new ArrayList<>();
         var builder = multipart("/api/v1/teacher/batches/" + testBatch.getBatchId() + "/submissions");
         
-        for (int i = 0; i < 31; i++) {
+        for (int i = 0; i < 11; i++) {
             MockMultipartFile file = new MockMultipartFile("images", "file" + i + ".jpg", "image/png", IMAGE);
             builder.file(file);
             

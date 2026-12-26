@@ -32,7 +32,7 @@ import SendOutlined from '@mui/icons-material/SendOutlined';
 import ScheduleOutlined from '@mui/icons-material/ScheduleOutlined';
 import RuleOutlined from '@mui/icons-material/RuleOutlined';
 import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import PageHeader from '../components/common/PageHeader';
 import { examApi } from '../services/api/examApi';
@@ -50,6 +50,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function AssessmentDetailPage() {
   const { id = '' } = useParams();
+  const queryClient = useQueryClient();
   const { data: period, isLoading, isError, refetch } = useQuery({
     queryKey: ['teacher-assessment-detail', id],
     queryFn: () => examApi.getPeriod(id),
@@ -99,6 +100,7 @@ export default function AssessmentDetailPage() {
           (updated.exceptionPages?.length ? `, ${updated.exceptionPages.length} trang cần cô xác nhận ngoại lệ.` : '.'),
       );
       await refetch();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa tải lên được ảnh bài giấy.');
     } finally {
@@ -122,6 +124,7 @@ export default function AssessmentDetailPage() {
       });
       setNotice('Đã gán ảnh ngoại lệ vào bài học sinh.');
       await refetch();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa gán được trang ảnh.');
     } finally {
@@ -139,6 +142,7 @@ export default function AssessmentDetailPage() {
       });
       setNotice(`Đã trả riêng kết quả cho ${res.publishedNowCount ?? 0} bài đã chốt điểm.`);
       await refetch();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa trả bài được.');
     } finally {
@@ -160,6 +164,7 @@ export default function AssessmentDetailPage() {
       setOverrideOpen(false);
       setNotice('Đã cập nhật mốc thời gian riêng / cửa sổ nộp bổ sung.');
       await refetch();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa lưu được mốc riêng.');
     } finally {
@@ -196,6 +201,7 @@ export default function AssessmentDetailPage() {
       setRubricOpen(false);
       setNotice(`Đã lưu quy tắc "${res.title}" (v${res.ruleVersion}) và áp cho ${res.appliedSubmissionCount} bài chưa chốt.`);
       await refetch();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa áp dụng được quy tắc chấm.');
     } finally {
@@ -210,6 +216,15 @@ export default function AssessmentDetailPage() {
         description={`${period.className} · ${period.sourceMode === 'TIMED_HOMEWORK' ? 'Giao bài có giờ tại nhà' : 'Kiểm tra trên giấy cả lớp'} · Đề v${period.publishedSpecVersion ?? 'nháp'}`}
         actions={
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            {!period.publishedSpecVersion && (
+              <Button
+                component={Link}
+                to={`/assessments/create?periodId=${encodeURIComponent(period.examPeriodId)}`}
+                variant="outlined"
+              >
+                Chỉnh sửa & Chốt đề
+              </Button>
+            )}
             {period.sourceMode === 'TIMED_HOMEWORK' && (
               <Button variant="outlined" startIcon={<ScheduleOutlined />} onClick={() => setOverrideOpen(true)}>
                 Mốc riêng / Nộp bổ sung

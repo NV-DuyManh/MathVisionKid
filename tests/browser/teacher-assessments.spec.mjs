@@ -152,3 +152,95 @@ test('teacher creates/reviews assessment submission, grades decimal criteria, dr
   await publishBtn.click();
   await expect(page.getByText('Đã trả kết quả riêng cho học sinh.')).toBeVisible();
 });
+
+test('portal teacher login route renders teacher split screen and authenticates into dashboard', async ({ page, app }) => {
+  void app;
+  await page.goto(`${sites.portal.origin}/login?role=TEACHER`);
+  await expect(page.getByRole('heading', { name: 'Đăng nhập Giáo viên', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Chào mừng thầy cô\s+trở lại\./ })).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill('teacher@example.test');
+  await page.getByLabel(/^Mật khẩu/).fill('synthetic-password');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page).toHaveURL(`${sites.teacher.origin}/dashboard`);
+  await expect(page.getByRole('heading', { name: 'Xin chào, Kiểm thử TEACHER', exact: true })).toBeVisible();
+});
+
+test('teacher assessment draft keeps periodId and saved questions after page reload (F5)', async ({ page, app }) => {
+  const periodId = '00000000-0000-0000-0000-000000000909';
+  let savedQuestions = [];
+  let created = false;
+
+  app.responses.set('POST /teacher/assessments', ({ json }) => {
+    created = true;
+    return json({
+      examPeriodId: periodId,
+      classId: 'class-5a',
+      className: '5A',
+      title: 'Bài kiểm tra F5 Nháp',
+      sourceMode: 'PAPER_EXAM',
+      status: 'DRAFT',
+      lockTutorDuringWork: false,
+      counts: { missing: 0, analyzing: 0, needsReview: 0, finalized: 0, published: 0 },
+      createdAt: '2026-12-26T08:00:00Z',
+    }, 201);
+  });
+  app.responses.set(`GET /teacher/assessments/${periodId}`, ({ json }) => json({
+    examPeriodId: periodId,
+    classId: 'class-5a',
+    className: '5A',
+    title: 'Bài kiểm tra F5 Nháp',
+    sourceMode: 'PAPER_EXAM',
+    status: 'DRAFT',
+    lockTutorDuringWork: false,
+    counts: { missing: 0, analyzing: 0, needsReview: 0, finalized: 0, published: 0 },
+    createdAt: '2026-12-26T08:00:00Z',
+    questions: savedQuestions,
+    sourcePages: [],
+    submissions: [],
+    exceptionPages: [],
+    studentOverrides: [],
+    roster: [],
+  }));
+  app.responses.set(`PUT /teacher/assessments/${periodId}/spec`, ({ body, json }) => {
+    savedQuestions = body.questions.map((q, idx) => ({ ...q, questionId: `q-${idx + 1}` }));
+    return json({
+      examPeriodId: periodId,
+      classId: 'class-5a',
+      className: '5A',
+      title: 'Bài kiểm tra F5 Nháp',
+      sourceMode: 'PAPER_EXAM',
+      status: 'DRAFT',
+      lockTutorDuringWork: false,
+      counts: { missing: 0, analyzing: 0, needsReview: 0, finalized: 0, published: 0 },
+      createdAt: '2026-12-26T08:00:00Z',
+      questions: savedQuestions,
+      sourcePages: [],
+      submissions: [],
+      exceptionPages: [],
+      studentOverrides: [],
+      roster: [],
+    });
+  });
+
+  await login(page, 'TEACHER');
+  await page.goto(`${sites.teacher.origin}/assessments/create`);
+  await page.getByRole('combobox', { name: 'Lớp học' }).click();
+  await page.getByRole('option', { name: '5A' }).click();
+  await page.getByLabel('Tên kỳ kiểm tra / bài giao').fill('Bài kiểm tra F5 Nháp');
+  await page.getByRole('button', { name: 'Khởi tạo kỳ nháp' }).click();
+
+  await expect.poll(() => created).toBe(true);
+  await expect(page).toHaveURL(`${sites.teacher.origin}/assessments/create?periodId=${periodId}`);
+
+  await page.getByRole('button', { name: 'Thêm câu thủ công' }).click();
+  await page.getByLabel('Nội dung câu hỏi').first().fill('45 - 18 = ?');
+  await page.getByLabel('Đáp án tham chiếu').first().fill('27');
+  await page.getByRole('button', { name: 'Lưu nháp' }).click();
+  await expect(page.getByText('Đã lưu nháp đề và hướng dẫn chấm.')).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(`${sites.teacher.origin}/assessments/create?periodId=${periodId}`);
+  await expect(page.getByLabel('Nội dung câu hỏi').first()).toHaveValue('45 - 18 = ?');
+  await expect(page.getByLabel('Đáp án tham chiếu').first()).toHaveValue('27');
+});

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box } from '@mui/material';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 
 export default function Layout() {
+  const { pathname } = useLocation();
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [uploadDraftActive, setUploadDraftActive] = useState(false);
   const leavingForLogout = useRef(false);
@@ -67,7 +68,9 @@ export default function Layout() {
           className="workspace-content"
           sx={{ flexGrow: 1, p: { xs: 1.5, sm: 3, lg: 4 }, minWidth: 0, outline: 'none' }}
         >
-          <Outlet context={{ setUploadDraftActive }} />
+          <div key={pathname} className="teacher-route-enter">
+            <Outlet context={{ setUploadDraftActive }} />
+          </div>
         </Box>
       </Box>
     </Box>

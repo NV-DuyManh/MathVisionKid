@@ -1,23 +1,28 @@
 import { createTheme } from '@mui/material/styles';
 import { WEB_DESIGN } from '../../../packages/ui-brand/src/web-design';
 
-const { colors, focus, motion, roles, typography, components } = WEB_DESIGN;
-const teacher = roles.teacher;
-const workspaceBackground = '#F6F8F6';
+const { colors, focus, motion, typography, components } = WEB_DESIGN;
+const teacher = {
+  action: '#432ED5',
+  dark: '#2F1DA8',
+  tint: '#EDE9FE',
+  sidebar: '#1D194D',
+};
+const workspaceBackground = '#F5F6FB';
 const focusRing = `${focus.width}px solid ${focus.color}`;
 
 export const theme = createTheme({
   palette: {
     primary: {
       main: teacher.action,
-      dark: '#065F46',
+      dark: teacher.dark,
       light: teacher.tint,
       contrastText: colors.white,
     },
     secondary: {
-      main: '#0F172A', // Slate Navy
-      dark: '#020617',
-      light: '#F1F5F9',
+      main: '#17163B',
+      dark: '#0E0D26',
+      light: '#EEF2FF',
       contrastText: '#FFFFFF',
     },
     background: {
@@ -85,7 +90,7 @@ export const theme = createTheme({
           '--teacher-tint': teacher.tint,
         },
         '*, *::before, *::after': { boxSizing: 'border-box' },
-        '::selection': { backgroundColor: '#ECFDF5', color: '#047857' },
+        '::selection': { backgroundColor: '#EDE9FE', color: '#2F1DA8' },
         ':focus-visible, .MuiButtonBase-root.Mui-focusVisible': { outline: focusRing, outlineOffset: focus.offset },
         '@media (prefers-reduced-motion: reduce)': {
           '*, *::before, *::after': {
@@ -202,14 +207,14 @@ export const theme = createTheme({
     MuiTableHead: {
       styleOverrides: {
         root: {
-          backgroundColor: '#F2F6F3',
+          backgroundColor: '#F4F5FB',
           '& .MuiTableCell-head': {
             color: '#475569',
             fontWeight: 700,
             fontSize: '0.8125rem',
             letterSpacing: '0.02em',
             whiteSpace: 'nowrap',
-            borderBottom: '1px solid #E2E8F0',
+            borderBottom: '1px solid #E5E7EB',
           },
         },
       },
@@ -255,7 +260,7 @@ export const theme = createTheme({
             borderColor: '#94A3B8',
           },
           '&.Mui-focused': {
-            boxShadow: '0 0 0 3px rgba(5, 150, 105, 0.12)',
+            boxShadow: '0 0 0 3px rgba(67, 46, 213, 0.14)',
           },
           '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
             borderColor: teacher.action,
@@ -289,8 +294,8 @@ export const theme = createTheme({
         },
         standard: {
           '&.MuiAlert-colorInfo': {
-            backgroundColor: '#ECFDF5',
-            color: '#047857',
+            backgroundColor: '#EEF2FF',
+            color: '#3730A3',
           },
         },
       },
@@ -355,12 +360,12 @@ export const theme = createTheme({
           borderRadius: 10,
           transition: 'all 140ms ease',
           '&.Mui-selected': {
-            backgroundColor: 'rgba(5, 150, 105, 0.08)',
+            backgroundColor: 'rgba(67, 46, 213, 0.09)',
             color: teacher.action,
             fontWeight: 800,
           },
           '&.Mui-selected:hover': {
-            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            backgroundColor: 'rgba(67, 46, 213, 0.14)',
           },
         },
       },

@@ -30,14 +30,20 @@ export default function AssignmentsPage() {
     queryKey: ['teacher-assignments'],
     queryFn: () => AppTeacherService.getAssignments(),
   });
-  const visibleAssignments = classId ? assignments.filter(assignment => assignment.classId === classId) : assignments;
+  const visibleAssignments = (classId ? assignments.filter(assignment => assignment.classId === classId) : assignments)
+    .slice()
+    .sort((a, b) => {
+      const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+      const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+      return tb - ta;
+    });
 
   const getMathTypeLabel = (type?: string) => {
     switch (type) {
       case 'VERTICAL_ADDITION':
-        return { label: 'Phép cộng đặt tính', color: '#2563EB', bg: '#EFF6FF', border: '#BFDBFE' };
+        return { label: 'Phép cộng đặt tính', color: '#432ED5', bg: '#EEF2FF', border: '#C7D2FE' };
       case 'VERTICAL_SUBTRACTION':
-        return { label: 'Phép trừ đặt tính', color: '#059669', bg: '#ECFDF5', border: '#A7F3D0' };
+        return { label: 'Phép trừ đặt tính', color: '#0369A1', bg: '#E0F2FE', border: '#BAE6FD' };
       default:
         return { label: type || 'Toán đặt tính', color: '#475569', bg: '#F1F5F9', border: '#CBD5E1' };
     }
@@ -144,11 +150,11 @@ export default function AssignmentsPage() {
                             borderRadius: 2,
                             fontWeight: 700,
                             borderColor: '#CBD5E1',
-                            color: '#0F172A',
+                            color: '#17163B',
                             '&:hover': {
-                              borderColor: '#059669',
-                              color: '#059669',
-                              bgcolor: '#ECFDF5',
+                              borderColor: '#432ED5',
+                              color: '#432ED5',
+                              bgcolor: '#EEF2FF',
                             },
                           }}
                         >
