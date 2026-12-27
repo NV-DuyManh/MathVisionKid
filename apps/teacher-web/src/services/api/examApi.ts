@@ -41,6 +41,7 @@ export interface ExamQuestionSpec {
 
 export interface ExamSourcePageDto {
   sourcePageId: string;
+  assetId?: string;
   assetRole: 'PROMPT_DOC' | 'ANSWER_KEY_DOC' | 'PAPER_PAGE';
   variantCode: string;
   pageIndex: number;
@@ -215,6 +216,15 @@ export const examApi = {
     files.forEach((f) => fd.append('files', f));
     const { data } = await apiClient.post(`/teacher/assessments/${encodeURIComponent(examPeriodId)}/spec/assets`, fd);
     return data;
+  },
+  async deleteSpecAsset(examPeriodId: string, assetId: string): Promise<ExamPeriodDetail> {
+    const { data } = await apiClient.delete(
+      `/teacher/assessments/${encodeURIComponent(examPeriodId)}/spec/assets/${encodeURIComponent(assetId)}`,
+    );
+    return data;
+  },
+  async deletePeriod(examPeriodId: string): Promise<void> {
+    await apiClient.delete(`/teacher/assessments/${encodeURIComponent(examPeriodId)}`);
   },
   async saveSpec(
     examPeriodId: string,

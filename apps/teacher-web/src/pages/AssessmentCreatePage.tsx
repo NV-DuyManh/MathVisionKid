@@ -22,6 +22,8 @@ import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined';
+import DeleteOutlineOutlined from '@mui/icons-material/DeleteOutlineOutlined';
+import UndoOutlined from '@mui/icons-material/UndoOutlined';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import PageHeader from '../components/common/PageHeader';
@@ -195,11 +197,19 @@ export default function AssessmentCreatePage() {
   };
 
   const handleAddManualQuestion = () => {
-    const nextOrder = questions.length + 1;
+    const usedNums = new Set(
+      questions
+        .map((q) => /^Q(\d+)$/i.exec((q.questionCode || '').trim())?.[1])
+        .filter(Boolean)
+        .map(Number),
+    );
+    let nextNum = questions.length + 1;
+    while (usedNums.has(nextNum)) nextNum += 1;
+    const nextOrder = questions.reduce((max, q) => Math.max(max, q.displayOrder || 0), 0) + 1;
     setQuestions((prev) => [
       ...prev,
       {
-        questionCode: `Q${nextOrder}`,
+        questionCode: `Q${nextNum}`,
         displayOrder: nextOrder,
         variantCode,
         promptText: '',
@@ -212,10 +222,86 @@ export default function AssessmentCreatePage() {
     ]);
   };
 
+  const handleRemoveQuestion = (removeIndex: number) => {
+    setError(null);
+    setQuestions((prev) => prev.filter((_, idx) => idx !== removeIndex));
+  };
+
+  const handleClearManualQuestions = () => {
+    setError(null);
+    setQuestions([]);
+    setNotice('Đã xóa hết câu hỏi nháp trên màn hình. Bấm "Lưu nháp" để cập nhật hoặc thêm câu mới.');
+  };
+
+  const handleResetQuestions = () => {
+    if (!period) return;
+    setError(null);
+    setQuestions(period.questions || []);
+    setNotice('Đã hoàn tác về danh sách câu hỏi đã lưu.');
+  };
+
+  const handleDeleteAsset = async (assetId: string, label?: string) => {
+    if (!period || busy) return;
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const updated = await examApi.deleteSpecAsset(period.examPeriodId, assetId);
+      setPeriod(updated);
+      setHasVariants(Boolean(updated.activeSpecVersion?.hasVariants));
+      const keptPageIds = new Set((updated.sourcePages || []).map((pg) => pg.sourcePageId));
+      setPreviewUrls((prev) => {
+        const next: Record<string, string> = {};
+        for (const [pgId, url] of Object.entries(prev)) {
+          if (keptPageIds.has(pgId)) {
+            next[pgId] = url;
+          } else {
+            fetchedIdsRef.current.delete(pgId);
+            if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+          }
+        }
+        return next;
+      });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessment-detail', period.examPeriodId] });
+      setNotice(`Đã xóa tài liệu${label ? ` "${label}"` : ''} khỏi kỳ nháp.`);
+    } catch (err: any) {
+      setError(err?.response?.data?.error?.message || 'Chưa xóa được tài liệu.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteDraftPeriod = async () => {
+    if (!period || busy) return;
+    if (!window.confirm(`Bạn muốn hủy và xóa kỳ nháp "${period.title}"? Toàn bộ tài liệu và câu hỏi nháp chưa chốt sẽ bị xóa.`)) {
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      await examApi.deletePeriod(period.examPeriodId);
+      void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
+      navigate('/assessments', { replace: true });
+    } catch (err: any) {
+      setError(err?.response?.data?.error?.message || 'Chưa xóa được kỳ nháp.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const isSpecLocked = period?.activeSpecVersion?.status === 'CONFIRMED';
+  const savedQuestionsJson = JSON.stringify(period?.questions || []);
+  const hasUnsavedQuestionChanges = Boolean(period) && JSON.stringify(questions) !== savedQuestionsJson;
+
   const handleSaveAndLock = async (confirmAndLock: boolean) => {
     if (!period) return;
-    if (questions.length === 0) {
-      setError('Cần ít nhất 1 câu hỏi (đọc từ đề hoặc nhập thủ công).');
+    if (confirmAndLock && questions.length === 0) {
+      setError('Cần ít nhất 1 câu hỏi (đọc từ đề hoặc nhập thủ công) để xác nhận & khóa đề.');
+      return;
+    }
+    if (questions.some((q) => !Number.isFinite(Number(q.maxScore)) || Number(q.maxScore) <= 0)) {
+      setError('Điểm tối đa của mỗi câu hỏi phải lớn hơn 0.');
       return;
     }
     setError(null);
@@ -233,21 +319,25 @@ export default function AssessmentCreatePage() {
       const saved = await examApi.saveSpec(period.examPeriodId, {
         hasVariants,
         confirmAndLock,
-        questions: questions.map((q, idx) => ({
-          questionCode: q.questionCode || `Q${idx + 1}`,
-          displayOrder: q.displayOrder || idx + 1,
-          variantCode: q.variantCode || 'DEFAULT',
-          promptText: q.promptText || `Câu ${idx + 1}`,
-          normalizedExpression: q.normalizedExpression,
-          referenceAnswer: q.referenceAnswer,
-          maxScore: Number(q.maxScore) || 2,
-          criteria: [
-            { label: 'Đặt tính đúng', maxPoints: Number((Number(q.maxScore || 2) / 2).toFixed(2)) },
-            { label: 'Kết quả đúng', maxPoints: Number((Number(q.maxScore || 2) - Number((Number(q.maxScore || 2) / 2).toFixed(2))).toFixed(2)) },
-          ],
-          discrepancyNote: q.discrepancyNote,
-          discrepancyResolved: q.discrepancyResolved,
-        })),
+        questions: questions.map((q, idx) => {
+          const score = Number(q.maxScore);
+          const half = Number((score / 2).toFixed(2));
+          return {
+            questionCode: (q.questionCode || '').trim() || `Q${idx + 1}`,
+            displayOrder: q.displayOrder || idx + 1,
+            variantCode: (q.variantCode || '').trim() || 'DEFAULT',
+            promptText: (q.promptText || '').trim() || `Câu ${idx + 1}`,
+            normalizedExpression: q.normalizedExpression,
+            referenceAnswer: q.referenceAnswer,
+            maxScore: score,
+            criteria: [
+              { label: 'Đặt tính đúng', maxPoints: half },
+              { label: 'Kết quả đúng', maxPoints: Number((score - half).toFixed(2)) },
+            ],
+            discrepancyNote: q.discrepancyNote,
+            discrepancyResolved: q.discrepancyResolved,
+          };
+        }),
       });
       setPeriod(saved);
       void queryClient.invalidateQueries({ queryKey: ['teacher-assessments'] });
@@ -343,13 +433,29 @@ export default function AssessmentCreatePage() {
             </Box>
           )}
 
-          {!period && (
+          {!period ? (
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Button variant="contained" disabled={busy} onClick={() => void handleCreateDraft()}>
                 Khởi tạo kỳ nháp
               </Button>
             </Box>
-          )}
+          ) : period.status === 'DRAFT' && !period.publishedSpecVersion ? (
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+              <Typography variant="caption" color="text.secondary">
+                Đang chỉnh sửa kỳ nháp. Bạn có thể tải/xóa tài liệu, chỉnh câu hỏi hoặc hủy kỳ nháp nếu không dùng nữa.
+              </Typography>
+              <Button
+                size="small"
+                color="error"
+                variant="outlined"
+                startIcon={<DeleteOutlineOutlined />}
+                disabled={busy}
+                onClick={() => void handleDeleteDraftPeriod()}
+              >
+                Hủy & xóa kỳ nháp
+              </Button>
+            </Box>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -374,15 +480,77 @@ export default function AssessmentCreatePage() {
                 </Box>
 
                 <Box sx={{ display: 'grid', gap: 1 }}>
-                  <Button variant="outlined" component="label" startIcon={<UploadFileOutlined />} disabled={busy}>
+                  <Button variant="outlined" component="label" startIcon={<UploadFileOutlined />} disabled={busy || isSpecLocked}>
                     Tải tài liệu Đề bài (PDF / JPEG / PNG)
-                    <input type="file" hidden multiple accept=".pdf,image/jpeg,image/png" onChange={(e) => void handleUploadAsset('PROMPT_DOC', e.target.files)} />
+                    <input
+                      type="file"
+                      hidden
+                      multiple
+                      accept=".pdf,image/jpeg,image/png"
+                      onChange={(e) => {
+                        const fl = e.target.files;
+                        void handleUploadAsset('PROMPT_DOC', fl).finally(() => { e.target.value = ''; });
+                      }}
+                    />
                   </Button>
-                  <Button variant="outlined" component="label" startIcon={<UploadFileOutlined />} disabled={busy}>
+                  <Button variant="outlined" component="label" startIcon={<UploadFileOutlined />} disabled={busy || isSpecLocked}>
                     Tải Đáp án / Hướng dẫn chấm (chỉ giáo viên xem)
-                    <input type="file" hidden multiple accept=".pdf,image/jpeg,image/png" onChange={(e) => void handleUploadAsset('ANSWER_KEY_DOC', e.target.files)} />
+                    <input
+                      type="file"
+                      hidden
+                      multiple
+                      accept=".pdf,image/jpeg,image/png"
+                      onChange={(e) => {
+                        const fl = e.target.files;
+                        void handleUploadAsset('ANSWER_KEY_DOC', fl).finally(() => { e.target.value = ''; });
+                      }}
+                    />
                   </Button>
                 </Box>
+
+                {period.assets && period.assets.length > 0 && (
+                  <Box sx={{ display: 'grid', gap: 0.75 }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                      Tài liệu đã tải lên ({period.assets.length})
+                    </Typography>
+                    {period.assets.map((asset) => (
+                      <Box
+                        key={asset.assetId}
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 1,
+                          p: 1,
+                          borderRadius: 1.5,
+                          bgcolor: '#F8FAFC',
+                          border: '1px solid #E2E8F0',
+                        }}
+                      >
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
+                            {asset.originalFilename}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {asset.assetRole === 'PROMPT_DOC' ? 'Đề bài' : 'Đáp án'} · {asset.variantCode} · {asset.pageCount} trang
+                          </Typography>
+                        </Box>
+                        {!isSpecLocked && (
+                          <Button
+                            size="small"
+                            color="error"
+                            startIcon={<DeleteOutlineOutlined />}
+                            disabled={busy}
+                            aria-label={`Xóa tài liệu ${asset.originalFilename}`}
+                            onClick={() => void handleDeleteAsset(asset.assetId, asset.originalFilename)}
+                          >
+                            Xóa
+                          </Button>
+                        )}
+                      </Box>
+                    ))}
+                  </Box>
+                )}
 
                 {period.rejectedFiles && period.rejectedFiles.length > 0 && (
                   <Alert severity="warning">
@@ -397,8 +565,20 @@ export default function AssessmentCreatePage() {
                 <Box sx={{ display: 'grid', gap: 1.5, maxHeight: 520, overflowY: 'auto' }}>
                   {(period.sourcePages || []).map((pg) => (
                     <Box key={pg.sourcePageId} sx={{ p: 1, borderRadius: 2, border: '1px solid #E2E8F0' }}>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.75 }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.75, gap: 1 }}>
                         <Chip size="small" label={`${pg.assetRole === 'PROMPT_DOC' ? 'Đề' : 'Đáp án'} · ${pg.variantCode} · Trang ${pg.pageIndex}`} />
+                        {!isSpecLocked && pg.assetId && (
+                          <Button
+                            size="small"
+                            color="error"
+                            startIcon={<DeleteOutlineOutlined />}
+                            disabled={busy}
+                            aria-label={`Xóa tài liệu trang ${pg.pageIndex}`}
+                            onClick={() => void handleDeleteAsset(pg.assetId!)}
+                          >
+                            Xóa tài liệu
+                          </Button>
+                        )}
                       </Box>
                       {previewUrls[pg.sourcePageId] ? (
                         <Box component="img" src={previewUrls[pg.sourcePageId]} alt={`Trang ${pg.pageIndex}`} sx={{ width: '100%', borderRadius: 1 }} />
@@ -419,13 +599,49 @@ export default function AssessmentCreatePage() {
                   <Typography variant="h6" sx={{ fontWeight: 700 }}>
                     3. Bản nháp câu hỏi & cách cho điểm
                   </Typography>
-                  <Button size="small" startIcon={<AddOutlined />} onClick={handleAddManualQuestion}>
-                    Thêm câu thủ công
-                  </Button>
+                  <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap' }}>
+                    {questions.length > 0 && (
+                      <Button
+                        size="small"
+                        color="error"
+                        startIcon={<DeleteOutlineOutlined />}
+                        disabled={busy}
+                        onClick={handleClearManualQuestions}
+                      >
+                        Xóa tất cả ({questions.length})
+                      </Button>
+                    )}
+                    <Button size="small" startIcon={<AddOutlined />} disabled={busy} onClick={handleAddManualQuestion}>
+                      Thêm câu thủ công
+                    </Button>
+                  </Box>
                 </Box>
 
+                {questions.length === 0 && (
+                  <Box sx={{ p: 2.5, borderRadius: 2, border: '1px dashed #CBD5E1', bgcolor: '#F8FAFC', textAlign: 'center' }}>
+                    <Typography variant="body2" color="text.secondary">
+                      Chưa có câu hỏi nào. Thầy cô có thể tải Đề & Đáp án ở cột bên trái để trích xuất tự động, hoặc bấm <strong>Thêm câu thủ công</strong>.
+                    </Typography>
+                  </Box>
+                )}
+
                 {questions.map((q, idx) => (
-                  <Box key={`${q.variantCode}-${q.questionCode}-${idx}`} sx={{ p: 1.75, borderRadius: 2, border: q.discrepancyResolved ? '1px solid #E2E8F0' : '1.5px solid #D97706', bgcolor: q.discrepancyResolved ? '#FFFFFF' : '#FFFBEB', display: 'grid', gap: 1.25 }}>
+                  <Box key={q.questionId || `${idx}-${q.variantCode}-${q.questionCode}`} sx={{ p: 1.75, borderRadius: 2, border: q.discrepancyResolved ? '1px solid #E2E8F0' : '1.5px solid #D97706', bgcolor: q.discrepancyResolved ? '#FFFFFF' : '#FFFBEB', display: 'grid', gap: 1.25 }}>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#334155' }}>
+                        Câu #{idx + 1} · {q.questionCode || `Q${idx + 1}`}
+                      </Typography>
+                      <Button
+                        size="small"
+                        color="error"
+                        startIcon={<DeleteOutlineOutlined />}
+                        disabled={busy}
+                        aria-label={`Xóa câu ${q.questionCode || idx + 1}`}
+                        onClick={() => handleRemoveQuestion(idx)}
+                      >
+                        Xóa
+                      </Button>
+                    </Box>
                     {!q.discrepancyResolved && q.discrepancyNote && (
                       <Alert severity="warning" icon={<WarningAmberOutlined />} action={
                         <FormControlLabel
@@ -459,11 +675,16 @@ export default function AssessmentCreatePage() {
                   </Box>
                 ))}
 
-                <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5, pt: 1 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5, pt: 1, flexWrap: 'wrap' }}>
+                  {hasUnsavedQuestionChanges && (
+                    <Button variant="text" color="inherit" startIcon={<UndoOutlined />} disabled={busy} onClick={handleResetQuestions}>
+                      Hủy thay đổi
+                    </Button>
+                  )}
                   <Button variant="outlined" disabled={busy} onClick={() => void handleSaveAndLock(false)}>
                     Lưu nháp
                   </Button>
-                  <Button variant="contained" startIcon={<LockOutlined />} disabled={busy} onClick={() => void handleSaveAndLock(true)}>
+                  <Button variant="contained" startIcon={<LockOutlined />} disabled={busy || questions.length === 0} onClick={() => void handleSaveAndLock(true)}>
                     Xác nhận & Khóa phiên bản đề
                   </Button>
                 </Box>

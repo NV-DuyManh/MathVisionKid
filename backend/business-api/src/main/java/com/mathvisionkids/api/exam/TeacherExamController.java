@@ -69,6 +69,22 @@ public class TeacherExamController {
                 principal.getName(), examPeriodId, assetRole, variantCode, files));
     }
 
+    @DeleteMapping("/{examPeriodId}/spec/assets/{assetId}")
+    public ResponseEntity<Map<String, Object>> deleteSpecAsset(
+            @PathVariable UUID examPeriodId,
+            @PathVariable UUID assetId,
+            Principal principal) {
+        return ResponseEntity.ok(periodService.deleteSpecAsset(principal.getName(), examPeriodId, assetId));
+    }
+
+    @DeleteMapping("/{examPeriodId}")
+    public ResponseEntity<Void> deleteDraftPeriod(
+            @PathVariable UUID examPeriodId,
+            Principal principal) {
+        periodService.deleteDraftPeriod(principal.getName(), examPeriodId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{examPeriodId}/spec")
     public ResponseEntity<Map<String, Object>> saveSpec(
             @PathVariable UUID examPeriodId,

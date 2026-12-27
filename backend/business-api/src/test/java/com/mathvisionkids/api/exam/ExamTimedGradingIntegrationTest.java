@@ -402,6 +402,57 @@ class ExamTimedGradingIntegrationTest {
         assertFalse(attemptRepo.hasActiveTutorLock(timedMinh.getId(), Instant.now()));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void draftAssetDeletionClearingQuestionsAndDraftPeriodDeletionRespectRbacAndLock() throws Exception {
+        var createReq = new CreateExamPeriodRequest();
+        createReq.setCreationRequestId(UUID.randomUUID());
+        createReq.setClassId(class3A.getClassId());
+        createReq.setTitle("Kỳ nháp xóa tài liệu");
+        createReq.setSourceMode("PAPER_EXAM");
+
+        var created = periodService.createPeriod(coLan.getEmail(), createReq);
+        UUID periodId = (UUID) created.get("examPeriodId");
+
+        byte[] png = drawUniquePng(77);
+        var uploaded = periodService.uploadSpecAssets(coLan.getEmail(), periodId, "PROMPT_DOC", "DEFAULT",
+                List.of(new MockMultipartFile("files", "de-sai.png", "image/png", png)));
+        List<Map<String, Object>> assets = (List<Map<String, Object>>) uploaded.get("assets");
+        assertEquals(1, assets.size());
+        UUID assetId = (UUID) assets.get(0).get("assetId");
+
+        // Outside teacher cannot delete the draft asset or draft period
+        assertThrows(ApiException.class, () -> periodService.deleteSpecAsset(coMai.getEmail(), periodId, assetId));
+        assertThrows(ApiException.class, () -> periodService.deleteDraftPeriod(coMai.getEmail(), periodId));
+
+        // Owner teacher deletes uploaded asset cleanly
+        var afterDeleteAsset = periodService.deleteSpecAsset(coLan.getEmail(), periodId, assetId);
+        assertTrue(((List<?>) afterDeleteAsset.get("assets")).isEmpty());
+        assertTrue(((List<?>) afterDeleteAsset.get("sourcePages")).isEmpty());
+
+        // Saving draft with 2 questions then clearing to 0 questions works when confirmAndLock=false
+        var draftSpec = new SaveSpecRequest();
+        draftSpec.setConfirmAndLock(false);
+        draftSpec.setQuestions(List.of(
+                specInput("Q1", 1, "DEFAULT", "10 + 20", "10 + 20", "30", "2.00", true, null),
+                specInput("Q2", 2, "DEFAULT", "15 + 25", "15 + 25", "40", "2.00", true, null)
+        ));
+        var savedTwo = periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, draftSpec);
+        assertEquals(2, ((List<?>) savedTwo.get("questions")).size());
+
+        draftSpec.setQuestions(List.of());
+        var cleared = periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, draftSpec);
+        assertTrue(((List<?>) cleared.get("questions")).isEmpty());
+
+        // Locking empty questions must fail
+        draftSpec.setConfirmAndLock(true);
+        assertThrows(ApiException.class, () -> periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, draftSpec));
+
+        // Delete entire unconfirmed draft period
+        periodService.deleteDraftPeriod(coLan.getEmail(), periodId);
+        assertThrows(ApiException.class, () -> periodService.getTeacherPeriodDetail(coLan.getEmail(), periodId));
+    }
+
     private QuestionSpecInput specInput(String code, int order, String variant, String prompt, String expr, String ans, String max, boolean resolved, String note) {
         var q = new QuestionSpecInput();
         q.setQuestionCode(code);

@@ -323,8 +323,9 @@ public class ExamPeriodService {
     public Map<String, Object> saveAndConfirmSpec(String teacherEmail, UUID examPeriodId, SaveSpecRequest req) {
         Teacher teacher = requireTeacher(teacherEmail);
         ExamPeriod period = requireOwnedPeriodForUpdate(teacher, examPeriodId);
-        if (req.getQuestions() == null || req.getQuestions().isEmpty()) {
-            throw new ApiException("VALIDATION_ERROR", "Cần ít nhất 1 câu hỏi để lưu đề và hướng dẫn chấm.", HttpStatus.BAD_REQUEST);
+        List<QuestionSpecInput> incomingQuestions = req.getQuestions() != null ? req.getQuestions() : List.of();
+        if (req.isConfirmAndLock() && incomingQuestions.isEmpty()) {
+            throw new ApiException("VALIDATION_ERROR", "Cần ít nhất 1 câu hỏi để xác nhận và khóa đề.", HttpStatus.BAD_REQUEST);
         }
 
         ExamSpecVersion spec = getOrCreateEditableDraftSpec(period);
@@ -337,7 +338,7 @@ public class ExamPeriodService {
         Set<String> keepKeys = new HashSet<>();
         boolean detectedVariants = req.isHasVariants();
 
-        for (QuestionSpecInput input : req.getQuestions()) {
+        for (QuestionSpecInput input : incomingQuestions) {
             String variant = normalizeVariant(input.getVariantCode());
             if (!"DEFAULT".equals(variant)) detectedVariants = true;
             String code = input.getQuestionCode().trim();
@@ -387,6 +388,95 @@ public class ExamPeriodService {
         }
         specRepo.save(spec);
         return buildPeriodDetail(period);
+    }
+
+    @Transactional
+    public Map<String, Object> deleteSpecAsset(String teacherEmail, UUID examPeriodId, UUID assetId) {
+        Teacher teacher = requireTeacher(teacherEmail);
+        ExamPeriod period = requireOwnedPeriodForUpdate(teacher, examPeriodId);
+        ExamSourceAsset asset = assetRepo.findById(assetId)
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy tài liệu nguồn.", HttpStatus.NOT_FOUND));
+        ExamSpecVersion spec = asset.getSpecVersion();
+        if (!spec.getExamPeriod().getExamPeriodId().equals(examPeriodId)) {
+            throw new ApiException("FORBIDDEN", "Tài liệu không thuộc kỳ kiểm tra này.", HttpStatus.FORBIDDEN);
+        }
+        if ("CONFIRMED".equals(spec.getStatus())) {
+            throw new ApiException("SPEC_LOCKED", "Phiên bản đề đã được chốt, không thể xóa tài liệu nguồn.", HttpStatus.CONFLICT);
+        }
+
+        List<ExamSourcePage> assetPages = sourcePageRepo.findByAsset_AssetId(assetId);
+        List<String> keysToDelete = new ArrayList<>();
+        for (ExamSourcePage pg : assetPages) {
+            if (pg.getStorageKey() != null) keysToDelete.add(pg.getStorageKey());
+        }
+        if (asset.getStorageKey() != null) keysToDelete.add(asset.getStorageKey());
+
+        sourcePageRepo.deleteAll(assetPages);
+        sourcePageRepo.flush();
+        assetRepo.delete(asset);
+        assetRepo.flush();
+
+        boolean stillHasVariants = assetRepo.findBySpecVersion_SpecVersionIdOrderByCreatedAtAsc(spec.getSpecVersionId()).stream()
+                .anyMatch(a -> !"DEFAULT".equals(a.getVariantCode()))
+                || questionRepo.findBySpecVersion_SpecVersionIdOrderByVariantCodeAscDisplayOrderAsc(spec.getSpecVersionId()).stream()
+                        .anyMatch(q -> !"DEFAULT".equals(q.getVariantCode()));
+        spec.setHasVariants(stillHasVariants);
+        specRepo.save(spec);
+
+        for (String key : keysToDelete) {
+            try {
+                storage.delete(key);
+            } catch (IOException ignored) {
+                // Storage blob cleanup is best-effort once DB metadata is removed.
+            }
+        }
+        return buildPeriodDetail(period);
+    }
+
+    @Transactional
+    public void deleteDraftPeriod(String teacherEmail, UUID examPeriodId) {
+        Teacher teacher = requireTeacher(teacherEmail);
+        ExamPeriod period = requireOwnedPeriodForUpdate(teacher, examPeriodId);
+        if (!"DRAFT".equals(period.getStatus()) || period.getPublishedSpecVersion() != null) {
+            throw new ApiException("PERIOD_LOCKED", "Chỉ có thể hủy và xóa kỳ kiểm tra đang ở trạng thái nháp.", HttpStatus.CONFLICT);
+        }
+        List<ExamSubmission> subs = submissionRepo.findByExamPeriod_ExamPeriodIdOrderByCreatedAtAsc(examPeriodId);
+        boolean hasWork = subs.stream().anyMatch(s -> !"ABSENT_NO_PAPER".equals(s.getStatus()));
+        if (hasWork) {
+            throw new ApiException("PERIOD_HAS_SUBMISSIONS", "Kỳ kiểm tra đã có bài làm nên không thể xóa.", HttpStatus.CONFLICT);
+        }
+        submissionRepo.deleteAll(subs);
+        submissionRepo.flush();
+        overrideRepo.deleteAll(overrideRepo.findByExamPeriod_ExamPeriodId(examPeriodId));
+        overrideRepo.flush();
+
+        List<String> keysToDelete = new ArrayList<>();
+        for (ExamSpecVersion spec : specRepo.findByExamPeriod_ExamPeriodIdOrderByVersionNumberDesc(examPeriodId)) {
+            List<ExamSourceAsset> assets = assetRepo.findBySpecVersion_SpecVersionIdOrderByCreatedAtAsc(spec.getSpecVersionId());
+            for (ExamSourceAsset a : assets) {
+                for (ExamSourcePage pg : sourcePageRepo.findByAsset_AssetId(a.getAssetId())) {
+                    if (pg.getStorageKey() != null) keysToDelete.add(pg.getStorageKey());
+                    sourcePageRepo.delete(pg);
+                }
+                if (a.getStorageKey() != null) keysToDelete.add(a.getStorageKey());
+            }
+            sourcePageRepo.flush();
+            assetRepo.deleteAll(assets);
+            assetRepo.flush();
+            questionRepo.deleteBySpecVersion_SpecVersionId(spec.getSpecVersionId());
+            questionRepo.flush();
+            specRepo.delete(spec);
+        }
+        specRepo.flush();
+        periodRepo.delete(period);
+
+        for (String key : keysToDelete) {
+            try {
+                storage.delete(key);
+            } catch (IOException ignored) {
+                // Storage cleanup is best-effort once draft records are deleted.
+            }
+        }
     }
 
     @Transactional
@@ -1033,6 +1123,7 @@ public class ExamPeriodService {
             detail.put("sourcePages", sourcePageRepo.findBySpecVersion_SpecVersionIdOrderByAssetRoleAscVariantCodeAscPageIndexAsc(spec.getSpecVersionId()).stream()
                     .map(sp -> Map.of(
                             "sourcePageId", sp.getSourcePageId(),
+                            "assetId", sp.getAsset().getAssetId(),
                             "assetRole", sp.getAssetRole(),
                             "variantCode", sp.getVariantCode(),
                             "pageIndex", sp.getPageIndex(),

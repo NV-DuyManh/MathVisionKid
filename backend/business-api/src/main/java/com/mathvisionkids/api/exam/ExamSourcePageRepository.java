@@ -8,4 +8,5 @@ import java.util.UUID;
 public interface ExamSourcePageRepository extends JpaRepository<ExamSourcePage, UUID> {
     List<ExamSourcePage> findBySpecVersion_SpecVersionIdOrderByAssetRoleAscVariantCodeAscPageIndexAsc(UUID specVersionId);
     List<ExamSourcePage> findBySpecVersion_SpecVersionIdAndAssetRoleOrderByVariantCodeAscPageIndexAsc(UUID specVersionId, String assetRole);
+    List<ExamSourcePage> findByAsset_AssetId(UUID assetId);
 }

@@ -244,3 +244,74 @@ test('teacher assessment draft keeps periodId and saved questions after page rel
   await expect(page.getByLabel('Nội dung câu hỏi').first()).toHaveValue('45 - 18 = ?');
   await expect(page.getByLabel('Đáp án tham chiếu').first()).toHaveValue('27');
 });
+
+test('teacher can delete uploaded draft asset, remove accidental duplicate manual questions, and cancel changes', async ({ page, app }) => {
+  const periodId = '00000000-0000-0000-0000-000000000910';
+  const assetId = '00000000-0000-0000-0000-000000000a01';
+  const sourcePageId = '00000000-0000-0000-0000-000000000b01';
+  let assets = [];
+  let sourcePages = [];
+
+  const detailPayload = () => ({
+    examPeriodId: periodId,
+    classId: 'class-5a',
+    className: '5A',
+    title: 'Kiểm tra xóa tài liệu & câu hỏi',
+    sourceMode: 'PAPER_EXAM',
+    status: 'DRAFT',
+    lockTutorDuringWork: false,
+    counts: { missing: 0, analyzing: 0, needsReview: 0, finalized: 0, published: 0 },
+    createdAt: '2026-12-26T08:00:00Z',
+    activeSpecVersion: { specVersionId: 'spec-1', versionNumber: 1, status: 'DRAFT', hasVariants: false },
+    assets,
+    sourcePages,
+    questions: [],
+    submissions: [],
+    exceptionPages: [],
+    studentOverrides: [],
+    roster: [],
+  });
+
+  app.responses.set(`GET /teacher/assessments/${periodId}`, ({ json }) => json(detailPayload()));
+  app.responses.set(`POST /teacher/assessments/${periodId}/spec/assets`, ({ json }) => {
+    assets = [{ assetId, assetRole: 'PROMPT_DOC', variantCode: 'DEFAULT', originalFilename: 'de-nham.png', pageCount: 1, parseStatus: 'PARSED' }];
+    sourcePages = [{ sourcePageId, assetId, assetRole: 'PROMPT_DOC', variantCode: 'DEFAULT', pageIndex: 1, widthPx: 100, heightPx: 100, extractedText: '' }];
+    return json({ ...detailPayload(), acceptedFiles: [{ assetId, filename: 'de-nham.png', variantCode: 'DEFAULT', pageCount: 1 }], rejectedFiles: [] });
+  });
+  app.responses.set(`GET /teacher/assessments/${periodId}/source-pages/${sourcePageId}/file`, ({ route }) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: pageImage }));
+  app.responses.set(`DELETE /teacher/assessments/${periodId}/spec/assets/${assetId}`, ({ json }) => {
+    assets = [];
+    sourcePages = [];
+    return json(detailPayload());
+  });
+
+  await login(page, 'TEACHER');
+  await page.goto(`${sites.teacher.origin}/assessments/create?periodId=${periodId}`);
+
+  // Upload a document then remove it
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: 'de-nham.png',
+    mimeType: 'image/png',
+    buffer: pageImage,
+  });
+  await expect(page.getByText('Tài liệu đã tải lên (1)')).toBeVisible();
+  await expect(page.getByText('Ảnh trang nguồn (1)')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Xóa tài liệu de-nham.png' }).click();
+  await expect(page.getByText('Ảnh trang nguồn (0)')).toBeVisible();
+
+  // Double-click Thêm câu thủ công -> remove Q2 -> clear all with Xóa tất cả
+  const addManualBtn = page.getByRole('button', { name: 'Thêm câu thủ công' });
+  await addManualBtn.click();
+  await addManualBtn.click();
+  await expect(page.getByText('Câu #1 · Q1')).toBeVisible();
+  await expect(page.getByText('Câu #2 · Q2')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Xóa câu Q2' }).click();
+  await expect(page.getByText('Câu #2 · Q2')).toHaveCount(0);
+  await expect(page.getByText('Câu #1 · Q1')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Hủy thay đổi' }).click();
+  await expect(page.getByText('Câu #1 · Q1')).toHaveCount(0);
+});
