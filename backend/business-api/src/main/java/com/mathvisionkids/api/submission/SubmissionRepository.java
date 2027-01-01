@@ -33,6 +33,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     Optional<Submission> findForUpdate(@Param("id") UUID submissionId);
     List<Submission> findByStudent_Id(UUID studentId);
     List<Submission> findByAssignment_AssignmentIdOrderByCreatedAtDesc(UUID assignmentId);
+    long countByAssignment_AssignmentIdAndStudent_Id(UUID assignmentId, UUID studentId);
     List<Submission> findByStudent_IdAndAssignment_Classroom_Teacher_IdOrderByCreatedAtDesc(UUID studentId, UUID teacherId);
 
     @Query("""

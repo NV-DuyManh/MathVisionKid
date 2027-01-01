@@ -128,6 +128,15 @@ public class TeacherQuizService {
     public QuizDetailDto updateQuiz(String email, UUID quizId, SaveQuizRequest req) {
         Teacher teacher = requireTeacher(email);
         TeacherQuiz quiz = requireOwnedQuiz(teacher, quizId);
+        List<TeacherQuizQuestion> existing = questionRepository.findByQuiz_QuizIdOrderBySortOrderAsc(quizId);
+        List<TeacherQuizQuestion> proposed = req.getQuestions() == null
+                ? existing : questionRows(quiz, req.getQuestions());
+        boolean questionsChanged = !sameQuestions(existing, proposed);
+        if (questionsChanged && (quiz.getOpenedAt() != null || "OPEN".equals(quiz.getStatus()))) {
+            throw new ApiException("QUIZ_QUESTIONS_LOCKED",
+                    "Không thể đổi câu hỏi sau khi mở quiz. Hãy tạo quiz mới để giữ kết quả cũ.",
+                    HttpStatus.CONFLICT);
+        }
         Classroom classroom = resolveOptionalClass(teacher, req.getClassId());
         quiz.setClassroom(classroom);
         applyQuizFields(quiz, req);
@@ -137,10 +146,7 @@ public class TeacherQuizService {
             if ("OPEN".equals(next) && quiz.getClassroom() == null) {
                 throw new ApiException("VALIDATION_ERROR", "Cần chọn lớp học trước khi mở quiz.", HttpStatus.BAD_REQUEST);
             }
-            boolean hasQuestions = req.getQuestions() != null
-                    ? !req.getQuestions().isEmpty()
-                    : !questionRepository.findByQuiz_QuizIdOrderBySortOrderAsc(quizId).isEmpty();
-            if ("OPEN".equals(next) && !hasQuestions) {
+            if ("OPEN".equals(next) && proposed.isEmpty()) {
                 throw new ApiException("VALIDATION_ERROR", "Quiz phải có ít nhất 1 câu hỏi trước khi mở.", HttpStatus.BAD_REQUEST);
             }
             quiz.setStatus(next);
@@ -148,10 +154,10 @@ public class TeacherQuizService {
             if ("CLOSED".equals(next)) quiz.setClosedAt(Instant.now());
         }
         TeacherQuiz saved = quizRepository.save(quiz);
-        if (req.getQuestions() != null) {
+        if (questionsChanged) {
             questionRepository.deleteByQuiz_QuizId(quizId);
             questionRepository.flush();
-            saveQuestions(saved, req.getQuestions());
+            questionRepository.saveAll(proposed);
         }
         return toDetail(saved);
     }
@@ -507,7 +513,12 @@ public class TeacherQuizService {
     }
 
     private void saveQuestions(TeacherQuiz quiz, List<QuestionInput> inputs) {
-        if (inputs == null) return;
+        if (inputs == null || inputs.isEmpty()) return;
+        questionRepository.saveAll(questionRows(quiz, inputs));
+    }
+
+    private List<TeacherQuizQuestion> questionRows(TeacherQuiz quiz, List<QuestionInput> inputs) {
+        List<TeacherQuizQuestion> rows = new ArrayList<>(inputs.size());
         int idx = 0;
         for (QuestionInput in : inputs) {
             TeacherQuizQuestion q = new TeacherQuizQuestion();
@@ -526,8 +537,9 @@ public class TeacherQuizService {
             q.setExplanation(in.getExplanation());
             q.setPoints(in.getPoints() != null && in.getPoints() > 0 ? in.getPoints() : 1);
             q.setLessonId(in.getLessonId());
-            questionRepository.save(q);
+            rows.add(q);
         }
+        return rows;
     }
 
     private QuizSummaryDto toSummary(TeacherQuiz q) {
@@ -557,26 +569,40 @@ public class TeacherQuizService {
     private QuizDetailDto toDetail(TeacherQuiz q) {
         var detail = new QuizDetailDto();
         detail.setQuiz(toSummary(q));
-        detail.setQuestions(questionRepository.findByQuiz_QuizIdOrderBySortOrderAsc(q.getQuizId()).stream().map(item -> {
-            var qd = new QuizQuestionDto();
-            qd.setQuestionId(item.getQuestionId());
-            qd.setSortOrder(item.getSortOrder());
-            qd.setQuestionType(item.getQuestionType());
-            qd.setOperationType(item.getOperationType());
-            qd.setDifficulty(item.getDifficulty());
-            qd.setPrompt(item.getPrompt());
-            qd.setOperandA(item.getOperandA());
-            qd.setOperandB(item.getOperandB());
-            qd.setOperatorSymbol(item.getOperatorSymbol());
-            qd.setChoices(item.getChoices());
-            qd.setCorrectAnswer(item.getCorrectAnswer());
-            qd.setHint(item.getHint());
-            qd.setExplanation(item.getExplanation());
-            qd.setPoints(item.getPoints());
-            qd.setLessonId(item.getLessonId());
-            return qd;
-        }).toList());
+        detail.setQuestions(questionRepository.findByQuiz_QuizIdOrderBySortOrderAsc(q.getQuizId()).stream()
+                .map(TeacherQuizService::toQuestionDto).toList());
         return detail;
+    }
+
+    private static boolean sameQuestions(List<TeacherQuizQuestion> existing, List<TeacherQuizQuestion> proposed) {
+        if (existing.size() != proposed.size()) return false;
+        for (int index = 0; index < existing.size(); index++) {
+            var current = toQuestionDto(existing.get(index));
+            var candidate = toQuestionDto(proposed.get(index));
+            candidate.setQuestionId(current.getQuestionId());
+            if (!current.equals(candidate)) return false;
+        }
+        return true;
+    }
+
+    private static QuizQuestionDto toQuestionDto(TeacherQuizQuestion item) {
+        var dto = new QuizQuestionDto();
+        dto.setQuestionId(item.getQuestionId());
+        dto.setSortOrder(item.getSortOrder());
+        dto.setQuestionType(item.getQuestionType());
+        dto.setOperationType(item.getOperationType());
+        dto.setDifficulty(item.getDifficulty());
+        dto.setPrompt(item.getPrompt());
+        dto.setOperandA(item.getOperandA());
+        dto.setOperandB(item.getOperandB());
+        dto.setOperatorSymbol(item.getOperatorSymbol());
+        dto.setChoices(item.getChoices());
+        dto.setCorrectAnswer(item.getCorrectAnswer());
+        dto.setHint(item.getHint());
+        dto.setExplanation(item.getExplanation());
+        dto.setPoints(item.getPoints());
+        dto.setLessonId(item.getLessonId());
+        return dto;
     }
 
     private static int[] digitRangeFor(int gradeLevel, String difficulty) {

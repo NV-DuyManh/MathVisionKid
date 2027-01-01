@@ -12,7 +12,10 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -31,19 +34,23 @@ public class TeacherReviewService {
     private final TeacherDecisionRepository teacherDecisionRepository;
     private final AuditEventRepository auditEventRepository;
     private final SubmissionService submissionService;
+    private final TransactionTemplate reviewItemTransaction;
 
     public TeacherReviewService(TeacherRepository teacherRepository,
                                 SubmissionRepository submissionRepository,
                                 AnalysisResultRepository analysisResultRepository,
                                 TeacherDecisionRepository teacherDecisionRepository,
                                 AuditEventRepository auditEventRepository,
-                                SubmissionService submissionService) {
+                                SubmissionService submissionService,
+                                PlatformTransactionManager transactionManager) {
         this.teacherRepository = teacherRepository;
         this.submissionRepository = submissionRepository;
         this.analysisResultRepository = analysisResultRepository;
         this.teacherDecisionRepository = teacherDecisionRepository;
         this.auditEventRepository = auditEventRepository;
         this.submissionService = submissionService;
+        this.reviewItemTransaction = new TransactionTemplate(transactionManager);
+        this.reviewItemTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     private Teacher requireTeacher(String email) {
@@ -374,25 +381,25 @@ public class TeacherReviewService {
         );
     }
 
-    @Transactional
     public BulkReviewResponse bulkAction(String email, BulkReviewRequest req) {
         Teacher teacher = requireTeacher(email);
         List<UUID> succeeded = new ArrayList<>();
         Map<String, String> failed = new LinkedHashMap<>();
 
-        for (UUID id : req.getSubmissionIds()) {
+        for (UUID id : new LinkedHashSet<>(req.getSubmissionIds())) {
             try {
-                if ("APPROVE".equalsIgnoreCase(req.getAction())) {
-                    submissionService.approveSubmission(teacher.getEmail(), id);
-                    succeeded.add(id);
-                } else if ("REQUEST_RETAKE".equalsIgnoreCase(req.getAction())) {
-                    StatusActionRequest actionReq = new StatusActionRequest();
-                    actionReq.setReason(req.getReason());
-                    requestRetake(teacher.getEmail(), id, actionReq);
-                    succeeded.add(id);
-                } else {
-                    throw new ApiException("VALIDATION_ERROR", "Hành động hàng loạt không hợp lệ.", HttpStatus.BAD_REQUEST);
-                }
+                reviewItemTransaction.executeWithoutResult(status -> {
+                    if ("APPROVE".equalsIgnoreCase(req.getAction())) {
+                        submissionService.approveSubmission(teacher.getEmail(), id);
+                    } else if ("REQUEST_RETAKE".equalsIgnoreCase(req.getAction())) {
+                        StatusActionRequest actionReq = new StatusActionRequest();
+                        actionReq.setReason(req.getReason());
+                        requestRetake(teacher.getEmail(), id, actionReq);
+                    } else {
+                        throw new ApiException("VALIDATION_ERROR", "Hành động hàng loạt không hợp lệ.", HttpStatus.BAD_REQUEST);
+                    }
+                });
+                succeeded.add(id);
             } catch (ApiException ex) {
                 failed.put(id.toString(), ex.getMessage());
             }

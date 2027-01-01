@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -99,23 +100,6 @@ public class TeacherAssignmentService {
             throw new ApiException("FORBIDDEN", "Not assigned to this classroom", HttpStatus.FORBIDDEN);
         }
 
-        String op = normalizeOperationType(request.getOperationType());
-        if (request.getCreationRequestId() != null) {
-            Optional<Assignment> existingOpt = assignmentRepository.findByTeacher_IdAndCreationRequestId(
-                    teacher.getId(), request.getCreationRequestId());
-            if (existingOpt.isPresent()) {
-                Assignment existing = existingOpt.get();
-                boolean sameIntent = existing.getClassroom().getClassId().equals(request.getClassId())
-                        && existing.getTitle().equals(request.getTitle().trim())
-                        && existing.getOperationType().equals(op)
-                        && existing.getMaxScore().equals(request.getMaxScore());
-                if (!sameIntent) {
-                    throw new ApiException("CONFLICT", "Creation request ID already used with different assignment fields", HttpStatus.CONFLICT);
-                }
-                return new AssignmentCreationOutcome(false, toResponse(existing));
-            }
-        }
-
         Assignment assignment = new Assignment();
         assignment.setClassroom(classroom);
         assignment.setTeacher(teacher);
@@ -123,10 +107,10 @@ public class TeacherAssignmentService {
         assignment.setTitle(request.getTitle().trim());
         assignment.setDescription(request.getDescription() != null && !request.getDescription().isBlank()
                 ? request.getDescription().trim() : null);
-        assignment.setOperationType(op);
+        assignment.setOperationType(normalizeOperationType(request.getOperationType()));
         assignment.setMaxScore(request.getMaxScore());
-        assignment.setDueAt(request.getDueAt());
-        assignment.setScheduledAt(request.getScheduledAt());
+        assignment.setDueAt(persistedTimestamp(request.getDueAt()));
+        assignment.setScheduledAt(persistedTimestamp(request.getScheduledAt()));
         assignment.setMaxAttempts(request.getMaxAttempts() != null ? request.getMaxAttempts() : 3);
         assignment.setHintsEnabled(request.getHintsEnabled() == null || request.getHintsEnabled());
         assignment.setDifficulty(request.getDifficulty() != null && !request.getDifficulty().isBlank()
@@ -137,10 +121,51 @@ public class TeacherAssignmentService {
         String initialStatus = "DRAFT".equalsIgnoreCase(request.getStatus()) ? "DRAFT" : "ACTIVE";
         assignment.setStatus(initialStatus);
 
+        if (request.getCreationRequestId() != null) {
+            Optional<Assignment> existingOpt = assignmentRepository.findByTeacher_IdAndCreationRequestId(
+                    teacher.getId(), request.getCreationRequestId());
+            if (existingOpt.isPresent()) {
+                Assignment existing = existingOpt.get();
+                if (!matchesCreationIntent(existing, assignment, request.getTargetStudentIds())) {
+                    throw new ApiException("CONFLICT", "Creation request ID already used with different assignment fields", HttpStatus.CONFLICT);
+                }
+                return new AssignmentCreationOutcome(false, toResponse(existing));
+            }
+        }
+
         Assignment saved = assignmentRepository.save(assignment);
         saveTargetsIfSelected(saved, classroom, targetMode, request.getTargetStudentIds());
 
         return new AssignmentCreationOutcome(true, toResponse(saved));
+    }
+
+    private boolean matchesCreationIntent(Assignment existing, Assignment requested, List<UUID> targetStudentIds) {
+        if (!existing.getClassroom().getClassId().equals(requested.getClassroom().getClassId())
+                || !existing.getTitle().equals(requested.getTitle())
+                || !existing.getOperationType().equals(requested.getOperationType())
+                || !existing.getMaxScore().equals(requested.getMaxScore())
+                || !Objects.equals(existing.getDescription(), requested.getDescription())
+                || !Objects.equals(persistedTimestamp(existing.getDueAt()), requested.getDueAt())
+                || !Objects.equals(persistedTimestamp(existing.getScheduledAt()), requested.getScheduledAt())
+                || !Objects.equals(existing.getMaxAttempts(), requested.getMaxAttempts())
+                || existing.isHintsEnabled() != requested.isHintsEnabled()
+                || !Objects.equals(Objects.requireNonNullElse(existing.getDifficulty(), "MEDIUM"), requested.getDifficulty())
+                || !Objects.equals(existing.getTargetMode(), requested.getTargetMode())
+                || !Objects.equals(existing.getLessonIds(), requested.getLessonIds())
+                || !Objects.equals(existing.getStatus(), requested.getStatus())) {
+            return false;
+        }
+        if (!"SELECTED_STUDENTS".equals(requested.getTargetMode())) return true;
+
+        Set<UUID> existingTargetIds = new HashSet<>();
+        for (AssignmentTarget target : targetRepository.findByAssignment_AssignmentId(existing.getAssignmentId())) {
+            existingTargetIds.add(target.getStudent().getId());
+        }
+        return targetStudentIds != null && existingTargetIds.equals(new HashSet<>(targetStudentIds));
+    }
+
+    private static Instant persistedTimestamp(Instant value) {
+        return value == null ? null : value.truncatedTo(ChronoUnit.MICROS);
     }
 
     @Transactional(readOnly = true)

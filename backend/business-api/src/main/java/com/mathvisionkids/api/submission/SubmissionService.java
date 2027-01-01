@@ -90,8 +90,8 @@ public class SubmissionService {
 
     @Transactional
     public SubmissionResponse createStudentSubmissionForAssignment(String email, UUID assignmentId, MultipartFile file, String source) {
-        Student student = studentRepository.findByEmail(email)
-                .map(u -> studentRepository.findById(u.getId()).orElse(null))
+        // Serialize this pupil's attempt check and insert without locking every pupil in the assignment.
+        Student student = studentRepository.findByEmailForUpdate(email)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Student not found", HttpStatus.NOT_FOUND));
         Assignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy bài giao.", HttpStatus.NOT_FOUND));
@@ -110,9 +110,7 @@ public class SubmissionService {
         if (assignment.getScheduledAt() != null && assignment.getScheduledAt().isAfter(java.time.Instant.now())) {
             throw new ApiException("ASSIGNMENT_NOT_OPEN", "Bài giao chưa đến giờ mở nộp bài.", HttpStatus.CONFLICT);
         }
-        long existingAttempts = submissionRepository.findByAssignment_AssignmentIdOrderByCreatedAtDesc(assignmentId).stream()
-                .filter(s -> s.getStudent() != null && s.getStudent().getId().equals(student.getId()))
-                .count();
+        long existingAttempts = submissionRepository.countByAssignment_AssignmentIdAndStudent_Id(assignmentId, student.getId());
         int maxAttempts = assignment.getMaxAttempts() != null ? assignment.getMaxAttempts() : 3;
         if (existingAttempts >= maxAttempts) {
             throw new ApiException("MAX_ATTEMPTS_REACHED", "Bạn đã sử dụng hết số lượt nộp của bài này.", HttpStatus.CONFLICT);

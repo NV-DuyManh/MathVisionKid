@@ -110,6 +110,53 @@ public class TeacherFullFeaturesIntegrationTest {
     }
 
     @Test
+    void creationRequestIdReplaysOnlyTheSameAssignmentIntent() throws Exception {
+        Classroom classroom = new Classroom();
+        classroom.setName("Lớp kiểm thử giao bài");
+        classroom.setGradeLevel(3);
+        classroom.setTeacher(teacherA);
+        classroom.getStudents().add(studentA);
+        classroom.getStudents().add(studentB);
+        classroom = classroomRepository.saveAndFlush(classroom);
+
+        Map<String, Object> request = new HashMap<>(Map.of(
+                "creationRequestId", UUID.randomUUID(),
+                "classId", classroom.getClassId(),
+                "title", "Phép cộng có nhớ",
+                "operationType", "ADDITION",
+                "maxScore", 10,
+                "dueAt", Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.SECONDS),
+                "targetMode", "SELECTED_STUDENTS",
+                "targetStudentIds", List.of(studentA.getId())
+        ));
+        var created = mockMvc.perform(post("/api/v1/teacher/assignments")
+                        .with(user(teacherA.getEmail()).roles("TEACHER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated()).andReturn();
+        String returnedId = objectMapper.readTree(created.getResponse().getContentAsString()).get("assignmentId").asText();
+
+        mockMvc.perform(post("/api/v1/teacher/assignments")
+                        .with(user(teacherA.getEmail()).roles("TEACHER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignmentId").value(returnedId));
+
+        Map<String, Object> changedDueAt = new HashMap<>(request);
+        changedDueAt.put("dueAt", ((Instant)request.get("dueAt")).plusSeconds(120));
+        Map<String, Object> changedRecipient = new HashMap<>(request);
+        changedRecipient.put("targetStudentIds", List.of(studentB.getId()));
+        for (Map<String, Object> changed : List.of(changedRecipient, changedDueAt)) {
+            mockMvc.perform(post("/api/v1/teacher/assignments")
+                            .with(user(teacherA.getEmail()).roles("TEACHER"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(changed)))
+                    .andExpect(status().isConflict());
+        }
+    }
+
+    @Test
     void day2ClassCrudJoinRequestCsvImportNotesAndIsolation() throws Exception {
         // Teacher A creates a class
         MvcResult createRes = mockMvc.perform(post("/api/v1/teacher/classes")
@@ -356,6 +403,41 @@ public class TeacherFullFeaturesIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.attemptCount").value(1))
                 .andExpect(jsonPath("$.questions[0].correctRatePercent").value(100.0));
+
+        mockMvc.perform(put("/api/v1/teacher/quizzes/" + quizId)
+                        .with(user(teacherA.getEmail()).roles("TEACHER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "classId", c.getClassId(),
+                                "title", "Quiz giữa tuần - cập nhật tiêu đề",
+                                "gradeLevel", 3,
+                                "status", "OPEN",
+                                "questions", objectMapper.convertValue(genQuestions, List.class)
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quiz.title").value("Quiz giữa tuần - cập nhật tiêu đề"))
+                .andExpect(jsonPath("$.questions[0].questionId").value(playJson.at("/questions/0/questionId").asText()));
+        mockMvc.perform(get("/api/v1/teacher/quizzes/" + quizId + "/analytics")
+                        .with(user(teacherA.getEmail()).roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attemptCount").value(1))
+                .andExpect(jsonPath("$.questions[0].correctRatePercent").value(100.0));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> revisedQuestions = objectMapper.convertValue(genQuestions, List.class);
+        revisedQuestions.getFirst().put("prompt", "Câu hỏi đã thay đổi");
+        mockMvc.perform(put("/api/v1/teacher/quizzes/" + quizId)
+                        .with(user(teacherA.getEmail()).roles("TEACHER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "classId", c.getClassId(),
+                                "title", "Quiz giữa tuần - cập nhật tiêu đề",
+                                "gradeLevel", 3,
+                                "status", "OPEN",
+                                "questions", revisedQuestions
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("QUIZ_QUESTIONS_LOCKED"));
 
         // Student assignment upload closed loop
         MvcResult aRes = mockMvc.perform(post("/api/v1/teacher/assignments")
