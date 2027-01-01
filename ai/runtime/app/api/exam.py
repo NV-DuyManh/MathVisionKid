@@ -36,7 +36,7 @@ class GradeQuestionRequest(BaseModel):
     maxScore: float = 2.0
     templateRegion: Optional[dict[str, Any]] = None
     observedTranscript: Optional[str] = None
-    validAlignment: bool = True
+    validAlignment: bool = False
     onlyFinalAnswer: bool = False
     unreadable: bool = False
 

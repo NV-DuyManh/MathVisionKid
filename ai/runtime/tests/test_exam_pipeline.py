@@ -1,8 +1,11 @@
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.exam.service import crop_to_page_box, evaluate_question_submission, parse_exam_spec
-from app.main import app
+from app.api.exam import router
 
+app = FastAPI()
+app.include_router(router, prefix="/internal/v1/exam")
 client = TestClient(app)
 
 
@@ -34,7 +37,7 @@ def test_parse_exam_spec_detects_discrepancy_and_variants():
 
 
 def test_evaluate_question_submission_rules():
-    # 1. Minh forgets carry on 47 + 28 = 65 -> placement 1/2 = 1.0 + localized box
+    # Known alignment can justify partial credit, but transcript text cannot locate image pixels.
     r1 = evaluate_question_submission({
         "expectedExpression": "47 + 28",
         "observedTranscript": "47 + 28 = 65",
@@ -44,10 +47,7 @@ def test_evaluate_question_submission_rules():
     })
     assert r1["status"] == "MATCHED"
     assert r1["aiProposedScore"] == "1.00"
-    assert len(r1["boxes"]) >= 1
-    box = r1["boxes"][0]
-    assert 0.1 <= box["x"] <= 0.9
-    assert 0.2 <= box["y"] <= 0.5
+    assert r1["boxes"] == []
 
     # 2. Wrong question worked (38 + 25 = 63 instead of 47 + 28) -> NEEDS_QUESTION_CHECK
     r2 = evaluate_question_submission({
@@ -93,8 +93,20 @@ def test_exam_fastapi_endpoints():
         "specVersionId": "sv-1",
         "expectedExpression": "52 - 27",
         "observedTranscript": "52 - 27 = 25",
+        "validAlignment": True,
         "maxScore": 2.0,
     })
     assert grade_resp.status_code == 200
     assert grade_resp.json()["aiProposedScore"] == "2.0"
     assert grade_resp.json()["pageVersion"] == 2
+
+    for missing_evidence in ({"imageReference": "local-test/page.jpg"}, {"observedTranscript": "52 - 27 = 25"}):
+        response = client.post("/internal/v1/exam/grade-question", json={
+            "jobId": "job-2", "examPeriodId": "ep-1", "examSubmissionId": "sub-1",
+            "questionId": "q-1", "pageId": "p-2", "pageVersion": 3, "specVersionId": "sv-1",
+            "expectedExpression": "52 - 27", **missing_evidence,
+        })
+        assert response.status_code == 200
+        assert response.json()["pageId"] == "p-2"
+        assert response.json()["aiProposedScore"] is None
+        assert response.json()["boxes"] == []

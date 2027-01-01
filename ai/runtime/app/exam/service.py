@@ -136,14 +136,13 @@ def evaluate_question_submission(payload: dict[str, Any]) -> dict[str, Any]:
     Deterministic multi-question vertical arithmetic evaluator preserving MathVisionKids safety rules:
     - Mismatched prompt expression -> NEEDS_QUESTION_CHECK, score=None
     - Unreadable / missing -> UNREADABLE, score=None (never auto-0)
-    - Aligned work with carry/borrow mistake -> partial placement score + localized bounding box
+    - Aligned work with carry/borrow mistake -> partial placement score and a textual explanation
     """
     max_score = Decimal(str(payload.get("maxScore", "2.00")))
     expected_expr = (payload.get("expectedExpression") or "").strip()
     transcript = (payload.get("observedTranscript") or "").strip()
-    valid_alignment = bool(payload.get("validAlignment", True))
+    valid_alignment = payload.get("validAlignment") is True
     only_final_answer = bool(payload.get("onlyFinalAnswer", False))
-    template_region = payload.get("templateRegion")
 
     if not transcript or payload.get("unreadable"):
         return {
@@ -197,7 +196,7 @@ def evaluate_question_submission(payload: dict[str, Any]) -> dict[str, Any]:
         op = "-" if op_raw == "−" else op_raw
         tokens = [
             Token(tokenId=f"d_{col}", tokenClass="digit", value=ch, row=2, column=len(res) - 1 - col,
-                  confidence=0.95, boundingBox=[0.35 + col * 0.08, 0.55, 0.07, 0.14])
+                  confidence=1.0, boundingBox=[0.0, 0.0, 0.0, 0.0])
             for col, ch in enumerate(res)
         ]
         parsed = ParsedExercise(
@@ -219,29 +218,14 @@ def evaluate_question_submission(payload: dict[str, Any]) -> dict[str, Any]:
 
         placement_score = (max_score / Decimal("2")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         evidence_list = validation.get("evidence") or []
-        boxes: list[dict[str, Any]] = []
         reason = "Đặt tính đúng nhưng sai bước tính — kiểm tra số nhớ/mượn."
-        for ev in evidence_list:
-            col_idx = int(ev.get("columnIndex", 0))
-            crop_x = max(0.1, min(0.75, 0.65 - col_idx * 0.15))
-            px, py, pw, ph = crop_to_page_box((crop_x, 0.50, 0.20, 0.22), template_region)
-            box = {
-                "x": px,
-                "y": py,
-                "w": pw,
-                "h": ph,
-                "commentText": ev.get("description") or reason,
-            }
-            if _clamp_box(box):
-                boxes.append(box)
-            if ev.get("description"):
-                reason = ev["description"]
+        reason = next((ev["description"] for ev in evidence_list if ev.get("description")), reason)
         return {
             "status": "MATCHED",
             "ocrTranscript": transcript,
             "aiProposedScore": str(placement_score),
             "aiReason": reason,
-            "boxes": boxes,
+            "boxes": [],
         }
 
     return {
