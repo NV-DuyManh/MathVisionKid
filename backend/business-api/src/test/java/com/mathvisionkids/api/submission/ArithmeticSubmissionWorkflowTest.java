@@ -57,7 +57,10 @@ class ArithmeticSubmissionWorkflowTest {
     }
 
     private AiJob newJob() {
-        AiJob next = new AiJob(); next.setSubmission(submission); next.setStatus("QUEUED");
+        AiJob previous = jobs.findFirstBySubmission_SubmissionIdOrderBySubmittedAtDescJobIdDesc(submission.getSubmissionId())
+                .orElse(null);
+        AiJob next = AiJob.pendingFor(submission, previous);
+        next.setStatus("QUEUED");
         return jobs.saveAndFlush(next);
     }
 

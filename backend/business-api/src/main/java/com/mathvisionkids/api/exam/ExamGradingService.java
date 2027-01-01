@@ -11,9 +11,11 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
@@ -79,7 +81,10 @@ public class ExamGradingService {
         this.storage = storage;
         this.idempotencyService = idempotencyService;
         this.objectMapper = objectMapper;
-        this.restTemplate = new RestTemplate();
+        var requests = new SimpleClientHttpRequestFactory();
+        requests.setConnectTimeout(2000);
+        requests.setReadTimeout(4000);
+        this.restTemplate = new RestTemplate(requests);
         this.aiBaseUrl = aiBaseUrl != null ? aiBaseUrl.replaceAll("/+$", "") : "";
         this.internalApiKey = internalApiKey;
     }
@@ -95,6 +100,9 @@ public class ExamGradingService {
         if ("ABSENT_NO_PAPER".equals(sub.getStatus())) {
             throw new ApiException("NO_PAGES_TO_ANALYZE", "Học sinh chưa có bài nộp, không thể phân tích.", HttpStatus.CONFLICT);
         }
+        if ("FINALIZED".equals(sub.getStatus()) || "PUBLISHED".equals(sub.getStatus())) {
+            throw new ApiException("GRADE_ALREADY_FINALIZED", "Bài đã chốt điểm.", HttpStatus.CONFLICT);
+        }
 
         List<ExamSubmissionPage> pages = subPageRepo
                 .findByExamSubmission_ExamSubmissionIdAndIsActiveTrueOrderByPageOrderAscCreatedAtAsc(examSubmissionId);
@@ -102,44 +110,82 @@ public class ExamGradingService {
             throw new ApiException("NO_PAGES_TO_ANALYZE", "Bài làm chưa có ảnh hợp lệ.", HttpStatus.CONFLICT);
         }
 
-        ExamSubmissionPage firstPage = pages.get(0);
         List<ExamQuestion> questions = loadQuestionsForSubmission(sub);
         sub.setStatus("ANALYZING");
         sub.setUpdatedAt(Instant.now());
         submissionRepo.save(sub);
 
+        boolean runtimeAvailable = !aiBaseUrl.isBlank();
         for (ExamQuestion q : questions) {
-            ExamAiJob job = new ExamAiJob();
-            job.setExamPeriodId(sub.getExamPeriod().getExamPeriodId());
-            job.setExamSubmissionId(sub.getExamSubmissionId());
-            job.setQuestionId(q.getQuestionId());
-            job.setPageId(firstPage.getPageId());
-            job.setPageVersion(firstPage.getPageVersion());
-            job.setSpecVersionId(sub.getSpecVersion().getSpecVersionId());
-            job.setJobType("QUESTION_GRADE");
-            job.setStatus("PENDING");
-            job = aiJobRepo.save(job);
-
             ExamQuestionGrade qGrade = qGradeRepo
                     .findByExamSubmission_ExamSubmissionIdAndQuestion_QuestionId(examSubmissionId, q.getQuestionId())
                     .orElseGet(ExamQuestionGrade::new);
             qGrade.setExamSubmission(sub);
             qGrade.setQuestion(q);
-            qGrade.setAiJobId(job.getJobId());
+            qGrade.setAiJobId(null);
+            qGrade.setAiProposedScore(null);
+            qGrade.setOcrTranscript(null);
+            qGrade.setAiStatus("PENDING");
+            qGrade.setAiReason(null);
+            qGrade.setStatus(qGrade.getTeacherScore() == null ? "PENDING" : "GRADED");
             qGrade.setUpdatedAt(Instant.now());
+
+            TemplateRegionDto region = readQuestionRegion(q);
+            ExamSubmissionPage page = region != null
+                    ? pages.stream().filter(p -> p.getPageOrder() == region.getPageIndex()).findFirst().orElse(null)
+                    : q.getTemplateRegionJson() == null && pages.size() == 1 ? pages.get(0) : null;
+            if (page == null || (!runtimeAvailable && !aiBaseUrl.isBlank())) {
+                requireManualGrading(qGrade, page == null
+                        ? "Chưa xác định được trang của câu này. Giáo viên cần kiểm tra bài làm."
+                        : "Dịch vụ đọc bài chưa phản hồi. Giáo viên có thể chấm tay.");
+                qGradeRepo.save(qGrade);
+                sub.setStatus("NEEDS_REVIEW");
+                continue;
+            }
+
+            ExamAiJob job = new ExamAiJob();
+            job.setExamPeriodId(sub.getExamPeriod().getExamPeriodId());
+            job.setExamSubmissionId(sub.getExamSubmissionId());
+            job.setQuestionId(q.getQuestionId());
+            job.setPageId(page.getPageId());
+            job.setPageVersion(page.getPageVersion());
+            job.setSpecVersionId(sub.getSpecVersion().getSpecVersionId());
+            job.setJobType("QUESTION_GRADE");
+            job.setStatus("PENDING");
+            job = aiJobRepo.save(job);
+
+            qGrade.setAiJobId(job.getJobId());
             qGradeRepo.save(qGrade);
 
-            // Best-effort dispatch to AI runtime when configured & reachable
-            dispatchQuestionJobToAiRuntime(job, sub, firstPage, q);
+            if (runtimeAvailable && !dispatchQuestionJobToAiRuntime(job, sub, page, q, region)) {
+                runtimeAvailable = false;
+                job.setStatus("FAILED");
+                job.setCompletedAt(Instant.now());
+                requireManualGrading(qGrade, "Dịch vụ đọc bài chưa phản hồi. Giáo viên có thể chấm tay.");
+                sub.setStatus("NEEDS_REVIEW");
+            }
         }
 
         return getTeacherSubmissionDetail(teacherEmail, examSubmissionId);
     }
 
-    private void dispatchQuestionJobToAiRuntime(ExamAiJob job, ExamSubmission sub, ExamSubmissionPage page, ExamQuestion q) {
-        if (aiBaseUrl.isBlank()) {
-            return;
+    private TemplateRegionDto readQuestionRegion(ExamQuestion question) {
+        if (question.getTemplateRegionJson() == null || question.getTemplateRegionJson().isBlank()) return null;
+        try {
+            return objectMapper.readValue(question.getTemplateRegionJson(), TemplateRegionDto.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalidRegion) {
+            return null;
         }
+    }
+
+    private void requireManualGrading(ExamQuestionGrade grade, String message) {
+        grade.setAiStatus("AI_ERROR");
+        grade.setAiReason(message);
+        grade.setStatus(grade.getTeacherScore() == null ? "MANUAL_REQUIRED" : "GRADED");
+    }
+
+    private boolean dispatchQuestionJobToAiRuntime(ExamAiJob job, ExamSubmission sub, ExamSubmissionPage page,
+                                                    ExamQuestion q, TemplateRegionDto region) {
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
@@ -156,12 +202,21 @@ public class ExamGradingService {
             body.put("expectedExpression", q.getNormalizedExpression());
             body.put("referenceAnswer", q.getReferenceAnswer());
             body.put("maxScore", q.getMaxScore());
-            body.put("templateRegion", q.getTemplateRegionJson());
-            restTemplate.postForEntity(aiBaseUrl + "/internal/v1/exam/grade-question", new HttpEntity<>(body, headers), Map.class);
-            job.setStatus("QUEUED");
-            aiJobRepo.save(job);
-        } catch (Exception ignored) {
-            // Keep job PENDING/MANUAL_REQUIRED cleanly when AI runtime is offline in unit/dev setups
+            body.put("templateRegion", region);
+            var result = restTemplate.postForObject(aiBaseUrl + "/internal/v1/exam/grade-question",
+                    new HttpEntity<>(body, headers), com.fasterxml.jackson.databind.JsonNode.class);
+            if (result == null || !job.getJobId().toString().equals(result.path("jobId").asText())) return false;
+            ExamAiCallbackRequest response = objectMapper.convertValue(result, ExamAiCallbackRequest.class);
+            if (response.getStatus() == null || !page.getPageId().equals(response.getPageId())
+                    || !page.getPageVersion().equals(response.getPageVersion())
+                    || !q.getQuestionId().equals(response.getQuestionId())
+                    || !job.getSpecVersionId().equals(response.getSpecVersionId())
+                    || !job.getExamSubmissionId().equals(response.getExamSubmissionId())
+                    || !job.getExamPeriodId().equals(response.getExamPeriodId())) return false;
+            handleAiQuestionCallback(job.getJobId(), internalApiKey, response);
+            return true;
+        } catch (RestClientException | IllegalArgumentException invalidResponse) {
+            return false;
         }
     }
 
@@ -172,7 +227,7 @@ public class ExamGradingService {
         }
         ExamAiJob job = aiJobRepo.findById(jobId)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Exam AI job not found", HttpStatus.NOT_FOUND));
-        if ("COMPLETED".equals(job.getStatus()) || "SUPERSEDED".equals(job.getStatus())) {
+        if ("COMPLETED".equals(job.getStatus()) || "SUPERSEDED".equals(job.getStatus()) || "FAILED".equals(job.getStatus())) {
             return;
         }
         ExamSubmission sub = submissionRepo.findForUpdate(job.getExamSubmissionId()).orElseThrow();
@@ -191,9 +246,12 @@ public class ExamGradingService {
         ExamQuestionGrade qGrade = qGradeRepo
                 .findByExamSubmission_ExamSubmissionIdAndQuestion_QuestionId(sub.getExamSubmissionId(), job.getQuestionId())
                 .orElseThrow();
-        if (qGrade.getAiJobId() != null && !qGrade.getAiJobId().equals(jobId)) {
+        if (!jobId.equals(qGrade.getAiJobId())) {
             job.setStatus("SUPERSEDED");
             aiJobRepo.save(job);
+            return;
+        }
+        if (req.getPageId() != null && !req.getPageId().equals(job.getPageId())) {
             return;
         }
 
@@ -208,7 +266,10 @@ public class ExamGradingService {
         job.setCompletedAt(Instant.now());
         aiJobRepo.save(job);
 
-        String aiStatus = req.getStatus() != null ? req.getStatus().toUpperCase(Locale.ROOT) : "MATCHED";
+        String aiStatus = req.getStatus() != null ? req.getStatus().toUpperCase(Locale.ROOT) : "AI_ERROR";
+        if (!Set.of("MATCHED", "NEEDS_QUESTION_CHECK", "UNREADABLE", "OUT_OF_SCOPE", "AI_ERROR").contains(aiStatus)) {
+            aiStatus = "AI_ERROR";
+        }
         qGrade.setOcrTranscript(req.getOcrTranscript());
         qGrade.setAiStatus(aiStatus);
         qGrade.setAiReason(req.getAiReason());
@@ -228,8 +289,9 @@ public class ExamGradingService {
                 if (capped.compareTo(qGrade.getQuestion().getMaxScore()) > 0) capped = qGrade.getQuestion().getMaxScore();
             }
             qGrade.setAiProposedScore(capped);
-            qGrade.setStatus("AI_PROPOSED");
+            qGrade.setStatus(capped == null ? "MANUAL_REQUIRED" : "AI_PROPOSED");
         }
+        if (qGrade.getTeacherScore() != null) qGrade.setStatus("GRADED");
         qGradeRepo.save(qGrade);
 
         if (req.getBoxes() != null) {

@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -30,4 +31,18 @@ public class AiJob {
     private Instant submittedAt = Instant.now();
 
     private Instant completedAt;
+
+    public static AiJob pendingFor(Submission submission, AiJob previous) {
+        AiJob job = new AiJob();
+        job.setSubmission(submission);
+        job.setStatus("PENDING");
+        if (previous != null && previous.getSubmittedAt() != null) {
+            // Keep attempts ordered at the timestamp precision used by PostgreSQL.
+            Instant next = previous.getSubmittedAt().plus(1, ChronoUnit.MICROS);
+            if (job.submittedAt.isBefore(next)) {
+                job.submittedAt = next;
+            }
+        }
+        return job;
+    }
 }

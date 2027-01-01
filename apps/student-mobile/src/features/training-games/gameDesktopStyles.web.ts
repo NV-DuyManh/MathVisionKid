@@ -70,9 +70,10 @@ export const GAME_DESKTOP_STYLES = `
   [data-game="planet-rescue"] [data-testid^="rescue-source-values-"] [dir="auto"] { font-size:20px!important; line-height:24px!important; }
   [data-game="planet-rescue"] :is([data-testid="rescue-task"],[data-testid="rescue-hint"],[data-testid="rescue-feedback"]) { margin:0; }
   [data-game="planet-rescue"] [data-testid="rescue-task"] > div:last-child { font-size:18px; line-height:24px; }
-  [data-game="planet-rescue"] [data-testid="rescue-options"] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:1fr; gap:10px; flex:1; min-height:104px; margin:0; }
-  [data-game="planet-rescue"] [data-testid="rescue-options"] > div { width:100%!important; min-height:48px; }
-  [data-game="planet-rescue"] [data-testid^="rescue-answer-"] { height:100%; min-height:48px; }
+  [data-game="planet-rescue"] [data-testid="rescue-options"] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:minmax(52px,1fr); gap:10px; flex:1; min-height:114px; margin:0; }
+  [data-game="planet-rescue"] [data-testid="rescue-options"]:not(:has(> :nth-child(3))) { min-height:52px; }
+  [data-game="planet-rescue"] [data-testid="rescue-options"] > div { width:100%!important; min-height:52px; }
+  [data-game="planet-rescue"] [data-testid^="rescue-answer-"] { min-height:48px; }
   [data-game="planet-rescue"] [data-testid^="rescue-answer-"] [dir="auto"] { font-size:22px; line-height:28px; }
   [data-game="planet-rescue"] :is([data-testid="rescue-log"],[data-testid="rescue-frequency"],[data-testid="rescue-sum"]) { padding-block:3px; margin:0; }
   [data-game="planet-rescue"] :is([data-testid="rescue-fire"],[data-testid="rescue-next"]) { min-height:48px; margin:0; }
@@ -106,15 +107,15 @@ export const GAME_DESKTOP_STYLES = `
   [data-game="planet-rescue"] [data-testid="rescue-equation"] [dir="auto"] { font-size:17px!important; line-height:21px!important; }
   [data-game="planet-rescue"] [data-testid="rescue-log"] { padding-top:3px; gap:2px; }
   [data-game="planet-rescue"] [data-testid="rescue-log"] [dir="auto"] { font-size:10px; line-height:14px; }
-  [data-game="planet-rescue"] [data-testid="rescue-options"] { min-height:88px; gap:6px; }
+  [data-game="planet-rescue"] [data-testid="rescue-options"] { gap:6px; }
+  /* A second row can overlap the live feedback when the question includes an equation. */
+  [data-game="planet-rescue"] [data-testid="rescue-options"]:has(> :nth-child(4)) { grid-template-columns:repeat(4,minmax(0,1fr)); min-height:52px; }
   [data-game="planet-rescue"] [data-testid="rescue-feedback"] { padding:6px; }
   [data-game="energy-defense"] [data-testid="energy-console"] { padding:9px; }
   [data-game="energy-defense"] [data-testid="energy-inventory"] { min-height:128px; gap:6px!important; }
   [data-game="energy-defense"] [data-testid^="energy-crystal-"] { min-height:60px!important; }
 }
 @media (pointer:fine) and (max-height:740px) {
-  [data-game="planet-rescue"] [data-testid="rescue-options"] { min-height:44px; }
-  [data-game="planet-rescue"] [data-testid="rescue-options"]:has(> :nth-child(4)) { grid-template-columns:repeat(4,minmax(0,1fr)); }
   [data-game="planet-rescue"] :is([data-testid="rescue-fire"],[data-testid="rescue-next"]) > div { padding-block:8px!important; }
 }
 `;

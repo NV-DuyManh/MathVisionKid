@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "ai.service.base-url=")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
@@ -188,10 +188,13 @@ class ExamTimedGradingIntegrationTest {
         assertThrows(ApiException.class, () -> periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, unresolvedSpec));
 
         // Teacher fixes answer to 75 and locks spec
-        unresolvedSpec.setQuestions(List.of(
-                specInput("Q1", 1, "A", "47 + 28", "47 + 28", "75", "2.00", true, null),
-                specInput("Q2", 2, "A", "52 - 27", "52 - 27", "25", "2.00", true, null)
-        ));
+        var firstQuestion = specInput("Q1", 1, "A", "47 + 28", "47 + 28", "75", "2.00", true, null);
+        firstQuestion.setTemplateRegion(new TemplateRegionDto());
+        var secondQuestion = specInput("Q2", 2, "A", "52 - 27", "52 - 27", "25", "2.00", true, null);
+        var secondPageRegion = new TemplateRegionDto();
+        secondPageRegion.setPageIndex(2);
+        secondQuestion.setTemplateRegion(secondPageRegion);
+        unresolvedSpec.setQuestions(List.of(firstQuestion, secondQuestion));
         var locked = periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, unresolvedSpec);
         assertEquals(1, locked.get("publishedSpecVersion"));
 
@@ -212,6 +215,9 @@ class ExamTimedGradingIntegrationTest {
         }
         var up1 = periodService.uploadPaperPages(coLan.getEmail(), periodId, chunk1, map1);
         assertEquals(31, ((List<?>) up1.get("uploadedPages")).size());
+        periodService.uploadPaperPages(coLan.getEmail(), periodId,
+                List.of(new MockMultipartFile("files", "minh-page2.png", "image/png", drawUniquePng(98))),
+                List.of(mapping(0, minh.getId(), "A", 2)));
 
         // Chunk 2: duplicate name file without explicit studentId goes to exceptionPages; hs 30 missing remains ABSENT_NO_PAPER
         var up2 = periodService.uploadPaperPages(coLan.getEmail(), periodId,
@@ -240,6 +246,8 @@ class ExamTimedGradingIntegrationTest {
         assertEquals(2, jobs.size());
         ExamAiJob q1Job = jobs.stream().filter(j -> j.getQuestionId().equals(q1Id)).findFirst().orElseThrow();
         ExamAiJob q2Job = jobs.stream().filter(j -> j.getQuestionId().equals(q2Id)).findFirst().orElseThrow();
+        assertEquals(minhPageId, q1Job.getPageId());
+        assertEquals(minhPages.get(1).get("pageId"), q2Job.getPageId());
 
         var cb1 = new ExamAiCallbackRequest();
         cb1.setPageVersion(1);

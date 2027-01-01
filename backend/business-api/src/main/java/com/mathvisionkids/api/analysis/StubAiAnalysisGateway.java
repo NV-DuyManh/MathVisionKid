@@ -33,10 +33,9 @@ public class StubAiAnalysisGateway implements AiAnalysisGateway {
         UUID jobId = transactions.execute(status -> {
             Submission submission = submissionRepository.findForUpdate(submissionId).orElseThrow();
             if (!"PROCESSING".equals(submission.getStatus())) return null;
-            AiJob job = new AiJob();
-            job.setSubmission(submission);
-            job.setStatus("PENDING");
-            return aiJobRepository.save(job).getJobId();
+            AiJob previous = aiJobRepository.findFirstBySubmission_SubmissionIdOrderBySubmittedAtDescJobIdDesc(submissionId)
+                    .orElse(null);
+            return aiJobRepository.save(AiJob.pendingFor(submission, previous)).getJobId();
         });
         if (jobId == null) return;
         try {
