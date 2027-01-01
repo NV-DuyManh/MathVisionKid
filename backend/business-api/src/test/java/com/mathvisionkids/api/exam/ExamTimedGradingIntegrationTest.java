@@ -404,6 +404,42 @@ class ExamTimedGradingIntegrationTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void expiredAttemptKeepsUploadedPage() throws Exception {
+        var createReq = new CreateExamPeriodRequest();
+        createReq.setClassId(class3A.getClassId());
+        createReq.setTitle("Bài tập hết thời gian nộp");
+        createReq.setSourceMode("TIMED_HOMEWORK");
+        createReq.setWorkOpensAt(Instant.now().minus(5, ChronoUnit.MINUTES));
+        createReq.setWorkClosesAt(Instant.now().plus(30, ChronoUnit.MINUTES));
+        createReq.setDurationMinutes(15);
+        createReq.setUploadGraceMinutes(2);
+        UUID periodId = (UUID) periodService.createPeriod(coLan.getEmail(), createReq).get("examPeriodId");
+
+        var spec = new SaveSpecRequest();
+        spec.setConfirmAndLock(true);
+        spec.setQuestions(List.of(specInput("Q1", 1, "DEFAULT", "47 + 28", "47 + 28", "75", "2.00", true, null)));
+        periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, spec);
+        UUID attemptId = (UUID) periodService.startOrResumeTimedAttempt(minh.getEmail(), periodId).get("attemptId");
+        var uploaded = periodService.uploadAttemptPage(minh.getEmail(), attemptId,
+                new MockMultipartFile("file", "bai-vo.png", "image/png", validPngBytes), 1);
+        List<Map<String, Object>> pages = (List<Map<String, Object>>) uploaded.get("uploadedPages");
+        UUID pageId = (UUID) pages.getFirst().get("pageId");
+
+        TimedAttempt expiredAttempt = attemptRepo.findById(attemptId).orElseThrow();
+        expiredAttempt.setWorkEndsAt(Instant.now().minus(3, ChronoUnit.MINUTES));
+        expiredAttempt.setSubmitEndsAt(Instant.now().minus(1, ChronoUnit.MINUTES));
+        attemptRepo.save(expiredAttempt);
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> periodService.deleteAttemptPage(minh.getEmail(), attemptId, pageId));
+        assertEquals("SUBMIT_DEADLINE_PASSED", error.getCode());
+        var resumed = periodService.startOrResumeTimedAttempt(minh.getEmail(), periodId);
+        assertEquals("EXPIRED", resumed.get("status"));
+        assertEquals(pages, resumed.get("uploadedPages"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void draftAssetDeletionClearingQuestionsAndDraftPeriodDeletionRespectRbacAndLock() throws Exception {
         var createReq = new CreateExamPeriodRequest();
         createReq.setCreationRequestId(UUID.randomUUID());
@@ -451,6 +487,32 @@ class ExamTimedGradingIntegrationTest {
         // Delete entire unconfirmed draft period
         periodService.deleteDraftPeriod(coLan.getEmail(), periodId);
         assertThrows(ApiException.class, () -> periodService.getTeacherPeriodDetail(coLan.getEmail(), periodId));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {30, 31, 35})
+    void savesAllQuestionsInExamSpecifications(int count) {
+        var create = new CreateExamPeriodRequest();
+        create.setCreationRequestId(UUID.randomUUID());
+        create.setClassId(class3A.getClassId());
+        create.setTitle("Kiểm tra câu hỏi lớp 3");
+        create.setSourceMode("PAPER_EXAM");
+        UUID period = (UUID) periodService.createPeriod(coLan.getEmail(), create).get("examPeriodId");
+
+        var questions = new ArrayList<QuestionSpecInput>();
+        for (int i = 1; i <= count; i++) {
+            String expression = i + " + 20";
+            questions.add(specInput("Q" + i, i, "DEFAULT", expression, expression,
+                    Integer.toString(i + 20), "0.25", true, null));
+        }
+        var spec = new SaveSpecRequest();
+        spec.setConfirmAndLock(true);
+        spec.setQuestions(questions);
+        var published = periodService.saveAndConfirmSpec(coLan.getEmail(), period, spec);
+        assertEquals(1, published.get("publishedSpecVersion"));
+        assertEquals(count, ((List<?>) published.get("questions")).size());
+        assertEquals(count, ((List<?>) periodService.getTeacherPeriodDetail(coLan.getEmail(), period)
+                .get("questions")).size());
     }
 
     private QuestionSpecInput specInput(String code, int order, String variant, String prompt, String expr, String ans, String max, boolean resolved, String note) {

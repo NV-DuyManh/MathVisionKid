@@ -926,6 +926,9 @@ public class ExamPeriodService {
         if ("SUBMITTED".equals(attempt.getStatus())) {
             throw new ApiException("ATTEMPT_ALREADY_SUBMITTED", "Bài đã nộp, không thể xóa ảnh.", HttpStatus.CONFLICT);
         }
+        if (Instant.now().isAfter(effectiveAttemptSubmitEnd(attempt))) {
+            throw new ApiException("SUBMIT_DEADLINE_PASSED", "Đã hết thời gian nộp ảnh.", HttpStatus.CONFLICT);
+        }
         ExamSubmission sub = submissionRepo.findByExamPeriod_ExamPeriodIdAndStudent_Id(
                 attempt.getExamPeriod().getExamPeriodId(), student.getId()).orElseThrow();
         ExamSubmissionPage page = subPageRepo.findById(pageId)
