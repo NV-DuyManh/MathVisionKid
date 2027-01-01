@@ -435,6 +435,14 @@ class ExamTimedGradingIntegrationTest {
         List<Map<String, Object>> pages = (List<Map<String, Object>>) uploaded.get("uploadedPages");
         UUID pageId = (UUID) pages.getFirst().get("pageId");
 
+        var second = new MockMultipartFile("file", "trang-2.png", "image/png", drawUniquePng(211));
+        ApiException duplicatePage = assertThrows(ApiException.class,
+                () -> periodService.uploadAttemptPage(minh.getEmail(), attemptId, second, 1));
+        assertEquals("ATTEMPT_PAGE_ORDER_CONFLICT", duplicatePage.getCode());
+        var next = periodService.uploadAttemptPage(minh.getEmail(), attemptId, second, null);
+        pages = (List<Map<String, Object>>) next.get("uploadedPages");
+        assertEquals(List.of(1, 2), pages.stream().map(page -> page.get("pageOrder")).toList());
+
         TimedAttempt expiredAttempt = attemptRepo.findById(attemptId).orElseThrow();
         expiredAttempt.setWorkEndsAt(Instant.now().minus(3, ChronoUnit.MINUTES));
         expiredAttempt.setSubmitEndsAt(Instant.now().minus(1, ChronoUnit.MINUTES));

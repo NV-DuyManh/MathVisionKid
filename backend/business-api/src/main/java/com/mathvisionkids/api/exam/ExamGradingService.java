@@ -131,9 +131,10 @@ public class ExamGradingService {
             qGrade.setUpdatedAt(Instant.now());
 
             TemplateRegionDto region = readQuestionRegion(q);
-            ExamSubmissionPage page = region != null
-                    ? pages.stream().filter(p -> p.getPageOrder() == region.getPageIndex()).findFirst().orElse(null)
-                    : q.getTemplateRegionJson() == null && pages.size() == 1 ? pages.get(0) : null;
+            List<ExamSubmissionPage> matchedPages = region != null
+                    ? pages.stream().filter(p -> p.getPageOrder() == region.getPageIndex()).toList()
+                    : q.getTemplateRegionJson() == null ? pages : List.of();
+            ExamSubmissionPage page = matchedPages.size() == 1 ? matchedPages.getFirst() : null;
             if (page == null || (!runtimeAvailable && !aiBaseUrl.isBlank())) {
                 requireManualGrading(qGrade, page == null
                         ? "Chưa xác định được trang của câu này. Giáo viên cần kiểm tra bài làm."

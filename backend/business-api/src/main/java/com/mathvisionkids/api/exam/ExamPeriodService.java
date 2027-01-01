@@ -883,7 +883,13 @@ public class ExamPeriodService {
                 attempt.getExamPeriod().getExamPeriodId(), student.getId()).orElseThrow();
         List<ExamSubmissionPage> activePages = subPageRepo
                 .findByExamSubmission_ExamSubmissionIdAndIsActiveTrueOrderByPageOrderAscCreatedAtAsc(sub.getExamSubmissionId());
-        int order = pageOrder != null && pageOrder > 0 ? pageOrder : activePages.size() + 1;
+        Set<Integer> usedOrders = new HashSet<>();
+        activePages.forEach(page -> usedOrders.add(page.getPageOrder()));
+        int order = pageOrder != null && pageOrder > 0 ? pageOrder : 1;
+        if (pageOrder != null && pageOrder > 0 && usedOrders.contains(order)) {
+            throw new ApiException("ATTEMPT_PAGE_ORDER_CONFLICT", "Số trang này đã có ảnh bài làm.", HttpStatus.CONFLICT);
+        }
+        while (usedOrders.contains(order)) order++;
         String ext = "image/png".equals(normalized.contentType()) ? ".png" : ".jpg";
         String key;
         try {

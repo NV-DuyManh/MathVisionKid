@@ -92,11 +92,7 @@ export default function TimedExamAttemptScreen() {
     setBusyAction('upload');
     setErrorBanner(null);
     try {
-      const updated = await studentExamApi.uploadAttemptPage(
-        attempt.attemptId,
-        asset,
-        attempt.uploadedPages.length + 1,
-      );
+      const updated = await studentExamApi.uploadAttemptPage(attempt.attemptId, asset);
       setAttempt(updated);
       setClockOffsetMs(computeClockOffsetMs(updated.serverNow));
     } catch (error) {
