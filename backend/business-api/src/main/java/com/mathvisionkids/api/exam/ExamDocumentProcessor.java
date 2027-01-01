@@ -1,6 +1,12 @@
 package com.mathvisionkids.api.exam;
 
 import com.mathvisionkids.api.common.ApiException;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -12,13 +18,11 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.InflaterInputStream;
 
 @Component
 public class ExamDocumentProcessor {
@@ -27,9 +31,6 @@ public class ExamDocumentProcessor {
     public static final int MAX_DIMENSION_PX = 6000;
     public static final long MAX_PIXEL_COUNT = 24_000_000L;
 
-    private static final Pattern PAGE_TYPE_PATTERN = Pattern.compile("/Type\\s*/Page\\b(?!s)");
-    private static final Pattern STREAM_PATTERN = Pattern.compile("stream\\r?\\n(.*?)\\r?\\nendstream", Pattern.DOTALL);
-    private static final Pattern PDF_STRING_PATTERN = Pattern.compile("\\(([^()\\\\]*(?:\\\\.[^()\\\\]*)*)\\)\\s*Tj");
     private static final Pattern ARITH_PATTERN = Pattern.compile("(\\d{1,6})\\s*([+\\-−])\\s*(\\d{1,6})(?:\\s*=\\s*(\\d{1,7}))?");
     private static final Pattern QUESTION_HEADER_PATTERN = Pattern.compile("(?i)(?:câu|cau|bài|bai)\\s*(\\d+)\\s*[:.)-]?");
     private static final Pattern VARIANT_PATTERN = Pattern.compile("(?i)(?:mã\\s*đề|ma\\s*de)\\s*[:\\-]?\\s*([A-Z0-9]{1,8})");
@@ -112,116 +113,48 @@ public class ExamDocumentProcessor {
     }
 
     public List<NormalizedPage> splitPdfSafely(byte[] pdfBytes) {
-        String latin = new String(pdfBytes, StandardCharsets.ISO_8859_1);
-        if (latin.contains("/Encrypt ")) {
-            throw new ApiException("PDF_ENCRYPTED", "Không hỗ trợ PDF có mật khẩu.", HttpStatus.UNPROCESSABLE_ENTITY);
-        }
-        Matcher pageMatcher = PAGE_TYPE_PATTERN.matcher(latin);
-        int countedPages = 0;
-        while (pageMatcher.find()) {
-            countedPages++;
-            if (countedPages > MAX_PDF_PAGES) {
-                throw new ApiException("PDF_PAGE_LIMIT", "PDF vượt quá giới hạn 30 trang.", HttpStatus.BAD_REQUEST);
+        try (var data = new RandomAccessReadBuffer(pdfBytes);
+             var document = Loader.loadPDF(data, IOUtils.createTempFileOnlyStreamCache())) {
+            if (document.isEncrypted()) {
+                throw new ApiException("PDF_ENCRYPTED", "Không hỗ trợ PDF có mật khẩu.", HttpStatus.UNPROCESSABLE_ENTITY);
             }
-        }
-        int totalPages = Math.max(1, countedPages);
-        List<String> extractedTexts = extractPdfTextSegments(pdfBytes);
-
-        List<NormalizedPage> pages = new ArrayList<>();
-        for (int i = 0; i < totalPages; i++) {
-            String pageText = i < extractedTexts.size() ? extractedTexts.get(i) : "";
-            if (pageText.isBlank() && totalPages == 1 && !extractedTexts.isEmpty()) {
-                pageText = String.join("\n", extractedTexts);
+            int totalPages = document.getNumberOfPages();
+            if (totalPages < 1 || totalPages > MAX_PDF_PAGES) {
+                throw new ApiException("PDF_PAGE_LIMIT", "PDF cần có từ 1 đến 30 trang.", HttpStatus.BAD_REQUEST);
             }
-            byte[] renderedPng = renderPdfPagePreviewPng(i + 1, pageText);
-            pages.add(new NormalizedPage(i + 1, renderedPng, "image/png", 1200, 1600,
-                    sha256(renderedPng), pageText, false));
-        }
-        return pages;
-    }
-
-    private List<String> extractPdfTextSegments(byte[] pdfBytes) {
-        String latin = new String(pdfBytes, StandardCharsets.ISO_8859_1);
-        Matcher streamMatcher = STREAM_PATTERN.matcher(latin);
-        List<String> segments = new ArrayList<>();
-        while (streamMatcher.find()) {
-            String rawStream = streamMatcher.group(1);
-            byte[] streamBytes = rawStream.getBytes(StandardCharsets.ISO_8859_1);
-            String candidate = decodePossiblyCompressedStream(streamBytes);
-            StringBuilder extracted = new StringBuilder();
-            Matcher textMatcher = PDF_STRING_PATTERN.matcher(candidate);
-            while (textMatcher.find()) {
-                String unescaped = unescapePdfLiteral(textMatcher.group(1)).trim();
-                if (!unescaped.isEmpty()) {
-                    if (extracted.length() > 0) extracted.append('\n');
-                    extracted.append(unescaped);
+            var renderer = new PDFRenderer(document);
+            renderer.setSubsamplingAllowed(true);
+            var textStripper = new PDFTextStripper();
+            textStripper.setSortByPosition(true);
+            List<NormalizedPage> pages = new ArrayList<>(totalPages);
+            long outputBytes = 0;
+            for (int index = 0; index < totalPages; index++) {
+                var box = document.getPage(index).getCropBox();
+                float longestSide = Math.max(box.getWidth(), box.getHeight());
+                if (!(box.getWidth() > 0 && box.getHeight() > 0 && Float.isFinite(longestSide))) {
+                    throw new IOException("Invalid PDF page dimensions");
                 }
+                float scale = Math.min(2f, 1600f / longestSide);
+                BufferedImage rendered = renderer.renderImage(index, scale);
+                int pageNumber = index + 1;
+                textStripper.setStartPage(pageNumber);
+                textStripper.setEndPage(pageNumber);
+                String pageText = textStripper.getText(document).strip();
+                ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+                if (!ImageIO.write(rendered, "png", encoded)) throw new IOException("PNG encoding unavailable");
+                outputBytes += encoded.size();
+                if (outputBytes > 4 * MAX_FILE_BYTES) {
+                    throw new ApiException("PDF_RENDER_LIMIT", "Ảnh các trang PDF vượt giới hạn xử lý.", HttpStatus.PAYLOAD_TOO_LARGE);
+                }
+                byte[] png = encoded.toByteArray();
+                pages.add(new NormalizedPage(pageNumber, png, "image/png", rendered.getWidth(), rendered.getHeight(),
+                        sha256(png), pageText, estimateBlurryRisk(rendered)));
             }
-            String text = extracted.toString().trim();
-            if (!text.isEmpty()) {
-                segments.add(text);
-            }
-        }
-        return segments;
-    }
-
-    private String decodePossiblyCompressedStream(byte[] streamBytes) {
-        // Attempt zlib inflate safely with bounded output buffer to prevent zip-bomb expansion
-        try (InflaterInputStream inflater = new InflaterInputStream(new ByteArrayInputStream(streamBytes))) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            int total = 0;
-            int read;
-            while ((read = inflater.read(buf)) != -1) {
-                total += read;
-                if (total > 2_000_000) break;
-                out.write(buf, 0, read);
-            }
-            return out.toString(StandardCharsets.UTF_8);
-        } catch (Exception ignored) {
-            return new String(streamBytes, StandardCharsets.UTF_8);
-        }
-    }
-
-    private String unescapePdfLiteral(String s) {
-        return s.replace("\\(", "(")
-                .replace("\\)", ")")
-                .replace("\\\\", "\\")
-                .replace("\\n", "\n")
-                .replace("\\r", " ")
-                .replace("\\t", " ");
-    }
-
-    private byte[] renderPdfPagePreviewPng(int pageIndex, String pageText) {
-        BufferedImage img = new BufferedImage(1200, 1600, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = img.createGraphics();
-        g.setColor(Color.WHITE);
-        g.fillRect(0, 0, 1200, 1600);
-        g.setColor(new Color(0xE6, 0xE8, 0xF0));
-        g.drawRect(36, 36, 1128, 1528);
-        g.setColor(new Color(0x3B, 0x24, 0xB8));
-        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 28));
-        g.drawString("Trang " + pageIndex, 64, 92);
-        g.setColor(new Color(0x17, 0x1A, 0x2E));
-        g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 22));
-        int y = 150;
-        String display = (pageText == null || pageText.isBlank())
-                ? "Trang PDF dạng ảnh — xem trước tài liệu gốc và đối chiếu câu hỏi."
-                : pageText;
-        for (String line : display.split("\\R")) {
-            if (y > 1520) break;
-            for (int start = 0; start < line.length() && y <= 1520; start += 72) {
-                g.drawString(line.substring(start, Math.min(line.length(), start + 72)), 64, y);
-                y += 34;
-            }
-        }
-        g.dispose();
-        try {
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            ImageIO.write(img, "png", baos);
-            return baos.toByteArray();
-        } catch (IOException ex) {
-            return new byte[]{1};
+            return pages;
+        } catch (InvalidPasswordException encrypted) {
+            throw new ApiException("PDF_ENCRYPTED", "Không hỗ trợ PDF có mật khẩu.", HttpStatus.UNPROCESSABLE_ENTITY);
+        } catch (IOException malformed) {
+            throw new ApiException("CORRUPT_PDF", "Không đọc được tài liệu PDF.", HttpStatus.UNPROCESSABLE_ENTITY);
         }
     }
 

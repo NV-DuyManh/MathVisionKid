@@ -873,6 +873,9 @@ public class ExamPeriodService {
         } catch (IOException ex) {
             throw new ApiException("IMAGE_READ_ERROR", "Không đọc được tệp ảnh.", HttpStatus.BAD_REQUEST);
         }
+        if (docProcessor.isPdf(rawBytes)) {
+            throw new ApiException("ATTEMPT_IMAGE_REQUIRED", "Hãy tải từng trang bài làm dưới dạng ảnh.", HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        }
         ExamDocumentProcessor.NormalizedPage normalized = docProcessor.ingestDocumentOrImage(
                 rawBytes, file.getOriginalFilename(), file.getContentType(), 0).get(0);
 

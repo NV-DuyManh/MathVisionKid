@@ -9,6 +9,12 @@ import com.mathvisionkids.api.user.Student;
 import com.mathvisionkids.api.user.StudentRepository;
 import com.mathvisionkids.api.user.Teacher;
 import com.mathvisionkids.api.user.TeacherRepository;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +33,6 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -50,6 +55,7 @@ class ExamTimedGradingIntegrationTest {
     @Autowired private ClassroomRepository classroomRepo;
     @Autowired private ExamPeriodService periodService;
     @Autowired private ExamGradingService gradingService;
+    @Autowired private ExamDocumentProcessor documentProcessor;
     @Autowired private ExamSubmissionRepository submissionRepo;
     @Autowired private ExamAiJobRepository aiJobRepo;
     @Autowired private TimedAttemptRepository attemptRepo;
@@ -160,10 +166,8 @@ class ExamTimedGradingIntegrationTest {
         assertThrows(ApiException.class, () -> periodService.getTeacherPeriodDetail(coMai.getEmail(), periodId));
 
         // 2. Upload PDF prompt and answer key with intentional discrepancy (47+28 vs 65)
-        byte[] promptPdf = ("%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT (Ma de A) Tj (Cau 1: 47 + 28 2 diem) Tj (Cau 2: 52 - 27 2 diem) Tj ET\nendstream\n%%EOF")
-                .getBytes(StandardCharsets.ISO_8859_1);
-        byte[] keyPdf = ("%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT (Ma de A) Tj (Cau 1: 65) Tj (Cau 2: 25) Tj ET\nendstream\n%%EOF")
-                .getBytes(StandardCharsets.ISO_8859_1);
+        byte[] promptPdf = pdfFixture("Ma de A", "Cau 1: 47 + 28 2 diem", "Cau 2: 52 - 27 2 diem");
+        byte[] keyPdf = pdfFixture("Ma de A", "Cau 1: 65", "Cau 2: 25");
 
         var promptResult = periodService.uploadSpecAssets(coLan.getEmail(), periodId, "PROMPT_DOC", "A",
                 List.of(new MockMultipartFile("files", "de-A.pdf", "application/pdf", promptPdf)));
@@ -370,10 +374,8 @@ class ExamTimedGradingIntegrationTest {
         var created = periodService.createPeriod(coLan.getEmail(), createReq);
         UUID periodId = (UUID) created.get("examPeriodId");
 
-        byte[] keyPdf = ("%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT (Cau 1: 75) ET\nendstream\n%%EOF")
-                .getBytes(StandardCharsets.ISO_8859_1);
-        byte[] promptPdf = ("%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nstream\nBT (Cau 1: 47 + 28) ET\nendstream\n%%EOF")
-                .getBytes(StandardCharsets.ISO_8859_1);
+        byte[] keyPdf = pdfFixture("Cau 1: 75");
+        byte[] promptPdf = pdfFixture("Cau 1: 47 + 28");
         periodService.uploadSpecAssets(coLan.getEmail(), periodId, "PROMPT_DOC", "DEFAULT",
                 List.of(new MockMultipartFile("files", "de.pdf", "application/pdf", promptPdf)));
         periodService.uploadSpecAssets(coLan.getEmail(), periodId, "ANSWER_KEY_DOC", "DEFAULT",
@@ -544,6 +546,54 @@ class ExamTimedGradingIntegrationTest {
         m.setVariantCode(variant);
         m.setPageOrder(order);
         return m;
+    }
+
+    @Test
+    void scannedPdfRendersEveryPageAndPreservesImagePixels() throws Exception {
+        try (var document = new PDDocument()) {
+            for (int color : new int[]{0xFF0000, 0x0000FF}) {
+                var page = new PDPage();
+                document.addPage(page);
+                var scan = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+                for (int y = 0; y < scan.getHeight(); y++) {
+                    for (int x = 0; x < scan.getWidth(); x++) scan.setRGB(x, y, color);
+                }
+                try (var content = new PDPageContentStream(document, page)) {
+                    content.drawImage(LosslessFactory.createFromImage(document, scan), 100, 200, 400, 400);
+                }
+            }
+            var bytes = new ByteArrayOutputStream();
+            document.save(bytes);
+            var pages = documentProcessor.ingestDocumentOrImage(bytes.toByteArray(), "scan.pdf", "application/pdf", 0);
+            assertEquals(List.of(1, 2), pages.stream().map(ExamDocumentProcessor.NormalizedPage::pageIndex).toList());
+            for (int i = 0; i < 2; i++) {
+                var raster = ImageIO.read(new java.io.ByteArrayInputStream(pages.get(i).pngOrJpegBytes()));
+                int pixel = raster.getRGB(raster.getWidth() / 2, raster.getHeight() / 2) & 0xFFFFFF;
+                assertEquals(i == 0 ? 0xFF0000 : 0x0000FF, pixel);
+                assertTrue(pages.get(i).extractedText().isBlank());
+            }
+        }
+    }
+
+    private byte[] pdfFixture(String... lines) throws Exception {
+        try (var document = new PDDocument()) {
+            var page = new PDPage();
+            document.addPage(page);
+            try (var content = new PDPageContentStream(document, page)) {
+                content.beginText();
+                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 14);
+                content.setLeading(20);
+                content.newLineAtOffset(50, 730);
+                for (String line : lines) {
+                    content.showText(line);
+                    content.newLine();
+                }
+                content.endText();
+            }
+            var bytes = new ByteArrayOutputStream();
+            document.save(bytes);
+            return bytes.toByteArray();
+        }
     }
 
     private byte[] drawUniquePng(int seed) throws Exception {

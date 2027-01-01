@@ -37,6 +37,7 @@ dependencies {
 
 	// MinIO
 	implementation 'io.minio:minio:8.6.0'
+	implementation 'org.apache.pdfbox:pdfbox:3.0.8'
 
 	// Database & Migrations
 	implementation 'org.flywaydb:flyway-core'

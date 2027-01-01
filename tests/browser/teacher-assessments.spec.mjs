@@ -163,7 +163,8 @@ test('portal teacher login route renders teacher split screen and authenticates 
   await page.getByLabel(/^Mật khẩu/).fill('synthetic-password');
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).toHaveURL(`${sites.teacher.origin}/dashboard`);
-  await expect(page.getByRole('heading', { name: 'Xin chào, Kiểm thử TEACHER', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tổng quan giảng dạy', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mở menu tài khoản', exact: true })).toBeVisible();
 });
 
 test('teacher assessment draft keeps periodId and saved questions after page reload (F5)', async ({ page, app }) => {
