@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { RecognitionService } from '../features/recognition/api/RecognitionService';
 import { recognitionDraftStore } from '../features/recognition/state/recognitionDraftStore';
 import { recognitionAnalyticsStore } from '../features/recognition/analytics/recognitionAnalyticsStore';
+import { attemptDraftStorage } from '../features/assessments/attemptDraftStorage';
 interface AuthContextType {
   user: any; isAuthenticated: boolean; isLoading: boolean; sessionError?: string | null;
   login: (credentials: any) => Promise<void>; logout: () => Promise<void>;
@@ -25,7 +26,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const setSessionUser = (profile: any) => {
     RecognitionService.clearCache();
     recognitionDraftStore.clearDraft();
-    recognitionAnalyticsStore.setUserScope(profile?.id || profile?.userId);
+    const uid = profile?.id || profile?.userId || null;
+    recognitionAnalyticsStore.setUserScope(uid);
+    void attemptDraftStorage.setActiveAccount(uid ? String(uid) : null);
     setUser(profile);
   };
   useEffect(() => {

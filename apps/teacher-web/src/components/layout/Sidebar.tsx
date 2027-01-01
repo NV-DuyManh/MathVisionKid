@@ -19,6 +19,7 @@ import MenuBookOutlined from '@mui/icons-material/MenuBookOutlined';
 import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
 import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import QuizOutlined from '@mui/icons-material/QuizOutlined';
+import FactCheckRounded from '@mui/icons-material/FactCheckRounded';
 import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
 import NotificationsNoneOutlined from '@mui/icons-material/NotificationsNoneOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
@@ -87,6 +88,7 @@ export default function Sidebar({ open, onClose, collapsed, onToggle, confirmLog
         { path: '/batches', label: 'Duyệt bài', icon: FactCheckOutlined, badgeCount: pendingReview },
         { path: '/assignments', label: 'Giao bài', icon: AssignmentOutlined },
         { path: '/quizzes', label: 'Quiz', icon: QuizOutlined },
+        { path: '/assessments', label: 'Kỳ kiểm tra', icon: FactCheckRounded },
       ],
     },
     {

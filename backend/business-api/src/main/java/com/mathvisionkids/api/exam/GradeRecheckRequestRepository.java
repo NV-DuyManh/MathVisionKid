@@ -1,0 +1,14 @@
+package com.mathvisionkids.api.exam;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface GradeRecheckRequestRepository extends JpaRepository<GradeRecheckRequest, UUID> {
+    List<GradeRecheckRequest> findByExamSubmission_ExamSubmissionIdOrderByCreatedAtDesc(UUID examSubmissionId);
+    List<GradeRecheckRequest> findByExamSubmission_ExamPeriod_ExamPeriodIdOrderByCreatedAtDesc(UUID examPeriodId);
+    Optional<GradeRecheckRequest> findByStudent_IdAndRequestId(UUID studentId, UUID requestId);
+    List<GradeRecheckRequest> findByExamSubmission_ExamSubmissionIdAndStatusIn(UUID examSubmissionId, List<String> statuses);
+}

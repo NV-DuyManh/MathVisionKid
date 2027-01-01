@@ -105,8 +105,8 @@ public class BatchService {
         if (!"CREATED".equals(batch.getStatus()) || !submissionRepository.findByBatch_BatchId(batchId).isEmpty()) {
             throw new ApiException("BATCH_ALREADY_UPLOADED", "Đợt chấm đã nhận ảnh. Hãy mở đợt chấm để xem kết quả.", HttpStatus.CONFLICT);
         }
-        if (images == null || images.isEmpty() || images.size() > 30) {
-            throw new ApiException("VALIDATION_ERROR", "Image count must be between 1 and 30", HttpStatus.BAD_REQUEST);
+        if (images == null || images.isEmpty() || images.size() > 10) {
+            throw new ApiException("VALIDATION_ERROR", "Image count must be between 1 and 10", HttpStatus.BAD_REQUEST);
         }
         if (mappings == null || mappings.size() != images.size()) {
             throw new ApiException("VALIDATION_ERROR", "Mappings count must match images count", HttpStatus.BAD_REQUEST);

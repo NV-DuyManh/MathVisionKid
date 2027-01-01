@@ -486,6 +486,193 @@ export const LoginPage: React.FC = () => {
 
   const intro = authIntro[authView];
 
+  if (requestedRole === 'TEACHER' && authView === 'login') {
+    return (
+      <main className="teacher-login-shell">
+        <div className="teacher-login-grid">
+          <section className="teacher-login-hero" aria-label="Cổng giáo viên MathVisionKid">
+            <div className="teacher-login-plus" aria-hidden="true">+</div>
+            <div className="teacher-login-brand">
+              <span className="teacher-login-brand-badge">
+                <img src="/ui/robot-mascot.webp" alt="" width={28} height={28} />
+              </span>
+              <div>
+                <strong>MathVisionKid</strong>
+                <span>Cùng thầy cô dạy Toán</span>
+              </div>
+            </div>
+
+            <div className="teacher-login-hero-copy">
+              <h2>Chào mừng thầy cô{' '}<br />trở lại.</h2>
+              <p>Xem bài cần duyệt, theo dõi tiến bộ của từng em và giao bài luyện phù hợp, tất cả trong một nơi.</p>
+
+              <div className="teacher-login-features">
+                <div className="teacher-login-feature">
+                  <span className="teacher-login-feat-icon is-amber" aria-hidden="true">🖼</span>
+                  <div>
+                    <strong>Duyệt bài chữ viết tay</strong>
+                    <span>Xem lại những bài hệ thống chưa chắc chắn và chốt điểm cuối cùng.</span>
+                  </div>
+                </div>
+                <div className="teacher-login-feature">
+                  <span className="teacher-login-feat-icon is-mint" aria-hidden="true">📊</span>
+                  <div>
+                    <strong>Theo dõi tiến bộ từng em</strong>
+                    <span>Kết quả và lỗi thường gặp cập nhật từ bài học thật của học sinh.</span>
+                  </div>
+                </div>
+                <div className="teacher-login-feature">
+                  <span className="teacher-login-feat-icon is-violet" aria-hidden="true">✉</span>
+                  <div>
+                    <strong>Giao bài và quiz</strong>
+                    <span>Chọn bài từ thư viện hoặc soạn quiz riêng cho từng lớp.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="teacher-login-hero-footer">
+              <StudyIcon name="shield-checkmark-outline" size={18} color="#FACC15" />
+              <span>Dữ liệu học sinh được bảo vệ theo vai trò. Giáo viên chỉ xem được lớp và học sinh được phân công.</span>
+            </div>
+          </section>
+
+          <section className="teacher-login-panel">
+            <div className="teacher-login-card">
+              <Button type="button" onClick={() => navigate('/')} sx={{ alignSelf: 'flex-start', textTransform: 'none', color: '#432ED5', fontWeight: 700, px: 0, mb: 1.5 }}>
+                ← Về trang chủ
+              </Button>
+              <h1 className="teacher-login-title">Đăng nhập Giáo viên</h1>
+              <p className="teacher-login-subtitle">Dùng email và mật khẩu do quản trị viên cấp.</p>
+
+              {error && (
+                <Alert id="auth-error" severity="error" role="alert" sx={{ mb: 2, borderRadius: 2 }}>
+                  {error}
+                </Alert>
+              )}
+              {success && <Alert severity="success" role="status" sx={{ mb: 2, borderRadius: 2 }}>{success}</Alert>}
+
+              <Box component="form" onSubmit={handleLogin} noValidate aria-busy={loading} aria-describedby={error ? 'auth-error' : undefined}>
+                <label className="student-auth-control-label" htmlFor="email">Email</label>
+                <TextField
+                  required
+                  fullWidth
+                  id="email"
+                  placeholder="ten@truong.edu.vn"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  inputRef={loginEmailInput}
+                  error={hasLoginEmailError}
+                  helperText={hasLoginEmailError ? 'Email không đúng định dạng' : undefined}
+                  sx={{ mb: 2, '& .MuiOutlinedInput-root': { bgcolor: '#F5F4FB', borderRadius: '14px' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E5E7EB' } }}
+                  slotProps={{
+                    htmlInput: { autoCapitalize: 'none', spellCheck: false },
+                    input: { startAdornment: <InputAdornment position="start"><StudyIcon name="person-outline" size={18} color="#64748B" /></InputAdornment> },
+                  }}
+                  value={email}
+                  disabled={loading}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (!hasInvalidLoginEmail(e.target)) setHasLoginEmailError(false);
+                  }}
+                />
+                <label className="student-auth-control-label" htmlFor="password">Mật khẩu</label>
+                <TextField
+                  required
+                  fullWidth
+                  name="password"
+                  placeholder="Nhập mật khẩu"
+                  type={showPassword ? 'text' : 'password'}
+                  id="password"
+                  autoComplete="current-password"
+                  value={password}
+                  disabled={loading}
+                  onChange={(e) => setPassword(e.target.value)}
+                  sx={{ '& .MuiOutlinedInput-root': { bgcolor: '#F5F4FB', borderRadius: '14px' }, '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E5E7EB' } }}
+                  slotProps={{
+                    input: {
+                      startAdornment: <InputAdornment position="start"><StudyIcon name="lock-closed-outline" size={18} color="#64748B" /></InputAdornment>,
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'}
+                            type="button"
+                            disabled={loading}
+                            onClick={() => setShowPassword(!showPassword)}
+                            edge="end"
+                            sx={{ width: 44, height: 44 }}
+                          >
+                            <StudyIcon name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color="#64748B" />
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1, mb: 2 }}>
+                  <Typography variant="caption" sx={{ color: '#475569', fontWeight: 600 }}>Phiên đăng nhập bảo mật</Typography>
+                  <Button data-cy="forgot-password" type="button" disabled={loading} onClick={() => { googlePopup.current?.abort(); setAuthView('request-reset'); setHasLoginEmailError(false); setError(null); setSuccess(null); }} sx={{ textTransform: 'none', color: '#432ED5', fontWeight: 700, minHeight: 40 }}>
+                    Quên mật khẩu?
+                  </Button>
+                </Box>
+
+                <Button
+                  type="submit"
+                  fullWidth
+                  variant="contained"
+                  size="large"
+                  disabled={loading}
+                  aria-busy={loading}
+                  endIcon={loading ? <CircularProgress size={18} color="inherit" aria-hidden /> : <StudyIcon name="arrow-forward" size={18} />}
+                  sx={{
+                    height: 48,
+                    borderRadius: '24px',
+                    textTransform: 'none',
+                    fontWeight: 800,
+                    fontSize: '1rem',
+                    background: 'linear-gradient(105deg, #3D2BCE, #563EE7)',
+                    boxShadow: 'none',
+                  }}
+                >
+                  {loading ? 'Đang xác thực...' : 'Đăng nhập'}
+                </Button>
+              </Box>
+
+              {(googleConfigured || androidGoogleAvailable) && (
+                <Box sx={{ mt: 2 }}>
+                  <Divider sx={{ mb: 2, color: '#64748B', fontSize: '0.8125rem' }}>Hoặc</Divider>
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    fullWidth
+                    disabled={loading}
+                    onClick={() => void handleGoogleLogin()}
+                    startIcon={<img src="/ui/google-g.png" alt="" width={18} height={18} style={{ objectFit: 'contain' }} />}
+                    sx={{ borderRadius: '24px', minHeight: 46, textTransform: 'none', borderColor: '#E2E8F0', color: '#1E1B4B', fontWeight: 700 }}
+                  >
+                    Tiếp tục với Google
+                  </Button>
+                </Box>
+              )}
+
+              <div className="teacher-login-amber-note">
+                <StudyIcon name="shield-checkmark-outline" size={18} color="#854D0E" />
+                <span>Chưa có tài khoản hoặc quên mật khẩu? Liên hệ quản trị viên hệ thống để được cấp hoặc đặt lại.</span>
+              </div>
+
+              <div className="teacher-login-role-links">
+                <span>Bạn là học sinh? <button type="button" onClick={() => navigate('/login')}>Vào Student Web</button></span>
+                <span>Bạn là quản trị viên? <button type="button" onClick={() => navigate('/admin')}>Vào cổng Admin</button></span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="student-auth">
       <div className="student-auth-layout">
@@ -821,6 +1008,14 @@ export const LoginPage: React.FC = () => {
           <StudyIcon name="shield-checkmark-outline" size={20} />
           <span>Thông tin của em được bảo vệ tại MathVisionKid.</span>
         </div>
+        {authView === 'login' && (
+          <Typography variant="caption" sx={{ mt: 1.25, textAlign: 'center', color: '#64748B', display: 'block' }}>
+            Bạn là giáo viên?{' '}
+            <Button type="button" size="small" onClick={() => navigate('/login?role=TEACHER')} sx={{ textTransform: 'none', fontWeight: 700, p: 0, minWidth: 'auto' }}>
+              Đăng nhập Giáo viên
+            </Button>
+          </Typography>
+        )}
           </Box>
         </div>
       </div>

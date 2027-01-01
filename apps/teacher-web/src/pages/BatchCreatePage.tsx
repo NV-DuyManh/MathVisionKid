@@ -33,7 +33,9 @@ import { AppTeacherService } from '../services/api/ServiceLocator';
 import { newCreationRequestId } from '../services/api/newCreationRequestId';
 import { AuthTokenStore } from '../services/api/AuthTokenStore';
 import { useUploadDraftGuard } from '../hooks/useUploadDraftGuard';
-import { useQuery } from '@tanstack/react-query';
+
+const MAX_BATCH_IMAGES = 10;
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import PrivacyEditorModal from './PrivacyEditorModal';
 
 interface FileState {
@@ -111,6 +113,7 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
   assignmentId: string; resumeBatchId: string; checkingResume: boolean; onDraftChange: (value: boolean) => void;
 }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { key: historyEntry } = useLocation();
   const [files, setFiles] = useState<FileState[]>([]);
   const [editingFile, setEditingFile] = useState<FileState | null>(null);
@@ -145,9 +148,9 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
     if (e.target.files) {
       const selected = Array.from(e.target.files);
       e.target.value = '';
-      const remainingSlots = 30 - files.length;
+      const remainingSlots = MAX_BATCH_IMAGES - files.length;
       if (remainingSlots <= 0) {
-        setError('Đã đạt tối đa 30 ảnh cho một đợt chấm.');
+        setError(`Đã đạt tối đa ${MAX_BATCH_IMAGES} ảnh cho một đợt chấm.`);
         return;
       }
       const overflowCount = Math.max(0, selected.length - remainingSlots);
@@ -166,9 +169,9 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
       const invalidCount = newFiles.filter((file) => file.error).length;
       setFiles((prev) => [...prev, ...newFiles]);
       if (overflowCount > 0 && invalidCount > 0) {
-        setError(`Đã thêm ${filesToAdd.length} ảnh (${invalidCount} ảnh không hợp lệ). Bỏ qua ${overflowCount} ảnh do vượt quá giới hạn 30 ảnh cho một đợt chấm.`);
+        setError(`Đã thêm ${filesToAdd.length} ảnh (${invalidCount} ảnh không hợp lệ). Bỏ qua ${overflowCount} ảnh do vượt quá giới hạn ${MAX_BATCH_IMAGES} ảnh cho một đợt chấm.`);
       } else if (overflowCount > 0) {
-        setError(`Đã thêm ${filesToAdd.length} ảnh. Bỏ qua ${overflowCount} ảnh do vượt quá giới hạn 30 ảnh cho một đợt chấm.`);
+        setError(`Đã thêm ${filesToAdd.length} ảnh. Bỏ qua ${overflowCount} ảnh do vượt quá giới hạn ${MAX_BATCH_IMAGES} ảnh cho một đợt chấm.`);
       } else if (invalidCount > 0) {
         setError(`Có ${invalidCount} ảnh không hợp lệ. Vui lòng kiểm tra hoặc thay thế các ảnh báo lỗi.`);
       } else {
@@ -256,7 +259,7 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
   const sanitizedCount = files.filter((f) => Boolean(f.sanitizedBlob)).length;
   const hasDuplicateStudent = Object.values(studentMapCounts).some((count) => count > 1);
 
-  const isCountValid = totalFiles >= 1 && totalFiles <= 30;
+  const isCountValid = totalFiles >= 1 && totalFiles <= MAX_BATCH_IMAGES;
   const isMappingValid = mappedCount === totalFiles && totalFiles > 0;
   const isPrivacyValid = sanitizedCount === totalFiles && totalFiles > 0;
   const hasFileErrors = files.some((f) => Boolean(f.error));
@@ -270,8 +273,8 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
       setError('Vui lòng tải lên ít nhất 1 ảnh bài làm.');
       return;
     }
-    if (totalFiles > 30) {
-      setError('Mỗi đợt chấm hỗ trợ tối đa 30 bài làm.');
+    if (totalFiles > MAX_BATCH_IMAGES) {
+      setError(`Mỗi đợt chấm hỗ trợ tối đa ${MAX_BATCH_IMAGES} bài làm.`);
       return;
     }
     if (mappedCount < totalFiles) {
@@ -333,6 +336,9 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
       });
       if (!mounted.current) return;
       finishCreation();
+      void queryClient.invalidateQueries({ queryKey: ['teacher-batches'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['teacher-dashboard-review-items'] });
       allowNextNavigation();
       navigate(`/batches/${batchId}`);
     } catch (err: any) {
@@ -399,7 +405,7 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
             <Box>
               <Typography id="batch-add-images" component="h2" variant="h6" sx={{ mb: 0.75 }}>Chọn ảnh bài làm</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                Mỗi đợt nhận từ 1 đến 30 ảnh. Chọn tệp JPG, PNG hoặc WebP, tối đa 10 MB mỗi ảnh.
+                Mỗi đợt nhận từ 1 đến {MAX_BATCH_IMAGES} ảnh. Chọn tệp JPG, PNG hoặc WebP, tối đa 10 MB mỗi ảnh.
               </Typography>
               <Button disabled={rosterLoading || rosterError || !roster.length} variant="contained" size="large"
                 startIcon={<CloudUpload />} onClick={() => filePicker.current?.click()}>
@@ -428,7 +434,7 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
               listStyle: 'none', p: 0, m: 0, borderBlock: '1px solid', borderColor: 'divider',
             }}>
               {[
-                { label: 'Ảnh đã chọn', count: `${totalFiles}/30`, ready: isCountValid },
+                { label: 'Ảnh đã chọn', count: `${totalFiles}/${MAX_BATCH_IMAGES}`, ready: isCountValid },
                 { label: 'Đã gán học sinh', count: `${mappedCount}/${totalFiles}`, ready: isMappingValid },
                 { label: 'Đã che thông tin', count: `${sanitizedCount}/${totalFiles}`, ready: isPrivacyValid },
               ].map(({ label, count, ready }) => (
@@ -447,7 +453,7 @@ function BatchUpload({ assignmentId, resumeBatchId, checkingResume, onDraftChang
               <Typography color="text.secondary" variant="body2" sx={{ mt: 1 }}>Có học sinh được gán nhiều ảnh.</Typography>
             )}
             <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, justifyContent: 'flex-end', gap: 1, mt: 2 }}>
-              <Button variant="outlined" onClick={() => filePicker.current?.click()} disabled={totalFiles >= 30 || uploading}>
+              <Button variant="outlined" onClick={() => filePicker.current?.click()} disabled={totalFiles >= MAX_BATCH_IMAGES || uploading}>
                 Thêm ảnh
               </Button>
               <Button

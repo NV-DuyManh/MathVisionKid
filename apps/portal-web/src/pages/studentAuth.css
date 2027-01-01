@@ -156,3 +156,223 @@
   .student-auth-description, .student-auth-math { display: none; }
   .student-auth-card { padding: 18px; border-radius: 21px; }
 }
+
+/* Teacher split-screen login matching portal design */
+.teacher-login-shell {
+  min-block-size: 100dvh;
+  background: #FFFFFF;
+  font-family: 'Plus Jakarta Sans', Nunito, system-ui, sans-serif;
+}
+
+.teacher-login-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  min-block-size: 100dvh;
+}
+
+.teacher-login-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(28px, 4vw, 48px);
+  color: #FFFFFF;
+  background-color: #291E7C;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(155deg, #251B70 0%, #3927B4 52%, #4A35DC 100%);
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+}
+
+.teacher-login-plus {
+  position: absolute;
+  top: 72px;
+  right: -12px;
+  font-size: 210px;
+  font-weight: 900;
+  line-height: 0.8;
+  color: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+  user-select: none;
+}
+
+.teacher-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 1;
+}
+
+.teacher-login-brand strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.teacher-login-brand span {
+  display: block;
+  font-size: 12px;
+  color: #C7D2FE;
+}
+
+.teacher-login-brand-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(15, 10, 56, 0.25);
+}
+
+.teacher-login-hero-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 480px;
+  margin-block: 28px;
+}
+
+.teacher-login-hero-copy h2 {
+  margin: 0 0 12px;
+  font-size: clamp(30px, 3.6vw, 44px);
+  line-height: 1.15;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+}
+
+.teacher-login-hero-copy > p {
+  margin: 0 0 24px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #E0E7FF;
+}
+
+.teacher-login-features {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+}
+
+.teacher-login-feature {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.teacher-login-feat-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+.teacher-login-feat-icon.is-amber { background: #FDE68A; color: #92400E; }
+.teacher-login-feat-icon.is-mint { background: #A7F3D0; color: #065F46; }
+.teacher-login-feat-icon.is-violet { background: #DDD6FE; color: #4C1D95; }
+
+.teacher-login-feature strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.teacher-login-feature span {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #C7D2FE;
+  margin-top: 2px;
+}
+
+.teacher-login-hero-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #C7D2FE;
+}
+
+.teacher-login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(24px, 4vw, 48px);
+  background: #FFFFFF;
+}
+
+.teacher-login-card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+}
+
+.teacher-login-title {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 900;
+  color: #17163B;
+  letter-spacing: -0.02em;
+}
+
+.teacher-login-subtitle {
+  margin: 0 0 22px;
+  font-size: 14px;
+  color: #64748B;
+}
+
+.teacher-login-amber-note {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #FEF3C7;
+  color: #78350F;
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.teacher-login-role-links {
+  margin-top: 16px;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  font-size: 13px;
+  color: #475569;
+}
+
+.teacher-login-role-links button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: #432ED5;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 899px) {
+  .teacher-login-grid {
+    grid-template-columns: 1fr;
+  }
+  .teacher-login-hero {
+    padding: 24px;
+  }
+}

@@ -733,15 +733,15 @@ function SubmissionReview({ id }: { id?: string }) {
             {/* Card 3: Teacher Authority & Final Decision */}
             {!isFinalized && !decisionMutation.isSuccess && !needsOutcomeCheck && <Card
               sx={{
-                borderRadius: 2.5,
-                border: '2px solid #059669',
-                boxShadow: '0 4px 14px rgba(5, 150, 105, 0.12)',
+                borderRadius: '16px',
+                border: '2px solid #432ED5',
+                boxShadow: '0 8px 20px -6px rgba(67, 46, 213, 0.16)',
               }}
             >
               <CardContent sx={{ p: 2.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                  <Shield sx={{ color: '#059669', fontSize: 22 }} />
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#059669' }}>
+                  <Shield sx={{ color: '#432ED5', fontSize: 22 }} />
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#432ED5' }}>
                     QUYẾT ĐỊNH CỦA GIÁO VIÊN
                   </Typography>
                 </Box>

@@ -249,6 +249,8 @@ export const test = base.extend({
       if (path === '/teacher/assignments/assignment-1') return json(state.assignments[0]);
       if (path === '/teacher/classes/class-5a') return json({ classId: 'class-5a', name: '5A', studentCount: 1, students: [profile('STUDENT')] });
       if (path === '/teacher/batches') return json([]);
+      if (path === '/teacher/assessments' && method === 'GET') return json([]);
+      if (/^\/teacher\/batches\/[^/]+\/review-summary$/.test(path) && method === 'GET') return json([]);
       if (path === '/admin/dashboard') return json({ totalStudents: 2, activeStudents: 1, disabledStudents: 1,
         totalTeachers: 1, activeTeachers: 1, disabledTeachers: 0, totalClasses: 1 });
       if (path === '/admin/dashboard/activity') {

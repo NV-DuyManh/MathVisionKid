@@ -15,6 +15,10 @@ import LibraryPage from './pages/LibraryPage';
 import AssignmentsPage from './pages/AssignmentsPage';
 import AssignmentCreatePage from './pages/AssignmentCreatePage';
 import AssignmentDetailPage from './pages/AssignmentDetailPage';
+import AssessmentsHubPage from './pages/AssessmentsHubPage';
+import AssessmentCreatePage from './pages/AssessmentCreatePage';
+import AssessmentDetailPage from './pages/AssessmentDetailPage';
+import AssessmentSubmissionPage from './pages/AssessmentSubmissionPage';
 import QuizzesPage from './pages/QuizzesPage';
 import QuizBuilderPage from './pages/QuizBuilderPage';
 import BatchesPage from './pages/BatchesPage';
@@ -76,6 +80,10 @@ const router = createBrowserRouter(
         <Route path="assignments" element={<AssignmentsPage />} />
         <Route path="assignments/create" element={<AssignmentCreatePage />} />
         <Route path="assignments/:id" element={<AssignmentDetailPage />} />
+        <Route path="assessments" element={<AssessmentsHubPage />} />
+        <Route path="assessments/create" element={<AssessmentCreatePage />} />
+        <Route path="assessments/:id" element={<AssessmentDetailPage />} />
+        <Route path="assessments/:id/submissions/:subId" element={<AssessmentSubmissionPage />} />
         <Route path="quizzes" element={<QuizzesPage />} />
         <Route path="quizzes/create" element={<QuizBuilderPage />} />
         <Route path="quizzes/:id" element={<QuizBuilderPage />} />
