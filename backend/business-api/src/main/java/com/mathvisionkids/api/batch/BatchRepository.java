@@ -63,6 +63,11 @@ public interface BatchRepository extends JpaRepository<Batch, UUID> {
                 BatchResponse.PENDING_REVIEW, BatchResponse.FINALIZED);
     }
 
+    default List<DashboardBatch> findDashboardProgressForClass(UUID teacherId, UUID classId, Instant dayStart, Instant nextDay) {
+        return summarizeDashboardFiltered(teacherId, classId, dayStart, nextDay, BatchResponse.TERMINAL, BatchResponse.REVIEW,
+                BatchResponse.PENDING_REVIEW, BatchResponse.FINALIZED);
+    }
+
     @Query("""
             select b.batchId as batchId, a.title as assignmentTitle, b.status as storedStatus, b.createdAt as createdAt,
                    count(s.submissionId) as totalCount,
@@ -81,6 +86,30 @@ public interface BatchRepository extends JpaRepository<Batch, UUID> {
             order by b.createdAt desc, b.batchId desc
             """)
     List<DashboardBatch> summarizeDashboard(@Param("teacherId") UUID teacherId,
+            @Param("dayStart") Instant dayStart, @Param("nextDay") Instant nextDay,
+            @Param("terminal") Set<String> terminal, @Param("review") Set<String> review,
+            @Param("pending") Set<String> pending, @Param("finalized") Set<String> finalized);
+
+    @Query("""
+            select b.batchId as batchId, a.title as assignmentTitle, b.status as storedStatus, b.createdAt as createdAt,
+                   count(s.submissionId) as totalCount,
+                   sum(case when s.status in :terminal then 1 else 0 end) as processedCount,
+                   sum(case when s.status in :review then 1 else 0 end) as reviewRequiredCount,
+                   sum(case when s.status in :pending then 1 else 0 end) as pendingReviewCount,
+                   sum(case when s.status in :finalized then 1 else 0 end) as finalizedCount,
+                   sum(case when s.status = 'FAILED' then 1 else 0 end) as failedCount,
+                   sum(case when s.createdAt >= :dayStart and s.createdAt < :nextDay then 1 else 0 end) as todayCount
+            from Batch b
+            join b.assignment a
+            join a.classroom c
+            left join Submission s on s.batch = b
+            where c.teacher.id = :teacherId
+              and (:classId is null or c.classId = :classId)
+            group by b.batchId, a.title, b.status, b.createdAt
+            order by b.createdAt desc, b.batchId desc
+            """)
+    List<DashboardBatch> summarizeDashboardFiltered(@Param("teacherId") UUID teacherId,
+            @Param("classId") UUID classId,
             @Param("dayStart") Instant dayStart, @Param("nextDay") Instant nextDay,
             @Param("terminal") Set<String> terminal, @Param("review") Set<String> review,
             @Param("pending") Set<String> pending, @Param("finalized") Set<String> finalized);

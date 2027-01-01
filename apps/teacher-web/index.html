@@ -2,9 +2,13 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/webp" href="/ui/robot-mascot.webp" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234A2BD0'/%3E%3Cpath d='M9 11h14M9 16h10M9 21h6' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MathVision Kids — Không gian Giáo viên</title>
+    <title>MathVision Kids — Cổng Giáo viên</title>
     <script>
       if (location.pathname === '/auth/continue' || location.pathname === '/login') {
         const code = new URLSearchParams(location.hash.slice(1)).get('sso');
@@ -17,12 +21,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
-    <div id="root"><main style="padding:32px;text-align:center;font-family:system-ui;color:#17254b" role="status">Đang mở MathVision Kids…</main></div>
+    <div id="root"><main style="padding:32px;text-align:center;font-family:'Be Vietnam Pro',system-ui,sans-serif;color:#171A2E" role="status">Đang mở Cổng Giáo viên…</main></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

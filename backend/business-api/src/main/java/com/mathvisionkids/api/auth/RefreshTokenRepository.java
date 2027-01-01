@@ -16,6 +16,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
     void deleteByUser(User user);
 
     void deleteByTokenHash(String tokenHash);
+    java.util.List<RefreshToken> findByUser_IdAndTokenHashStartingWithAndRevokedFalseAndExpiryDateAfterOrderByCreatedAtDesc(
+            UUID owner, String prefix, Instant now);
+    Optional<RefreshToken> findByTokenIdAndUser_Id(UUID tokenId, UUID owner);
     boolean existsByUser_IdAndTokenHashStartingWithAndRevokedFalseAndExpiryDateAfter(UUID owner, String prefix, Instant now);
     void deleteByUser_IdAndTokenHashStartingWith(UUID owner, String prefix);
 

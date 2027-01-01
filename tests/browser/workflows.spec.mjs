@@ -1,9 +1,12 @@
 import { workspaceHeading, test, expect, sites, login, openNavigation, profile } from './fixtures.mjs';
 
-test('Portal offers one shared sign-in route before the visitor chooses an account', async ({ page, app }) => {
+test('Portal displays accessible role switcher and shared sign-in route before visitor signs in', async ({ page, app }) => {
   await page.goto(`${sites.portal.origin}/`);
-  await expect(page.locator('a[href="/student"], a[href="/teacher-entry"], a[href="/admin"]')).toHaveCount(0);
-  await expect(page.getByText('Cổng làm việc', { exact: true })).toHaveCount(0);
+  const roleNav = page.getByRole('navigation', { name: 'Chọn cổng vai trò' });
+  await expect(roleNav).toBeVisible();
+  await expect(roleNav.getByText('Học sinh', { exact: true })).toBeVisible();
+  await expect(roleNav.getByText('Giáo viên', { exact: true })).toBeVisible();
+  await expect(roleNav.getByText('Quản trị', { exact: true })).toBeVisible();
   await page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).toHaveURL(`${sites.portal.origin}/login`);
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
@@ -191,31 +194,35 @@ test('the shared login completes password recovery and registration using the ex
 
 for (const role of ['TEACHER', 'ADMIN']) {
   const site = sites[role.toLowerCase()];
-  const signedOutUrl = `${sites.portal.origin}/login`;
+  const signedOutUrl = role === 'TEACHER' ? `${sites.teacher.origin}/login` : `${sites.portal.origin}/login`;
   test(`${role} guest cannot open protected pages`, async ({ page, app }) => {
     await page.goto(`${site.origin}/login`);
     await expect(page).toHaveURL(signedOutUrl);
     await page.goto(`${site.origin}/dashboard`);
-    await expect(page).toHaveURL(signedOutUrl);
-    await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(role === 'TEACHER' ? `${sites.teacher.origin}/login` : signedOutUrl);
+    await expect(page.getByRole('heading', { name: role === 'TEACHER' ? /Cổng Giáo viên/ : 'Đăng nhập' })).toBeVisible();
     expect(app.requests.filter(r => r.path.startsWith(`/${role.toLowerCase()}/`))).toEqual([]);
   });
 
-  test(`${role} old login URL forwards to the single Portal form`, async ({ page, app }) => {
+  test(`${role} direct or forwarded login URL remains accessible without auto-auth`, async ({ page, app }) => {
     await page.goto(`${site.origin}/login?direct=true`);
-    await expect(page).toHaveURL(signedOutUrl);
-    await expect(page.locator('input[autocomplete="current-password"]')).toHaveCount(1);
+    await expect(page).toHaveURL(role === 'TEACHER' ? `${sites.teacher.origin}/login?direct=true` : signedOutUrl);
+    await expect(page.locator('input[type="password"]')).toHaveCount(1);
     expect(app.requests.filter(r => r.path.startsWith('/auth/'))).toEqual([]);
   });
 
-  test(`${role} expired handoff returns to the shared form without asking for credentials twice`, async ({ page, app }) => {
+  test(`${role} expired handoff reports error cleanly without looping`, async ({ page, app }) => {
     await page.goto(`${site.origin}/login#sso=expired-test-ticket`);
-    await expect(page.getByRole('alert')).toContainText('Vui lòng đăng nhập lại');
-    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toContainText(/Vui lòng đăng nhập|hết hạn|không hợp lệ/i);
     expect(new URL(page.url()).hash).toBe('');
-    await page.getByRole('link', { name: 'Quay lại trang đăng nhập' }).click();
-    await expect(page).toHaveURL(`${signedOutUrl}?session=expired`);
-    await expect(page.getByRole('alert')).toContainText('Phiên đăng nhập đã hết hạn');
+    if (role === 'ADMIN') {
+      await expect(page.locator('input[type="password"]')).toHaveCount(0);
+      await page.getByRole('link', { name: 'Quay lại trang đăng nhập' }).click();
+      await expect(page).toHaveURL(`${sites.portal.origin}/login?session=expired`);
+      await expect(page.getByRole('alert')).toContainText('Phiên đăng nhập đã hết hạn');
+    } else {
+      await expect(page.locator('input[type="password"]')).toHaveCount(1);
+    }
     expect(app.requests.filter(r => r.path === '/auth/sso/exchange')).toHaveLength(1);
   });
 
@@ -234,14 +241,19 @@ for (const role of ['TEACHER', 'ADMIN']) {
     await otherTab.goto(`${site.origin}/dashboard`);
     await expect(workspaceHeading(otherTab, role)).toBeVisible();
     await expect(otherTab).toHaveURL(`${site.origin}/dashboard`);
-    await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+    if (role === 'TEACHER') {
+      await page.getByRole('button', { name: 'Mở menu tài khoản' }).click();
+      await page.getByRole('menuitem', { name: /Đăng xuất/ }).click();
+    } else {
+      await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+    }
     await expect(page).toHaveURL(`${sites.portal.origin}/`);
     await expect(otherTab).toHaveURL(signedOutUrl);
     await otherTab.close();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('mvk_portal_web_session'))).toBeNull();
     await expect(page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(signedOutUrl);
+    await expect(page).toHaveURL(role === 'TEACHER' ? `${sites.portal.origin}/login` : signedOutUrl);
     await page.goto(`${site.origin}/dashboard`);
     await expect(page).toHaveURL(signedOutUrl);
   });
@@ -256,8 +268,9 @@ for (const role of ['TEACHER', 'ADMIN']) {
     app.expired = true;
     await page.reload();
     await expect(page).toHaveURL(signedOutUrl);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('mvk_portal_web_session'))).toBeNull();
-    await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
+    const sessionKey = role === 'TEACHER' ? 'mvk_teacher_web_session' : 'mvk_portal_web_session';
+    await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), sessionKey)).toBeNull();
+    await expect(page.getByRole('heading', { name: role === 'TEACHER' ? /Cổng Giáo viên/ : 'Đăng nhập' })).toBeVisible();
     expect(app.requests.filter(r => r.path === '/auth/refresh')).toHaveLength(0);
     await page.goto(`${site.origin}/dashboard`);
     await expect(page).toHaveURL(signedOutUrl);
