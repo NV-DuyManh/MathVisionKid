@@ -19,6 +19,7 @@ test('student opens timed homework, sees server countdown & locked AI tutor noti
   let submitted = false;
   const submitRequestIds = [];
   let rechecks = [];
+  let firstRecheckRequestId;
 
   app.responses.set('GET /student/assessments/timed', ({ json }) => json([
     {
@@ -168,8 +169,14 @@ test('student opens timed homework, sees server countdown & locked AI tutor noti
       createdAt: nowIso,
       resolvedAt: null,
     };
-    rechecks = [created];
-    return json(created, 201);
+    if (!firstRecheckRequestId) {
+      firstRecheckRequestId = body.requestId;
+      expect(firstRecheckRequestId).toMatch(/^[0-9a-f-]{36}$/);
+      rechecks = [created];
+      return json({ error: { code: 'NETWORK_RETRY', message: 'Chưa nhận được xác nhận phúc khảo.' } }, 503);
+    }
+    expect(body.requestId).toBe(firstRecheckRequestId);
+    return json(rechecks[0], 201);
   });
 
   await login(page, 'STUDENT');
@@ -212,5 +219,8 @@ test('student opens timed homework, sees server countdown & locked AI tutor noti
 
   await page.getByLabel('Lý do muốn giáo viên xem lại').fill('Em có ghi kg ở trang sau ạ');
   await page.getByRole('button', { name: 'Gửi yêu cầu xem lại' }).click();
+  await expect(page.getByText('Chưa nhận được xác nhận phúc khảo.')).toBeVisible();
+  await page.getByRole('button', { name: 'Gửi yêu cầu xem lại' }).click();
   await expect(page.getByText('Đã gửi yêu cầu xem lại điểm tới giáo viên.')).toBeVisible();
+  expect(rechecks).toHaveLength(1);
 });

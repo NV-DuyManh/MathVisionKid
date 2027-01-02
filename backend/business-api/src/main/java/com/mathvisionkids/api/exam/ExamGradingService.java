@@ -720,17 +720,26 @@ public class ExamGradingService {
 
     @Transactional
     public Map<String, Object> submitRecheckRequest(String studentEmail, UUID examSubmissionId, StudentRecheckRequest req) {
-        Student student = periodService.requireStudent(studentEmail);
-        if (req.getRequestId() != null) {
-            Optional<GradeRecheckRequest> replay = recheckRepo.findByStudent_IdAndRequestId(student.getId(), req.getRequestId());
-            if (replay.isPresent()) {
-                return toRecheckDto(replay.get());
-            }
-        }
+        Student student = periodService.requireStudentForUpdate(studentEmail);
         ExamSubmission sub = submissionRepo.findForUpdate(examSubmissionId)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy bài nộp.", HttpStatus.NOT_FOUND));
         if (sub.getStudent() == null || !sub.getStudent().getId().equals(student.getId())) {
             throw new ApiException("FORBIDDEN", "Không có quyền yêu cầu xem lại bài của học sinh khác.", HttpStatus.FORBIDDEN);
+        }
+        String reason = req.getReason().trim();
+        if (req.getRequestId() != null) {
+            var replay = recheckRepo.findByStudent_IdAndRequestId(student.getId(), req.getRequestId());
+            if (replay.isPresent()) {
+                GradeRecheckRequest previous = replay.get();
+                UUID previousQuestion = previous.getQuestion() == null ? null : previous.getQuestion().getQuestionId();
+                if (!examSubmissionId.equals(previous.getExamSubmission().getExamSubmissionId())
+                        || !Objects.equals(req.getQuestionId(), previousQuestion)
+                        || !reason.equals(previous.getReason())) {
+                    throw new ApiException("IDEMPOTENCY_CONFLICT",
+                            "Mã yêu cầu đã được dùng cho nội dung khác.", HttpStatus.CONFLICT);
+                }
+                return toRecheckDto(previous);
+            }
         }
         if (sub.getCurrentPublishedVersionId() == null) {
             throw new ApiException("NOT_PUBLISHED", "Chỉ gửi yêu cầu xem lại cho bài đã được trả.", HttpStatus.CONFLICT);
@@ -750,8 +759,10 @@ public class ExamGradingService {
         ExamGradeVersion published = gradeVersionRepo.findById(sub.getCurrentPublishedVersionId()).orElseThrow();
         ExamQuestion targetQ = null;
         if (req.getQuestionId() != null) {
-            targetQ = questionRepo.findById(req.getQuestionId())
-                    .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy câu hỏi.", HttpStatus.NOT_FOUND));
+            targetQ = loadQuestionsForSubmission(sub).stream()
+                    .filter(question -> question.getQuestionId().equals(req.getQuestionId()))
+                    .findFirst()
+                    .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy câu hỏi trong bài nộp.", HttpStatus.NOT_FOUND));
         }
 
         GradeRecheckRequest rr = new GradeRecheckRequest();
@@ -760,7 +771,7 @@ public class ExamGradingService {
         rr.setQuestion(targetQ);
         rr.setStudent(student);
         rr.setRequestId(req.getRequestId());
-        rr.setReason(req.getReason().trim());
+        rr.setReason(reason);
         rr.setStatus("SUBMITTED");
         rr.setBeforeScore(published.getTotalScore());
         rr = recheckRepo.save(rr);

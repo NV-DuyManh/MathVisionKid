@@ -781,8 +781,7 @@ public class ExamPeriodService {
     @Transactional
     public Map<String, Object> startOrResumeTimedAttempt(String studentEmail, UUID examPeriodId) {
         // The attempt row does not exist yet on first start. Serialize starts on the owning student.
-        Student student = studentRepo.findByEmailForUpdate(studentEmail)
-                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy tài khoản học sinh.", HttpStatus.NOT_FOUND));
+        Student student = requireStudentForUpdate(studentEmail);
         ExamPeriod period = periodRepo.findById(examPeriodId)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy bài giao có giờ.", HttpStatus.NOT_FOUND));
         if (!"TIMED_HOMEWORK".equals(period.getSourceMode())
@@ -1437,6 +1436,11 @@ public class ExamPeriodService {
     public Teacher requireTeacher(String email) {
         return teacherRepo.findByEmail(email)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy tài khoản giáo viên.", HttpStatus.NOT_FOUND));
+    }
+
+    Student requireStudentForUpdate(String email) {
+        return studentRepo.findByEmailForUpdate(email)
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy tài khoản học sinh.", HttpStatus.NOT_FOUND));
     }
 
     public Student requireStudent(String email) {

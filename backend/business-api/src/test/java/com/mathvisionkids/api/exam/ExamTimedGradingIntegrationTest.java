@@ -321,6 +321,20 @@ class ExamTimedGradingIntegrationTest {
         recheckReq.setReason("Câu 1 em có đặt tính đúng, cô xem lại giúp em.");
         var recheckCreated = gradingService.submitRecheckRequest(minh.getEmail(), minhSub.getExamSubmissionId(), recheckReq);
         UUID recheckId = (UUID) recheckCreated.get("recheckId");
+        assertEquals(recheckId, gradingService.submitRecheckRequest(
+                minh.getEmail(), minhSub.getExamSubmissionId(), recheckReq).get("recheckId"));
+        assertEquals("FORBIDDEN", assertThrows(ApiException.class, () ->
+                gradingService.submitRecheckRequest(minh.getEmail(),
+                        submissionRepo.findByExamPeriod_ExamPeriodIdAndStudent_Id(periodId, an.getId())
+                                .orElseThrow().getExamSubmissionId(), recheckReq)).getCode());
+
+        var differentIntent = new StudentRecheckRequest();
+        differentIntent.setRequestId(recheckReq.getRequestId());
+        differentIntent.setQuestionId(q1Id);
+        differentIntent.setReason("Lý do mới cho cùng một mã.");
+        assertEquals("IDEMPOTENCY_CONFLICT", assertThrows(ApiException.class, () ->
+                gradingService.submitRecheckRequest(minh.getEmail(), minhSub.getExamSubmissionId(), differentIntent)).getCode());
+
 
         // Second open recheck for same target blocked
         var dupRecheck = new StudentRecheckRequest();

@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { COLORS, FONTS } from '../../../constants/theme';
@@ -57,6 +57,9 @@ function StudentResultDetail({ id }: { id: string }) {
   const [submittingRecheck, setSubmittingRecheck] = useState(false);
   const [recheckNotice, setRecheckNotice] = useState<string | null>(null);
   const [recheckError, setRecheckError] = useState<string | null>(null);
+  const pendingRecheck = useRef<{ requestId: string; questionId: string | null; reason: string } | null>(null);
+  const recheckInFlight = useRef(false);
+
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -102,26 +105,34 @@ function StudentResultDetail({ id }: { id: string }) {
   }, [detail, recheckQuestionId]);
 
   const handleSubmitRecheck = async () => {
-    if (!detail) return;
-    if (!recheckReason.trim()) {
+    if (!detail || recheckInFlight.current) return;
+    const reason = recheckReason.trim();
+    if (!reason) {
       setRecheckError('Em hãy ghi rõ lý do muốn thầy cô xem lại nhé.');
       return;
     }
+    let request = pendingRecheck.current;
+    if (request?.reason !== reason || request.questionId !== recheckQuestionId) {
+      request = { requestId: generateUuid(), questionId: recheckQuestionId, reason };
+      pendingRecheck.current = request;
+    }
+    recheckInFlight.current = true;
     setSubmittingRecheck(true);
     setRecheckError(null);
     setRecheckNotice(null);
     try {
-      await studentExamApi.submitRecheck(detail.examSubmissionId, {
-        requestId: generateUuid(),
-        questionId: recheckQuestionId,
-        reason: recheckReason.trim(),
-      });
+      const created = await studentExamApi.submitRecheck(detail.examSubmissionId, request);
+      pendingRecheck.current = null;
+      setDetail(current => current ? {
+        ...current,
+        rechecks: [created, ...current.rechecks.filter(item => item.recheckId !== created.recheckId)],
+      } : current);
       setRecheckReason('');
       setRecheckNotice('Đã gửi yêu cầu xem lại điểm tới giáo viên.');
-      await loadDetail();
     } catch (error) {
       setRecheckError(extractExamApiError(error, 'Chưa gửi được yêu cầu xem lại.').message);
     } finally {
+      recheckInFlight.current = false;
       setSubmittingRecheck(false);
     }
   };
@@ -235,6 +246,7 @@ function StudentResultDetail({ id }: { id: string }) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: recheckQuestionId === null }}
+                  disabled={submittingRecheck}
                   onPress={() => setRecheckQuestionId(null)}
                   style={[styles.pageChip, recheckQuestionId === null && styles.pageChipActive]}
                 >
@@ -246,6 +258,7 @@ function StudentResultDetail({ id }: { id: string }) {
                       key={q.questionId}
                       accessibilityRole="button"
                       accessibilityState={{ selected: recheckQuestionId === q.questionId }}
+                      disabled={submittingRecheck}
                       onPress={() => setRecheckQuestionId(q.questionId!)}
                       style={[styles.pageChip, recheckQuestionId === q.questionId && styles.pageChipActive]}
                     >
@@ -260,6 +273,7 @@ function StudentResultDetail({ id }: { id: string }) {
               <Text style={styles.inputLabel}>Lý do muốn giáo viên xem lại</Text>
               <TextInput
                 accessibilityLabel="Lý do muốn giáo viên xem lại"
+                editable={!submittingRecheck}
                 value={recheckReason}
                 onChangeText={setRecheckReason}
                 multiline
