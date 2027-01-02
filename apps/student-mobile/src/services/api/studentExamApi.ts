@@ -196,10 +196,15 @@ export function extractExamApiError(error: unknown, fallback = 'Chưa thể th�
   message: string;
   status?: number;
 } {
-  const err = error as { response?: { status?: number; data?: { code?: string; message?: string; error?: string } }; message?: string };
-  const status = err?.response?.status;
-  const code = err?.response?.data?.code;
-  const rawMessage = err?.response?.data?.message || err?.response?.data?.error;
+  type ErrorDetails = { code?: string; message?: string };
+  const response = (error as {
+    response?: { status?: number; data?: ErrorDetails & { error?: ErrorDetails | string } };
+  } | null)?.response;
+  const status = response?.status;
+  const data = response?.data;
+  const details = typeof data?.error === 'object' ? data.error : undefined;
+  const code = details?.code ?? data?.code;
+  const rawMessage = details?.message || data?.message || data?.error;
   if (typeof rawMessage === 'string' && rawMessage.trim().length > 0) {
     return { code, message: rawMessage.trim(), status };
   }

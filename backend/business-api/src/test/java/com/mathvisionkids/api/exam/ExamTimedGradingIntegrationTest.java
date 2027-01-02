@@ -26,16 +26,22 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static com.mathvisionkids.api.exam.ExamDtos.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -59,6 +65,7 @@ class ExamTimedGradingIntegrationTest {
     @Autowired private ExamSubmissionRepository submissionRepo;
     @Autowired private ExamAiJobRepository aiJobRepo;
     @Autowired private TimedAttemptRepository attemptRepo;
+    @Autowired private TransactionTemplate transactions;
     @MockBean private ObjectStorageService storage;
 
     private final Map<String, byte[]> inMemoryBlobStore = new HashMap<>();
@@ -410,6 +417,65 @@ class ExamTimedGradingIntegrationTest {
         var receipt2 = periodService.submitTimedAttempt(timedMinh.getEmail(), attemptId, subReq);
         assertEquals(receipt1.get("receiptCode"), receipt2.get("receiptCode"));
         assertFalse(attemptRepo.hasActiveTutorLock(timedMinh.getId(), Instant.now()));
+    }
+
+    @Test
+    void concurrentStartsReturnTheSameAttemptAndDeadline() throws Exception {
+        var request = new CreateExamPeriodRequest();
+        request.setClassId(class3A.getClassId());
+        request.setTitle("Timed arithmetic");
+        request.setSourceMode("TIMED_HOMEWORK");
+        request.setWorkOpensAt(Instant.now().minus(5, ChronoUnit.MINUTES));
+        request.setWorkClosesAt(Instant.now().plus(30, ChronoUnit.MINUTES));
+        request.setDurationMinutes(15);
+        request.setUploadGraceMinutes(2);
+        UUID periodId = (UUID) periodService.createPeriod(coLan.getEmail(), request).get("examPeriodId");
+        var spec = new SaveSpecRequest();
+        spec.setConfirmAndLock(true);
+        spec.setQuestions(List.of(specInput("Q1", 1, "DEFAULT", "47 + 28", "47 + 28", "75", "2.00", true, null)));
+        periodService.saveAndConfirmSpec(coLan.getEmail(), periodId, spec);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        CountDownLatch attemptCreated = new CountDownLatch(1);
+        CountDownLatch secondRequestStarted = new CountDownLatch(1);
+        CountDownLatch allowCommit = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> transactions.execute(status -> {
+                var attempt = periodService.startOrResumeTimedAttempt(minh.getEmail(), periodId);
+                attemptCreated.countDown();
+                awaitLatch(allowCommit);
+                return attempt;
+            }));
+            try {
+                awaitLatch(attemptCreated);
+                var second = pool.submit(() -> {
+                    secondRequestStarted.countDown();
+                    return periodService.startOrResumeTimedAttempt(minh.getEmail(), periodId);
+                });
+                awaitLatch(secondRequestStarted);
+                assertThrows(java.util.concurrent.TimeoutException.class, () -> second.get(400, TimeUnit.MILLISECONDS));
+                allowCommit.countDown();
+                var created = first.get(10, TimeUnit.SECONDS);
+                var resumed = second.get(10, TimeUnit.SECONDS);
+                assertEquals(created.get("attemptId"), resumed.get("attemptId"));
+                Instant firstDeadline = (Instant) created.get("workEndsAt");
+                Instant resumedDeadline = (Instant) resumed.get("workEndsAt");
+                assertTrue(Duration.between(firstDeadline, resumedDeadline).abs().toNanos() <= 1_000);
+                assertEquals(1, attemptRepo.findByExamPeriod_ExamPeriodId(periodId).size());
+            } finally {
+                allowCommit.countDown();
+            }
+        }
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(10, TimeUnit.SECONDS));
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(error);
+        }
     }
 
     @Test

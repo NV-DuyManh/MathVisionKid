@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { COLORS, FONTS } from '../../../constants/theme';
+import { AuthContext } from '../../../context/AuthContext';
 import { StudentPageHeader } from '../../../components/ui/StudentPageHeader';
 import { RecoveryNotice } from '../../../components/ui/RecoveryNotice';
 import { ProtectedAssessmentImage } from '../../../features/assessments/ProtectedAssessmentImage';
@@ -36,6 +37,14 @@ function recheckStatusLabel(status: string, beforeScore?: number | null, afterSc
 
 export default function StudentResultDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const auth = useContext(AuthContext);
+  const accountId = String(auth?.user?.id || auth?.user?.userId || '');
+  if (!id || !accountId) return null;
+
+  return <StudentResultDetail key={JSON.stringify([accountId, id])} id={id} />;
+}
+
+function StudentResultDetail({ id }: { id: string }) {
   const router = useRouter();
   const [detail, setDetail] = useState<PublishedResultDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,11 +59,10 @@ export default function StudentResultDetailScreen() {
   const [recheckError, setRecheckError] = useState<string | null>(null);
 
   const loadDetail = useCallback(async () => {
-    if (!id) return;
     setLoading(true);
     setErrorMsg(null);
     try {
-      const data = await studentExamApi.getPublishedResult(String(id));
+      const data = await studentExamApi.getPublishedResult(id);
       setDetail(data);
       setActivePageIndex(0);
       const firstPage = data.pages[0];

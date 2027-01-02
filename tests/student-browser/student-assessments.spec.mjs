@@ -17,6 +17,7 @@ test('student opens timed homework, sees server countdown & locked AI tutor noti
 
   let uploadedPages = [];
   let submitted = false;
+  const submitRequestIds = [];
   let rechecks = [];
 
   app.responses.set('GET /student/assessments/timed', ({ json }) => json([
@@ -97,7 +98,11 @@ test('student opens timed homework, sees server countdown & locked AI tutor noti
     });
   });
 
-  app.responses.set(`POST /student/assessments/attempts/${attemptId}/submit`, ({ json }) => {
+  app.responses.set(`POST /student/assessments/attempts/${attemptId}/submit`, ({ body, json }) => {
+    submitRequestIds.push(body.submitRequestId);
+    if (submitRequestIds.length === 1) {
+      return json({ error: { code: 'STORAGE_ERROR', message: 'Chưa ghi nhận được bài. Em hãy nộp lại.' } }, 503);
+    }
     submitted = true;
     return json({
       attemptId,
@@ -180,8 +185,22 @@ test('student opens timed homework, sees server countdown & locked AI tutor noti
   await page.getByLabel('Chọn tệp ảnh bài làm').setInputFiles({ name: 'work.png', mimeType: 'image/png', buffer: sampleImage });
   await expect(page.getByText('Trang 1')).toBeVisible();
 
+  await page.clock.setFixedTime(new Date(Date.now() + 16 * 60 * 1000));
+  await expect(page.getByText('Hết giờ làm · Còn hạn chụp nộp ảnh')).toBeVisible();
+  await expect(page.getByText(/Hỏi AI tạm khóa trong giờ làm bài/i)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Nộp bài', exact: true })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Nộp bài', exact: true }).click();
+  await expect(page.getByText('Chưa ghi nhận được bài. Em hãy nộp lại.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Trang 1')).toBeVisible();
   await page.getByRole('button', { name: 'Nộp bài', exact: true }).click();
   await expect(page.getByTestId('submission-receipt')).toBeVisible();
+  expect(submitRequestIds).toHaveLength(2);
+  expect(submitRequestIds[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(submitRequestIds[1]).toBe(submitRequestIds[0]);
+  await expect(page.getByText('Mã biên nhận: MVK-00000601')).toBeVisible();
+  await page.reload();
   await expect(page.getByText('Mã biên nhận: MVK-00000601')).toBeVisible();
 
   await page.getByTestId('submission-receipt').getByRole('button', { name: 'Quay lại danh sách bài' }).click();

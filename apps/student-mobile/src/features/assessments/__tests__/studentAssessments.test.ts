@@ -95,6 +95,15 @@ describe('student assessments countdown, draft isolation, and error parsing', ()
     expect(res.message).toContain('yêu cầu xem lại');
   });
 
+  test('extractExamApiError reads the Business API error envelope', () => {
+    expect(extractExamApiError({
+      response: {
+        status: 409,
+        data: { error: { code: 'SUBMIT_DEADLINE_PASSED', message: 'Đã hết hạn nộp bài.' } },
+      },
+    })).toEqual({ code: 'SUBMIT_DEADLINE_PASSED', message: 'Đã hết hạn nộp bài.', status: 409 });
+  });
+
   test('generateUuid produces unique RFC-like v4 identifiers', () => {
     const a = generateUuid();
     const b = generateUuid();

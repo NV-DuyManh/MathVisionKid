@@ -24,10 +24,15 @@ import {
 
 export default function TimedExamAttemptScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
   const auth = useContext(AuthContext);
   const accountId = String(auth?.user?.id || auth?.user?.userId || '');
+  if (!id || !accountId) return null;
 
+  return <TimedExamAttempt key={JSON.stringify([accountId, id])} id={id} accountId={accountId} />;
+}
+
+function TimedExamAttempt({ id, accountId }: { id: string; accountId: string }) {
+  const router = useRouter();
   const [attempt, setAttempt] = useState<StudentAttemptDetail | null>(null);
   const [receipt, setReceipt] = useState<StudentSubmitReceipt | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
@@ -37,39 +42,41 @@ export default function TimedExamAttemptScreen() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [submitRequestId, setSubmitRequestId] = useState<string>(() => generateUuid());
   const webFileInputRef = useRef<HTMLInputElement | null>(null);
+  const loadSequence = useRef(0);
 
   const loadAttempt = useCallback(async () => {
-    if (!id) return;
+    const sequence = ++loadSequence.current;
     setLoading(true);
     setErrorBanner(null);
     try {
-      const detail = await studentExamApi.startOrResumeAttempt(String(id));
+      const detail = await studentExamApi.startOrResumeAttempt(id);
+      const offset = computeClockOffsetMs(detail.serverNow);
+      if (sequence !== loadSequence.current) return;
+      const draft = await attemptDraftStorage.loadDraft(accountId, detail.attemptId);
+      if (sequence !== loadSequence.current) return;
       setAttempt(detail);
-      setClockOffsetMs(computeClockOffsetMs(detail.serverNow));
-      if (detail.receiptCode && detail.submittedAt) {
-        setReceipt({
-          attemptId: detail.attemptId,
-          examSubmissionId: detail.uploadedPages[0]?.examSubmissionId || '',
-          status: 'SUBMITTED',
-          submittedAt: detail.submittedAt,
-          receiptCode: detail.receiptCode,
-        });
-      }
-      if (accountId) {
-        const draft = await attemptDraftStorage.loadDraft(accountId, detail.attemptId);
-        if (draft?.submitRequestId) {
-          setSubmitRequestId(draft.submitRequestId);
-        }
-      }
+      setClockOffsetMs(offset);
+      setNowTick(Date.now());
+      setSubmitRequestId(draft?.submitRequestId ?? generateUuid());
+      setReceipt(detail.receiptCode && detail.submittedAt ? {
+        attemptId: detail.attemptId,
+        examSubmissionId: detail.uploadedPages[0]?.examSubmissionId || '',
+        status: 'SUBMITTED',
+        submittedAt: detail.submittedAt,
+        receiptCode: detail.receiptCode,
+      } : null);
     } catch (error) {
-      setErrorBanner(extractExamApiError(error, 'Chưa thể mở bài làm có giờ.').message);
+      if (sequence === loadSequence.current) {
+        setErrorBanner(extractExamApiError(error, 'Chưa thể mở bài làm có giờ.').message);
+      }
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
   }, [id, accountId]);
 
   useEffect(() => {
     void loadAttempt();
+    return () => { loadSequence.current++; };
   }, [loadAttempt]);
 
   useEffect(() => {
@@ -79,13 +86,12 @@ export default function TimedExamAttemptScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  const isWorkActive = attempt?.status === 'IN_PROGRESS';
-  const focus = useExamFocusProtection(Boolean(isWorkActive));
-
   const workRemainingMs = computeRemainingMs(attempt?.workEndsAt, clockOffsetMs, nowTick);
   const submitRemainingMs = computeRemainingMs(attempt?.submitEndsAt, clockOffsetMs, nowTick);
   const isSubmitted = attempt?.status === 'SUBMITTED' || Boolean(receipt);
-  const isExpired = !isSubmitted && attempt?.submitEndsAt ? submitRemainingMs <= 0 : attempt?.status === 'EXPIRED';
+  const isExpired = !isSubmitted && (attempt?.status === 'EXPIRED' || Boolean(attempt?.submitEndsAt && submitRemainingMs <= 0));
+  const isWorkActive = attempt?.status === 'IN_PROGRESS' && !isSubmitted && workRemainingMs > 0;
+  const focus = useExamFocusProtection(isWorkActive);
 
   const handleUploadAsset = async (asset: File | NativeImageAsset) => {
     if (!attempt) return;
@@ -290,7 +296,7 @@ export default function TimedExamAttemptScreen() {
                 ) : null}
               </View>
 
-              {attempt.tutorLocked && !isSubmitted ? (
+              {attempt.tutorLocked && isWorkActive ? (
                 <View style={styles.lockBanner}>
                   <Ionicons name="lock-closed-outline" size={16} color={COLORS.warning} accessible={false} />
                   <Text style={styles.lockText}>
