@@ -24,6 +24,8 @@ def run(value):
 @pytest.mark.parametrize('source', [
     '2 + 2 =', '2+2=', '2 nhân 3 bằng mấy?', 'Hai nhân ba bằng mấy?',
     'Một + một = ?', '2 nhân 3 = ?', '2,5 cộng một phẩy năm bằng ?', '1 + 1 bằng bao nhiêu?',
+    'mười 1 + 23 + ba trăm 3 mươi 3 bằng bao nhiêu',
+    '2 + 3 + 4 = ?', '2 + 3 × 4 = ?',
 ])
 def test_standalone_question_read_as_a_work_row_remains_confirmable(monkeypatch, source):
     read = AsyncMock(return_value={'kind': 'WORK', 'lines': [{'text': source}]})

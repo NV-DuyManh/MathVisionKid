@@ -848,9 +848,9 @@ async def _inspect_notebook(image_bytes: bytes) -> NotebookRead:
             raise TutorUnavailable('validation')
         return NotebookRead(kind="MULTIPLE" if multiple else "UNREADABLE", needsCrop=not multiple and needs_crop)
     if result.kind == 'WORK' and not result.problemText and len(result.lines) == 1:
-        from app.tutoring.short_math import is_open_binary_calculation
+        from app.tutoring.short_math import is_open_calculation_row
         row = result.lines[0]
-        if row.role != 'DIAGRAM' and row.layout == 'ROW' and is_open_binary_calculation(row.text):
+        if row.role != 'DIAGRAM' and row.layout == 'ROW' and is_open_calculation_row(row.text):
             # Preserve the visible line and ask the student to confirm it.
             return NotebookRead(kind='PROBLEM', problemText=row.text, problemNeedsReview=True)
     # A model can mistake solution prose for a question. An answer-bearing

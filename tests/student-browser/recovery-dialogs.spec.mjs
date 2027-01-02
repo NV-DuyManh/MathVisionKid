@@ -88,6 +88,28 @@ test('photo reading waits 60 seconds before showing recovery when the provider s
   await expect(dialog.getByRole('button', { name: 'Đọc lại ảnh', exact: true })).toBeVisible();
 });
 
+test('temporary OCR failure retries quietly and shows the word problem before lesson preparation', async ({ page, app }) => {
+  const text = 'Một cửa hàng trong 2 ngày bán được 10 kg gạo. Hỏi trong 7 ngày cửa hàng bán được bao nhiêu ki-lô-gam gạo? (Biết số gạo mỗi ngày bán được là như nhau).';
+  let reads = 0;
+  app.responses.set(photoRoute, ({ json, route }) => {
+    if (++reads === 1) {
+      return route.fulfill({ status: 503, headers: { 'Retry-After': '3' }, json: { error: { code: 'TUTOR_BUSY' } } });
+    }
+    return json({ kind: 'PROBLEM', problemText: text, lines: [], needsProblem: false, problemNeedsReview: true });
+  });
+  await page.clock.install();
+  await scanPhoto(page, app);
+  await expect.poll(() => reads).toBe(1);
+  await expect(page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' })).toHaveCount(0);
+  await page.clock.fastForward(4_000);
+  await expect(page.locator('#confirmed-problem-body')).toContainText('cửa hàng trong 2 ngày');
+  await expect(page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bắt đầu từng bước' })).toBeDisabled();
+  expect(reads).toBe(2);
+  expect(app.requests.filter(request => request.path.startsWith('/student/tutor/lesson')
+    || request.path === '/student/quizzes/prepare')).toHaveLength(0);
+});
+
 test('partial OCR stays visible and requires source confirmation before lesson preparation', async ({ page, app }) => {
   const text = 'Hai nhân [?] bằng mấy?';
   let reads = 0;
@@ -128,7 +150,10 @@ test('partial OCR stays visible and requires source confirmation before lesson p
   expect(reads).toBe(2);
 });
 
-for (const source of ['1 + 1 = ?', 'Một cộng một bằng bao nhiêu?', '2,5 cộng một phẩy năm bằng ?']) {
+for (const source of [
+  '1 + 1 = ?', 'Một cộng một bằng bao nhiêu?', '2,5 cộng một phẩy năm bằng ?',
+  'mười 1 + 23 + ba trăm 3 mươi 3 bằng bao nhiêu',
+]) {
   test(`typing after photo failure preserves the complete source: ${source}`, async ({ page, app }) => {
     app.responses.set(photoRoute, ({ route }) =>
       route.fulfill({ status: 503, json: { error: { code: 'TUTOR_CONFIGURATION' } } }));

@@ -198,11 +198,18 @@ def _truth_statement(text):
     return plan
 
 
+_DAILY_GOODS = {
+    'gao': 'gạo', 'duong': 'đường', 'thoc': 'thóc', 'ngo': 'ngô', 'bot': 'bột',
+    'dau': 'đậu', 'dau xanh': 'đậu xanh', 'dau do': 'đậu đỏ',
+}
+_DAILY_GOODS_PATTERN = '|'.join(_DAILY_GOODS)
+
+
 def _daily_sales_plan(text, options):
     # Prove the entire statement, including the constant-rate condition. Extra
     # discounts, different rates, missing conditions or units require review.
     match = re.fullmatch(
-        r'mot cua hang trong (\d{1,3}) ngay ban duoc (' + _NUMBER + r') (kg|g) (gao|duong|thoc|ngo|bot)\. '
+        r'mot cua hang trong (\d{1,3}) ngay ban duoc (' + _NUMBER + r') (kg|g) (' + _DAILY_GOODS_PATTERN + r')\. '
         r'hoi trong (\d{1,3}) ngay cua hang ban duoc bao nhieu (kg|g) \4\? '
         r'\(?biet so \4 moi ngay ban duoc la nhu nhau[.)]*', normalized_units(text))
     if not match:
@@ -214,7 +221,7 @@ def _daily_sales_plan(text, options):
     checked = _result('Rút về đơn vị', '', '', f'{quantity}/{days}*{target_days}', options, unit)
     if checked is None:
         return None
-    label = {'gao': 'gạo', 'duong': 'đường', 'thoc': 'thóc', 'ngo': 'ngô', 'bot': 'bột'}[goods]
+    label = _DAILY_GOODS[goods]
     steps = []
     for title, why, how, expression, sentence in [
         (f'Tìm lượng {label} bán mỗi ngày',
@@ -625,6 +632,7 @@ def _context_steps(text):
 
 
 _DIGITS = dict(zip('khong mot hai ba bon nam sau bay tam chin'.split(), range(10)))
+_DIGITS.update({str(digit): digit for digit in range(10)})
 
 
 def _spoken_integer(words):
@@ -680,28 +688,53 @@ def _spoken_operand(value):
     return f'{integer}.{fractional}'
 
 
-def spoken_calculation(source):
-    """Parse a whole, standalone two-operand question with words or symbols."""
+_SPOKEN_OPERATOR = re.compile(
+    r'((?<![a-z])(?:cong(?: voi)?|tru(?: di)?|nhan(?: voi)?|chia(?: cho)?|x)(?![a-z])|[+−–×*÷:\-])'
+)
+_SPOKEN_RESULT = re.compile(r'(\s*=| (?:bang|la|duoc|con))(?: (?:may|bao nhieu))?$')
+
+
+def spoken_expression(source):
+    """Return the complete, bounded sequence of operands/operators, or no match."""
     if len(source) > 200:
         return None
     text = ' '.join(_fold(source).split())
-    operand = rf'(?:{_NUMBER}|[a-z]+(?: [a-z]+)*?)'
-    match = re.fullmatch(
-        rf'(?:tinh\s*:?\s*)?({operand})\s*'
-        r'(cong(?: voi)?|tru(?: di)?|nhan(?: voi)?|chia(?: cho)?|[+−–×*÷:\-]|\bx\b)\s*'
-        rf'({operand})(?:(\s*=| (?:bang|la|duoc|con))(?: (?:may|bao nhieu))?)?'
-        r'\s*(?:[?.？]|\.{2,}|…+)?', text)
-    if not match:
+    text = re.sub(r'^tinh\b\s*:?\s*', '', text)
+    text = re.sub(r'\s*(?:[?.？]|\.{2,}|…+)$', '', text).rstrip()
+    marker = _SPOKEN_RESULT.search(text)
+    if marker:
+        text = text[:marker.start()]
+    tokens = [token.strip() for token in _SPOKEN_OPERATOR.split(text)]
+    if not 3 <= len(tokens) <= 15:
         return None
-    left, operation, right, result_marker = match.groups()
-    if (operation.split()[0] in '+-−–×x*÷:' and re.fullmatch(_NUMBER, left)
-            and re.fullmatch(_NUMBER, right) and not (result_marker and result_marker.strip().isalpha())):
-        # Existing numeric-only expressions keep their own parser and reading flow.
+    operators = [token.split()[0] for token in tokens[1::2]]
+    if (all(re.fullmatch(_NUMBER, token) for token in tokens[::2])
+            and all(operator in '+-−–×x*÷:' for operator in operators)
+            and not (marker and marker[1].strip().isalpha())):
+        # Numeric-only sources retain the original solver and preparation path.
         return None
-    a, b = _spoken_operand(left), _spoken_operand(right)
-    if a is None or b is None:
+    operands = [_spoken_operand(token) for token in tokens[::2]]
+    if any(operand is None for operand in operands):
         return None
-    return a, _SPOKEN_OPERATORS[operation.split()[0]], b
+    return tuple(
+        operands[index // 2] if index % 2 == 0 else _SPOKEN_OPERATORS[operators[index // 2]]
+        for index in range(len(tokens))
+    )
+
+
+def spoken_calculation(source):
+    expression = spoken_expression(source)
+    return expression if expression and len(expression) == 3 else None
+
+
+def is_open_calculation_row(source):
+    if spoken_expression(source) is not None or is_open_binary_calculation(source):
+        return True
+    # A line that contains multiple numeric operations needs an explicit blank result.
+    return bool(re.fullmatch(
+        rf'\s*(?:Tính\s*:?\s*)?{_NUMBER}(?:\s*[+−–×x*÷:\-]\s*{_NUMBER}){{2,7}}'
+        r'\s*(?:=\s*(?:[?？]|\.{2,}|…+)?|[?？])\s*', source, flags=re.I,
+    ))
 
 
 def is_open_binary_calculation(source):
@@ -1252,9 +1285,8 @@ def _verified_plan(problem):
                 length_or_speed.replace(',', '.') + ('*' if distance else '/') + duration.replace(',', '.'),
                 options, 'km' if distance else 'km/giờ', reading_first=True)
 
-    if spoken := spoken_calculation(text):
-        a, operation, b = spoken
-        text = f'{a}{operation}{b}'
+    if spoken := spoken_expression(text):
+        text = ''.join(map(str, spoken))
     # Exact arithmetic, including a single operation, decimals and fractions.
     arithmetic = re.fullmatch(r'(?:tinh(?: nhanh| gia tri bieu thuc sau bang cach thuan tien nhat)?\s*:?\s*|ket qua (?:cua )?(?:phep (?:tinh|nhan|chia) )?|phep (?:chia|nhan) )?'
                               r'(?:[a-z]\s*=\s*)?'

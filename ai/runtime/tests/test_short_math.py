@@ -81,6 +81,17 @@ from _lesson_test_data import step, mock_generation
     ('Ba phẩy không năm − 1,05 bằng mấy?', '2'),
     ('Một phẩy hai mươi lăm cộng 0,75 = ?', '2'),
     ('Hai mươi mốt cộng bốn = …', '25'),
+    ('Mười 1 + 23 + ba trăm 3 mươi 3 bằng bao nhiêu?', '367'),
+    ('mười 1 + 23 + ba trăm 3 mươi 3 bằng bao nhiêu', '367'),
+    ('mười 1 + ba trăm 3 mươi 3 = ?', '344'),
+    ('ba trăm 3 mươi 3 + mười 1 + 23 + bốn bằng ?', '371'),
+    ('một cộng hai nhân ba bằng bao nhiêu?', '7'),
+    ('Hai mươi chia cho 2 nhân 3 bằng ?', '30'),
+    ('2 phẩy 5 + một phẩy năm + 3,25 = ?', '7.25'),
+    ('ba trăm linh 3 trừ mười 1 bằng bao nhiêu?', '292'),
+    ('ba trăm hai mươi 1 + 23 = ?', '344'),
+    ('2 cộng 3 cộng 4 = ?', '9'),
+    ('hai cộng ba cộng bốn cộng năm = ?', '14'),
 ])
 @pytest.mark.asyncio
 async def test_standalone_calculation_opens_and_grades_without_cloud(monkeypatch, source, answer):
@@ -911,6 +922,8 @@ async def test_rice_sales_longer_narration_does_not_reveal_guided_answers(monkey
 @pytest.mark.parametrize('source', [
     'Một cộng một bằng bao nhiêu?',
     'Hai nhân ba bằng ?',
+    'Mười 1 + 23 + ba trăm 3 mươi 3 bằng bao nhiêu?',
+    'Một cộng hai nhân ba bằng bao nhiêu?',
     'Một phẩy năm cộng hai phẩy năm bằng bao nhiêu?',
 ])
 @pytest.mark.asyncio
@@ -926,3 +939,13 @@ async def test_spoken_source_produces_verified_quiz_without_cloud(monkeypatch, s
     assert Fraction(quiz['answer']) == quiz_variants.proof(generated)[0]
     assert quiz_variants.proof(generated)[0] != quiz_variants.proof(quiz_variants.checked_exact(source))[0]
     provider.assert_not_awaited()
+
+@pytest.mark.parametrize('source', [
+    'mười 11 + 23 = ?', 'ba trăm 33 mươi 3 + 23 = ?',
+    'ba trăm [?] mươi 3 + 23 = ?', 'hai cộng ba cộng ? bằng bao nhiêu?',
+    'hai cộng ba cộng bốn = 10', 'hai + ba + bốn = ? rồi trừ hai',
+    'mười 1 + 23 + ba trăm 3 mươi 3 bằng bao nhiêu? Câu 2: 4 + 5',
+    '2 + 3 = ?\n4 + 5 = ?',
+])
+def test_malformed_or_multiple_sources_do_not_get_a_guessed_arithmetic_plan(source):
+    assert verified_plan(source) is None
