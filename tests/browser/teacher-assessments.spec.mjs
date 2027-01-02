@@ -28,6 +28,7 @@ test('teacher creates/reviews assessment submission, grades decimal criteria, dr
     },
   ]));
 
+  let replyOperationId;
   const buildSubmission = () => ({
     examSubmissionId: subId,
     examPeriodId: periodId,
@@ -94,7 +95,10 @@ test('teacher creates/reviews assessment submission, grades decimal criteria, dr
         commentText: 'Đặt tính hàng đơn vị chưa thẳng',
       },
     ],
-    recheckRequests: [],
+    recheckRequests: currentStatus === 'PUBLISHED' ? [{
+      recheckId: 'recheck-1', questionId: q1Id, reason: 'Cô xem lại giúp em.', status: replyOperationId ? 'RESOLVED' : 'SUBMITTED',
+      teacherResponse: replyOperationId ? 'Cô đã xem lại.' : null,
+    }] : [],
     gradeHistory: currentStatus === 'NEEDS_REVIEW' ? [] : [
       {
         gradeVersionId: 'ver-1',
@@ -130,6 +134,17 @@ test('teacher creates/reviews assessment submission, grades decimal criteria, dr
     return json({ examPeriodId: periodId });
   });
 
+  app.responses.set('POST /teacher/assessments/rechecks/recheck-1/reply', ({ body, json }) => {
+    expect(body.teacherResponse).toBe('Cô đã xem lại.');
+    if (!replyOperationId) {
+      expect(body.operationId).toMatch(/^[0-9a-f-]{36}$/);
+      replyOperationId = body.operationId;
+      return json({ error: { code: 'NETWORK_RETRY', message: 'Chưa nhận được xác nhận.' } }, 503);
+    }
+    expect(body.operationId).toBe(replyOperationId);
+    return json(buildSubmission());
+  });
+
   await login(page, 'TEACHER');
   await page.goto(`${sites.teacher.origin}/assessments`);
   await expect(page.getByText('Kiểm tra giữa kỳ Toán 5')).toBeVisible();
@@ -151,6 +166,13 @@ test('teacher creates/reviews assessment submission, grades decimal criteria, dr
   await expect(publishBtn).toBeEnabled();
   await publishBtn.click();
   await expect(page.getByText('Đã trả kết quả riêng cho học sinh.')).toBeVisible();
+  await page.getByLabel('Phản hồi của cô').fill('Cô đã xem lại.');
+  const reply = page.getByRole('button', { name: 'Giữ nguyên điểm & trả lời' });
+  await reply.click();
+  await expect(page.getByText('Chưa nhận được xác nhận.')).toBeVisible();
+  await reply.click();
+  await expect(page.getByText('Đã trả lời yêu cầu xem lại điểm và cập nhật lịch sử.')).toBeVisible();
+  await expect(page.getByText(/Cô đã xem lại\./)).toBeVisible();
 });
 
 test('portal teacher login route renders teacher split screen and authenticates into dashboard', async ({ page, app }) => {

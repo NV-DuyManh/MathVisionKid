@@ -289,6 +289,19 @@ class ExamTimedGradingIntegrationTest {
         gradeMinh.setQuestionGrades(List.of(qg1, qg2));
         gradingService.saveGrading(coLan.getEmail(), minhSub.getExamSubmissionId(), gradeMinh);
 
+        var staleBox = new AnnotationInput();
+        staleBox.setAnnotationId(UUID.randomUUID());
+        staleBox.setPageId(minhPageId);
+        staleBox.setPageVersion(1);
+        staleBox.setQuestionId(q1Id);
+        staleBox.setX(0.3); staleBox.setY(0.4); staleBox.setW(0.2); staleBox.setH(0.15);
+        staleBox.setCommentText("Khung đã bị xóa trong tab khác");
+        var staleAnnotation = new SaveGradingRequest();
+        staleAnnotation.setQuestionGrades(List.of());
+        staleAnnotation.setAnnotations(List.of(staleBox));
+        assertEquals("STALE_ANNOTATION", assertThrows(ApiException.class, () ->
+                gradingService.saveGrading(coLan.getEmail(), minhSub.getExamSubmissionId(), staleAnnotation)).getCode());
+
         // Concurrent tab with stale expectedLockVersion=0 MUST receive 409 VERSION_CONFLICT
         assertThrows(ApiException.class, () -> gradingService.saveGrading(coLan.getEmail(), minhSub.getExamSubmissionId(), gradeMinh));
 
@@ -354,6 +367,16 @@ class ExamTimedGradingIntegrationTest {
         Map<String, Object> resolvedRecheck = (Map<String, Object>) replied.get("resolvedRecheck");
         assertEquals(0, new BigDecimal("3.00").compareTo((BigDecimal) resolvedRecheck.get("beforeScore")));
         assertEquals(0, new BigDecimal("4.00").compareTo((BigDecimal) resolvedRecheck.get("afterScore")));
+
+        var replayedReply = (Map<String, Object>) gradingService
+                .replyToRecheckRequest(coLan.getEmail(), recheckId, replyReq).get("resolvedRecheck");
+        assertEquals(recheckId.toString(), replayedReply.get("recheckId").toString());
+        assertEquals(replyReq.getTeacherResponse(), replayedReply.get("teacherResponse"));
+        var duplicateReply = new TeacherRecheckReplyRequest();
+        duplicateReply.setOperationId(UUID.randomUUID());
+        duplicateReply.setTeacherResponse("Phản hồi đến từ tab thứ hai.");
+        assertEquals("RECHECK_ALREADY_RESOLVED", assertThrows(ApiException.class, () ->
+                gradingService.replyToRecheckRequest(coLan.getEmail(), recheckId, duplicateReply)).getCode());
 
         // Teacher creates rubric rule & applies only to selected/unfinalized submissions (never overrides finalized/published Minh & An)
         ExamSubmission dupSub = submissionRepo.findByExamPeriod_ExamPeriodIdAndStudent_Id(periodId, dup1.getId()).orElseThrow();

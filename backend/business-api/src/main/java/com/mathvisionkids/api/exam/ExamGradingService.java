@@ -426,6 +426,12 @@ public class ExamGradingService {
     @Transactional
     public Map<String, Object> saveGrading(String teacherEmail, UUID examSubmissionId, SaveGradingRequest req) {
         Teacher teacher = periodService.requireTeacher(teacherEmail);
+        ExamSubmission sub = submissionRepo.findForUpdate(examSubmissionId)
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy bài nộp.", HttpStatus.NOT_FOUND));
+        if (!sub.getExamPeriod().isOwnedByTeacher(teacher.getId())) {
+            throw new ApiException("FORBIDDEN", "Bạn không có quyền chấm bài này.", HttpStatus.FORBIDDEN);
+        }
+
         String payloadHash = idempotencyService.hashPayload(Map.of("subId", examSubmissionId, "req", req));
         if (req.getOperationId() != null) {
             var replay = idempotencyService.findReplay(teacher.getId(), "TEACHER_SAVE_GRADING", req.getOperationId(), payloadHash, Map.class);
@@ -434,12 +440,6 @@ public class ExamGradingService {
                 Map<String, Object> body = replay.get().getBody();
                 return body;
             }
-        }
-
-        ExamSubmission sub = submissionRepo.findForUpdate(examSubmissionId)
-                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy bài nộp.", HttpStatus.NOT_FOUND));
-        if (!sub.getExamPeriod().isOwnedByTeacher(teacher.getId())) {
-            throw new ApiException("FORBIDDEN", "Bạn không có quyền chấm bài này.", HttpStatus.FORBIDDEN);
         }
 
         Optional<ExamGradeVersion> latestGradeOpt = gradeVersionRepo
@@ -522,9 +522,16 @@ public class ExamGradingService {
                     throw new ApiException("STALE_PAGE_VERSION",
                             "Khung lỗi không khớp phiên bản trang ảnh hiện hành.", HttpStatus.CONFLICT);
                 }
-                ExamErrorAnnotation ann = aIn.getAnnotationId() != null
-                        ? annotationRepo.findById(aIn.getAnnotationId()).orElseGet(ExamErrorAnnotation::new)
-                        : new ExamErrorAnnotation();
+                ExamErrorAnnotation ann = new ExamErrorAnnotation();
+                if (aIn.getAnnotationId() != null) {
+                    ann = existingAnns.stream()
+                            .filter(existing -> aIn.getAnnotationId().equals(existing.getAnnotationId())
+                                    && pg.getPageId().equals(existing.getPage().getPageId())
+                                    && pg.getPageVersion().equals(existing.getPageVersion()))
+                            .findFirst()
+                            .orElseThrow(() -> new ApiException("STALE_ANNOTATION",
+                                    "Khung lỗi đã thay đổi. Vui lòng tải lại bài trước khi lưu.", HttpStatus.CONFLICT));
+                }
                 ann.setExamSubmission(sub);
                 ann.setQuestion(q);
                 ann.setPage(pg);
@@ -781,14 +788,12 @@ public class ExamGradingService {
     @Transactional
     public Map<String, Object> replyToRecheckRequest(String teacherEmail, UUID recheckId, TeacherRecheckReplyRequest req) {
         Teacher teacher = periodService.requireTeacher(teacherEmail);
-        GradeRecheckRequest recheck = recheckRepo.findById(recheckId)
+        UUID submissionId = recheckRepo.findSubmissionId(recheckId)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy yêu cầu xem lại.", HttpStatus.NOT_FOUND));
-        ExamSubmission sub = submissionRepo.findForUpdate(recheck.getExamSubmission().getExamSubmissionId()).orElseThrow();
+        ExamSubmission sub = submissionRepo.findForUpdate(submissionId)
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy bài nộp.", HttpStatus.NOT_FOUND));
         if (!sub.getExamPeriod().isOwnedByTeacher(teacher.getId())) {
             throw new ApiException("FORBIDDEN", "Bạn không phụ trách lớp của học sinh này.", HttpStatus.FORBIDDEN);
-        }
-        if ("RESOLVED".equals(recheck.getStatus()) && req.getOperationId() == null) {
-            throw new ApiException("RECHECK_ALREADY_RESOLVED", "Yêu cầu xem lại này đã được giải quyết.", HttpStatus.CONFLICT);
         }
 
         String payloadHash = idempotencyService.hashPayload(Map.of("recheckId", recheckId, "req", req));
@@ -799,6 +804,12 @@ public class ExamGradingService {
                 Map<String, Object> body = replay.get().getBody();
                 return body;
             }
+        }
+
+        GradeRecheckRequest recheck = recheckRepo.findById(recheckId)
+                .orElseThrow(() -> new ApiException("NOT_FOUND", "Không tìm thấy yêu cầu xem lại.", HttpStatus.NOT_FOUND));
+        if ("RESOLVED".equals(recheck.getStatus())) {
+            throw new ApiException("RECHECK_ALREADY_RESOLVED", "Yêu cầu xem lại này đã được giải quyết.", HttpStatus.CONFLICT);
         }
 
         ExamGradeVersion publishedBefore = gradeVersionRepo.findById(sub.getCurrentPublishedVersionId()).orElseThrow();

@@ -45,7 +45,9 @@ export default function AssessmentSubmissionPage() {
   const [generalComment, setGeneralComment] = useState('');
   const [editClassification, setEditClassification] = useState('INITIAL_FINALIZE');
   const [editReason, setEditReason] = useState('');
-  const [recheckReplyText, setRecheckReplyText] = useState('');
+  const [recheckReplies, setRecheckReplies] = useState<Record<string, string>>({});
+  const replyInFlight = useRef(false);
+  const pendingReply = useRef<{ intent: string; operationId: string } | null>(null);
 
   // Interactive box drawing state
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -212,28 +214,36 @@ export default function AssessmentSubmissionPage() {
   };
 
   const handleReplyRecheck = async (recheckId: string, reviseGrades: boolean) => {
-    if (!recheckReplyText.trim()) {
+    if (replyInFlight.current) return;
+    const teacherResponse = recheckReplies[recheckId]?.trim();
+    if (!teacherResponse) {
       setError('Vui lòng nhập phản hồi gửi lại cho học sinh.');
       return;
     }
+    const payload = {
+      expectedLockVersion: detail.lockVersion,
+      teacherResponse,
+      reviseGrades,
+      commentOnly: !reviseGrades,
+      generalComment: generalComment || undefined,
+      questionGrades: detail.questions.map(q => ({
+        questionId: q.questionId,
+        teacherScore: scores[q.questionId] !== '' ? Number(scores[q.questionId]) : null,
+        teacherComment: comments[q.questionId] || undefined,
+      })),
+      annotations,
+    };
+    const intent = JSON.stringify([recheckId, payload]);
+    if (pendingReply.current?.intent !== intent) {
+      pendingReply.current = { intent, operationId: newCreationRequestId() };
+    }
+    replyInFlight.current = true;
     setBusy(true);
     setError(null);
     try {
-      await examApi.replyRecheck(recheckId, {
-        expectedLockVersion: detail.lockVersion,
-        operationId: newCreationRequestId(),
-        teacherResponse: recheckReplyText.trim(),
-        reviseGrades,
-        commentOnly: !reviseGrades,
-        generalComment: generalComment || undefined,
-        questionGrades: detail.questions.map((q) => ({
-          questionId: q.questionId,
-          teacherScore: scores[q.questionId] !== '' ? Number(scores[q.questionId]) : null,
-          teacherComment: comments[q.questionId] || undefined,
-        })),
-        annotations,
-      });
-      setRecheckReplyText('');
+      await examApi.replyRecheck(recheckId, { ...payload, operationId: pendingReply.current.operationId });
+      pendingReply.current = null;
+      setRecheckReplies(previous => ({ ...previous, [recheckId]: '' }));
       setNotice('Đã trả lời yêu cầu xem lại điểm và cập nhật lịch sử.');
       await refetch();
       void queryClient.invalidateQueries({ queryKey: ['teacher-assessment-detail', periodId] });
@@ -241,6 +251,7 @@ export default function AssessmentSubmissionPage() {
     } catch (err: any) {
       setError(err?.response?.data?.error?.message || 'Chưa xử lý được yêu cầu xem lại.');
     } finally {
+      replyInFlight.current = false;
       setBusy(false);
     }
   };
@@ -500,7 +511,7 @@ export default function AssessmentSubmissionPage() {
                     <Typography variant="body2">Lý do em gửi: {rr.reason}</Typography>
                     {rr.status !== 'RESOLVED' ? (
                       <>
-                        <TextField size="small" label="Phản hồi của cô" value={recheckReplyText} onChange={(e) => setRecheckReplyText(e.target.value)} />
+                        <TextField size="small" label="Phản hồi của cô" disabled={busy} value={recheckReplies[rr.recheckId] || ''} onChange={(e) => { const value = e.target.value; setRecheckReplies(previous => ({ ...previous, [rr.recheckId]: value })); }} />
                         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                           <Button size="small" variant="outlined" disabled={busy} onClick={() => void handleReplyRecheck(rr.recheckId, false)}>
                             Giữ nguyên điểm & trả lời
