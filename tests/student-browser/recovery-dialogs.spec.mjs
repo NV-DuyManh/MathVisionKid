@@ -128,6 +128,30 @@ test('partial OCR stays visible and requires source confirmation before lesson p
   expect(reads).toBe(2);
 });
 
+for (const source of ['1 + 1 = ?', 'Một cộng một bằng bao nhiêu?', '2,5 cộng một phẩy năm bằng ?']) {
+  test(`typing after photo failure preserves the complete source: ${source}`, async ({ page, app }) => {
+    app.responses.set(photoRoute, ({ route }) =>
+      route.fulfill({ status: 503, json: { error: { code: 'TUTOR_CONFIGURATION' } } }));
+    app.responses.set('POST /student/tutor/lesson/prepare', ({ json }) => json({ phase: 'unavailable' }));
+    app.responses.set('POST /student/quizzes/prepare', ({ reject }) => reject(503));
+    app.responses.set('POST /student/tutor/lesson', ({ body, route }) => {
+      expect(body.problemText).toBe(source);
+      expect(body.problemConfirmed).toBe(true);
+      return route.fulfill({ status: 503, json: { error: { code: 'TUTOR_CONFIGURATION' } } });
+    });
+    await scanPhoto(page, app);
+    const dialog = page.getByRole('alertdialog', { name: 'Chưa đọc được ảnh đề' });
+    await dialog.getByRole('button', { name: 'Nhập đề bằng chữ' }).click();
+    await page.getByRole('textbox', { name: 'Nội dung đề bài' }).fill(source);
+    await page.getByRole('button', { name: 'Dùng nội dung này' }).click();
+    await expect(page.locator('#confirmed-problem-body')).toContainText(source);
+    await page.getByRole('button', { name: 'Bắt đầu từng bước' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Chưa mở được bài học' })).toBeVisible();
+    await expect(page.locator('#confirmed-problem-body')).toContainText(source);
+    expect(app.requests.filter(request => request.path === '/student/tutor/inspect')).toHaveLength(1);
+  });
+}
+
 test('unavailable quiz shows a recovery dialog and returns to the quiz list', async ({ page, app }) => {
   app.realStudent = true;
   app.responses.set('GET /student/quizzes/unavailable-quiz', ({ reject }) => reject(503));

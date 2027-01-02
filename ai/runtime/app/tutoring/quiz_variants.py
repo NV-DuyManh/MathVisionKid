@@ -240,7 +240,13 @@ async def generate(request: VariantRequest):
     excluded = set() if grouped else {Fraction(value) for value in request.excludedAnswers}
     excluded.add(original)
     rng = random.SystemRandom()
-    for question in candidates(alternate_tank_context(stem, rng), rng):
+    from app.tutoring.short_math import spoken_calculation
+    candidate_stem = alternate_tank_context(stem, rng)
+    if spoken := spoken_calculation(stem):
+        left, operation, right = spoken
+        symbol = {'*': '×', '/': ':'}.get(operation, operation)
+        candidate_stem = f'{left} {symbol} {right} = ?'.replace('.', ',')
+    for question in candidates(candidate_stem, rng):
         try:
             plan = checked_exact(question)
             if plan is None and multiple:

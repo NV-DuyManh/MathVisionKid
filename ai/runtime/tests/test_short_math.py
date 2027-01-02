@@ -72,6 +72,15 @@ from _lesson_test_data import step, mock_generation
     ('Bảy cộng với tám bằng bao nhiêu?', '15'),
     ('2nhân3 bằng mấy?', '6'),
     ('Tính hai nhân bảy.', '14'),
+    ('Một cộng một bằng bao nhiêu?', '2'),
+    ('Một + một = ?', '2'),
+    ('2 nhân 3 = ?', '6'),
+    ('1 + 1 bằng bao nhiêu?', '2'),
+    ('Hai cộng 3 bằng ?', '5'),
+    ('Tính: 2,5 cộng một phẩy năm = ?', '4'),
+    ('Ba phẩy không năm − 1,05 bằng mấy?', '2'),
+    ('Một phẩy hai mươi lăm cộng 0,75 = ?', '2'),
+    ('Hai mươi mốt cộng bốn = …', '25'),
 ])
 @pytest.mark.asyncio
 async def test_standalone_calculation_opens_and_grades_without_cloud(monkeypatch, source, answer):
@@ -86,8 +95,13 @@ async def test_standalone_calculation_opens_and_grades_without_cloud(monkeypatch
     started = await lesson.start_lesson(request)
     assert started.step.kind == 'MATH'
     assert started.understandingSteps == 0
+    hint = lesson.answer_lesson(lesson.TurnRequest(owner=owner, sessionId=started.sessionId,
+                                                   revision=started.revision, answer='', hint=True))
+    assert hint.status == 'HINT'
+    assert hint.feedback and 'Đáp số' not in hint.feedback
+    assert hint.revision == started.revision
     wrong = lesson.answer_lesson(lesson.TurnRequest(owner=owner, sessionId=started.sessionId,
-                                                    revision=started.revision, answer='999'))
+                                                    revision=hint.revision, answer='999'))
     assert wrong.status == 'TRY_AGAIN'
     complete = lesson.answer_lesson(lesson.TurnRequest(owner=owner, sessionId=started.sessionId,
                                                        revision=wrong.revision, answer=answer))
@@ -100,6 +114,10 @@ def test_spoken_calculation_requires_the_whole_original_question():
     from app.tutoring.short_math import is_open_binary_calculation, spoken_calculation
     assert spoken_calculation('Hai nhân ba bằng mấy? Sau đó cộng thêm một.') is None
     assert spoken_calculation('Hai nhân [?] bằng mấy?') is None
+    assert spoken_calculation('Một + [?] = ?') is None
+    assert spoken_calculation('Hai cộng ba bằng năm') is None
+    assert spoken_calculation('Một cộng một = 2') is None
+    assert spoken_calculation('Một cộng một = ? Sau đó bớt đi hai.') is None
     assert not is_open_binary_calculation('2 + 2 = 5')
     assert not is_open_binary_calculation('1/2')
     assert not is_open_binary_calculation('2 + 3 × 4')
@@ -889,3 +907,22 @@ async def test_rice_sales_longer_narration_does_not_reveal_guided_answers(monkey
         answers.append(str(lesson.calculate_exact(lesson.expression_at(s, answers))))
     assert answers[3:] == ['5', '35']
     generate.assert_not_awaited()
+
+@pytest.mark.parametrize('source', [
+    'Một cộng một bằng bao nhiêu?',
+    'Hai nhân ba bằng ?',
+    'Một phẩy năm cộng hai phẩy năm bằng bao nhiêu?',
+])
+@pytest.mark.asyncio
+async def test_spoken_source_produces_verified_quiz_without_cloud(monkeypatch, source):
+    from app.tutoring import quiz_variants
+    provider = AsyncMock(side_effect=AssertionError('Expected offline quiz generation'))
+    monkeypatch.setattr(quiz_variants, '_generate', provider)
+    quiz = await quiz_variants.generate(quiz_variants.VariantRequest(owner='spoken-quiz', problemText=source))
+    assert quiz['verification'] == 'TUTOR_VERIFIED'
+    assert quiz['questionText'] != source
+    generated = quiz_variants.checked_exact(quiz['questionText'])
+    assert generated is not None
+    assert Fraction(quiz['answer']) == quiz_variants.proof(generated)[0]
+    assert quiz_variants.proof(generated)[0] != quiz_variants.proof(quiz_variants.checked_exact(source))[0]
+    provider.assert_not_awaited()

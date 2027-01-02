@@ -655,19 +655,53 @@ def _spoken_integer(words):
     return hundreds + tens + units[rest[0]] if len(rest) == 1 and rest[0] in units and units[rest[0]] else None
 
 
+_SPOKEN_OPERATORS = {
+    'cong': '+', 'tru': '-', 'nhan': '*', 'chia': '/',
+    '+': '+', '-': '-', '−': '-', '–': '-', '×': '*', 'x': '*', '*': '*', '÷': '/', ':': '/',
+}
+
+
+def _spoken_operand(value):
+    value = value.strip()
+    if re.fullmatch(_NUMBER, value):
+        whole, dot, fraction = value.replace(',', '.').partition('.')
+        return int(whole) if not dot else f'{int(whole)}.{fraction}'
+    whole, separator, fractional_words = value.partition(' phay ')
+    integer = _spoken_integer(whole)
+    if integer is None or not separator:
+        return integer
+    words = fractional_words.split()
+    if words and len(words) <= 9 and all(word in _DIGITS for word in words):
+        fractional = ''.join(str(_DIGITS[word]) for word in words)
+    elif (fractional_number := _spoken_integer(fractional_words)) is not None:
+        fractional = str(fractional_number)
+    else:
+        return None
+    return f'{integer}.{fractional}'
+
+
 def spoken_calculation(source):
-    """Parse only an entire, standalone two-operand question in Vietnamese."""
+    """Parse a whole, standalone two-operand question with words or symbols."""
+    if len(source) > 200:
+        return None
     text = ' '.join(_fold(source).split())
+    operand = rf'(?:{_NUMBER}|[a-z]+(?: [a-z]+)*?)'
     match = re.fullmatch(
-        r'(?:tinh\s*:?\s*)?([a-z ]+|\d{1,9})\s*(cong(?: voi)?|tru(?: di)?|nhan(?: voi)?|chia(?: cho)?)\s*'
-        r'([a-z ]+?|\d{1,9})(?: (?:bang|la|duoc|con) (?:may|bao nhieu))?\s*[?.]?', text)
+        rf'(?:tinh\s*:?\s*)?({operand})\s*'
+        r'(cong(?: voi)?|tru(?: di)?|nhan(?: voi)?|chia(?: cho)?|[+−–×*÷:\-]|\bx\b)\s*'
+        rf'({operand})(?:(\s*=| (?:bang|la|duoc|con))(?: (?:may|bao nhieu))?)?'
+        r'\s*(?:[?.？]|\.{2,}|…+)?', text)
     if not match:
         return None
-    left, operation, right = match.groups()
-    a, b = (int(value) if value.isdecimal() else _spoken_integer(value) for value in (left, right))
+    left, operation, right, result_marker = match.groups()
+    if (operation.split()[0] in '+-−–×x*÷:' and re.fullmatch(_NUMBER, left)
+            and re.fullmatch(_NUMBER, right) and not (result_marker and result_marker.strip().isalpha())):
+        # Existing numeric-only expressions keep their own parser and reading flow.
+        return None
+    a, b = _spoken_operand(left), _spoken_operand(right)
     if a is None or b is None:
         return None
-    return a, {'cong': '+', 'tru': '-', 'nhan': '*', 'chia': '/'}[operation.split()[0]], b
+    return a, _SPOKEN_OPERATORS[operation.split()[0]], b
 
 
 def is_open_binary_calculation(source):
