@@ -14,6 +14,9 @@ public interface LessonRepository extends JpaRepository<Lesson, String>, JpaSpec
     @Query("SELECT l FROM Lesson l JOIN FETCH l.publishedChapter c WHERE l.publishedGradeLevel = :grade AND l.status = 'PUBLISHED' ORDER BY c.sortOrder ASC, l.publishedSortOrder ASC, l.lessonId ASC")
     List<Lesson> findPublishedByGrade(@Param("grade") Integer grade);
 
+    @Query("SELECT l FROM Lesson l JOIN FETCH l.publishedChapter c WHERE l.status = 'PUBLISHED' ORDER BY l.publishedGradeLevel ASC, c.sortOrder ASC, l.publishedSortOrder ASC, l.lessonId ASC")
+    List<Lesson> findAllPublished();
+
     @Query("SELECT l FROM Lesson l JOIN FETCH l.chapter c WHERE l.lessonId = :lessonId")
     Optional<Lesson> findByIdWithChapter(@Param("lessonId") String lessonId);
 

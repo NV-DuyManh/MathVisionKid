@@ -28,14 +28,14 @@ test('Portal landing and shared login use the robot mascot', async ({ page, app 
   await testInfo.attach('Shared login robot mascot', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
-test('Teacher dashboard and navigation use the robot mascot', async ({ page, app }, testInfo) => {
+test('Teacher dashboard and navigation exclude child mascot and stars per Day 1 redesign', async ({ page, app }, testInfo) => {
+  void app;
   await login(page, 'TEACHER');
-  await expectRobotBranding(page);
-  await expect(page.locator('header img[src="/ui/robot-mascot.webp"]')).toBeVisible();
+  await expect(page.locator('img[src="/ui/robot-mascot.webp"]')).toHaveCount(0);
   await openNavigation(page, 'TEACHER');
-  await expect(page.locator('img[src="/ui/robot-mascot.webp"]')).toHaveCount(2);
-  await expectRobotBranding(page);
-  await testInfo.attach('Teacher robot mascot', { body: await page.screenshot(), contentType: 'image/png' });
+  await expect(page.locator('img[src="/ui/robot-mascot.webp"]')).toHaveCount(0);
+  await expect(page.getByText('Cổng Giáo viên').first()).toBeVisible();
+  await testInfo.attach('Teacher workspace branding', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
 test('Admin uses the console mark in navigation and the robot mascot on the access status page', async ({ page, app }, testInfo) => {

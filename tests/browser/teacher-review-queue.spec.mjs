@@ -208,7 +208,8 @@ test('teacher keeps queue filters through review navigation without putting stud
   const previousState = await page.evaluate(() => history.state.usr);
   const previousSession = previousState.reviewQueue.sessionId;
   expect(previousSession).toBeTruthy();
-  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await page.getByRole('button', { name: 'Mở menu tài khoản' }).click();
+  await page.getByRole('menuitem', { name: /Đăng xuất/ }).click();
   await expect(page).toHaveURL(`${sites.portal.origin}/`);
   await login(page, 'TEACHER');
   const currentSession = await page.evaluate(() => localStorage.getItem('mvk_teacher_web_session'));

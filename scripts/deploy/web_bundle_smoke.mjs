@@ -82,7 +82,8 @@ export async function checkWebBundle(dist, app, { checkLogout = false, checkAdmi
       else if (this.url.includes('/admin/audit')) data = { content: [], totalPages: 0, totalElements: 0, number: 0, size: 6 };
       else if (this.url.endsWith('/admin/dashboard')) data = { totalStudents: 0, activeStudents: 0, disabledStudents: 0,
         totalTeachers: 0, activeTeachers: 0, disabledTeachers: 0, totalClasses: 0 };
-      else if (this.url.endsWith('/teacher/classes')) data = [];
+      else if (this.url.endsWith('/teacher/classes')
+          || this.url.endsWith('/teacher/batches') || this.url.endsWith('/teacher/assessments')) data = [];
       else data = { todayTotal: 0, processedCount: 0, reviewRequiredCount: 0, recentBatches: [] };
       this.responseText = JSON.stringify(data);
       this.readyState = 4;

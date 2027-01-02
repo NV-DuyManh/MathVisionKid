@@ -396,12 +396,16 @@ def _plain_transcription(text, *, needs_crop=False):
     return NotebookRead(kind='UNREADABLE', needsProblem=True, needsCrop=needs_crop, transcribedText=text)
 
 
-def _unreadable_transcription(result):
-    if result.kind != 'UNREADABLE':
-        return None
+def _visible_transcription(result, *, needs_crop):
     text = result.transcribedText or result.problemText or '\n'.join(
         row.text for row in result.lines if row.role != 'DIAGRAM')
-    return _plain_transcription(text, needs_crop=result.needsCrop) if len(text) <= 4000 else None
+    return _plain_transcription(text, needs_crop=needs_crop) if len(text) <= 4000 else None
+
+
+def _unreadable_transcription(result):
+    if result.kind == 'UNREADABLE':
+        return _visible_transcription(result, needs_crop=result.needsCrop)
+    return None
 
 
 async def _read_visible_text(images, view_instructions, deadline):
@@ -815,8 +819,12 @@ async def _inspect_notebook(image_bytes: bytes) -> NotebookRead:
                 "Read all visible fraction tiers and operators, including readable parts of a crossed-out result. A sentence is not required. Do not solve it.", image),
                 timeout=min(10., max(.1, recheck_deadline - time.monotonic())))
             if not _reading_exceeds_capacity(retry):
-                result = _provider_reading(retry)
-                invalid_reading = False
+                candidate = _provider_reading(retry)
+                if (not _visible_transcription(result, needs_crop=True)
+                        or _visible_transcription(candidate, needs_crop=True)
+                        or candidate.questions):
+                    result = candidate
+                    invalid_reading = False
         except (TimeoutError, ValidationError, TypeError, ValueError, TutorUnavailable):
             pass
     if (isolated and result.kind in ("PROBLEM", "WORK") and len(result.lines) == 1
@@ -827,9 +835,7 @@ async def _inspect_notebook(image_bytes: bytes) -> NotebookRead:
     if result.needsCrop or result.kind in ("UNREADABLE", "MULTIPLE"):
         multiple = result.kind == "MULTIPLE"
         needs_crop = result.needsCrop or multiple
-        visible_text = "" if multiple else (result.transcribedText or result.problemText or "\n".join(
-            line.text for line in result.lines if line.role != 'DIAGRAM'))
-        if len(visible_text) <= 4000 and (partial := _plain_transcription(visible_text, needs_crop=needs_crop)):
+        if not multiple and (partial := _visible_transcription(result, needs_crop=needs_crop)):
             return partial
         partial = await _recover_visible_text(
             reading_images, view_instructions, oriented, pixels, recheck_deadline,
@@ -842,9 +848,9 @@ async def _inspect_notebook(image_bytes: bytes) -> NotebookRead:
             raise TutorUnavailable('validation')
         return NotebookRead(kind="MULTIPLE" if multiple else "UNREADABLE", needsCrop=not multiple and needs_crop)
     if result.kind == 'WORK' and not result.problemText and len(result.lines) == 1:
-        from app.tutoring.short_math import is_open_binary_calculation
+        from app.tutoring.short_math import is_open_calculation_row
         row = result.lines[0]
-        if row.role != 'DIAGRAM' and row.layout == 'ROW' and is_open_binary_calculation(row.text):
+        if row.role != 'DIAGRAM' and row.layout == 'ROW' and is_open_calculation_row(row.text):
             # Preserve the visible line and ask the student to confirm it.
             return NotebookRead(kind='PROBLEM', problemText=row.text, problemNeedsReview=True)
     # A model can mistake solution prose for a question. An answer-bearing

@@ -233,7 +233,7 @@ test('SCRUM-111: ReviewQueuePage filters by status, searches by student name, an
 // ---------------------------------------------------------
 // R4: BatchCreatePage file overflow feedback
 // ---------------------------------------------------------
-test('R4: BatchCreatePage alerts when files exceed 30 limit, keeps selected files without silent drop', async () => {
+test('R4: BatchCreatePage alerts when files exceed 10 limit, keeps selected files without silent drop', async () => {
   await screen(async ({ dom, render, imports }) => {
     const Component = load('pages/BatchCreatePage', {
       ...imports,
@@ -254,20 +254,20 @@ test('R4: BatchCreatePage alerts when files exceed 30 limit, keeps selected file
     await render(Component, {}, '/batches/create?assignmentId=a1');
     const fileInput = dom.window.document.querySelector('input[type=file]');
 
-    // Selecting 31 files at once into empty batch
-    const files31 = Array.from({ length: 31 }, (_, i) => ({
+    // Selecting 11 files at once into empty batch
+    const files11 = Array.from({ length: 11 }, (_, i) => ({
       name: `img-${i}.jpg`,
       type: 'image/jpeg',
       size: 1000
     }));
 
-    Object.defineProperty(fileInput, 'files', { configurable: true, value: files31 });
+    Object.defineProperty(fileInput, 'files', { configurable: true, value: files11 });
     await act(async () => fileInput.dispatchEvent(new dom.window.Event('change', { bubbles: true })));
 
     const alerts = [...dom.window.document.querySelectorAll('[role=alert]')].map(x => x.textContent);
-    assert.equal(dom.window.document.querySelectorAll('img').length, 30, 'Should retain 30 files in state');
+    assert.equal(dom.window.document.querySelectorAll('img').length, 10, 'Should retain 10 files in state');
     assert.ok(alerts.length > 0, 'Must show overflow alert');
-    assert.match(alerts[0], /Bỏ qua 1 ảnh do vượt quá giới hạn 30 ảnh/, 'Alert must specify overflow count');
+    assert.match(alerts[0], /Bỏ qua 1 ảnh do vượt quá giới hạn 10 ảnh/, 'Alert must specify overflow count');
   });
 });
 

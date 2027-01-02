@@ -735,9 +735,9 @@ def source_numbers(text: str) -> set[str]:
     # Relative time clauses give explicit quantities even when written in words.
     # Leave compound numbers and general prose to the source reader.
     from app.tutoring.public_source_library import expand_quantity_fractions
-    from app.tutoring.short_math import spoken_calculation
-    spoken = spoken_calculation(text)
-    spoken_operands = {str(spoken[0]), str(spoken[2])} if spoken else set()
+    from app.tutoring.short_math import spoken_expression
+    spoken = spoken_expression(text)
+    spoken_operands = {str(operand) for operand in spoken[::2]} if spoken else set()
     return numeric_values(expand_quantity_fractions(text)) | spoken_operands | {
         _RELATIVE_YEAR_WORDS[(match.group('after') or match.group('before')).lower()]
         for pattern in (_RELATIVE_YEARS, _RELATIVE_HOURS) for match in pattern.finditer(text)
@@ -1970,12 +1970,13 @@ async def start_lesson(request: LessonRequest) -> LessonResponse:
             wait_for_slot = slots_in_use >= MAX_ACTIVE_PREPARATIONS or any(
                 session is not superseded for _, session in queued)
             if ready_plan is None:
-                from app.tutoring.short_math import is_open_binary_calculation
+                from app.tutoring.short_math import is_open_binary_calculation, spoken_expression
                 # Verified clock problems have a complete source-only solution,
                 # even when the photo includes separate work to review.
                 exact = exact_plan_for_source(request.problemText)
                 clock_proof = exact is not None and any(step.get('clockTime') for step in exact['steps'])
-                source_only = not request.workText.strip() and (wait_for_slot or is_open_binary_calculation(request.problemText))
+                source_only = not request.workText.strip() and (wait_for_slot or is_open_binary_calculation(request.problemText)
+                    or spoken_expression(request.problemText) is not None)
                 if exact is not None and (clock_proof or source_only):
                     try:
                         candidate = Plan.model_validate(exact)

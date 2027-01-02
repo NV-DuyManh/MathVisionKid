@@ -134,11 +134,13 @@ test('logout warns once, keeps the draft on cancel and leaves after confirmation
     if (dialogs.length === 1) await dialog.dismiss();
     else await dialog.accept();
   });
-  await page.getByRole('button', { name: 'Đăng xuất' }).click();
+  await page.getByRole('button', { name: 'Mở menu tài khoản' }).click();
+  await page.getByRole('menuitem', { name: /Đăng xuất/ }).click();
   expect(dialogs).toEqual(['confirm']);
   await expect(page.getByLabel('Xóa ảnh này')).toBeVisible();
   await expect(page).toHaveURL(/\/batches\/create/);
-  await page.getByRole('button', { name: 'Đăng xuất' }).click();
+  await page.getByRole('button', { name: 'Mở menu tài khoản' }).click();
+  await page.getByRole('menuitem', { name: /Đăng xuất/ }).click();
   await expect(page).toHaveURL(new RegExp(`^${sites.portal.origin}/`));
   expect(dialogs).toEqual(['confirm', 'confirm']);
 });

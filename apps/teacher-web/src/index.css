@@ -1,31 +1,8 @@
-@font-face {
-  font-family: Nunito;
-  src: url('/ui/Nunito-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: Nunito;
-  src: url('/ui/Nunito-SemiBold.ttf') format('truetype');
-  font-weight: 500 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: Nunito;
-  src: url('/ui/Nunito-ExtraBold.ttf') format('truetype');
-  font-weight: 800 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
-  font-family: 'Plus Jakarta Sans', Inter, "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
-  color: #172554;
-  background-color: #F6F8F6;
+  font-family: 'Be Vietnam Pro', Inter, "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  color: #171A2E;
+  background-color: #F6F7FB;
   color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -35,7 +12,8 @@
 body {
   margin: 0;
   min-width: 320px;
-  background-color: #F6F8F6;
+  background-color: #F6F7FB;
+  color: #171A2E;
 }
 
 #root {
@@ -44,7 +22,7 @@ body {
 }
 
 a {
-  color: #047857;
+  color: #4A2BD0;
   text-decoration: none;
 }
 
@@ -59,11 +37,11 @@ a:hover {
   z-index: 1600;
   background: #FFFFFF;
   padding: 10px 18px;
-  border-radius: 8px;
-  border: 1px solid #E2E8F0;
-  color: #059669;
+  border-radius: 10px;
+  border: 2px solid #4A2BD0;
+  color: #3B24B8;
   font-weight: 700;
-  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 4px 12px rgba(23, 26, 46, 0.12);
 }
 
 .skip-link:focus {
@@ -72,7 +50,7 @@ a:hover {
 
 .workspace-content {
   width: 100%;
-  max-width: 1560px;
+  max-width: 1520px;
   margin: 0 auto;
 }
 
@@ -80,48 +58,8 @@ a:hover {
   width: 100%;
 }
 
-.teacher-dashboard-welcome {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 24px;
-  align-items: center;
-  background: var(--teacher-paper);
-  border: 1px solid var(--teacher-paper-line);
-  border-radius: 12px;
-  padding: clamp(16px, 3vw, 28px);
-  margin-bottom: 16px;
-}
-
-.teacher-dashboard-star {
-  width: 72px;
-  height: 72px;
-  object-fit: contain;
-}
-
-.teacher-dashboard-review {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
-  padding: 14px 16px;
-  margin-bottom: 20px;
-}
-
-.dashboard-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 20px;
-}
-
-@media (max-width: 1199px) {
-  .dashboard-columns {
-    grid-template-columns: 1fr;
-  }
-}
-
 .auth-page {
-  background-color: #F8FAFC !important;
+  background-color: #F6F7FB !important;
 }
 
 .teacher-session-screen {
@@ -129,6 +67,7 @@ a:hover {
   display: grid;
   place-items: center;
   padding: 1rem;
+  background-color: #F6F7FB;
 }
 
 .teacher-page-header {
@@ -138,15 +77,15 @@ a:hover {
   justify-content: space-between;
   gap: 12px 24px;
   margin-bottom: 24px;
-  padding: 0 0 18px;
-  border-bottom: 1px solid var(--teacher-divider);
+  padding: 0 0 16px;
+  border-bottom: 1px solid #E6E8F0;
 }
 
 .teacher-page-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -162,30 +101,7 @@ a:hover {
 @media (max-width: 599px) {
   .teacher-page-header {
     margin-bottom: 16px;
-    padding-bottom: 14px;
-  }
-}
-
-.auth-page .MuiCard-root {
-  box-shadow: 0 12px 32px -4px rgba(15, 23, 42, 0.08);
-  border: 1px solid #E2E8F0;
-  border-radius: 16px;
-}
-
-@media (min-width: 1600px) {
-  .workspace-content {
-    max-width: 1560px;
-  }
-}
-
-@media (max-width: 599px) {
-  .teacher-dashboard-welcome {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  .teacher-dashboard-star {
-    width: 44px;
-    height: 44px;
+    padding-bottom: 12px;
   }
   .MuiTablePagination-toolbar {
     flex-wrap: wrap;
@@ -193,8 +109,5 @@ a:hover {
   .MuiDialog-paper {
     margin: 16px !important;
     width: calc(100% - 32px) !important;
-  }
-  .workspace-content .MuiTypography-h4 {
-    font-size: 1.35rem;
   }
 }

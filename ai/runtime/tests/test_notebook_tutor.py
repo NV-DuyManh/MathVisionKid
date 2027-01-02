@@ -21,7 +21,12 @@ def run(value):
     return asyncio.run(value)
 
 
-@pytest.mark.parametrize('source', ['2 + 2 =', '2+2=', '2 nhân 3 bằng mấy?', 'Hai nhân ba bằng mấy?'])
+@pytest.mark.parametrize('source', [
+    '2 + 2 =', '2+2=', '2 nhân 3 bằng mấy?', 'Hai nhân ba bằng mấy?',
+    'Một + một = ?', '2 nhân 3 = ?', '2,5 cộng một phẩy năm bằng ?', '1 + 1 bằng bao nhiêu?',
+    'mười 1 + 23 + ba trăm 3 mươi 3 bằng bao nhiêu',
+    '2 + 3 + 4 = ?', '2 + 3 × 4 = ?',
+])
 def test_standalone_question_read_as_a_work_row_remains_confirmable(monkeypatch, source):
     read = AsyncMock(return_value={'kind': 'WORK', 'lines': [{'text': source}]})
     monkeypatch.setattr(notebook, '_generate', read)
@@ -31,6 +36,22 @@ def test_standalone_question_read_as_a_work_row_remains_confirmable(monkeypatch,
     assert result.problemNeedsReview
     assert not result.lines
     assert read.await_count == 1
+
+
+def test_empty_fraction_reread_keeps_initial_visible_text(monkeypatch):
+    source = 'Một phần hai cộng [?]'
+    read = AsyncMock(side_effect=[
+        {'kind': 'PROBLEM', 'problemText': source, 'needsCrop': True},
+        {'kind': 'UNREADABLE', 'needsCrop': True},
+    ])
+    monkeypatch.setattr(notebook, '_generate', read)
+    monkeypatch.setattr(notebook, 'isolated_fraction', lambda _: True)
+    result = run(notebook.inspect_notebook(image_bytes((440, 260))))
+    assert read.await_count == 2
+    assert result.kind == 'UNREADABLE'
+    assert result.needsCrop
+    assert result.transcribedText == source
+    assert not result.problemText
 
 
 def test_completed_single_equation_is_not_promoted_to_question(monkeypatch):

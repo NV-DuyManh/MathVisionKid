@@ -35,12 +35,17 @@ export default function BatchesPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const filter = params.get('filter');
+  const queryText = (params.get('q') || '').trim().toLowerCase();
   const { data: batches = [], isLoading: loading, isError, refetch } = useQuery({
     queryKey: ['teacher-batches'],
     queryFn: () => AppTeacherService.getBatches(),
   });
   const activeFilter = filter === 'pending' || filter === 'failed' ? filter : 'all';
   const visibleBatches = batches.filter(batch => {
+    if (queryText) {
+      const hay = `${batch.assignmentTitle || ''} ${batch.className || ''}`.toLowerCase();
+      if (!hay.includes(queryText)) return false;
+    }
     if (activeFilter === 'pending') return pendingCount(batch) > 0;
     if (activeFilter === 'failed') return (batch.failedCount ?? 0) > 0 || ['FAILED', 'PARTIAL'].includes(batch.status);
     return true;
@@ -52,14 +57,23 @@ export default function BatchesPage() {
         title="Quản lý Đợt chấm bài"
         description="Theo dõi tiến độ chấm hàng loạt và các bài làm cần giáo viên thẩm định lại."
         actions={
-          <Button
-            variant="contained"
-            startIcon={<AddCircleOutlined />}
-            onClick={() => navigate('/batches/create')}
-            sx={{ borderRadius: 2.5, fontWeight: 700 }}
-          >
-            Tạo đợt chấm mới
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Button
+              variant="outlined"
+              onClick={() => navigate('/review')}
+              sx={{ borderRadius: 2.5, fontWeight: 700 }}
+            >
+              Hàng đợi duyệt tổng hợp
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddCircleOutlined />}
+              onClick={() => navigate('/batches/create')}
+              sx={{ borderRadius: 2.5, fontWeight: 700 }}
+            >
+              Tạo đợt chấm mới
+            </Button>
+          </Box>
         }
       />
 
@@ -77,14 +91,14 @@ export default function BatchesPage() {
         <Card sx={{ borderRadius: 3.5, border: '1px solid #E2E8F0' }}>
           <EmptyState
             title="Chưa có đợt chấm bài nào"
-            description="Tải lên từ 1 đến 30 bài làm để hệ thống AI hỗ trợ kiểm tra từng bước tính toán."
+            description="Tải lên từ 1 đến 10 bài làm để hệ thống AI hỗ trợ kiểm tra từng bước tính toán."
             actionText="Tạo đợt chấm đầu tiên"
             onAction={() => navigate('/batches/create')}
-            icon={<FactCheck sx={{ fontSize: 42, color: '#94A3B8' }} />}
+            icon={<FactCheck sx={{ fontSize: 42, color: '#432ED5' }} />}
           />
         </Card>
       ) : (
-        <Card sx={{ borderRadius: 3.5, overflow: 'hidden', border: '1px solid #E2E8F0' }}>
+        <Card sx={{ borderRadius: '16px', overflow: 'hidden', border: '1px solid #E5E7EB' }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ p: 2, alignItems: { sm: 'center' } }}>
             <Box role="group" aria-label="Lọc đợt chấm" sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
               {filters.map(({ id, label }) => <Button key={id} size="small"

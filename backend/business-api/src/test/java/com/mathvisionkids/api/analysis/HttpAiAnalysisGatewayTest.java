@@ -15,6 +15,8 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -60,6 +62,29 @@ public class HttpAiAnalysisGatewayTest {
         image.setFilePath("submissions/latest-image.jpg");
         when(submissionImageRepository.findFirstBySubmission_SubmissionIdOrderByCreatedAtDesc(any()))
                 .thenReturn(Optional.of(image));
+    }
+
+    @Test
+    void newAttemptSortsAfterThePreviousAttemptEvenIfTheClockMovesBack() {
+        UUID submissionId = UUID.randomUUID();
+        Submission submission = new Submission();
+        submission.setSubmissionId(submissionId);
+        submission.setStatus("PROCESSING");
+        AiJob previous = new AiJob();
+        previous.setStatus("SUPERSEDED");
+        previous.setSubmittedAt(Instant.now().plusSeconds(60).truncatedTo(ChronoUnit.MICROS));
+        when(submissionRepository.findById(submissionId)).thenReturn(Optional.of(submission));
+        when(aiJobRepository.findFirstBySubmission_SubmissionIdOrderBySubmittedAtDescJobIdDesc(submissionId))
+                .thenReturn(Optional.of(previous));
+        when(restTemplate.postForEntity(eq(AI_SERVICE_URL), any(HttpEntity.class), eq(Map.class)))
+                .thenReturn(ResponseEntity.ok(Map.of("status", "QUEUED")));
+
+        gateway.analyze(submissionId);
+
+        ArgumentCaptor<AiJob> saved = ArgumentCaptor.forClass(AiJob.class);
+        verify(aiJobRepository, times(2)).save(saved.capture());
+        assertTrue(saved.getValue().getSubmittedAt().truncatedTo(ChronoUnit.MICROS)
+                .isAfter(previous.getSubmittedAt()));
     }
 
     @Test

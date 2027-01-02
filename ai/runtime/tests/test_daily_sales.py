@@ -15,7 +15,7 @@ def source(days=2, amount=620, target=7, goods='gạo', options=''):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('days, daily, target, goods', [(2,310,7,'gạo'), (3,125,8,'đường'), (5,36,12,'ngô'), (4,21,3,'bột')])
+@pytest.mark.parametrize('days, daily, target, goods', [(2,5,7,'gạo'), (2,310,7,'gạo'), (3,125,8,'đường'), (5,36,12,'ngô'), (4,21,3,'bột'), (6,24,5,'đậu'), (4,25,6,'đậu xanh'), (3,6,7,'đậu đỏ')])
 async def test_cold_lesson_opens_checked_steps_without_waiting_for_a_model(monkeypatch, days, daily, target, goods):
     monkeypatch.setattr('app.tutoring.catalog.load_plan', lambda request: None)
     monkeypatch.setattr('app.tutoring.catalog.save_plan', lambda *args: None)
@@ -49,6 +49,8 @@ def test_options_are_checked_without_replacing_the_division_and_multiplication()
     source().replace('(Biết số gạo mỗi ngày bán được là như nhau).', ''),
     source() + ' Ngày cuối bán thêm 10 kg.',
     source().replace('bao nhiêu ki-lô-gam', 'bao nhiêu g'),
+    source(goods='đậu xanh').replace('Hỏi trong 7 ngày cửa hàng bán được bao nhiêu ki-lô-gam đậu xanh?',
+                                    'Hỏi trong 7 ngày cửa hàng bán được bao nhiêu ki-lô-gam đậu đỏ?'),
     source(options=' A. 4340 kg B. 434 kg C. 217 kg D. 2100 kg'),
     source(options=' A. 2170 kg B. 2170 kg C. 217 kg D. 2100 kg'),
     source(options=' A. 2170 tấn B. 434 kg C. 217 kg D. 2100 kg'),

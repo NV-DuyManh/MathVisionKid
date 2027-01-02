@@ -2,7 +2,7 @@
 
 ## Expo HAS CHANGED
 
-Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before writing any code.
+Before changing Expo or React Native code, check the SDK in `apps/student-mobile/package.json` and `package-lock.json` and read the matching versioned Expo documentation. This revision uses SDK 58: https://docs.expo.dev/versions/v58.0.0/.
 
 ---
 

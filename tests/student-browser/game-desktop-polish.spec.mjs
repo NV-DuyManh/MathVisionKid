@@ -56,6 +56,10 @@ for (const [width, height, mode] of [[1280, 660, 'easy'], [1280, 660, 'medium'],
   test(`planet questions and all answers fit ${width}x${height} in ${mode}`, async ({ page, app, isMobile }, info) => {
     test.skip(isMobile, 'Desktop fit; mobile uses the separate native-style layout.');
     test.setTimeout(150000);
+    if (width === 1366 && mode === 'hard') {
+      // Reproduce the deck whose numerator choices overlap the live feedback at this height.
+      await page.clock.setFixedTime(new Date('2026-12-31T00:00:00.002Z'));
+    }
     await prepare(page, app, width, height);
     if (mode === 'easy') {
       await expect.poll(() => Boolean(app.studentProfile)).toBe(true);
@@ -110,7 +114,13 @@ for (const [width, height, mode] of [[1280, 660, 'easy'], [1280, 660, 'medium'],
       await inside(page, page.getByTestId('rescue-phase'));
       const answers = page.locator('[data-testid^="rescue-answer-"]');
       await expect(answers).not.toHaveCount(0);
-      for (const answer of await answers.all()) await inside(page, answer);
+      const feedback = await page.getByTestId('rescue-feedback').boundingBox();
+      expect(feedback, 'Feedback is rendered').not.toBeNull();
+      for (const answer of await answers.all()) {
+        await inside(page, answer);
+        const box = await answer.boundingBox();
+        expect(box.y + box.height, 'Feedback begins below the answer controls').toBeLessThanOrEqual(feedback.y + 1);
+      }
       if (phases.size === 1) await page.screenshot({ path: info.outputPath(`planet-${mode}-question.png`) });
       await page.getByTestId(`rescue-answer-${solve(state)}`).click();
       await expect.poll(async () => (await rescueState(page))?.revision).toBeGreaterThan(state.revision);
